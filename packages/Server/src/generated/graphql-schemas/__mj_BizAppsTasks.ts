@@ -2799,6 +2799,13 @@ export class mjBizAppsTasksTaskAssignment_ {
     @Field() 
     _mj__UpdatedAt: Date;
         
+    @Field(() => Boolean, {nullable: true, description: "When 1, readers who may not know who the assignee is (anyone but the assignee and the staff of the task's organization) never read this assignment row; they see AssigneeLabel through Tasks.GetTaskAssignees instead."}) 
+    HideAssigneeIdentity?: boolean;
+        
+    @Field({nullable: true, description: "What a reader who may not know the assignee sees in place of the person, for example Reviewer 2. When empty, Tasks shows the role and the assignment's position (Reviewer 2, Assignee 1)."}) 
+    @MaxLength(100)
+    AssigneeLabel?: string;
+        
     @Field({nullable: true}) 
     @MaxLength(255)
     Task?: string;
@@ -2852,6 +2859,12 @@ export class CreatemjBizAppsTasksTaskAssignmentInput {
     @Field({ nullable: true })
     AssignedAt?: Date;
 
+    @Field(() => Boolean, { nullable: true })
+    HideAssigneeIdentity?: boolean;
+
+    @Field({ nullable: true })
+    AssigneeLabel: string | null;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -2888,6 +2901,12 @@ export class UpdatemjBizAppsTasksTaskAssignmentInput {
 
     @Field({ nullable: true })
     AssignedAt?: Date;
+
+    @Field(() => Boolean, { nullable: true })
+    HideAssigneeIdentity?: boolean;
+
+    @Field({ nullable: true })
+    AssigneeLabel?: string | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];

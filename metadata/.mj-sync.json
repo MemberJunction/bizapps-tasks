@@ -4,6 +4,7 @@
     "autoCreateMissingRecords": true
   },
   "directoryOrder": [
+    "security-roles",
     "row-level-security-filters",
     "entities",
     "entity-documents",

@@ -1206,6 +1206,17 @@ export const mjBizAppsTasksTaskAssignmentSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
+    HideAssigneeIdentity: z.boolean().describe(`
+        * * Field Name: HideAssigneeIdentity
+        * * Display Name: Hide Assignee Identity
+        * * SQL Data Type: bit
+        * * Default Value: 0
+        * * Description: When 1, readers who may not know who the assignee is (anyone but the assignee and the staff of the task's organization) never read this assignment row; they see AssigneeLabel through Tasks.GetTaskAssignees instead.`),
+    AssigneeLabel: z.string().nullable().describe(`
+        * * Field Name: AssigneeLabel
+        * * Display Name: Assignee Label
+        * * SQL Data Type: nvarchar(100)
+        * * Description: What a reader who may not know the assignee sees in place of the person, for example Reviewer 2. When empty, Tasks shows the role and the assignment's position (Reviewer 2, Assignee 1).`),
     Task: z.string().nullable().describe(`
         * * Field Name: Task
         * * Display Name: Task

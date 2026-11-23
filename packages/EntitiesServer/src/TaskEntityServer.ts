@@ -14,6 +14,7 @@ import {
     ValidationErrorInfo,
     ValidationErrorType,
     ValidationResult,
+    WellKnownUserSource,
 } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
 import { ActionEngineServer } from '@memberjunction/actions';
@@ -306,7 +307,10 @@ export class TaskEntityServer extends TaskEntity {
             const metadataProvider = typeof candidate?.EntityByID === 'function'
                 ? (candidate as IMetadataProvider)
                 : Metadata.Provider;
-            const personID = await PrimaryPersonIDForUser(metadataProvider, this.RunViewProviderToUse, user);
+            // The People read runs as the system user: a role confined to its own tasks (Tasks Organization
+            // Manager, Tasks Assignee) holds no read on People, and the filter names only the caller's own People.
+            const system = await WellKnownUserSource.Instance.GetSystemUser(metadataProvider);
+            const personID = await PrimaryPersonIDForUser(metadataProvider, this.RunViewProviderToUse, user, system ?? undefined);
             if (personID) this.CreatedByPersonID = personID;
         } catch (e: unknown) {
             const msg = e instanceof Error ? e.message : String(e);

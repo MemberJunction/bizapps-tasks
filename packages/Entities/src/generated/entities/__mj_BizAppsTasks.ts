@@ -3212,6 +3212,33 @@ export class mjBizAppsTasksTaskAssignmentEntity extends BaseEntity<mjBizAppsTask
     }
 
     /**
+    * * Field Name: HideAssigneeIdentity
+    * * Display Name: Hide Assignee Identity
+    * * SQL Data Type: bit
+    * * Default Value: 0
+    * * Description: When 1, readers who may not know who the assignee is (anyone but the assignee and the staff of the task's organization) never read this assignment row; they see AssigneeLabel through Tasks.GetTaskAssignees instead.
+    */
+    get HideAssigneeIdentity(): boolean {
+        return this.Get('HideAssigneeIdentity');
+    }
+    set HideAssigneeIdentity(value: boolean) {
+        this.Set('HideAssigneeIdentity', value);
+    }
+
+    /**
+    * * Field Name: AssigneeLabel
+    * * Display Name: Assignee Label
+    * * SQL Data Type: nvarchar(100)
+    * * Description: What a reader who may not know the assignee sees in place of the person, for example Reviewer 2. When empty, Tasks shows the role and the assignment's position (Reviewer 2, Assignee 1).
+    */
+    get AssigneeLabel(): string | null {
+        return this.Get('AssigneeLabel');
+    }
+    set AssigneeLabel(value: string | null) {
+        this.Set('AssigneeLabel', value);
+    }
+
+    /**
     * * Field Name: Task
     * * Display Name: Task
     * * SQL Data Type: nvarchar(255)
