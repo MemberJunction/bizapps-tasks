@@ -16,6 +16,7 @@ import { TaskCheckInEntityServer } from './TaskCheckInEntityServer.js';
 import { TaskDecisionEntityServer } from './TaskDecisionEntityServer.js';
 import { TaskAssignmentEntityServer } from './TaskAssignmentEntityServer.js';
 import { TaskLinkEntityServer } from './TaskLinkEntityServer.js';
+import { TaskActivityEntityServer } from './TaskActivityEntityServer.js';
 import { TaskTimeEntryEntityServer } from './TaskTimeEntryEntityServer.js';
 import { TaskTimerEntityServer } from './TaskTimerEntityServer.js';
 import { TaskAgentRunEntityServer } from './TaskAgentRunEntityServer.js';
@@ -49,6 +50,7 @@ export { TaskEntityServer, REJECTED_STAGE_CODE, type TaskActionHookType, type Ta
 export { TaskCheckInEntityServer } from './TaskCheckInEntityServer.js';
 export { TaskDecisionEntityServer, TASK_DECISION_ENTITY } from './TaskDecisionEntityServer.js';
 export { TaskAssignmentEntityServer, TASK_ASSIGNMENT_ENTITY } from './TaskAssignmentEntityServer.js';
+export { TaskActivityEntityServer, TASK_ACTIVITY_ENTITY, ACTIVITY_AUTHOR_REFUSAL } from './TaskActivityEntityServer.js';
 export { TaskLinkEntityServer, TASK_LINK_ENTITY, WORKFLOW_STEP_ENTITY, AGENT_REQUEST_ENTITY } from './TaskLinkEntityServer.js';
 export {
     TasksBulkUpdateServerOperation,
@@ -126,6 +128,7 @@ export function LoadBizAppsTasksEntitiesServer(): void {
         TaskDecisionEntityServer,
         TaskAssignmentEntityServer,
         TaskLinkEntityServer,
+        TaskActivityEntityServer,
         TaskTimeEntryEntityServer,
         TaskTimerEntityServer,
         TaskAgentRunEntityServer,

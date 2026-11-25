@@ -16,7 +16,7 @@ import {
     ValidationResult,
     WellKnownUserSource,
 } from '@memberjunction/core';
-import { RegisterClass } from '@memberjunction/global';
+import { RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import { ActionEngineServer } from '@memberjunction/actions';
 import {
     TaskEntity,
@@ -29,6 +29,7 @@ import {
 } from '@mj-biz-apps/tasks-entities';
 import { GuidLiteral, TaskService } from '@mj-biz-apps/tasks-core';
 import { PrimaryPersonIDForUser } from './UserPeople.js';
+import { MayUpdateAcrossOrganizations, MetadataProviderOf } from './OrganizationScope.js';
 import {
     ApplyTimesheetApprovalOutcomeForTask,
     TIMESHEET_APPROVAL_TASK_TYPE_CODE,
@@ -55,6 +56,9 @@ export type TaskActionHookType =
  * OnReject/OnCancel routing even when no TaskDecision row was recorded.
  */
 export const REJECTED_STAGE_CODE = 'REJECTED';
+
+export const ORGANIZATION_CHANGE_REFUSAL = "You cannot change this task's organization: that needs permission to manage the tasks of both organizations.";
+const ORGANIZATION_CHANGE_NO_USER_REFUSAL = "A task's organization cannot be changed without a signed-in user.";
 
 /**
  * Lifecycle snapshot captured pre-save to drive post-save audit logging and action triggers.
@@ -278,6 +282,48 @@ export class TaskEntityServer extends TaskEntity {
         );
     }
 
+    /** The organization rule must run on every save. */
+    public override get DefaultSkipAsyncValidation(): boolean {
+        return false;
+    }
+
+    /**
+     * Refuses moving a saved task to another organization (or out of one) unless the caller holds an
+     * organization-wide update: an unfiltered update grant on Tasks, or Tasks Organization Manager over
+     * both the old and the new organization. Tasks Assignee's update filter is the caller's assignment,
+     * which says nothing about the organization, so without this an assignee could move their task
+     * into any organization. Fails closed when the check cannot be completed.
+     */
+    public override async ValidateAsync(): Promise<ValidationResult> {
+        const result = await super.ValidateAsync();
+        const refusal = await this.organizationChangeRefusal();
+        if (refusal) {
+            result.Success = false;
+            result.Errors.push(new ValidationErrorInfo('OrganizationID', refusal, this.OrganizationID, ValidationErrorType.Failure));
+        }
+        return result;
+    }
+
+    /** Why this task's organization change must not be saved, or null (it is not changing, or may). */
+    private async organizationChangeRefusal(): Promise<string | null> {
+        const field = this.GetFieldByName('OrganizationID');
+        const oldOrganizationID = (field?.OldValue as string | null | undefined) ?? null;
+        if (!this.IsSaved || !field?.Dirty || UUIDsEqual(oldOrganizationID, this.OrganizationID)) return null;
+        const user = this.ContextCurrentUser;
+        if (!user) return ORGANIZATION_CHANGE_NO_USER_REFUSAL;
+        try {
+            const may = await MayUpdateAcrossOrganizations(
+                { Entity: this.EntityInfo, User: user, Provider: MetadataProviderOf(this.ProviderToUse), RunViewProvider: this.RunViewProviderToUse },
+                async () => [oldOrganizationID, this.OrganizationID],
+            );
+            return may ? null : ORGANIZATION_CHANGE_REFUSAL;
+        } catch (e: unknown) {
+            const msg = e instanceof Error ? e.message : String(e);
+            LogError(`TaskEntityServer: checking the organization change of task ${this.ID} failed: ${msg}`);
+            return `The task was not saved: whether you may change its organization could not be checked (${msg}).`;
+        }
+    }
+
     /** Refuses changing a recorded creator, on top of the client-safe field rules. */
     public override Validate(): ValidationResult {
         const result = super.Validate();
@@ -303,10 +349,7 @@ export class TaskEntityServer extends TaskEntity {
         const user = this.ContextCurrentUser;
         if (this.IsSaved || this.CreatedByPersonID || !user) return;
         try {
-            const candidate = this.ProviderToUse as Partial<IMetadataProvider> | undefined;
-            const metadataProvider = typeof candidate?.EntityByID === 'function'
-                ? (candidate as IMetadataProvider)
-                : Metadata.Provider;
+            const metadataProvider = MetadataProviderOf(this.ProviderToUse);
             // The People read runs as the system user: a role confined to its own tasks (Tasks Organization
             // Manager, Tasks Assignee) holds no read on People, and the filter names only the caller's own People.
             const system = await WellKnownUserSource.Instance.GetSystemUser(metadataProvider);

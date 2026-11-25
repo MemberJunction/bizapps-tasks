@@ -10,6 +10,10 @@ const USER_ID = 'B0000000-0000-0000-0000-000000000001';
 const MY_PERSON = 'C0000000-0000-0000-0000-000000000001';
 const CEO_PERSON = 'C0000000-0000-0000-0000-000000000002';
 const OTHER_PERSON = 'C0000000-0000-0000-0000-000000000003';
+const SYSTEM_USER_ID = 'B0000000-0000-0000-0000-0000000000FF';
+const MANAGER_ROLE_ID = '90000000-0000-0000-0000-000000000001';
+const MY_ORG = '0A000000-0000-0000-0000-000000000001';
+const OTHER_ORG = '0A000000-0000-0000-0000-000000000002';
 
 /** What the fake database returns, per entity. */
 const logError = vi.hoisted(() => vi.fn());
@@ -21,14 +25,25 @@ const db = {
     userRoles: [] as Array<{ ID: string; Role: string }>,
     roles: ['Finance Admin', 'Integration'],
     failTaskLookup: false,
+    /** Whether the caller's update grant on Task Assignments is unfiltered (organization-wide). */
+    exempt: true,
+    /** Each task's organization, keyed by task ID. */
+    taskOrgs: { [TASK_ID]: MY_ORG, [OTHER_TASK_ID]: MY_ORG } as Record<string, string | null>,
+    /** The organizations the caller's person belongs to. */
+    myOrgs: [MY_ORG] as string[],
 };
 const filtersSeen: string[] = [];
+/** The user each view ran as, keyed `entity: user ID`. */
+const readsAs: string[] = [];
 
 function viewResult(entityName: string, filter: string): { Success: boolean; Results: unknown[]; ErrorMessage?: string } {
     filtersSeen.push(`${entityName}: ${filter}`);
     switch (entityName) {
         case 'MJ_BizApps_Tasks: Tasks':
-            return db.failTaskLookup ? { Success: false, Results: [], ErrorMessage: 'database unavailable' } : { Success: true, Results: [{ TypeID: TYPE_ID }] };
+            return db.failTaskLookup
+                ? { Success: false, Results: [], ErrorMessage: 'database unavailable' }
+                : { Success: true, Results: Object.keys(db.taskOrgs).filter((id) => filter.includes(id)).map((ID) => ({ ID, TypeID: TYPE_ID, OrganizationID: db.taskOrgs[ID] })) };
+        case 'MJ_BizApps_Common: Relationships': return { Success: true, Results: db.myOrgs.map((ToOrganizationID) => ({ ToOrganizationID })) };
         case 'MJ_BizApps_Tasks: Task Types': return { Success: true, Results: [{ IsApproval: db.isApproval }] };
         case 'MJ_BizApps_Common: People': return { Success: true, Results: db.people };
         case 'MJ: User Roles': return { Success: true, Results: userRolesMatching(filter) };
@@ -72,6 +87,7 @@ vi.mock('@memberjunction/core', () => {
     class BaseEntityResult { Success = true; Type = ''; Message = ''; EndedAt: Date | null = null; }
     const provider = {
         Applications: [{ Name: 'Tasks', ID: APP_ID }],
+        Roles: [{ ID: MANAGER_ROLE_ID, Name: 'Tasks Organization Manager' }],
         EntityByID: (id: string) => (id === PEOPLE_ID ? { Name: 'MJ_BizApps_Common: People', ParentChain: [] } : id === USERS_ID ? { Name: 'MJ: Users', ParentChain: [] } : null),
         EntityByName: (name: string) => (name === 'MJ: Users' ? { ID: USERS_ID } : null),
     };
@@ -85,15 +101,18 @@ vi.mock('@memberjunction/core', () => {
         BaseRemotableOperation: class {},
         BaseEntityResult,
         CompositeKey: class { constructor(public KeyValuePairs: unknown[]) {} },
+        EntityPermissionType: { Read: 'Read', Create: 'Create', Update: 'Update', Delete: 'Delete' },
         LogError: logError,
         LogStatus: vi.fn(),
         Metadata: { Provider: provider },
         RunView: class {
-            async RunView(p: { EntityName: string; ExtraFilter: string }) {
+            async RunView(p: { EntityName: string; ExtraFilter: string }, user?: { ID: string }) {
+                readsAs.push(`${p.EntityName}: ${user?.ID ?? '(none)'}`);
                 return viewResult(p.EntityName, p.ExtraFilter);
             }
         },
         UserInfo: class {},
+        WellKnownUserSource: { Instance: { GetSystemUser: async () => ({ ID: SYSTEM_USER_ID, UserRoles: [] }) } },
         ValidationResult,
         ValidationErrorInfo,
     };
@@ -107,7 +126,8 @@ vi.mock('@mj-biz-apps/tasks-entities', () => ({
         AssigneeRecordID = OTHER_PERSON;
         IsSaved = false;
         RunViewProviderToUse = {};
-        ContextCurrentUser: { ID: string } | null = { ID: USER_ID };
+        ContextCurrentUser: { ID: string; UserRoles: Array<{ RoleID: string; Role: string }> } | null = { ID: USER_ID, UserRoles: [] };
+        EntityInfo = { UserExemptFromRowLevelSecurity: (_user: unknown, type: string) => type === 'Update' && db.exempt };
         old = new Map<string, string>();
         history: Array<{ Success: boolean; Message: string }> = [];
         deleted = false;
@@ -129,7 +149,7 @@ vi.mock('@mj-biz-apps/tasks-entities', () => ({
     },
 }));
 
-const { TaskAssignmentEntityServer, SELF_ASSIGN_REFUSAL, REASSIGN_REFUSAL, REMOVE_REFUSAL } = await import('../TaskAssignmentEntityServer.js');
+const { TaskAssignmentEntityServer, SELF_ASSIGN_REFUSAL, REASSIGN_REFUSAL, REMOVE_REFUSAL, MOVE_REFUSAL } = await import('../TaskAssignmentEntityServer.js');
 type Assignment = InstanceType<typeof TaskAssignmentEntityServer> & { old: Map<string, string>; history: Array<{ Message: string }>; deleted: boolean };
 
 /** A new assignment of the approval task to `assignee`. */
@@ -160,7 +180,11 @@ describe('TaskAssignmentEntityServer', () => {
         db.roles = ['Finance Admin', 'Integration'];
         logError.mockClear();
         db.failTaskLookup = false;
+        db.exempt = true;
+        db.taskOrgs = { [TASK_ID]: MY_ORG, [OTHER_TASK_ID]: MY_ORG };
+        db.myOrgs = [MY_ORG];
         filtersSeen.length = 0;
+        readsAs.length = 0;
     });
 
     it('opts in to async validation so the rule always runs', () => {
@@ -222,6 +246,75 @@ describe('TaskAssignmentEntityServer', () => {
         expect(result.Success).toBe(false);
         expect(result.Errors[0].Message).toBe(REASSIGN_REFUSAL);
         expect(filtersSeen.some((f) => f.includes(TASK_ID) && f.includes(OTHER_TASK_ID))).toBe(true);
+    });
+
+    it('reads the tasks it checks as the system user, so row-level security cannot hide one and skip the rule', async () => {
+        db.settings.set('ApprovalReassignRoles', 'Finance Admin');
+        await saved(OTHER_PERSON).ValidateAsync();
+        expect(readsAs).toContain(`MJ_BizApps_Tasks: Tasks: ${SYSTEM_USER_ID}`);
+        expect(readsAs).toContain(`MJ_BizApps_Tasks: Task Types: ${SYSTEM_USER_ID}`);
+        expect(readsAs.filter((r) => r.startsWith('MJ_BizApps_Tasks: Tasks')).every((r) => r.endsWith(SYSTEM_USER_ID))).toBe(true);
+    });
+
+    describe('moving an assignment onto another task', () => {
+        /** A saved assignment on TASK_ID, moved to OTHER_TASK_ID, saved by a caller holding `roles`. */
+        function moved(roles: string[] = []): Assignment {
+            const a = saved();
+            a.old.set('TaskID', TASK_ID);
+            a.TaskID = OTHER_TASK_ID;
+            a.ContextCurrentUser = { ID: USER_ID, UserRoles: roles.map((Role) => ({ RoleID: Role === 'Tasks Organization Manager' ? MANAGER_ROLE_ID : 'ffffffff-0000-0000-0000-000000000000', Role })) };
+            return a;
+        }
+
+        beforeEach(() => {
+            db.isApproval = false;
+            db.exempt = false;
+        });
+
+        it('refuses a caller whose update grant is row-filtered to their own assignment (Tasks Assignee)', async () => {
+            const result = await moved(['Tasks Assignee']).ValidateAsync();
+            expect(result.Success).toBe(false);
+            expect(result.Errors[0].Message).toBe(MOVE_REFUSAL);
+        });
+
+        it('lets a caller with an unfiltered update grant move it', async () => {
+            db.exempt = true;
+            expect((await moved().ValidateAsync()).Success).toBe(true);
+        });
+
+        it('lets a Tasks Organization Manager move it between two tasks of their organization, read as the system user', async () => {
+            const result = await moved(['Tasks Assignee', 'Tasks Organization Manager']).ValidateAsync();
+            expect(result.Success).toBe(true);
+            expect(readsAs).toContain(`MJ_BizApps_Tasks: Tasks: ${SYSTEM_USER_ID}`);
+            expect(readsAs).toContain(`MJ_BizApps_Common: Relationships: ${SYSTEM_USER_ID}`);
+        });
+
+        it('refuses a Tasks Organization Manager moving it onto a task of another organization', async () => {
+            db.taskOrgs[OTHER_TASK_ID] = OTHER_ORG;
+            const result = await moved(['Tasks Assignee', 'Tasks Organization Manager']).ValidateAsync();
+            expect(result.Success).toBe(false);
+            expect(result.Errors[0].Message).toBe(MOVE_REFUSAL);
+        });
+
+        it('refuses a Tasks Organization Manager moving it onto a task of no organization, or one that does not exist', async () => {
+            db.taskOrgs[OTHER_TASK_ID] = null;
+            expect((await moved(['Tasks Organization Manager']).ValidateAsync()).Success).toBe(false);
+            delete db.taskOrgs[OTHER_TASK_ID];
+            expect((await moved(['Tasks Organization Manager']).ValidateAsync()).Success).toBe(false);
+        });
+
+        it('treats the same task ID in another case as no move', async () => {
+            const a = saved();
+            a.old.set('TaskID', TASK_ID);
+            a.TaskID = TASK_ID.toLowerCase();
+            expect((await a.ValidateAsync()).Success).toBe(true);
+        });
+
+        it('refuses a move with no signed-in user', async () => {
+            const a = moved();
+            a.ContextCurrentUser = null;
+            expect((await a.ValidateAsync()).Success).toBe(false);
+        });
     });
 
     it('lets a holder of an ApprovalReassignRoles role reassign', async () => {

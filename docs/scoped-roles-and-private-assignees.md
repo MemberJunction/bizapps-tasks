@@ -9,7 +9,7 @@ without it. Every grant on a task table carries a row filter.
 
 | Role | Tasks | Task Assignments | Comments, Activities, Check Ins | Task Links |
 |---|---|---|---|---|
-| `Tasks Assignee` | read, update: tasks assigned to them | read, update: **their own row only** | read: on their tasks, except those written by another assignee whose identity is hidden; create: on their tasks, as themselves (comments, check-ins) | read: of their tasks |
+| `Tasks Assignee` | read, update: tasks assigned to them | read, update: **their own row only** | read: on their tasks, except those written by another assignee whose identity is hidden; create: on their tasks, as themselves | read: of their tasks |
 | `Tasks Organization Manager` | create, read, update, delete: tasks of their organizations | every operation, hidden assignees included | every operation | every operation |
 | `Tasks Organization Viewer` | read: tasks of their organizations | read: those whose identity is not hidden, and their own | read: except those written by a hidden assignee | read |
 
@@ -26,6 +26,33 @@ work, not anyone's).
 
 Create and update filters are checked against the new values, so a manager cannot create a task in, or move one
 to, another organization.
+
+### What the row filters cannot decide
+
+A user's filters for one operation are OR'd together, so a user holding two of these roles passes an update on
+whichever filter is wider. The assignee filters say nothing about a task's organization or the task an assignment is
+on, so three rules are enforced by the server subclasses in `@mj-biz-apps/tasks-entities-server` instead:
+
+- **A task's organization** (`TaskEntityServer`): changing `Task.OrganizationID` of a saved task needs an
+  organization-wide update: an unfiltered update grant on Tasks, or `Tasks Organization Manager` over both the old
+  and the new organization. A `Tasks Assignee` cannot move their task anywhere.
+- **The task of an assignment** (`TaskAssignmentEntityServer`): moving an assignment onto another task needs the
+  same, over both tasks' organizations. The tasks are read as the system user, so row-level security cannot hide
+  the target (the approval-reassignment rule reads them the same way).
+- **The author of an activity** (`TaskActivityEntityServer`): for a caller whose grant on Task Activities is
+  row-filtered, a new activity's `PersonID` is the caller's person (stamped when unset), and any other person is
+  refused. Comments and check-ins pin their author in their create filters.
+
+The organization membership these read is the one the filters use (above), read as the system user.
+
+### Hidden assignees' rows
+
+The read filters withhold a hidden assignee's comments, activities and check-ins whether the assignee is a person
+or a user (`MJ: Users`): a row is theirs when its author is that person, a person bound to that user, or, for a
+check-in, that user (`AuthorUserID`) or a user bound to that person. The caller's own rows are kept. The exclusion is
+`ID NOT IN (SELECT hx.ID …)` over the primary key, which is never NULL (a filter cannot name the outer row: MJ applies
+it to the bare view, and on writes to a synthetic row), and every test of the caller inside it is a `NOT EXISTS`, so
+a NULL (a user whose People link has no record ID) can no longer empty the exclusion.
 
 ## Private assignees
 
