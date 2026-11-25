@@ -5,10 +5,17 @@
  * must cover an assignee that is a user (MJ: Users) as well as one that is a person, and must not use a
  * `NOT IN (subquery)` over a column that can be NULL: one NULL in the subquery makes `NOT IN` UNKNOWN for
  * every row, so nothing is excluded (a caller whose People link has no record ID saw every hidden row).
+ *
+ * Every filter must also pass the screen MJ runs when a role filter is saved (`ScreenRoleRowFilterText`
+ * in `@memberjunction/core-entities-server`): `SQLExpressionValidator` in the `where_clause` context with
+ * subqueries allowed and every called function allowed. It refuses UNION, EXISTS and the other set and
+ * control keywords, so `mj sync push` rolls back on any filter that uses one. That package is not a
+ * dependency of this one, so the test runs the same validator call it makes.
  */
 import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { SQLExpressionValidator } from '@memberjunction/global';
 import { describe, expect, it } from 'vitest';
 
 interface FilterRecord { fields: { Name: string; Description: string; FilterText: string } }
@@ -53,11 +60,19 @@ describe('scoped roles — hidden-assignee read filters', () => {
         if (userColumn) expect(clause).toContain(`hx.${userColumn} = TRY_CAST(ha.AssigneeRecordID AS UNIQUEIDENTIFIER)`);
     });
 
-    it.each(Object.keys(HIDDEN_FILTERS))("%s keeps the caller's own rows with NOT EXISTS tests, never a NOT IN", (name) => {
+    it.each(Object.keys(HIDDEN_FILTERS))("%s keeps the caller's own rows with COUNT(*) = 0 tests, never a NOT IN", (name) => {
         const clause = exclusion(name);
-        expect(clause).toContain("NOT EXISTS (SELECT 1 FROM [__mj].[vwUsers] mu WHERE mu.ID = TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER)");
-        expect(clause).toContain("NOT EXISTS (SELECT 1 FROM [__mj_BizAppsCommon].[vwPeople] mp WHERE mp.ID = hx.");
+        expect(clause).toMatch(/\(SELECT COUNT\(\*\) FROM \[__mj\]\.\[vwUsers\] mu WHERE mu\.ID = TRY_CAST\('\{\{UserID\}\}' AS UNIQUEIDENTIFIER\) .*?\) = 0/);
+        expect(clause).toMatch(/\(SELECT COUNT\(\*\) FROM \[__mj_BizAppsCommon\]\.\[vwPeople\] mp WHERE mp\.ID = hx\.\w+ AND mp\.LinkedUserID = TRY_CAST\('\{\{UserID\}\}' AS UNIQUEIDENTIFIER\)\) = 0/);
         if (HIDDEN_FILTERS[name].authorUserColumn) expect(clause).toContain("(hx.AuthorUserID IS NULL OR hx.AuthorUserID <> TRY_CAST('{{UserID}}' AS UNIQUEIDENTIFIER))");
+    });
+
+    it.each(FILTERS.map((f) => f.fields.Name))('%s passes the row-filter screen MJ runs on save', (name) => {
+        const text = filterText(name);
+        const calledFunctions = [...text.matchAll(/\b([A-Za-z_][A-Za-z0-9_]*)\s*\(/g)].map((m) => m[1]);
+        const screen = SQLExpressionValidator.Instance.validate(text, { context: 'where_clause', allowSubqueries: true, additionalAllowed: calledFunctions });
+        expect(screen.error ?? null).toBeNull();
+        expect(screen.valid).toBe(true);
     });
 
     it('balances the parentheses of every filter', () => {

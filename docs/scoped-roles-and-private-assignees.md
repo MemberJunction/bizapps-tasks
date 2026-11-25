@@ -51,8 +51,17 @@ The read filters withhold a hidden assignee's comments, activities and check-ins
 or a user (`MJ: Users`): a row is theirs when its author is that person, a person bound to that user, or, for a
 check-in, that user (`AuthorUserID`) or a user bound to that person. The caller's own rows are kept. The exclusion is
 `ID NOT IN (SELECT hx.ID …)` over the primary key, which is never NULL (a filter cannot name the outer row: MJ applies
-it to the bare view, and on writes to a synthetic row), and every test of the caller inside it is a `NOT EXISTS`, so
-a NULL (a user whose People link has no record ID) can no longer empty the exclusion.
+it to the bare view, and on writes to a synthetic row), and every test of the caller inside it is a
+`(SELECT COUNT(*) …) = 0`, so a NULL (a user whose People link has no record ID) can no longer empty the exclusion.
+
+### Writing these filters
+
+MJ screens a role filter's text when it is saved (`ScreenRoleRowFilterText`, through `SQLExpressionValidator`), and
+`mj sync push` rolls back on a refusal. The screen allows subqueries and function calls but refuses `UNION`,
+`INTERSECT`, `EXCEPT`, `EXISTS`, `ANY`, `ALL`, `SOME`, `IF` and `FOR`. So the filters write "the caller's person" as
+`(X IN (SELECT <the user's People link>) OR X IN (SELECT <People linked back to the user>))`, and an existence test as
+`(SELECT COUNT(*) FROM … WHERE …) > 0` (or `= 0` for its negation). `scoped-roles-rls-filters.test.ts` runs the
+same screen on every filter.
 
 ## Private assignees
 
