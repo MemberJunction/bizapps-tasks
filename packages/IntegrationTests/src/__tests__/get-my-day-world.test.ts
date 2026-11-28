@@ -239,11 +239,21 @@ describe('task-get-my-day-contract world & checks', () => {
                         (r) => r.TaskID === assignMatch[1] && r.AssigneeRecordID === assignMatch[2],
                     );
                 }
-                const depMatch = /TaskID\s*=\s*'([^']+)'\s+OR\s+DependsOnTaskID\s*=\s*'([^']+)'/i.exec(filter);
-                if (depMatch) {
+                const depAndMatch = /TaskID\s*=\s*'([^']+)'\s+AND\s+DependsOnTaskID\s*=\s*'([^']+)'/i.exec(filter);
+                const depOrMatch = /TaskID\s*=\s*'([^']+)'\s+OR\s+DependsOnTaskID\s*=\s*'([^']+)'/i.exec(filter);
+                if (depAndMatch) {
                     filtered = filtered.filter(
-                        (r) => r.TaskID === depMatch[1] || r.DependsOnTaskID === depMatch[2],
+                        (r) => r.TaskID === depAndMatch[1] && r.DependsOnTaskID === depAndMatch[2],
                     );
+                } else if (depOrMatch) {
+                    filtered = filtered.filter(
+                        (r) => r.TaskID === depOrMatch[1] || r.DependsOnTaskID === depOrMatch[2],
+                    );
+                } else if (!assignMatch) {
+                    const taskIdMatch = /^TaskID\s*=\s*'([^']+)'$/i.exec(filter);
+                    if (taskIdMatch) {
+                        filtered = filtered.filter((r) => r.TaskID === taskIdMatch[1]);
+                    }
                 }
             }
             return {
@@ -296,6 +306,13 @@ describe('task-get-my-day-contract world & checks', () => {
         expect(
             tables.get('MJ_BizApps_Tasks: Tasks')?.some((t) => t.Name === GMD_PRIVATE_TASK_NAME),
         ).toBe(true);
+
+        // Re-running LoadGetMyDayWorld must be strictly idempotent
+        const rerunState = await LoadGetMyDayWorld(ctx);
+        expect(rerunState.CreatedTaskIDs).toHaveLength(0);
+        expect(tables.get('MJ_BizApps_Tasks: Tasks')).toHaveLength(7);
+        expect(tables.get('MJ_BizApps_Tasks: Task Assignments')).toHaveLength(7);
+        expect(tables.get('MJ_BizApps_Tasks: Task Dependencies')).toHaveLength(1);
 
         const checks = IntegrationCheckRegistry.Instance.GetBundle('task-get-my-day-contract');
         for (const check of checks) {
