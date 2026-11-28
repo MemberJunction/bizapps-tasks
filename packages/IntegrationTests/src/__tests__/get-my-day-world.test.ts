@@ -3,14 +3,22 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+    BaseEntity,
     UserInfo,
     type EntityInfo,
     type IMetadataProvider,
+    type IRunViewProvider,
+    type RoleInfo,
     type RunViewParams,
+    type RunViewResult,
 } from '@memberjunction/core';
 import { ActionEngineServer } from '@memberjunction/actions';
 import { IntegrationCheckRegistry, type IntegrationCheckContext } from '@memberjunction/testing-integration/registry';
 import { TasksEngineBase } from '@mj-biz-apps/tasks-core';
+import type {
+    mjBizAppsTasksTaskRoleEntity,
+    mjBizAppsTasksTaskTypeEntity,
+} from '@mj-biz-apps/tasks-entities';
 import '../index.js';
 import {
     CleanupGetMyDayWorld,
@@ -143,119 +151,138 @@ describe('task-get-my-day-contract world & checks', () => {
         let seq = 1;
 
         const peopleEntity = { ID: 'ent-people', Name: 'MJ_BizApps_Common: People' } as EntityInfo;
-        const provider = {
-            Entities: [peopleEntity],
-            Roles: [{ ID: 'role-ui', Name: 'UI', SQLName: 'UI' }],
-            EntityByName: (name: string) => (name === 'MJ_BizApps_Common: People' ? peopleEntity : undefined),
-            RunView: async (params: RunViewParams, contextUser?: UserInfo) => {
-                const rows = tables.get(params.EntityName) ?? [];
-                const filter = params.ExtraFilter ?? '';
-                let filtered = rows;
+        const uiRole = { ID: 'role-ui', Name: 'UI', SQLName: 'UI' } as RoleInfo;
+        const getEntityObjectFn: IMetadataProvider['GetEntityObject'] = async (entityName: string) => {
+            const store = tables.get(entityName) ?? [];
+            const record: StoredRecord = { ID: '' };
+            const entityProxy = new Proxy(record as StoredRecord & {
+                NewRecord: () => boolean;
+                Load: (id: string) => Promise<boolean>;
+                Save: () => Promise<boolean>;
+                Delete: () => Promise<boolean>;
+            }, {
+                get(target, prop) {
+                    if (prop === 'NewRecord') {
+                        return () => {
+                            target.ID = `id-${seq++}`;
+                            return true;
+                        };
+                    }
+                    if (prop === 'Load') {
+                        return async (id: string) => {
+                            const found = store.find((r) => r.ID === id);
+                            if (!found) return false;
+                            Object.assign(target, found);
+                            return true;
+                        };
+                    }
+                    if (prop === 'Save') {
+                        return async () => {
+                            const idx = store.findIndex((r) => r.ID === target.ID);
+                            const copy: StoredRecord = { ...target };
+                            if (idx >= 0) store[idx] = copy;
+                            else store.push(copy);
+                            return true;
+                        };
+                    }
+                    if (prop === 'Delete') {
+                        return async () => {
+                            const idx = store.findIndex((r) => r.ID === target.ID);
+                            if (idx >= 0) store.splice(idx, 1);
+                            return true;
+                        };
+                    }
+                    return Reflect.get(target, prop);
+                },
+                set(target, prop, value) {
+                    return Reflect.set(target, prop, value);
+                },
+            });
+            return entityProxy as BaseEntity & typeof entityProxy;
+        };
 
-                // Simulate row-level security for Private tasks on non-owners
-                if (params.EntityName === 'MJ_BizApps_Tasks: Tasks' && contextUser?.LinkedEntityRecordID) {
-                    const callerPerson = contextUser.LinkedEntityRecordID;
+        const runViewFn: IRunViewProvider['RunView'] = async <T = StoredRecord>(
+            params: RunViewParams,
+            contextUser?: UserInfo,
+        ): Promise<RunViewResult<T>> => {
+            const entityKey = params.EntityName ?? '';
+            const rows = tables.get(entityKey) ?? [];
+            const filter = typeof params.ExtraFilter === 'string' ? params.ExtraFilter : '';
+            let filtered = rows;
+
+            // Simulate row-level security for Private tasks on non-owners
+            if (entityKey === 'MJ_BizApps_Tasks: Tasks' && contextUser?.LinkedEntityRecordID) {
+                const callerPerson = contextUser.LinkedEntityRecordID;
+                filtered = filtered.filter(
+                    (r) => r.Visibility !== 'Private' || r.CreatedByPersonID === callerPerson,
+                );
+            }
+
+            const singleIdMatch = /^ID\s*=\s*'([^']+)'$/i.exec(filter);
+            if (singleIdMatch) {
+                filtered = filtered.filter((r) => r.ID === singleIdMatch[1]);
+            } else if (/^ID\s+IN\s*\(/i.test(filter)) {
+                const ids = Array.from(filter.matchAll(/'([^']+)'/g), (m) => m[1]);
+                filtered = filtered.filter((r) => ids.includes(r.ID));
+            } else {
+                const nameMatch = /^Name\s*=\s*'([^']+)'$/i.exec(filter);
+                if (nameMatch) {
+                    filtered = filtered.filter((r) => r.Name === nameMatch[1]);
+                }
+                const opKeyMatch = /^OperationKey\s*=\s*'([^']+)'$/i.exec(filter);
+                if (opKeyMatch) {
+                    filtered = filtered.filter((r) => r.OperationKey === opKeyMatch[1]);
+                }
+                const assignMatch = /TaskID\s*=\s*'([^']+)'.*AssigneeRecordID\s*=\s*'([^']+)'/i.exec(filter);
+                if (assignMatch) {
                     filtered = filtered.filter(
-                        (r) => r.Visibility !== 'Private' || r.CreatedByPersonID === callerPerson,
+                        (r) => r.TaskID === assignMatch[1] && r.AssigneeRecordID === assignMatch[2],
                     );
                 }
-
-                const singleIdMatch = /^ID\s*=\s*'([^']+)'$/i.exec(filter);
-                if (singleIdMatch) {
-                    filtered = filtered.filter((r) => r.ID === singleIdMatch[1]);
-                } else if (/^ID\s+IN\s*\(/i.test(filter)) {
-                    const ids = Array.from(filter.matchAll(/'([^']+)'/g)).map((m) => m[1]);
-                    filtered = filtered.filter((r) => ids.includes(r.ID));
-                } else {
-                    const nameMatch = /^Name\s*=\s*'([^']+)'$/i.exec(filter);
-                    if (nameMatch) {
-                        filtered = filtered.filter((r) => r.Name === nameMatch[1]);
-                    }
-                    const opKeyMatch = /^OperationKey\s*=\s*'([^']+)'$/i.exec(filter);
-                    if (opKeyMatch) {
-                        filtered = filtered.filter((r) => r.OperationKey === opKeyMatch[1]);
-                    }
-                    const assignMatch = /TaskID\s*=\s*'([^']+)'.*AssigneeRecordID\s*=\s*'([^']+)'/i.exec(filter);
-                    if (assignMatch) {
-                        filtered = filtered.filter(
-                            (r) => r.TaskID === assignMatch[1] && r.AssigneeRecordID === assignMatch[2],
-                        );
-                    }
-                    const depMatch = /TaskID\s*=\s*'([^']+)'\s+OR\s+DependsOnTaskID\s*=\s*'([^']+)'/i.exec(filter);
-                    if (depMatch) {
-                        filtered = filtered.filter(
-                            (r) => r.TaskID === depMatch[1] || r.DependsOnTaskID === depMatch[2],
-                        );
-                    }
+                const depMatch = /TaskID\s*=\s*'([^']+)'\s+OR\s+DependsOnTaskID\s*=\s*'([^']+)'/i.exec(filter);
+                if (depMatch) {
+                    filtered = filtered.filter(
+                        (r) => r.TaskID === depMatch[1] || r.DependsOnTaskID === depMatch[2],
+                    );
                 }
-                return { Success: true, Results: filtered };
-            },
-            GetEntityObject: async (entityName: string) => {
-                const store = tables.get(entityName) ?? [];
-                const record: StoredRecord = { ID: '' };
-                const entityProxy = new Proxy(record as StoredRecord & {
-                    NewRecord: () => void;
-                    Load: (id: string) => Promise<boolean>;
-                    Save: () => Promise<boolean>;
-                    Delete: () => Promise<boolean>;
-                }, {
-                    get(target, prop) {
-                        if (prop === 'NewRecord') {
-                            return () => {
-                                target.ID = `id-${seq++}`;
-                            };
-                        }
-                        if (prop === 'Load') {
-                            return async (id: string) => {
-                                const found = store.find((r) => r.ID === id);
-                                if (!found) return false;
-                                Object.assign(target, found);
-                                return true;
-                            };
-                        }
-                        if (prop === 'Save') {
-                            return async () => {
-                                const idx = store.findIndex((r) => r.ID === target.ID);
-                                const copy = { ...target };
-                                if (idx >= 0) store[idx] = copy;
-                                else store.push(copy);
-                                return true;
-                            };
-                        }
-                        if (prop === 'Delete') {
-                            return async () => {
-                                const idx = store.findIndex((r) => r.ID === target.ID);
-                                if (idx >= 0) store.splice(idx, 1);
-                                return true;
-                            };
-                        }
-                        return Reflect.get(target, prop);
-                    },
-                    set(target, prop, value) {
-                        return Reflect.set(target, prop, value);
-                    },
-                });
-                return entityProxy;
-            },
-        } as unknown as IMetadataProvider;
+            }
+            return {
+                Success: true,
+                Results: filtered as T[],
+                UserView: null,
+                RowCount: filtered.length,
+                TotalRowCount: filtered.length,
+                ExecutionTime: 0,
+                ErrorMessage: '',
+            } as RunViewResult<T>;
+        };
 
-        vi.spyOn(TasksEngineBase, 'Instance', 'get').mockReturnValue({
-            Config: async () => undefined,
-            TaskTypes: [{ ID: 'type-approval', Name: 'Approval Request' }],
-            TaskRoles: [{ ID: 'role-primary', Name: 'Primary' }],
-        } as unknown as TasksEngineBase);
+        const providerPartial: Partial<IMetadataProvider & IRunViewProvider> = {
+            Entities: [peopleEntity],
+            Roles: [uiRole],
+            EntityByName: (name: string) => (name === 'MJ_BizApps_Common: People' ? peopleEntity : undefined),
+            RunView: runViewFn,
+            GetEntityObject: getEntityObjectFn,
+        };
+        const provider = providerPartial as IMetadataProvider;
 
-        vi.spyOn(ActionEngineServer, 'Instance', 'get').mockReturnValue({
-            Config: async () => undefined,
-            Actions: [],
-        } as unknown as ActionEngineServer);
+        vi.spyOn(TasksEngineBase.Instance, 'Config').mockResolvedValue(undefined);
+        vi.spyOn(TasksEngineBase.Instance, 'TaskTypes', 'get').mockReturnValue([
+            { ID: 'type-approval', Name: 'Approval Request' } as mjBizAppsTasksTaskTypeEntity,
+        ]);
+        vi.spyOn(TasksEngineBase.Instance, 'TaskRoles', 'get').mockReturnValue([
+            { ID: 'role-primary', Name: 'Primary' } as mjBizAppsTasksTaskRoleEntity,
+        ]);
+
+        vi.spyOn(ActionEngineServer.Instance, 'Config').mockResolvedValue(undefined);
+        vi.spyOn(ActionEngineServer.Instance, 'Actions', 'get').mockReturnValue([]);
 
         const ctx: IntegrationCheckContext = {
             User: new UserInfo(provider, { ID: 'user-owner', Name: 'Owner', Type: 'Owner', IsActive: true }),
             Provider: provider,
             Pool: null,
             Schema: '__mj',
-            Storage: undefined,
+            Storage: {} as IntegrationCheckContext['Storage'],
         };
 
         const lifecycle = IntegrationCheckRegistry.Instance.GetLifecycle('task-get-my-day-contract');
