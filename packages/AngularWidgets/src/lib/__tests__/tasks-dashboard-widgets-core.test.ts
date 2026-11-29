@@ -345,6 +345,129 @@ describe('Tasks Dashboard Widgets Core (Slice 1)', () => {
             expect(thrownSnap.error).toBe('Network offline');
             expect(routeOperationSpy).toHaveBeenCalledTimes(2);
         });
+
+        it('isolates per-key epochs so refresh(true) on one QueryInput never drops another concurrent key', async () => {
+            const inputA: TasksGetMyDayInput = { OrganizationID: 'org-alpha' };
+            const inputB: TasksGetMyDayInput = { OrganizationID: 'org-beta' };
+
+            const deferredA1 = createDeferred<RemoteOpResult<TasksGetMyDayOutput>>();
+            const deferredA2 = createDeferred<RemoteOpResult<TasksGetMyDayOutput>>();
+            const deferredB = createDeferred<RemoteOpResult<TasksGetMyDayOutput>>();
+
+            let alphaCalls = 0;
+            const executor = vi.fn<
+                [TasksGetMyDayInput],
+                Promise<RemoteOpResult<TasksGetMyDayOutput>>
+            >((input) => {
+                if (input.OrganizationID === 'org-alpha') {
+                    alphaCalls += 1;
+                    return alphaCalls === 1 ? deferredA1.promise : deferredA2.promise;
+                }
+                return deferredB.promise;
+            });
+            dataService.setExecutor(executor);
+
+            const publishedB: string[] = [];
+            const subB = dataService.watch(inputB).subscribe((snap) => {
+                publishedB.push(`${snap.status}:${snap.data?.AsOfIso ?? 'null'}`);
+            });
+
+            const pA1 = dataService.load(inputA);
+            const pB = dataService.load(inputB);
+
+            // Force refresh only on inputA while inputB is still in-flight
+            const pA2 = dataService.refresh(true, inputA);
+
+            const payloadB = makeSampleMyDayOutput({ AsOfIso: '2026-11-29T11:00:00.000Z' });
+            const payloadA1Stale = makeSampleMyDayOutput({ AsOfIso: '2026-11-29T09:00:00.000Z' });
+            const payloadA2Fresh = makeSampleMyDayOutput({ AsOfIso: '2026-11-29T12:00:00.000Z' });
+
+            // Resolve inputB first — must cache and publish normally despite inputA's force refresh
+            deferredB.resolve({ Success: true, ResultCode: 'SUCCESS', Output: payloadB });
+            const snapB = await pB;
+            expect(snapB.status).toBe('loaded');
+            expect(snapB.data?.AsOfIso).toBe('2026-11-29T11:00:00.000Z');
+            expect(dataService.getSnapshot(inputB).status).toBe('loaded');
+            expect(dataService.getSnapshot(inputB).data?.AsOfIso).toBe('2026-11-29T11:00:00.000Z');
+            expect(publishedB).toContain('loaded:2026-11-29T11:00:00.000Z');
+
+            // Subsequent load(inputB) must be served from warm TTL cache (0 extra RPCs)
+            const cachedB = await dataService.load(inputB);
+            expect(cachedB.isFromCache).toBe(true);
+            expect(cachedB.data?.AsOfIso).toBe('2026-11-29T11:00:00.000Z');
+            expect(executor).toHaveBeenCalledTimes(3);
+
+            // Fresh A2 resolves before stale A1, then stale A1 resolves — stale A1 must NOT overwrite A2
+            deferredA2.resolve({ Success: true, ResultCode: 'SUCCESS', Output: payloadA2Fresh });
+            const snapA2 = await pA2;
+            expect(snapA2.data?.AsOfIso).toBe('2026-11-29T12:00:00.000Z');
+
+            deferredA1.resolve({ Success: true, ResultCode: 'SUCCESS', Output: payloadA1Stale });
+            await pA1;
+            expect(dataService.getSnapshot(inputA).data?.AsOfIso).toBe('2026-11-29T12:00:00.000Z');
+
+            const cachedA = await dataService.load(inputA);
+            expect(cachedA.isFromCache).toBe(true);
+            expect(cachedA.data?.AsOfIso).toBe('2026-11-29T12:00:00.000Z');
+            expect(executor).toHaveBeenCalledTimes(3);
+
+            subB.unsubscribe();
+        });
+
+        it('isolates per-key epochs so invalidate(input) drops only that key and lets concurrent keys cache and publish', async () => {
+            const inputA: TasksGetMyDayInput = { HorizonDays: 3 };
+            const inputB: TasksGetMyDayInput = { HorizonDays: 14 };
+
+            const deferredA1 = createDeferred<RemoteOpResult<TasksGetMyDayOutput>>();
+            const deferredA2 = createDeferred<RemoteOpResult<TasksGetMyDayOutput>>();
+            const deferredB = createDeferred<RemoteOpResult<TasksGetMyDayOutput>>();
+
+            let aCalls = 0;
+            const executor = vi.fn<
+                [TasksGetMyDayInput],
+                Promise<RemoteOpResult<TasksGetMyDayOutput>>
+            >((input) => {
+                if (input.HorizonDays === 3) {
+                    aCalls += 1;
+                    return aCalls === 1 ? deferredA1.promise : deferredA2.promise;
+                }
+                return deferredB.promise;
+            });
+            dataService.setExecutor(executor);
+
+            const pA1 = dataService.load(inputA);
+            const pB = dataService.load(inputB);
+
+            // Invalidate only inputA while both are in-flight
+            dataService.invalidate(inputA);
+
+            const payloadAStale = makeSampleMyDayOutput({ AsOfIso: '2026-11-29T08:00:00.000Z' });
+            const payloadB = makeSampleMyDayOutput({ AsOfIso: '2026-11-29T13:00:00.000Z' });
+            const payloadAFresh = makeSampleMyDayOutput({ AsOfIso: '2026-11-29T14:00:00.000Z' });
+
+            deferredA1.resolve({ Success: true, ResultCode: 'SUCCESS', Output: payloadAStale });
+            deferredB.resolve({ Success: true, ResultCode: 'SUCCESS', Output: payloadB });
+            await Promise.all([pA1, pB]);
+
+            // inputA was invalidated -> stale response must NOT be published or cached
+            expect(dataService.getSnapshot(inputA).status).toBe('loading');
+            expect(dataService.getSnapshot(inputA).data).toBeNull();
+
+            // inputB was NOT invalidated -> response MUST be published and cached
+            expect(dataService.getSnapshot(inputB).status).toBe('loaded');
+            expect(dataService.getSnapshot(inputB).data?.AsOfIso).toBe('2026-11-29T13:00:00.000Z');
+            const cachedB = await dataService.load(inputB);
+            expect(cachedB.isFromCache).toBe(true);
+            expect(cachedB.data?.AsOfIso).toBe('2026-11-29T13:00:00.000Z');
+
+            // Loading inputA again triggers a fresh remote call and populates its cache
+            const pA2 = dataService.load(inputA);
+            deferredA2.resolve({ Success: true, ResultCode: 'SUCCESS', Output: payloadAFresh });
+            const snapA2 = await pA2;
+            expect(snapA2.status).toBe('loaded');
+            expect(snapA2.data?.AsOfIso).toBe('2026-11-29T14:00:00.000Z');
+            expect(executor).toHaveBeenCalledTimes(3);
+        });
     });
 
     describe('TaskApprovalsWaitingWidgetComponent (S1-AC-2)', () => {

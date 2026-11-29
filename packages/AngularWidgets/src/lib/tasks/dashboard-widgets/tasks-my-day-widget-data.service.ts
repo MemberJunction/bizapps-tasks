@@ -148,7 +148,8 @@ export class TasksMyDayWidgetDataService extends BaseSingleton<TasksMyDayWidgetD
     private _customExecutor!: TasksMyDayRemoteExecutor | null;
     private _providerOverride!: IMetadataProvider | TasksMyDayRemoteProvider | null;
     private _clock!: () => number;
-    private _epoch!: number;
+    private _globalEpoch!: number;
+    private _keyEpochs!: Map<string, number>;
 
     public constructor() {
         super();
@@ -176,7 +177,8 @@ export class TasksMyDayWidgetDataService extends BaseSingleton<TasksMyDayWidgetD
         this._customExecutor = null;
         this._providerOverride = null;
         this._clock = () => Date.now();
-        this._epoch = 0;
+        this._globalEpoch = 0;
+        this._keyEpochs = new Map();
     }
 
     /** Stream of the most recently updated snapshot across any watched input key. */
@@ -231,7 +233,8 @@ export class TasksMyDayWidgetDataService extends BaseSingleton<TasksMyDayWidgetD
         this._providerOverride = null;
         this._ttlMs = TASKS_MY_DAY_DEFAULT_TTL_MS;
         this._clock = () => Date.now();
-        this._epoch += 1;
+        this._globalEpoch += 1;
+        this._keyEpochs.clear();
 
         for (const [key, subject] of this._snapshots.entries()) {
             const current = subject.value;
@@ -313,10 +316,11 @@ export class TasksMyDayWidgetDataService extends BaseSingleton<TasksMyDayWidgetD
         } else {
             this._cache.delete(key);
             this._inFlight.delete(key);
-            this._epoch += 1;
+            this.bumpKeyEpoch(key);
         }
 
-        const requestEpoch = this._epoch;
+        const requestGlobalEpoch = this._globalEpoch;
+        const requestKeyEpoch = this.getKeyEpoch(key);
         const previous = subject.value;
         const loadingSnapshot: TasksMyDayWidgetSnapshot = {
             status: 'loading',
@@ -330,7 +334,13 @@ export class TasksMyDayWidgetDataService extends BaseSingleton<TasksMyDayWidgetD
         };
         this.publishSnapshot(subject, loadingSnapshot);
 
-        const fetchPromise = this.executeFetch(normalized, key, subject, requestEpoch);
+        const fetchPromise = this.executeFetch(
+            normalized,
+            key,
+            subject,
+            requestGlobalEpoch,
+            requestKeyEpoch,
+        );
         this._inFlight.set(key, fetchPromise);
 
         try {
@@ -360,22 +370,46 @@ export class TasksMyDayWidgetDataService extends BaseSingleton<TasksMyDayWidgetD
      * for a specific `input` or across all keys when `input` is omitted.
      */
     public invalidate(input?: TasksGetMyDayInput | null): void {
-        this._epoch += 1;
         if (input !== undefined && input !== null) {
             const key = BuildTasksMyDayCacheKey(input);
+            this.bumpKeyEpoch(key);
             this._cache.delete(key);
             this._inFlight.delete(key);
             return;
         }
+        this._globalEpoch += 1;
+        this._keyEpochs.clear();
         this._cache.clear();
         this._inFlight.clear();
+    }
+
+    private getKeyEpoch(key: string): number {
+        return this._keyEpochs.get(key) ?? 0;
+    }
+
+    private bumpKeyEpoch(key: string): number {
+        const next = this.getKeyEpoch(key) + 1;
+        this._keyEpochs.set(key, next);
+        return next;
+    }
+
+    private isRequestCurrent(
+        key: string,
+        requestGlobalEpoch: number,
+        requestKeyEpoch: number,
+    ): boolean {
+        return (
+            this._globalEpoch === requestGlobalEpoch &&
+            this.getKeyEpoch(key) === requestKeyEpoch
+        );
     }
 
     private async executeFetch(
         normalized: TasksGetMyDayInput,
         key: string,
         subject: BehaviorSubject<TasksMyDayWidgetSnapshot>,
-        requestEpoch: number,
+        requestGlobalEpoch: number,
+        requestKeyEpoch: number,
     ): Promise<TasksMyDayWidgetSnapshot> {
         const previous = subject.value;
         try {
@@ -394,14 +428,15 @@ export class TasksMyDayWidgetDataService extends BaseSingleton<TasksMyDayWidgetD
                     input: normalized,
                     isFromCache: false,
                 };
-                if (this._epoch === requestEpoch) {
+                if (this.isRequestCurrent(key, requestGlobalEpoch, requestKeyEpoch)) {
                     this.publishSnapshot(subject, errorSnapshot);
                 }
                 return errorSnapshot;
             }
 
             const fetchedAt = this._clock();
-            if (this._epoch === requestEpoch) {
+            const isCurrent = this.isRequestCurrent(key, requestGlobalEpoch, requestKeyEpoch);
+            if (isCurrent) {
                 this._cache.set(key, {
                     data: result.Output,
                     fetchedAt,
@@ -418,7 +453,7 @@ export class TasksMyDayWidgetDataService extends BaseSingleton<TasksMyDayWidgetD
                 input: normalized,
                 isFromCache: false,
             };
-            if (this._epoch === requestEpoch) {
+            if (isCurrent) {
                 this.publishSnapshot(subject, loadedSnapshot);
             }
             return loadedSnapshot;
@@ -434,7 +469,7 @@ export class TasksMyDayWidgetDataService extends BaseSingleton<TasksMyDayWidgetD
                 input: normalized,
                 isFromCache: false,
             };
-            if (this._epoch === requestEpoch) {
+            if (this.isRequestCurrent(key, requestGlobalEpoch, requestKeyEpoch)) {
                 this.publishSnapshot(subject, errorSnapshot);
             }
             return errorSnapshot;
