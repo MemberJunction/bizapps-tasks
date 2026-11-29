@@ -154,6 +154,7 @@ describe('@mj-biz-apps/tasks-entities-server', () => {
         expect(mod.ApplyTimesheetApprovalOutcomeForTask).toBeTypeOf('function');
         expect(mod.MeetingEntityServer).toBeDefined();
         expect(mod.MeetingSeriesEntityServer).toBeDefined();
+        expect(mod.TasksGetMyDayServerOperation).toBeDefined();
     }, 15_000);
 
     it('does not re-export TasksSettings from @mj-biz-apps/tasks-core (Rule 5)', async () => {
