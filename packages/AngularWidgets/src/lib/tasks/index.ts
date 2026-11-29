@@ -17,6 +17,10 @@ export * from './dashboard-widgets/index';
 
 import { LoadTasksDashboardWidgets } from './dashboard-widgets/index';
 
+/**
+ * Tree-shaking anchor retaining all BizApps Tasks widgets and all four
+ * `@RegisterClass`-registered dashboard widgets (`TASK_DASHBOARD_WIDGET_REGISTRY`).
+ */
 export function LoadTasksWidgets(): void {
     LoadTasksDashboardWidgets();
 }

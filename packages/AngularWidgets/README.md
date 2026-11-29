@@ -39,3 +39,20 @@ Standalone, Router-free, `@memberjunction/ng-shared`-free task UI primitives sty
 | `TaskCommandPaletteComponent` | `<mjt-command-palette>` | `⌘J` keyboard quick-jump palette built on `<mj-dialog>` |
 | `TaskMobileMilestoneStackComponent` | `<mjt-mobile-milestone-stack>` | Chronological mobile milestone cards replacing wide Gantt charts on phones |
 | `ConnectedTasksWidgetComponent` | `<mjt-connected-tasks>` | Embeddable task list widget for attaching tasks to any MJ entity form |
+
+## Dashboard Widgets (`src/lib/tasks/dashboard-widgets`)
+
+Surface-agnostic, Explorer-free, Router-free L1/L2 dashboard widgets designed for Home, Dashboard, Tray, Companion, and Desktop Widget surfaces. All four widgets are registered via `@RegisterClass(TaskDashboardWidgetBase, ...)` and retained against tree-shaking by calling `LoadTasksWidgets()` (or `LoadTasksDashboardWidgets()`).
+
+| Widget | Selector | Registry Key (`ClassFactory`) | Purpose |
+|---|---|---|---|
+| `TaskApprovalsWaitingWidgetComponent` | `<mjt-approvals-waiting-widget>` | `BizAppsTasks.ApprovalsWaitingWidget` | Pending approval tasks (`ApprovalsWaitingOnMe`) with requester/due metadata and upward `approve`, `reject`, `open`, and `recordOpenRequested` intents |
+| `TaskMyDayWidgetComponent` | `<mjt-my-day-widget>` | `BizAppsTasks.MyDayWidget` | Collapsible **Overdue**, **Due today**, and **Upcoming** personal task buckets with server-aligned counts and priority pills |
+| `TaskUrgencyStripWidgetComponent` | `<mjt-urgency-strip-widget>` | `BizAppsTasks.UrgencyStripWidget` | Five `UrgencyCounts` pills (`Overdue`, `DueToday`, `ApprovalsWaiting`, `WaitingOnOthers`, `Upcoming`) emitting typed `'filter'` or `'navigate'` `actionRequested` intents |
+| `TaskQuickAddWidgetComponent` | `<mjt-quick-add-widget>` | `BizAppsTasks.QuickAddWidget` | Keyboard-first task capture (title, `today` / `tomorrow` / `next-week` due bucket, priority, `Enter` submission), `-webkit-app-region: no-drag` desktop safety, optional pluggable `CreateHandler`, and cache invalidation |
+
+### Discovery Registry & Single-Read Deduplication
+
+- **`TASK_DASHBOARD_WIDGET_REGISTRY`**: Exports typed metadata (`owningApp: 'BizAppsTasks'`, `category: 'Tasks'`, `supportedSizes`, `supportedSurfaces`, `remoteOperationKey: 'BizAppsTasks.GetMyDay'`, and `widgetClass`) for all four dashboard widgets, alongside lookup helpers (`GetTaskDashboardWidgetEntry`, `GetTaskDashboardWidgetsForSurface`, `GetTaskDashboardWidgetsForSize`).
+- **`TasksMyDayWidgetDataService`**: Shared `@Injectable({ providedIn: 'root' })` + `BaseSingleton` briefing data service that coalesces concurrent `BizAppsTasks.GetMyDay` calls into a single remote invocation per normalized `TasksGetMyDayInput` key and serves warm in-memory TTL snapshots (`30_000 ms` default, zero browser Web Storage).
+- **Quick add cohesion**: When `TaskQuickAddWidgetComponent` succeeds via its optional `CreateHandler`, it calls `TasksMyDayWidgetDataService.invalidate()` and refreshes active briefings so sibling `My day`, `Urgency strip`, and `Approvals waiting on me` widgets immediately reflect the new task.
