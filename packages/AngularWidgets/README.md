@@ -46,15 +46,20 @@ Surface-agnostic, Explorer-free, Router-free L1/L2 dashboard widgets designed fo
 
 | Widget | Selector | Registry Key (`ClassFactory`) | Primitives & Purpose |
 |---|---|---|---|
-| `TaskApprovalsWaitingWidgetComponent` | `<mjt-approvals-waiting-widget>` | `BizAppsTasks.ApprovalsWaitingWidget` | Pending approval tasks (`ApprovalsWaitingOnMe`) with requester/due metadata and upward `approve`, `reject`, `open`, and `recordOpenRequested` intents |
+| `TaskApprovalsWaitingWidgetComponent` | `<mjt-approvals-waiting-widget>` | `BizAppsTasks.ApprovalsWaitingWidget` | Composes `<mj-card>` (`[mjCardHeader]`/`[mjCardBody]`), `<mj-row>` (`[mjRowLeading]`/`[mjRowContent]`/`[mjRowTrailing]`), and `<mj-badge>` from `@memberjunction/ui-primitives-core/angular` to render pending approval tasks (`ApprovalsWaitingOnMe`) with requester/due metadata and upward `approve`, `reject`, `open`, and `recordOpenRequested` intents |
 | `TaskMyDayWidgetComponent` | `<mjt-my-day-widget>` | `BizAppsTasks.MyDayWidget` | Composes `<mj-card>` (`[mjCardHeader]`/`[mjCardBody]`), `<mj-row>` (`[mjRowLeading]`/`[mjRowContent]`/`[mjRowTrailing]`), and `<mj-badge>` from `@memberjunction/ui-primitives-core/angular` to render collapsible **Overdue**, **Due today**, and **Upcoming** personal task buckets with server-aligned counts and priority badges |
 | `TaskUrgencyStripWidgetComponent` | `<mjt-urgency-strip-widget>` | `BizAppsTasks.UrgencyStripWidget` | Composes `<mj-surface>` (`[mjSurfaceHeader]`/`[mjSurfaceBody]`), `<mj-stat-tile>`, and `<mj-badge>` from `@memberjunction/ui-primitives-core/angular` to render five `UrgencyCounts` tiles (`Overdue`, `DueToday`, `ApprovalsWaiting`, `WaitingOnOthers`, `Upcoming`) emitting typed `'filter'` or `'navigate'` `actionRequested` intents |
-| `TaskQuickAddWidgetComponent` | `<mjt-quick-add-widget>` | `BizAppsTasks.QuickAddWidget` | Keyboard-first task capture (title, `today` / `tomorrow` / `next-week` due bucket, priority, `Enter` submission), `-webkit-app-region: no-drag` desktop safety, optional pluggable `CreateHandler`, and cache invalidation |
+| `TaskQuickAddWidgetComponent` | `<mjt-quick-add-widget>` | `BizAppsTasks.QuickAddWidget` | Composes `<mj-card>` (`[mjCardHeader]`/`[mjCardBody]`), `<mj-badge>`, and `<mj-icon>` from `@memberjunction/ui-primitives-core/angular` for keyboard-first task capture (title, `today` / `tomorrow` / `next-week` due bucket, priority badges, `Enter` submission), `-webkit-app-region: no-drag` desktop safety, optional pluggable `CreateHandler`, and cache invalidation |
 
 ### Shared UI Primitives Integration
 
-- `@mj-biz-apps/tasks-ng-widgets` declares `"@memberjunction/ui-primitives-core": "^6.3.0-edge.2"` in `peerDependencies` (and `"6.3.0-edge.2"` in `devDependencies`).
-- `TaskUrgencyStripWidgetComponent` and `TaskMyDayWidgetComponent` import standalone Angular primitives directly from `@memberjunction/ui-primitives-core/angular` (`MJSurfaceComponent`, `MJStatTileComponent`, `MJCardComponent`, `MJRowComponent`, `MJBadgeComponent`, and their named slot directives) without re-exporting them from `@mj-biz-apps/tasks-ng-widgets`.
+- **Required Peer Dependency**: `@mj-biz-apps/tasks-ng-widgets` declares `"@memberjunction/ui-primitives-core": "^6.3.0-edge.2"` in `peerDependencies` (and `"6.3.0-edge.2"` in `devDependencies`). Host applications must install `@memberjunction/ui-primitives-core` and include its token/primitive stylesheets.
+- **Direct Composition Across All Four Tasks Home Widgets**: All four dashboard widgets import standalone Angular primitives directly from `@memberjunction/ui-primitives-core/angular` without re-exporting them from `@mj-biz-apps/tasks-ng-widgets`:
+  - `TaskUrgencyStripWidgetComponent`: `MJSurfaceComponent`, `MJSurfaceHeaderDirective`, `MJSurfaceBodyDirective`, `MJStatTileComponent`, `MJBadgeComponent`
+  - `TaskMyDayWidgetComponent`: `MJCardComponent`, `MJCardHeaderDirective`, `MJCardBodyDirective`, `MJRowComponent`, `MJRowLeadingDirective`, `MJRowContentDirective`, `MJRowTrailingDirective`, `MJBadgeComponent`
+  - `TaskQuickAddWidgetComponent`: `MJCardComponent`, `MJCardHeaderDirective`, `MJCardBodyDirective`, `MJBadgeComponent`, `MJIconComponent`
+  - `TaskApprovalsWaitingWidgetComponent`: `MJCardComponent`, `MJCardHeaderDirective`, `MJCardBodyDirective`, `MJRowComponent`, `MJRowLeadingDirective`, `MJRowContentDirective`, `MJRowTrailingDirective`, `MJBadgeComponent`
+- **Token-Driven CSS Contract**: Redundant hand-rolled card shell (`.mjt-dw-shell`) and priority badge CSS rules were removed from `TASK_DASHBOARD_WIDGET_BASE_CSS` in `task-widget-contract.ts` so `<mj-card>`, `<mj-surface>`, `<mj-row>`, `<mj-badge>`, and `<mj-icon>` apply `@layer primitives` `--mj-*` token styling without unlayered specificity overrides.
 
 ### Discovery Registry & Single-Read Deduplication
 
