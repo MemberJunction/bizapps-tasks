@@ -27,6 +27,15 @@ describe('Tasks Integration Test Bundles', () => {
         expect(bundleNames).toContain('task-cos-live');
         expect(bundleNames).toContain('project-risk-assessments');
         expect(bundleNames).toContain('artifact-convergence');
+        expect(bundleNames).toContain('task-get-my-day-contract');
+
+        const gmdChecks = IntegrationCheckRegistry.Instance.GetBundle('task-get-my-day-contract');
+        expect(gmdChecks.map((c) => c.Id)).toEqual([
+            'task-get-my-day-contract.GMD1',
+            'task-get-my-day-contract.GMD2',
+            'task-get-my-day-contract.GMD3',
+            'task-get-my-day-contract.GMD4',
+        ]);
 
         const acvChecks = IntegrationCheckRegistry.Instance.GetBundle('artifact-convergence');
         expect(acvChecks.map((c) => c.Id)).toEqual([

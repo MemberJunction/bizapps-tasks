@@ -723,6 +723,10 @@ async function upsertCompany(
     return company.ID;
 }
 
+type OrganizationWithMirror = mjBizAppsCommonOrganizationEntity & {
+    LinkedCompanyID?: string | null;
+};
+
 async function upsertOrganization(
     ctx: IntegrationCheckContext,
     def: { Name: string; Description: string; LinkedCompanyID: string | null },
@@ -731,7 +735,7 @@ async function upsertOrganization(
         ? `Name = '${Quote(def.Name)}' OR LinkedCompanyID = '${Quote(def.LinkedCompanyID)}'`
         : `Name = '${Quote(def.Name)}'`;
     const existing = await FindId(ctx, ORGANIZATION_ENTITY, filter);
-    const org = await ctx.Provider.GetEntityObject<mjBizAppsCommonOrganizationEntity>(ORGANIZATION_ENTITY, ctx.User);
+    const org = await ctx.Provider.GetEntityObject<OrganizationWithMirror>(ORGANIZATION_ENTITY, ctx.User);
     if (existing) {
         await org.Load(existing);
     } else {

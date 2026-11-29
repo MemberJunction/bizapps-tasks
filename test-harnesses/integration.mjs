@@ -45,6 +45,7 @@ const ALL_BUNDLES = [
     'task-cos-live',
     'project-risk-assessments',
     'artifact-convergence',
+    'task-get-my-day-contract',
 ];
 
 const args = process.argv.slice(2);
