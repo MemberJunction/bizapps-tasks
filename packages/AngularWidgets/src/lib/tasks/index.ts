@@ -13,5 +13,10 @@ export * from './task-connected-tasks.component';
 export * from './task-command-palette.component';
 export * from './task-wbs-summary-strip.component';
 export * from './task-wbs-tree.component';
+export * from './dashboard-widgets/index';
 
-export function LoadTasksWidgets(): void {}
+import { LoadTasksDashboardWidgets } from './dashboard-widgets/index';
+
+export function LoadTasksWidgets(): void {
+    LoadTasksDashboardWidgets();
+}
