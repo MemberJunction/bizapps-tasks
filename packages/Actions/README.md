@@ -4,6 +4,9 @@ Server-side MemberJunction Action implementations (`BaseAction` subclasses) for 
 
 ## Actions
 
+- `GetMyTasksBriefingAction` (`@RegisterClass(BaseAction, 'GetMyTasksBriefingAction')`)
+  - Chief of Staff briefing contributor (`Role = 'Briefing'`, `ExposeToModel = false`) that delegates to the canonical `BizAppsTasks.GetMyDay` remote operation (`TasksGetMyDayServerOperation`) via `MJGlobal.Instance.ClassFactory` when registered, and falls back safely to direct `RunView` queries when unregistered.
+  - Preserves 100% backward-compatible `Briefing` JSON and `Summary` output parameters (including `OverdueTasks`, `DueTodayTasks`, `UpcomingTasks`, `BlockedTasks`, `WaitingOnOthersTasks`, `PendingApprovalTasks`, `UnreviewedWorkReports`, `Counts`, `OrganizationID`, `OrganizationName`, `HorizonDays`, `GeneratedAt`) with `TypedActionPolicyGuard` field masking and `SerializeBriefingPayloadWithLimit` bounds.
 - `PostTaskAssignmentToTeamsAction` (`@RegisterClass(BaseAction, 'Tasks.PostAssignmentToTeams')`)
   - Posts adaptive card notifications to a Microsoft Teams channel webhook when a task is assigned.
 - `LinkAgentRunToTaskAction` (`@RegisterClass(BaseAction, 'LinkAgentRunToTaskAction')`)
