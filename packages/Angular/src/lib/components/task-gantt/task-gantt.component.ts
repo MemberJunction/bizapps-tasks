@@ -228,6 +228,7 @@ function escapeGanttHtml(raw: string): string {
         :host { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; flex: 1; }
         .mjt-gantt-wrap { display: flex; flex-direction: column; gap: 8px; width: 100%; height: 100%; flex: 1; min-height: 0; position: relative; }
         .mjt-gantt-wrap mj-gantt-chart { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; height: 100%; }
+        .mjt-gantt-wrap mjt-mobile-milestone-stack { flex: 1; min-height: 0; overflow-y: auto; }
         .mjt-gantt-toolbar {
             display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
             padding: 6px 12px;

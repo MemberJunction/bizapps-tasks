@@ -540,4 +540,14 @@ describe('Tasks App WBS Hierarchy Integration (TasksDashboardPageComponent & MyT
         expect(source).not.toMatch(/#[0-9a-fA-F]{3,8}\b/);
         expect(source).not.toMatch(/\b(?:rgb|rgba|hsl|hsla)\s*\(/i);
     });
+
+    it('wraps All Work stage inside <mj-page-body-interior> so WBS, List, and Board scroll while Gantt fills viewport', () => {
+        const source = readFileSync(join(ANGULAR_LIB_DIR, 'pages/tasks-dashboard.page.ts'), 'utf8');
+        expect(source).toContain('MJPageBodyInteriorComponent');
+        expect(source).toContain('<mj-page-body-interior [Padding]="false" [Flex]="ViewMode === \'gantt\'">');
+        expect(source).toContain('[class.mjt-proj-stage--fill]="ViewMode === \'gantt\'"');
+        expect(source).toContain('.mjt-proj-stage--fill');
+        expect(source).toContain('ChangeDetectionStrategy.OnPush');
+        expect(source).not.toMatch(/\blocalStorage\s*[.\[]/);
+    });
 });
