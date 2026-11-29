@@ -4,6 +4,7 @@ import {
     BaseEntityResult,
     EntityDeleteOptions,
     EntitySaveOptions,
+    EntitySavePlan,
     IEntityDataProvider,
     IMetadataProvider,
     IRunViewProvider,
@@ -192,6 +193,14 @@ export class TaskEntityServer extends TaskEntity {
         return false;
     }
 
+    /**
+     * OutcomeID of the latest unsaved `TaskDecision` reordered before the root `Task` node by
+     * {@link BuildSavePlan}. Preserved across the single graph save so `standingDecisionStatus()`
+     * still sees the travelling decision after its node commits (`IsSaved = true`) without an
+     * extra round-trip query; cleared in `Save()`'s `finally` block.
+     */
+    private planTravellingDecisionOutcomeID: string | null = null;
+
     public override async Save(options?: EntitySaveOptions): Promise<boolean> {
         try {
             return await this.saveWithLifecycle(options);
@@ -199,7 +208,49 @@ export class TaskEntityServer extends TaskEntity {
             // Each authorization covers one save, never a later one made through the same object.
             this.creatorOnBehalfAuthorized = false;
             this.approvalWithdrawalAuthorized = false;
+            this.planTravellingDecisionOutcomeID = null;
         }
+    }
+
+    /**
+     * When an existing Task is saved alongside unsaved `Decisions` (such as
+     * `TaskOrchestrationService.RecordDecision` setting `Status = 'Completed'` or `'Cancelled'`
+     * in the same atomic `task.Save()` graph), persist the `TaskDecision` node(s) BEFORE the root
+     * `Task` node inside the same SQL transaction.
+     *
+     * `TaskDecisionEntityServer.ValidateAsync()` reads `Task.Status` inside the transaction to
+     * enforce `CLOSED_TASK_DECISION_REFUSAL`. If the root `Task` row updated to `'Completed'` or
+     * `'Cancelled'` first, every terminal approval decision would observe the newly closed status
+     * and be refused. Ordering `TaskDecision` first lets it validate against the task's
+     * pre-transition DB status (still rejecting genuinely already-closed tasks) while keeping the
+     * full Task + Decision + Activity unit in one atomic transaction.
+     */
+    protected override BuildSavePlan(includeRoot = true, saveOptions?: EntitySaveOptions): EntitySavePlan {
+        const plan = super.BuildSavePlan(includeRoot, saveOptions);
+        if (!this.IsSaved) {
+            return plan;
+        }
+        const decisionSaveNodes = plan.Nodes.filter(
+            (n) => n.Operation === 'Save' && n.Entity.EntityInfo?.Name === 'MJ_BizApps_Tasks: Task Decisions',
+        );
+        if (decisionSaveNodes.length === 0) {
+            return plan;
+        }
+
+        const lastDecision = decisionSaveNodes[decisionSaveNodes.length - 1].Entity as { OutcomeID?: string | null };
+        this.planTravellingDecisionOutcomeID = lastDecision.OutcomeID ?? null;
+
+        const reordered = new EntitySavePlan(this);
+        for (const node of decisionSaveNodes) {
+            reordered.Add(node);
+        }
+        const decisionSet = new Set(decisionSaveNodes);
+        for (const node of plan.Nodes) {
+            if (!decisionSet.has(node)) {
+                reordered.Add(node);
+            }
+        }
+        return reordered;
     }
 
     private async saveWithLifecycle(options?: EntitySaveOptions): Promise<boolean> {
@@ -539,7 +590,10 @@ export class TaskEntityServer extends TaskEntity {
      */
     private async standingDecisionStatus(): Promise<ApprovalClosingStatus | null> {
         const pending = (this.Decisions?.Items ?? []).filter((d) => !d.IsSaved);
-        const pendingOutcomeID = pending.length > 0 ? pending[pending.length - 1].OutcomeID : null;
+        const pendingOutcomeID =
+            pending.length > 0
+                ? pending[pending.length - 1].OutcomeID
+                : this.planTravellingDecisionOutcomeID;
         const outcomeID = pendingOutcomeID ?? (this.IsSaved ? await this.latestRecordedOutcomeID() : null);
         if (!outcomeID) return null;
         const outcomes = await this.readRuleRows<{ Code: string | null }>(
