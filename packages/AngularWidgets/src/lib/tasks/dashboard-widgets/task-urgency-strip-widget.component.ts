@@ -13,6 +13,13 @@ import {
 import type { Subscription } from 'rxjs';
 import { RegisterClass } from '@memberjunction/global';
 import { MJButtonDirective } from '@memberjunction/ng-ui-components';
+import {
+    MJBadgeComponent,
+    MJStatTileComponent,
+    MJSurfaceBodyDirective,
+    MJSurfaceComponent,
+    MJSurfaceHeaderDirective,
+} from '@memberjunction/ui-primitives-core/angular';
 import type {
     TasksGetMyDayInput,
     TasksGetMyDayUrgencyCounts,
@@ -71,6 +78,17 @@ export type TaskUrgencyStripClickMode = 'filter' | 'navigate';
 
 /** Semantic visual tone applied to an urgency pill. */
 export type TaskUrgencyStripPillTone = 'error' | 'warning' | 'brand' | 'neutral' | 'info';
+
+/** Primitive tone axis values supported by `@memberjunction/ui-primitives-core/angular`. */
+export type TaskUrgencyStripPrimitiveTone = 'neutral' | 'warning' | 'error' | 'info';
+
+/** Primitive SVG icon slugs supported by `<mj-stat-tile>` / `<mj-icon>`. */
+export type TaskUrgencyStripPrimitiveIcon =
+    | 'alert-triangle'
+    | 'activity'
+    | 'check'
+    | 'user'
+    | 'chart-line';
 
 /** Rendered view model for each of the five urgency pills. */
 export interface TaskUrgencyStripPillViewModel {
@@ -200,25 +218,41 @@ const URGENCY_PILL_DEFINITIONS: readonly UrgencyPillDefinition[] = [
 @Component({
     selector: 'mjt-urgency-strip-widget',
     standalone: true,
-    imports: [MJButtonDirective],
+    imports: [
+        MJButtonDirective,
+        MJSurfaceComponent,
+        MJSurfaceHeaderDirective,
+        MJSurfaceBodyDirective,
+        MJStatTileComponent,
+        MJBadgeComponent,
+    ],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
-        <section
+        <mj-surface
             class="mjt-dw-shell mjt-usw-shell"
+            Level="base"
+            Elevation="none"
+            [Padding]="IsCompactMode ? 'sm' : 'md'"
+            [Radius]="IsCompactMode ? 'md' : 'lg'"
             [class.is-compact]="IsCompactMode"
+            [attr.data-compact]="IsCompactMode ? 'true' : null"
             [attr.data-surface]="SurfaceKind"
             [attr.data-size]="SizeClass"
             [attr.aria-label]="Title"
             [attr.aria-busy]="IsLoading">
-            <header class="mjt-dw-header">
+            <header mjSurfaceHeader class="mjt-dw-header">
                 <div class="mjt-dw-title-wrap">
                     <i class="fa-solid fa-gauge-high mjt-dw-title-icon" aria-hidden="true"></i>
                     <h3 class="mjt-dw-title">{{ Title }}</h3>
-                    <span
-                        class="mjt-pill mjt-mono"
-                        [class]="TotalCount > 0 ? 'mjt-pill--brand' : 'mjt-pill--neutral'">
+                    <mj-badge
+                        class="mjt-mono"
+                        [Tone]="TotalCount > 0 ? 'info' : 'neutral'"
+                        Variant="subtle"
+                        [Size]="IsCompactMode ? 'xs' : 'sm'"
+                        [Pill]="true"
+                        [AriaLabel]="'Total urgency items: ' + TotalCount">
                         {{ TotalCount }}
-                    </span>
+                    </mj-badge>
                 </div>
                 <div class="mjt-dw-header-actions">
                     @if (ActiveBucket && ClickMode === 'filter') {
@@ -245,29 +279,8 @@ const URGENCY_PILL_DEFINITIONS: readonly UrgencyPillDefinition[] = [
                 </div>
             </header>
 
-            @if (ErrorMessage && !HasResolvedData) {
-                <div class="mjt-dw-error" role="alert">
-                    <div class="mjt-dw-error-msg">
-                        <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
-                        <span>{{ ErrorMessage }}</span>
-                    </div>
-                    <button
-                        type="button"
-                        mjButton
-                        variant="outline"
-                        size="sm"
-                        (click)="refresh(true)">
-                        Retry
-                    </button>
-                </div>
-            } @else if (IsLoading && !HasResolvedData) {
-                <div class="mjt-usw-skeleton" role="status" aria-label="Loading urgency counts">
-                    @for (slot of [1, 2, 3, 4, 5]; track slot) {
-                        <span class="mjt-usw-skeleton-pill"></span>
-                    }
-                </div>
-            } @else {
-                @if (ErrorMessage) {
+            <div mjSurfaceBody class="mjt-usw-body">
+                @if (ErrorMessage && !HasResolvedData) {
                     <div class="mjt-dw-error" role="alert">
                         <div class="mjt-dw-error-msg">
                             <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
@@ -282,34 +295,68 @@ const URGENCY_PILL_DEFINITIONS: readonly UrgencyPillDefinition[] = [
                             Retry
                         </button>
                     </div>
-                }
-
-                <div
-                    class="mjt-usw-pills"
-                    [class.is-compact]="IsCompactMode"
-                    role="group"
-                    aria-label="Task urgency counts">
-                    @for (pill of Pills; track pill.key) {
-                        <button
-                            type="button"
-                            class="mjt-usw-pill"
-                            [class]="getPillToneClass(pill)"
-                            [class.is-active]="pill.active"
-                            [class.is-zero]="pill.count === 0"
-                            [attr.data-bucket]="pill.key"
-                            [attr.aria-pressed]="ClickMode === 'filter' ? pill.active : null"
-                            [attr.aria-label]="pill.label + ': ' + pill.count"
-                            (click)="onPillClick(pill.key, $event)">
-                            <i [class]="pill.icon" aria-hidden="true"></i>
-                            <span class="mjt-usw-pill-label">
-                                {{ IsCompactMode ? pill.compactLabel : pill.label }}
-                            </span>
-                            <span class="mjt-usw-pill-count mjt-mono">{{ pill.count }}</span>
-                        </button>
+                } @else if (IsLoading && !HasResolvedData) {
+                    <div class="mjt-usw-skeleton" role="status" aria-label="Loading urgency counts">
+                        @for (slot of [1, 2, 3, 4, 5]; track slot) {
+                            <span class="mjt-usw-skeleton-pill"></span>
+                        }
+                    </div>
+                } @else {
+                    @if (ErrorMessage) {
+                        <div class="mjt-dw-error" role="alert">
+                            <div class="mjt-dw-error-msg">
+                                <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                                <span>{{ ErrorMessage }}</span>
+                            </div>
+                            <button
+                                type="button"
+                                mjButton
+                                variant="outline"
+                                size="sm"
+                                (click)="refresh(true)">
+                                Retry
+                            </button>
+                        </div>
                     }
-                </div>
-            }
-        </section>
+
+                    <div
+                        class="mjt-usw-tiles"
+                        [class.is-compact]="IsCompactMode"
+                        role="group"
+                        aria-label="Task urgency counts">
+                        @for (pill of Pills; track pill.key) {
+                            <mj-stat-tile
+                                class="mjt-usw-tile"
+                                [class.is-active]="pill.active"
+                                [class.is-zero]="pill.count === 0"
+                                [attr.data-bucket]="pill.key"
+                                [attr.data-tone]="getStatTileTone(pill)"
+                                [attr.data-active]="pill.active ? 'true' : null"
+                                [attr.data-zero]="pill.count === 0 ? 'true' : null"
+                                [attr.data-compact]="IsCompactMode ? 'true' : null"
+                                Level="elevated"
+                                [Elevation]="IsCompactMode ? 'none' : 'sm'"
+                                [Size]="IsCompactMode ? 'xs' : 'sm'"
+                                [Tone]="getStatTileTone(pill)"
+                                [IconName]="getStatTileIcon(pill)"
+                                [IconTone]="getStatTileTone(pill)"
+                                [Label]="IsCompactMode ? pill.compactLabel : pill.label"
+                                [Value]="pill.count"
+                                [BadgeText]="getStatTileBadgeText(pill)"
+                                [BadgeTone]="getStatTileTone(pill)"
+                                BadgeVariant="subtle"
+                                [Interactive]="!ReadOnly"
+                                [Selected]="pill.active"
+                                [Disabled]="ReadOnly"
+                                [AriaLabel]="pill.label + ': ' + pill.count"
+                                (click)="!ReadOnly && onPillClick(pill.key, $event)"
+                                (keydown.enter)="!ReadOnly && onTileKeyActivate(pill.key, $event)"
+                                (keyup.space)="!ReadOnly && onTileKeyActivate(pill.key, $event)" />
+                        }
+                    </div>
+                }
+            </div>
+        </mj-surface>
     `,
     styles: [
         TASKS_WIDGET_TOKENS_CSS,
@@ -318,113 +365,45 @@ const URGENCY_PILL_DEFINITIONS: readonly UrgencyPillDefinition[] = [
         .mjt-usw-shell button {
             -webkit-app-region: no-drag;
         }
-        .mjt-usw-skeleton {
+        .mjt-usw-body {
             display: flex;
-            align-items: center;
+            flex-direction: column;
             gap: 8px;
-            flex-wrap: wrap;
+        }
+        .mjt-usw-skeleton {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+            gap: 8px;
         }
         .mjt-usw-skeleton-pill {
-            width: 96px;
-            height: 30px;
-            border-radius: var(--mj-radius-full, 9999px);
+            height: 64px;
+            border-radius: var(--mj-radius-md, 8px);
             background: var(--mj-bg-surface-sunken);
             border: 1px solid var(--mj-border-subtle, var(--mj-border-default));
         }
-        .mjt-dw-shell.is-compact .mjt-usw-skeleton-pill {
-            width: 72px;
-            height: 26px;
+        [data-compact='true'] .mjt-usw-skeleton-pill {
+            height: 48px;
         }
-        .mjt-usw-pills {
-            display: flex;
-            align-items: center;
+        .mjt-usw-tiles {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
             gap: 8px;
-            flex-wrap: wrap;
         }
-        .mjt-usw-pills.is-compact {
+        .mjt-usw-tiles.is-compact {
+            grid-template-columns: repeat(auto-fit, minmax(104px, 1fr));
             gap: 6px;
         }
-        .mjt-usw-pill {
-            display: inline-flex;
-            align-items: center;
-            gap: 6px;
-            padding: 5px 11px;
-            min-height: 30px;
-            border-radius: var(--mj-radius-full, 9999px);
-            border: 1px solid var(--mj-border-default);
-            background: var(--mj-bg-surface);
-            color: var(--mj-text-primary);
-            font-family: inherit;
-            font-size: var(--mj-text-xs, 12px);
-            font-weight: var(--mj-font-semibold, 600);
-            line-height: 1.2;
-            cursor: pointer;
-            white-space: nowrap;
-            transition: border-color 140ms ease, background 140ms ease, transform 120ms ease, box-shadow 140ms ease;
+        .mjt-usw-tile {
+            min-width: 0;
+            -webkit-app-region: no-drag;
         }
-        .mjt-usw-pills.is-compact .mjt-usw-pill {
-            padding: 4px 9px;
-            min-height: 26px;
-            gap: 5px;
-            font-size: 11.5px;
-        }
-        .mjt-usw-pill:hover {
-            transform: translateY(-1px);
-            border-color: var(--mj-brand-primary);
-        }
-        .mjt-usw-pill:focus-visible {
-            outline: 2px solid var(--mj-border-focus, var(--mj-brand-primary));
-            outline-offset: 2px;
-        }
-        .mjt-usw-pill.is-active {
-            box-shadow: 0 0 0 2px var(--mj-brand-primary);
-        }
-        .mjt-usw-pill.is-zero {
+        .mjt-usw-tile[data-zero='true'] {
             opacity: 0.78;
         }
-        .mjt-usw-pill-count {
-            display: inline-flex;
-            align-items: center;
-            justify-content: center;
-            min-width: 18px;
-            padding: 1px 6px;
-            border-radius: var(--mj-radius-full, 9999px);
-            background: color-mix(in oklab, var(--mj-bg-surface) 75%, transparent);
-            font-size: 11px;
-            font-weight: var(--mj-font-bold, 700);
-        }
-        .mjt-usw-pill--error {
-            background: var(--mj-status-error-bg);
-            color: var(--mj-status-error-text);
-            border-color: var(--mj-status-error-border, var(--mj-status-error));
-        }
-        .mjt-usw-pill--warning {
-            background: var(--mj-status-warning-bg);
-            color: var(--mj-status-warning-text);
-            border-color: var(--mj-status-warning-border, var(--mj-status-warning));
-        }
-        .mjt-usw-pill--brand {
-            background: color-mix(in oklab, var(--mj-brand-primary) 12%, var(--mj-bg-surface));
-            color: var(--mj-brand-primary);
-            border-color: color-mix(in oklab, var(--mj-brand-primary) 30%, var(--mj-border-default));
-        }
-        .mjt-usw-pill--info {
-            background: var(--mj-status-info-bg);
-            color: var(--mj-status-info-text);
-            border-color: var(--mj-status-info-border, var(--mj-brand-primary));
-        }
-        .mjt-usw-pill--neutral {
-            background: var(--mj-bg-surface-sunken);
-            color: var(--mj-text-secondary);
-            border-color: var(--mj-border-default);
-        }
         @container mjt-widget (max-width: 420px) {
-            .mjt-usw-pills {
+            .mjt-usw-tiles {
+                grid-template-columns: repeat(2, minmax(0, 1fr));
                 gap: 6px;
-            }
-            .mjt-usw-pill {
-                flex: 1 1 auto;
-                justify-content: space-between;
             }
         }
         `,
@@ -609,6 +588,51 @@ export class TaskUrgencyStripWidgetComponent
             default:
                 return 'mjt-usw-pill--neutral';
         }
+    }
+
+    /** Maps an urgency pill view model to a built-in `@memberjunction/ui-primitives-core` tone. */
+    public getStatTileTone(pill: TaskUrgencyStripPillViewModel): TaskUrgencyStripPrimitiveTone {
+        if (pill.count === 0 && !pill.active) {
+            return 'neutral';
+        }
+        switch (pill.tone) {
+            case 'error':
+                return 'error';
+            case 'warning':
+                return 'warning';
+            case 'brand':
+            case 'info':
+                return 'info';
+            default:
+                return 'neutral';
+        }
+    }
+
+    /** Maps an urgency bucket to its built-in `<mj-stat-tile>` SVG icon slug. */
+    public getStatTileIcon(pill: TaskUrgencyStripPillViewModel): TaskUrgencyStripPrimitiveIcon {
+        switch (pill.key) {
+            case 'Overdue':
+                return 'alert-triangle';
+            case 'DueToday':
+                return 'activity';
+            case 'ApprovalsWaiting':
+                return 'check';
+            case 'WaitingOnOthers':
+                return 'user';
+            case 'Upcoming':
+                return 'chart-line';
+        }
+    }
+
+    /** Returns an optional `<mj-badge>` label displayed inside `<mj-stat-tile>` when active. */
+    public getStatTileBadgeText(pill: TaskUrgencyStripPillViewModel): string | null {
+        return pill.active ? 'Active' : null;
+    }
+
+    /** Handles Enter/Space keyboard activation on `<mj-stat-tile>` without double-firing click handlers. */
+    public onTileKeyActivate(bucket: TaskUrgencyStripBucketKey, event: Event): void {
+        event.preventDefault();
+        this.onPillClick(bucket, event);
     }
 
     /**
