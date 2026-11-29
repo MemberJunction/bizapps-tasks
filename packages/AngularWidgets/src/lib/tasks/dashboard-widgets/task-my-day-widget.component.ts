@@ -13,6 +13,16 @@ import {
 import type { Subscription } from 'rxjs';
 import { RegisterClass } from '@memberjunction/global';
 import { MJButtonDirective } from '@memberjunction/ng-ui-components';
+import {
+    MJBadgeComponent,
+    MJCardBodyDirective,
+    MJCardComponent,
+    MJCardHeaderDirective,
+    MJRowComponent,
+    MJRowContentDirective,
+    MJRowLeadingDirective,
+    MJRowTrailingDirective,
+} from '@memberjunction/ui-primitives-core/angular';
 import type {
     TasksGetMyDayInput,
     TasksGetMyDayOutput,
@@ -63,6 +73,9 @@ export const TASK_MY_DAY_WIDGET_METADATA: TaskDashboardWidgetMetadata = {
 /** Canonical bucket identifiers rendered by {@link TaskMyDayWidgetComponent}. */
 export type TaskMyDayBucketKey = 'overdue' | 'dueToday' | 'upcoming';
 
+/** Primitive tone axis values supported by `@memberjunction/ui-primitives-core/angular`. */
+export type TaskMyDayPrimitiveTone = 'neutral' | 'warning' | 'error' | 'info';
+
 /** Grouped bucket view model rendered by {@link TaskMyDayWidgetComponent}. */
 export interface TaskMyDayBucketViewModel {
     readonly key: TaskMyDayBucketKey;
@@ -87,25 +100,45 @@ export interface TaskMyDayBucketViewModel {
 @Component({
     selector: 'mjt-my-day-widget',
     standalone: true,
-    imports: [MJButtonDirective],
+    imports: [
+        MJButtonDirective,
+        MJCardComponent,
+        MJCardHeaderDirective,
+        MJCardBodyDirective,
+        MJRowComponent,
+        MJRowLeadingDirective,
+        MJRowContentDirective,
+        MJRowTrailingDirective,
+        MJBadgeComponent,
+    ],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
-        <section
+        <mj-card
             class="mjt-dw-shell mjt-mdw-shell"
+            Level="elevated"
+            [Elevation]="IsCompactMode ? 'none' : 'sm'"
+            [Padding]="IsCompactMode ? 'sm' : 'md'"
+            [Gap]="IsCompactMode ? 'sm' : 'md'"
+            [Radius]="IsCompactMode ? 'md' : 'lg'"
             [class.is-compact]="IsCompactMode"
+            [attr.data-compact]="IsCompactMode ? 'true' : null"
             [attr.data-surface]="SurfaceKind"
             [attr.data-size]="SizeClass"
-            [attr.aria-label]="Title"
+            [AriaLabel]="Title"
             [attr.aria-busy]="IsLoading">
-            <header class="mjt-dw-header">
+            <header mjCardHeader class="mjt-dw-header">
                 <div class="mjt-dw-title-wrap">
                     <i class="fa-solid fa-sun mjt-dw-title-icon" aria-hidden="true"></i>
                     <h3 class="mjt-dw-title">{{ Title }}</h3>
-                    <span
-                        class="mjt-pill mjt-mono"
-                        [class]="TotalBucketCount > 0 ? 'mjt-pill--brand' : 'mjt-pill--neutral'">
+                    <mj-badge
+                        class="mjt-mono"
+                        [Tone]="TotalBucketCount > 0 ? 'info' : 'neutral'"
+                        Variant="subtle"
+                        [Size]="IsCompactMode ? 'xs' : 'sm'"
+                        [Pill]="true"
+                        [AriaLabel]="'Total My day tasks: ' + TotalBucketCount">
                         {{ TotalBucketCount }}
-                    </span>
+                    </mj-badge>
                 </div>
                 <div class="mjt-dw-header-actions">
                     <button
@@ -120,39 +153,8 @@ export interface TaskMyDayBucketViewModel {
                 </div>
             </header>
 
-            @if (ErrorMessage && !HasAnyItems) {
-                <div class="mjt-dw-error" role="alert">
-                    <div class="mjt-dw-error-msg">
-                        <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
-                        <span>{{ ErrorMessage }}</span>
-                    </div>
-                    <button
-                        type="button"
-                        mjButton
-                        variant="outline"
-                        size="sm"
-                        (click)="refresh(true)">
-                        Retry
-                    </button>
-                </div>
-            } @else if (IsLoading && !HasAnyItems) {
-                <div class="mjt-dw-skeleton-list" role="status" aria-label="Loading My day tasks">
-                    <div class="mjt-dw-skeleton-row"></div>
-                    <div class="mjt-dw-skeleton-row"></div>
-                    @if (!IsCompactMode) {
-                        <div class="mjt-dw-skeleton-row"></div>
-                    }
-                </div>
-            } @else if (!HasAnyItems) {
-                <div class="mjt-dw-empty" role="status">
-                    <i class="fa-regular fa-sun mjt-mdw-empty-icon" aria-hidden="true"></i>
-                    <p class="mjt-dw-empty-title">Your day is clear</p>
-                    @if (!IsCompactMode) {
-                        <span>No overdue, due today, or upcoming tasks in this window.</span>
-                    }
-                </div>
-            } @else {
-                @if (ErrorMessage) {
+            <div mjCardBody class="mjt-mdw-card-body">
+                @if (ErrorMessage && !HasAnyItems) {
                     <div class="mjt-dw-error" role="alert">
                         <div class="mjt-dw-error-msg">
                             <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
@@ -167,103 +169,183 @@ export interface TaskMyDayBucketViewModel {
                             Retry
                         </button>
                     </div>
-                }
-
-                <div class="mjt-mdw-summary" aria-label="Bucket counts">
-                    @for (bucket of Buckets; track bucket.key) {
-                        <span class="mjt-pill mjt-mono" [class]="getBucketPillClass(bucket)">
-                            {{ bucket.label }}: {{ bucket.count }}
-                        </span>
-                    }
-                </div>
-
-                <div class="mjt-mdw-buckets">
-                    @for (bucket of VisibleBuckets; track bucket.key) {
-                        <section class="mjt-mdw-bucket" [attr.data-bucket]="bucket.key">
+                } @else if (IsLoading && !HasAnyItems) {
+                    <div class="mjt-dw-skeleton-list" role="status" aria-label="Loading My day tasks">
+                        <div class="mjt-dw-skeleton-row"></div>
+                        <div class="mjt-dw-skeleton-row"></div>
+                        @if (!IsCompactMode) {
+                            <div class="mjt-dw-skeleton-row"></div>
+                        }
+                    </div>
+                } @else if (!HasAnyItems) {
+                    <div class="mjt-dw-empty" role="status">
+                        <i class="fa-regular fa-sun mjt-mdw-empty-icon" aria-hidden="true"></i>
+                        <p class="mjt-dw-empty-title">Your day is clear</p>
+                        @if (!IsCompactMode) {
+                            <span>No overdue, due today, or upcoming tasks in this window.</span>
+                        }
+                    </div>
+                } @else {
+                    @if (ErrorMessage) {
+                        <div class="mjt-dw-error" role="alert">
+                            <div class="mjt-dw-error-msg">
+                                <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                                <span>{{ ErrorMessage }}</span>
+                            </div>
                             <button
                                 type="button"
-                                class="mjt-mdw-bucket-header"
-                                [attr.aria-expanded]="!bucket.collapsed"
-                                (click)="toggleBucket(bucket.key)">
-                                <span class="mjt-mdw-bucket-left">
-                                    <i
-                                        class="fa-solid"
-                                        [class]="bucket.collapsed ? 'fa-chevron-right' : 'fa-chevron-down'"
-                                        aria-hidden="true"></i>
-                                    <span class="mjt-mdw-bucket-title">{{ bucket.label }}</span>
-                                </span>
-                                <span class="mjt-pill mjt-mono" [class]="getBucketPillClass(bucket)">
-                                    {{ bucket.count }}
-                                </span>
+                                mjButton
+                                variant="outline"
+                                size="sm"
+                                (click)="refresh(true)">
+                                Retry
                             </button>
-
-                            @if (!bucket.collapsed) {
-                                <ul class="mjt-mdw-list" role="list">
-                                    @for (item of bucket.items; track item.ID) {
-                                        @let due = getDueDisplay(item);
-                                        <li class="mjt-mdw-row" [class.is-compact]="IsCompactMode">
-                                            <div class="mjt-mdw-row-main">
-                                                <div class="mjt-mdw-title-line">
-                                                    <button
-                                                        type="button"
-                                                        class="mjt-dw-item-link mjt-mdw-item-btn"
-                                                        (click)="emitOpenRecord(item)">
-                                                        <span class="mjt-dw-item-name">{{ item.Name }}</span>
-                                                    </button>
-                                                    @if (item.Priority) {
-                                                        <span class="mjt-pill" [class]="getPriorityPillClass(item.Priority)">
-                                                            {{ item.Priority }}
-                                                        </span>
-                                                    }
-                                                </div>
-
-                                                <div class="mjt-mdw-meta">
-                                                    <span
-                                                        class="mjt-mdw-meta-chip"
-                                                        [class.is-overdue]="due.isOverdue"
-                                                        [class.is-today]="due.isDueToday">
-                                                        <i class="fa-regular fa-calendar" aria-hidden="true"></i>
-                                                        <span>{{ due.label }}</span>
-                                                    </span>
-                                                    @if (!IsCompactMode && item.Type) {
-                                                        <span class="mjt-mdw-meta-chip">
-                                                            <span>{{ item.Type }}</span>
-                                                        </span>
-                                                    }
-                                                    @if (!IsCompactMode && item.Organization) {
-                                                        <span class="mjt-mdw-meta-chip">
-                                                            <i class="fa-regular fa-building" aria-hidden="true"></i>
-                                                            <span>{{ item.Organization }}</span>
-                                                        </span>
-                                                    }
-                                                    @if (item.Status === 'Blocked') {
-                                                        <span class="mjt-pill mjt-pill--warning">Blocked</span>
-                                                    }
-                                                </div>
-                                            </div>
-
-                                            <button
-                                                type="button"
-                                                class="mjt-dw-icon-btn"
-                                                [attr.aria-label]="'Open ' + item.Name"
-                                                title="Open task"
-                                                (click)="emitOpenAction(item, $event)">
-                                                <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
-                                            </button>
-                                        </li>
-                                    }
-                                </ul>
-                            }
-                        </section>
+                        </div>
                     }
-                </div>
-            }
-        </section>
+
+                    <div class="mjt-mdw-summary" aria-label="Bucket counts">
+                        @for (bucket of Buckets; track bucket.key) {
+                            <mj-badge
+                                class="mjt-mono"
+                                [Tone]="getBucketBadgeTone(bucket)"
+                                Variant="subtle"
+                                [Size]="IsCompactMode ? 'xs' : 'sm'"
+                                [Pill]="true">
+                                {{ bucket.label }}: {{ bucket.count }}
+                            </mj-badge>
+                        }
+                    </div>
+
+                    <div class="mjt-mdw-buckets">
+                        @for (bucket of VisibleBuckets; track bucket.key) {
+                            <section class="mjt-mdw-bucket" [attr.data-bucket]="bucket.key">
+                                <button
+                                    type="button"
+                                    class="mjt-mdw-bucket-header"
+                                    [attr.aria-expanded]="!bucket.collapsed"
+                                    (click)="toggleBucket(bucket.key)">
+                                    <span class="mjt-mdw-bucket-left">
+                                        <i
+                                            class="fa-solid"
+                                            [class]="bucket.collapsed ? 'fa-chevron-right' : 'fa-chevron-down'"
+                                            aria-hidden="true"></i>
+                                        <span class="mjt-mdw-bucket-title">{{ bucket.label }}</span>
+                                    </span>
+                                    <mj-badge
+                                        class="mjt-mono"
+                                        [Tone]="getBucketBadgeTone(bucket)"
+                                        Variant="subtle"
+                                        Size="xs"
+                                        [Pill]="true">
+                                        {{ bucket.count }}
+                                    </mj-badge>
+                                </button>
+
+                                @if (!bucket.collapsed) {
+                                    <ul class="mjt-mdw-list" role="list">
+                                        @for (item of bucket.items; track item.ID) {
+                                            @let due = getDueDisplay(item);
+                                            <li class="mjt-mdw-list-item">
+                                                <mj-row
+                                                    class="mjt-mdw-row"
+                                                    [class.is-compact]="IsCompactMode"
+                                                    [attr.data-compact]="IsCompactMode ? 'true' : null"
+                                                    [attr.data-bucket]="bucket.key"
+                                                    [Density]="IsCompactMode ? 'sm' : 'md'"
+                                                    Tone="neutral"
+                                                    [Interactive]="false">
+                                                    <span
+                                                        mjRowLeading
+                                                        class="mjt-mdw-row-leading"
+                                                        [attr.data-tone]="getLeadingTone(item, bucket)"
+                                                        aria-hidden="true">
+                                                        <i [class]="getRowLeadingIconClass(item, bucket)" aria-hidden="true"></i>
+                                                    </span>
+
+                                                    <div mjRowContent class="mjt-mdw-row-main">
+                                                        <div class="mjt-mdw-title-line">
+                                                            <button
+                                                                type="button"
+                                                                class="mjt-dw-item-link mjt-mdw-item-btn"
+                                                                (click)="emitOpenRecord(item)">
+                                                                <span class="mjt-dw-item-name">{{ item.Name }}</span>
+                                                            </button>
+                                                        </div>
+
+                                                        <div class="mjt-mdw-meta">
+                                                            <span
+                                                                class="mjt-mdw-meta-chip"
+                                                                [class.is-overdue]="due.isOverdue"
+                                                                [class.is-today]="due.isDueToday">
+                                                                <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                                                <span>{{ due.label }}</span>
+                                                            </span>
+                                                            @if (!IsCompactMode && item.Type) {
+                                                                <span class="mjt-mdw-meta-chip">
+                                                                    <span>{{ item.Type }}</span>
+                                                                </span>
+                                                            }
+                                                            @if (!IsCompactMode && item.Organization) {
+                                                                <span class="mjt-mdw-meta-chip">
+                                                                    <i class="fa-regular fa-building" aria-hidden="true"></i>
+                                                                    <span>{{ item.Organization }}</span>
+                                                                </span>
+                                                            }
+                                                        </div>
+                                                    </div>
+
+                                                    <div mjRowTrailing class="mjt-mdw-row-trailing">
+                                                        @if (item.Status === 'Blocked') {
+                                                            <mj-badge
+                                                                Tone="warning"
+                                                                Variant="subtle"
+                                                                Size="xs"
+                                                                [Pill]="true">
+                                                                Blocked
+                                                            </mj-badge>
+                                                        }
+                                                        @if (item.Priority) {
+                                                            <mj-badge
+                                                                [Tone]="getPriorityBadgeTone(item.Priority)"
+                                                                Variant="subtle"
+                                                                Size="xs"
+                                                                [Pill]="true">
+                                                                {{ item.Priority }}
+                                                            </mj-badge>
+                                                        }
+                                                        <button
+                                                            type="button"
+                                                            class="mjt-dw-icon-btn"
+                                                            [attr.aria-label]="'Open ' + item.Name"
+                                                            title="Open task"
+                                                            (click)="emitOpenAction(item, $event)">
+                                                            <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+                                                        </button>
+                                                    </div>
+                                                </mj-row>
+                                            </li>
+                                        }
+                                    </ul>
+                                }
+                            </section>
+                        }
+                    </div>
+                }
+            </div>
+        </mj-card>
     `,
     styles: [
         TASKS_WIDGET_TOKENS_CSS,
         TASK_DASHBOARD_WIDGET_BASE_CSS,
         `
+        .mjt-mdw-card-body {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        [data-compact='true'] .mjt-mdw-card-body {
+            gap: 8px;
+        }
         .mjt-mdw-empty-icon {
             font-size: 20px;
             color: var(--mj-brand-primary);
@@ -279,7 +361,7 @@ export interface TaskMyDayBucketViewModel {
             flex-direction: column;
             gap: 10px;
         }
-        .mjt-dw-shell.is-compact .mjt-mdw-buckets {
+        [data-compact='true'] .mjt-mdw-buckets {
             gap: 8px;
         }
         .mjt-mdw-bucket {
@@ -302,6 +384,7 @@ export interface TaskMyDayBucketViewModel {
             font-weight: var(--mj-font-semibold, 600);
             cursor: pointer;
             text-align: left;
+            -webkit-app-region: no-drag;
         }
         .mjt-mdw-bucket-header:hover {
             background: var(--mj-bg-surface-hover);
@@ -327,23 +410,41 @@ export interface TaskMyDayBucketViewModel {
             flex-direction: column;
             gap: 6px;
         }
+        .mjt-mdw-list-item {
+            margin: 0;
+            padding: 0;
+        }
         .mjt-mdw-row {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 8px;
-            padding: 8px 10px;
-            border-radius: var(--mj-radius-md, 8px);
-            border: 1px solid var(--mj-border-default);
-            background: var(--mj-bg-surface);
-            transition: border-color 140ms ease, background 140ms ease;
+            --mj-row-bg: var(--mj-bg-surface);
+            --mj-row-border: var(--mj-border-default);
         }
         .mjt-mdw-row:hover {
-            border-color: var(--mj-brand-primary);
-            background: var(--mj-bg-surface-hover);
+            --mj-row-border: var(--mj-brand-primary);
+            --mj-row-bg: var(--mj-bg-surface-hover);
         }
-        .mjt-mdw-row.is-compact {
-            padding: 6px 8px;
+        .mjt-mdw-row-leading {
+            width: 24px;
+            height: 24px;
+            border-radius: var(--mj-radius-full, 9999px);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            background: var(--mj-bg-surface-sunken);
+            color: var(--mj-text-secondary);
+            flex-shrink: 0;
+        }
+        .mjt-mdw-row-leading[data-tone='error'] {
+            background: var(--mj-status-error-bg);
+            color: var(--mj-status-error-text);
+        }
+        .mjt-mdw-row-leading[data-tone='warning'] {
+            background: var(--mj-status-warning-bg);
+            color: var(--mj-status-warning-text);
+        }
+        .mjt-mdw-row-leading[data-tone='info'] {
+            background: var(--mj-status-info-bg);
+            color: var(--mj-status-info-text);
         }
         .mjt-mdw-row-main {
             flex: 1 1 auto;
@@ -361,6 +462,12 @@ export interface TaskMyDayBucketViewModel {
         .mjt-mdw-item-btn {
             flex: 1 1 auto;
             min-width: 0;
+        }
+        .mjt-mdw-row-trailing {
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            flex-shrink: 0;
         }
         .mjt-mdw-meta {
             display: flex;
@@ -625,9 +732,62 @@ export class TaskMyDayWidgetComponent
         }
     }
 
+    /** Maps bucket state to a built-in `<mj-badge>` primitive tone. */
+    public getBucketBadgeTone(bucket: TaskMyDayBucketViewModel): TaskMyDayPrimitiveTone {
+        if (bucket.count === 0) {
+            return 'neutral';
+        }
+        return bucket.tone;
+    }
+
     /** Maps task priority to a semantic `--mj-*` pill class. */
     public getPriorityPillClass(priority: TasksGetMyDayTaskItem['Priority']): string {
         return GetTaskPriorityPillClass(priority);
+    }
+
+    /** Maps task priority to a built-in `<mj-badge>` primitive tone. */
+    public getPriorityBadgeTone(
+        priority: TasksGetMyDayTaskItem['Priority'] | null | undefined,
+    ): TaskMyDayPrimitiveTone {
+        switch (priority) {
+            case 'Critical':
+                return 'error';
+            case 'High':
+                return 'warning';
+            case 'Medium':
+                return 'info';
+            default:
+                return 'neutral';
+        }
+    }
+
+    /** Resolves semantic leading indicator tone for a task row inside its bucket. */
+    public getLeadingTone(
+        item: TasksGetMyDayTaskItem,
+        bucket: TaskMyDayBucketViewModel,
+    ): TaskMyDayPrimitiveTone {
+        if (item.Status === 'Blocked') {
+            return 'warning';
+        }
+        return bucket.tone;
+    }
+
+    /** Resolves FontAwesome icon class rendered inside `[mjRowLeading]`. */
+    public getRowLeadingIconClass(
+        item: TasksGetMyDayTaskItem,
+        bucket: TaskMyDayBucketViewModel,
+    ): string {
+        if (item.Status === 'Blocked') {
+            return 'fa-solid fa-ban';
+        }
+        switch (bucket.key) {
+            case 'overdue':
+                return 'fa-solid fa-circle-exclamation';
+            case 'dueToday':
+                return 'fa-solid fa-sun';
+            default:
+                return 'fa-regular fa-clock';
+        }
     }
 
     /** Computes due-date label and overdue/today flags for a task row. */

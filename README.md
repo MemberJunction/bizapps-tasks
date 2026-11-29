@@ -165,7 +165,8 @@ pnpm run screenshots:refresh
 | `@mj-biz-apps/tasks-entities-server` | Server entity subclasses (`TaskEntityServer`, `TaskDecisionEntityServer`, `MeetingEntityServer`, `WorkReportEntityServer`, timesheet outcome hooks) |
 | `@mj-biz-apps/tasks-actions` | AI & workflow actions for tasks, approvals, meetings, and work reports |
 | `@mj-biz-apps/tasks-server` | MJAPI server bootstrap, notification handlers, and GraphQL resolvers |
-| `@mj-biz-apps/tasks-ng` | MJ Explorer `Tasks` and `Meetings` Angular applications and reusable widgets |
+| `@mj-biz-apps/tasks-ng-widgets` | Explorer-free L1/L2 task, meeting, and dashboard widgets (`TaskUrgencyStripWidgetComponent`, `TaskMyDayWidgetComponent`, `TaskApprovalsWaitingWidgetComponent`, `TaskQuickAddWidgetComponent`) composing `@memberjunction/ui-primitives-core/angular` |
+| `@mj-biz-apps/tasks-ng` | MJ Explorer `Tasks` and `Meetings` Angular applications and L3 Explorer components |
 
 ---
 

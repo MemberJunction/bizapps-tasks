@@ -44,12 +44,17 @@ Standalone, Router-free, `@memberjunction/ng-shared`-free task UI primitives sty
 
 Surface-agnostic, Explorer-free, Router-free L1/L2 dashboard widgets designed for Home, Dashboard, Tray, Companion, and Desktop Widget surfaces. All four widgets are registered via `@RegisterClass(TaskDashboardWidgetBase, ...)` and retained against tree-shaking by calling `LoadTasksWidgets()` (or `LoadTasksDashboardWidgets()`).
 
-| Widget | Selector | Registry Key (`ClassFactory`) | Purpose |
+| Widget | Selector | Registry Key (`ClassFactory`) | Primitives & Purpose |
 |---|---|---|---|
 | `TaskApprovalsWaitingWidgetComponent` | `<mjt-approvals-waiting-widget>` | `BizAppsTasks.ApprovalsWaitingWidget` | Pending approval tasks (`ApprovalsWaitingOnMe`) with requester/due metadata and upward `approve`, `reject`, `open`, and `recordOpenRequested` intents |
-| `TaskMyDayWidgetComponent` | `<mjt-my-day-widget>` | `BizAppsTasks.MyDayWidget` | Collapsible **Overdue**, **Due today**, and **Upcoming** personal task buckets with server-aligned counts and priority pills |
-| `TaskUrgencyStripWidgetComponent` | `<mjt-urgency-strip-widget>` | `BizAppsTasks.UrgencyStripWidget` | Five `UrgencyCounts` pills (`Overdue`, `DueToday`, `ApprovalsWaiting`, `WaitingOnOthers`, `Upcoming`) emitting typed `'filter'` or `'navigate'` `actionRequested` intents |
+| `TaskMyDayWidgetComponent` | `<mjt-my-day-widget>` | `BizAppsTasks.MyDayWidget` | Composes `<mj-card>` (`[mjCardHeader]`/`[mjCardBody]`), `<mj-row>` (`[mjRowLeading]`/`[mjRowContent]`/`[mjRowTrailing]`), and `<mj-badge>` from `@memberjunction/ui-primitives-core/angular` to render collapsible **Overdue**, **Due today**, and **Upcoming** personal task buckets with server-aligned counts and priority badges |
+| `TaskUrgencyStripWidgetComponent` | `<mjt-urgency-strip-widget>` | `BizAppsTasks.UrgencyStripWidget` | Composes `<mj-surface>` (`[mjSurfaceHeader]`/`[mjSurfaceBody]`), `<mj-stat-tile>`, and `<mj-badge>` from `@memberjunction/ui-primitives-core/angular` to render five `UrgencyCounts` tiles (`Overdue`, `DueToday`, `ApprovalsWaiting`, `WaitingOnOthers`, `Upcoming`) emitting typed `'filter'` or `'navigate'` `actionRequested` intents |
 | `TaskQuickAddWidgetComponent` | `<mjt-quick-add-widget>` | `BizAppsTasks.QuickAddWidget` | Keyboard-first task capture (title, `today` / `tomorrow` / `next-week` due bucket, priority, `Enter` submission), `-webkit-app-region: no-drag` desktop safety, optional pluggable `CreateHandler`, and cache invalidation |
+
+### Shared UI Primitives Integration
+
+- `@mj-biz-apps/tasks-ng-widgets` declares `"@memberjunction/ui-primitives-core": "^6.3.0-edge.2"` in `peerDependencies` (and `"6.3.0-edge.2"` in `devDependencies`).
+- `TaskUrgencyStripWidgetComponent` and `TaskMyDayWidgetComponent` import standalone Angular primitives directly from `@memberjunction/ui-primitives-core/angular` (`MJSurfaceComponent`, `MJStatTileComponent`, `MJCardComponent`, `MJRowComponent`, `MJBadgeComponent`, and their named slot directives) without re-exporting them from `@mj-biz-apps/tasks-ng-widgets`.
 
 ### Discovery Registry & Single-Read Deduplication
 
