@@ -258,6 +258,9 @@ export function BuildTaskOpenActionEvent(item: TasksGetMyDayTaskItem): TaskWidge
     };
 }
 
+/** Semantic tone axis values aligned with `@memberjunction/ui-primitives-core/angular`. */
+export type TaskWidgetPrimitiveTone = 'neutral' | 'success' | 'warning' | 'error' | 'info';
+
 /**
  * Maps a task priority value to a semantic `--mj-*` token pill modifier class.
  */
@@ -271,6 +274,24 @@ export function GetTaskPriorityPillClass(priority: TasksGetMyDayTaskItem['Priori
             return 'mjt-pill--info';
         default:
             return 'mjt-pill--neutral';
+    }
+}
+
+/**
+ * Maps a task priority value to a built-in `@memberjunction/ui-primitives-core/angular` `<mj-badge>` tone.
+ */
+export function GetTaskPriorityBadgeTone(
+    priority: TasksGetMyDayTaskItem['Priority'] | null | undefined,
+): TaskWidgetPrimitiveTone {
+    switch (priority) {
+        case 'Critical':
+            return 'error';
+        case 'High':
+            return 'warning';
+        case 'Medium':
+            return 'info';
+        default:
+            return 'neutral';
     }
 }
 
@@ -348,21 +369,6 @@ export const TASK_DASHBOARD_WIDGET_BASE_CSS = `
         display: block;
         container-type: inline-size;
         container-name: mjt-widget;
-    }
-    .mjt-dw-shell {
-        background: var(--mj-bg-surface-card, var(--mj-bg-surface));
-        border: 1px solid var(--mj-border-default);
-        border-radius: var(--mj-radius-lg, 12px);
-        padding: 14px 16px;
-        display: flex;
-        flex-direction: column;
-        gap: 12px;
-        color: var(--mj-text-primary);
-    }
-    .mjt-dw-shell.is-compact {
-        border-radius: var(--mj-radius-md, 8px);
-        padding: 10px 12px;
-        gap: 8px;
     }
     .mjt-dw-header {
         display: flex;
