@@ -13,6 +13,16 @@ import {
 import type { Subscription } from 'rxjs';
 import { RegisterClass } from '@memberjunction/global';
 import { MJButtonDirective } from '@memberjunction/ng-ui-components';
+import {
+    MJBadgeComponent,
+    MJCardBodyDirective,
+    MJCardComponent,
+    MJCardHeaderDirective,
+    MJRowComponent,
+    MJRowContentDirective,
+    MJRowLeadingDirective,
+    MJRowTrailingDirective,
+} from '@memberjunction/ui-primitives-core/angular';
 import type { TasksGetMyDayInput, TasksGetMyDayTaskItem } from '@mj-biz-apps/tasks-core';
 import { TASKS_WIDGET_TOKENS_CSS } from '../task-tokens';
 import {
@@ -21,6 +31,7 @@ import {
     BuildTaskRecordOpenEvent,
     BuildTaskRejectActionEvent,
     FormatTaskWidgetDueLabel,
+    GetTaskPriorityBadgeTone,
     GetTaskPriorityPillClass,
     IsCompactTaskWidgetSurface,
     TASK_DASHBOARD_WIDGET_BASE_CSS,
@@ -31,6 +42,7 @@ import {
     type TaskWidgetDueDisplay,
     type TaskWidgetHostContext,
     type TaskWidgetOpenMode,
+    type TaskWidgetPrimitiveTone,
     type TaskWidgetRecordOpenEvent,
     type TaskWidgetSizeClass,
     type TaskWidgetSurfaceKind,
@@ -74,25 +86,45 @@ export type TaskApprovalRequesterResolver = (item: TasksGetMyDayTaskItem) => str
 @Component({
     selector: 'mjt-approvals-waiting-widget',
     standalone: true,
-    imports: [MJButtonDirective],
+    imports: [
+        MJButtonDirective,
+        MJCardComponent,
+        MJCardHeaderDirective,
+        MJCardBodyDirective,
+        MJRowComponent,
+        MJRowLeadingDirective,
+        MJRowContentDirective,
+        MJRowTrailingDirective,
+        MJBadgeComponent,
+    ],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
-        <section
+        <mj-card
             class="mjt-dw-shell mjt-apw-shell"
+            Level="elevated"
+            [Elevation]="IsCompactMode ? 'none' : 'sm'"
+            [Padding]="IsCompactMode ? 'sm' : 'md'"
+            [Gap]="IsCompactMode ? 'sm' : 'md'"
+            [Radius]="IsCompactMode ? 'md' : 'lg'"
             [class.is-compact]="IsCompactMode"
+            [attr.data-compact]="IsCompactMode ? 'true' : null"
             [attr.data-surface]="SurfaceKind"
             [attr.data-size]="SizeClass"
-            [attr.aria-label]="Title"
+            [AriaLabel]="Title"
             [attr.aria-busy]="IsLoading">
-            <header class="mjt-dw-header">
+            <header mjCardHeader class="mjt-dw-header">
                 <div class="mjt-dw-title-wrap">
                     <i class="fa-solid fa-stamp mjt-dw-title-icon" aria-hidden="true"></i>
                     <h3 class="mjt-dw-title">{{ Title }}</h3>
-                    <span
-                        class="mjt-pill mjt-mono"
-                        [class]="TotalCount > 0 ? 'mjt-pill--brand' : 'mjt-pill--neutral'">
+                    <mj-badge
+                        class="mjt-mono"
+                        [Tone]="TotalCount > 0 ? 'info' : 'neutral'"
+                        Variant="subtle"
+                        [Size]="IsCompactMode ? 'xs' : 'sm'"
+                        [Pill]="true"
+                        [AriaLabel]="'Pending approvals count: ' + TotalCount">
                         {{ TotalCount }}
-                    </span>
+                    </mj-badge>
                 </div>
                 <div class="mjt-dw-header-actions">
                     <button
@@ -107,39 +139,8 @@ export type TaskApprovalRequesterResolver = (item: TasksGetMyDayTaskItem) => str
                 </div>
             </header>
 
-            @if (ErrorMessage && !HasVisibleItems) {
-                <div class="mjt-dw-error" role="alert">
-                    <div class="mjt-dw-error-msg">
-                        <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
-                        <span>{{ ErrorMessage }}</span>
-                    </div>
-                    <button
-                        type="button"
-                        mjButton
-                        variant="outline"
-                        size="sm"
-                        (click)="refresh(true)">
-                        Retry
-                    </button>
-                </div>
-            } @else if (IsLoading && !HasVisibleItems) {
-                <div class="mjt-dw-skeleton-list" role="status" aria-label="Loading pending approvals">
-                    <div class="mjt-dw-skeleton-row"></div>
-                    <div class="mjt-dw-skeleton-row"></div>
-                    @if (!IsCompactMode) {
-                        <div class="mjt-dw-skeleton-row"></div>
-                    }
-                </div>
-            } @else if (!HasVisibleItems) {
-                <div class="mjt-dw-empty" role="status">
-                    <i class="fa-regular fa-circle-check mjt-apw-empty-icon" aria-hidden="true"></i>
-                    <p class="mjt-dw-empty-title">No approvals waiting on you</p>
-                    @if (!IsCompactMode) {
-                        <span>New approval requests assigned to you will appear here.</span>
-                    }
-                </div>
-            } @else {
-                @if (ErrorMessage) {
+            <div mjCardBody class="mjt-apw-card-body">
+                @if (ErrorMessage && !HasVisibleItems) {
                     <div class="mjt-dw-error" role="alert">
                         <div class="mjt-dw-error-msg">
                             <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
@@ -154,100 +155,168 @@ export type TaskApprovalRequesterResolver = (item: TasksGetMyDayTaskItem) => str
                             Retry
                         </button>
                     </div>
-                }
-
-                <ul class="mjt-apw-list" role="list">
-                    @for (item of VisibleItems; track item.ID) {
-                        @let due = getDueDisplay(item);
-                        @let requester = getRequesterLabel(item);
-                        <li class="mjt-apw-row" [class.is-compact]="IsCompactMode">
-                            <div class="mjt-apw-row-main">
-                                <div class="mjt-apw-title-line">
-                                    <button
-                                        type="button"
-                                        class="mjt-dw-item-link mjt-apw-item-btn"
-                                        (click)="emitOpenRecord(item)">
-                                        <span class="mjt-dw-item-name">{{ item.Name }}</span>
-                                    </button>
-                                    @if (item.Priority) {
-                                        <span class="mjt-pill" [class]="getPriorityPillClass(item.Priority)">
-                                            {{ item.Priority }}
-                                        </span>
-                                    }
-                                </div>
-
-                                <div class="mjt-apw-meta">
-                                    @if (requester) {
-                                        <span class="mjt-apw-meta-chip" title="Requester or organization context">
-                                            <i class="fa-regular fa-building" aria-hidden="true"></i>
-                                            <span>{{ requester }}</span>
-                                        </span>
-                                    }
-                                    <span
-                                        class="mjt-apw-meta-chip"
-                                        [class.is-overdue]="due.isOverdue"
-                                        [class.is-today]="due.isDueToday">
-                                        <i class="fa-regular fa-calendar" aria-hidden="true"></i>
-                                        <span>{{ due.label }}</span>
-                                    </span>
-                                    @if (!IsCompactMode && item.PredictedSLARiskBand && item.PredictedSLARiskBand !== 'Low') {
-                                        <span class="mjt-pill mjt-pill--warning">
-                                            SLA {{ item.PredictedSLARiskBand }}
-                                        </span>
-                                    }
-                                </div>
+                } @else if (IsLoading && !HasVisibleItems) {
+                    <div class="mjt-dw-skeleton-list" role="status" aria-label="Loading pending approvals">
+                        <div class="mjt-dw-skeleton-row"></div>
+                        <div class="mjt-dw-skeleton-row"></div>
+                        @if (!IsCompactMode) {
+                            <div class="mjt-dw-skeleton-row"></div>
+                        }
+                    </div>
+                } @else if (!HasVisibleItems) {
+                    <div class="mjt-dw-empty" role="status">
+                        <i class="fa-regular fa-circle-check mjt-apw-empty-icon" aria-hidden="true"></i>
+                        <p class="mjt-dw-empty-title">No approvals waiting on you</p>
+                        @if (!IsCompactMode) {
+                            <span>New approval requests assigned to you will appear here.</span>
+                        }
+                    </div>
+                } @else {
+                    @if (ErrorMessage) {
+                        <div class="mjt-dw-error" role="alert">
+                            <div class="mjt-dw-error-msg">
+                                <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                                <span>{{ ErrorMessage }}</span>
                             </div>
-
-                            @if (!EffectiveReadOnly) {
-                                <div class="mjt-apw-actions" role="group" [attr.aria-label]="'Actions for ' + item.Name">
-                                    <button
-                                        type="button"
-                                        mjButton
-                                        variant="primary"
-                                        size="sm"
-                                        [attr.aria-label]="'Approve ' + item.Name"
-                                        (click)="emitApprove(item, $event)">
-                                        <i class="fa-solid fa-check" aria-hidden="true"></i>
-                                        @if (!IsCompactMode) {
-                                            <span>Approve</span>
-                                        }
-                                    </button>
-                                    <button
-                                        type="button"
-                                        mjButton
-                                        variant="outline"
-                                        size="sm"
-                                        class="mjt-btn-danger-outline"
-                                        [attr.aria-label]="'Reject ' + item.Name"
-                                        (click)="emitReject(item, $event)">
-                                        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-                                        @if (!IsCompactMode) {
-                                            <span>Reject</span>
-                                        }
-                                    </button>
-                                    <button
-                                        type="button"
-                                        class="mjt-dw-icon-btn"
-                                        [attr.aria-label]="'Open ' + item.Name"
-                                        title="Open approval record"
-                                        (click)="emitOpenAction(item, $event)">
-                                        <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
-                                        @if (!IsCompactMode) {
-                                            <span>Open</span>
-                                        }
-                                    </button>
-                                </div>
-                            }
-                        </li>
+                            <button
+                                type="button"
+                                mjButton
+                                variant="outline"
+                                size="sm"
+                                (click)="refresh(true)">
+                                Retry
+                            </button>
+                        </div>
                     }
-                </ul>
-            }
-        </section>
+
+                    <ul class="mjt-apw-list" role="list">
+                        @for (item of VisibleItems; track item.ID) {
+                            @let due = getDueDisplay(item);
+                            @let requester = getRequesterLabel(item);
+                            <li class="mjt-apw-list-item">
+                                <mj-row
+                                    class="mjt-apw-row"
+                                    [class.is-compact]="IsCompactMode"
+                                    [attr.data-compact]="IsCompactMode ? 'true' : null"
+                                    [Density]="IsCompactMode ? 'sm' : 'md'"
+                                    Tone="neutral"
+                                    [Interactive]="false">
+                                    <span
+                                        mjRowLeading
+                                        class="mjt-apw-row-leading"
+                                        [attr.data-tone]="getLeadingTone(item, due)"
+                                        aria-hidden="true">
+                                        <i class="fa-solid fa-stamp" aria-hidden="true"></i>
+                                    </span>
+
+                                    <div mjRowContent class="mjt-apw-row-main">
+                                        <div class="mjt-apw-title-line">
+                                            <button
+                                                type="button"
+                                                class="mjt-dw-item-link mjt-apw-item-btn"
+                                                (click)="emitOpenRecord(item)">
+                                                <span class="mjt-dw-item-name">{{ item.Name }}</span>
+                                            </button>
+                                            @if (item.Priority) {
+                                                <mj-badge
+                                                    [Tone]="getPriorityBadgeTone(item.Priority)"
+                                                    Variant="subtle"
+                                                    Size="xs"
+                                                    [Pill]="true">
+                                                    {{ item.Priority }}
+                                                </mj-badge>
+                                            }
+                                        </div>
+
+                                        <div class="mjt-apw-meta">
+                                            @if (requester) {
+                                                <span class="mjt-apw-meta-chip" title="Requester or organization context">
+                                                    <i class="fa-regular fa-building" aria-hidden="true"></i>
+                                                    <span>{{ requester }}</span>
+                                                </span>
+                                            }
+                                            <span
+                                                class="mjt-apw-meta-chip"
+                                                [class.is-overdue]="due.isOverdue"
+                                                [class.is-today]="due.isDueToday">
+                                                <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                                <span>{{ due.label }}</span>
+                                            </span>
+                                            @if (!IsCompactMode && item.PredictedSLARiskBand && item.PredictedSLARiskBand !== 'Low') {
+                                                <mj-badge
+                                                    Tone="warning"
+                                                    Variant="subtle"
+                                                    Size="xs"
+                                                    [Pill]="true">
+                                                    SLA {{ item.PredictedSLARiskBand }}
+                                                </mj-badge>
+                                            }
+                                        </div>
+                                    </div>
+
+                                    @if (!EffectiveReadOnly) {
+                                        <div mjRowTrailing class="mjt-apw-actions" role="group" [attr.aria-label]="'Actions for ' + item.Name">
+                                            <button
+                                                type="button"
+                                                mjButton
+                                                variant="primary"
+                                                size="sm"
+                                                [attr.aria-label]="'Approve ' + item.Name"
+                                                (click)="emitApprove(item, $event)">
+                                                <i class="fa-solid fa-check" aria-hidden="true"></i>
+                                                @if (!IsCompactMode) {
+                                                    <span>Approve</span>
+                                                }
+                                            </button>
+                                            <button
+                                                type="button"
+                                                mjButton
+                                                variant="outline"
+                                                size="sm"
+                                                class="mjt-btn-danger-outline"
+                                                [attr.aria-label]="'Reject ' + item.Name"
+                                                (click)="emitReject(item, $event)">
+                                                <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                                                @if (!IsCompactMode) {
+                                                    <span>Reject</span>
+                                                }
+                                            </button>
+                                            <button
+                                                type="button"
+                                                class="mjt-dw-icon-btn"
+                                                [attr.aria-label]="'Open ' + item.Name"
+                                                title="Open approval record"
+                                                (click)="emitOpenAction(item, $event)">
+                                                <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
+                                                @if (!IsCompactMode) {
+                                                    <span>Open</span>
+                                                }
+                                            </button>
+                                        </div>
+                                    }
+                                </mj-row>
+                            </li>
+                        }
+                    </ul>
+                }
+            </div>
+        </mj-card>
     `,
     styles: [
         TASKS_WIDGET_TOKENS_CSS,
         TASK_DASHBOARD_WIDGET_BASE_CSS,
         `
+        .mjt-apw-shell button {
+            -webkit-app-region: no-drag;
+        }
+        .mjt-apw-card-body {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+        }
+        [data-compact='true'] .mjt-apw-card-body {
+            gap: 8px;
+        }
         .mjt-apw-empty-icon {
             font-size: 20px;
             color: var(--mj-status-success);
@@ -263,24 +332,41 @@ export type TaskApprovalRequesterResolver = (item: TasksGetMyDayTaskItem) => str
         .mjt-dw-shell.is-compact .mjt-apw-list {
             gap: 6px;
         }
+        .mjt-apw-list-item {
+            margin: 0;
+            padding: 0;
+        }
         .mjt-apw-row {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: 10px;
-            padding: 10px 12px;
-            border-radius: var(--mj-radius-md, 8px);
-            border: 1px solid var(--mj-border-default);
-            background: var(--mj-bg-surface);
-            transition: border-color 140ms ease, background 140ms ease;
+            --mj-row-bg: var(--mj-bg-surface);
+            --mj-row-border: var(--mj-border-default);
         }
         .mjt-apw-row:hover {
-            border-color: var(--mj-brand-primary);
-            background: var(--mj-bg-surface-hover);
+            --mj-row-border: var(--mj-brand-primary);
+            --mj-row-bg: var(--mj-bg-surface-hover);
         }
-        .mjt-apw-row.is-compact {
-            padding: 7px 10px;
-            gap: 8px;
+        .mjt-apw-row-leading {
+            width: 24px;
+            height: 24px;
+            border-radius: var(--mj-radius-full, 9999px);
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            font-size: 11px;
+            background: var(--mj-bg-surface-sunken);
+            color: var(--mj-text-secondary);
+            flex-shrink: 0;
+        }
+        .mjt-apw-row-leading[data-tone='error'] {
+            background: var(--mj-status-error-bg);
+            color: var(--mj-status-error-text);
+        }
+        .mjt-apw-row-leading[data-tone='warning'] {
+            background: var(--mj-status-warning-bg);
+            color: var(--mj-status-warning-text);
+        }
+        .mjt-apw-row-leading[data-tone='info'] {
+            background: var(--mj-status-info-bg);
+            color: var(--mj-status-info-text);
         }
         .mjt-apw-row-main {
             flex: 1 1 auto;
@@ -528,6 +614,22 @@ export class TaskApprovalsWaitingWidgetComponent
     /** Maps task priority to a semantic `--mj-*` pill class. */
     public getPriorityPillClass(priority: TasksGetMyDayTaskItem['Priority']): string {
         return GetTaskPriorityPillClass(priority);
+    }
+
+    /** Maps task priority to a built-in `<mj-badge>` primitive tone. */
+    public getPriorityBadgeTone(priority: TasksGetMyDayTaskItem['Priority']): TaskWidgetPrimitiveTone {
+        return GetTaskPriorityBadgeTone(priority);
+    }
+
+    /** Resolves semantic leading indicator tone for an approval row. */
+    public getLeadingTone(item: TasksGetMyDayTaskItem, due: TaskWidgetDueDisplay): TaskWidgetPrimitiveTone {
+        if (due.isOverdue) {
+            return 'error';
+        }
+        if (due.isDueToday || (item.PredictedSLARiskBand && item.PredictedSLARiskBand !== 'Low')) {
+            return 'warning';
+        }
+        return 'info';
     }
 
     /** Emits a typed `recordOpenRequested` intent for an approval item. */

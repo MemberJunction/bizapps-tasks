@@ -12,12 +12,20 @@ import {
 import { FormsModule } from '@angular/forms';
 import { RegisterClass } from '@memberjunction/global';
 import { MJButtonDirective } from '@memberjunction/ng-ui-components';
+import {
+    MJBadgeComponent,
+    MJCardBodyDirective,
+    MJCardComponent,
+    MJCardHeaderDirective,
+    MJIconComponent,
+} from '@memberjunction/ui-primitives-core/angular';
 import type {
     TasksGetMyDayInput,
     TasksGetMyDayTaskItem,
 } from '@mj-biz-apps/tasks-core';
 import { TASKS_WIDGET_TOKENS_CSS } from '../task-tokens';
 import {
+    GetTaskPriorityBadgeTone,
     GetTaskPriorityPillClass,
     IsCompactTaskWidgetSurface,
     TASK_DASHBOARD_WIDGET_BASE_CSS,
@@ -25,6 +33,7 @@ import {
     TryInjectOptional,
     type TaskDashboardWidgetMetadata,
     type TaskWidgetHostContext,
+    type TaskWidgetPrimitiveTone,
     type TaskWidgetSizeClass,
     type TaskWidgetSurfaceKind,
 } from './task-widget-contract';
@@ -174,27 +183,53 @@ export function GetQuickAddDueBucketLabel(bucket: TaskQuickAddDueBucket): string
 @Component({
     selector: 'mjt-quick-add-widget',
     standalone: true,
-    imports: [FormsModule, MJButtonDirective],
+    imports: [
+        FormsModule,
+        MJButtonDirective,
+        MJCardComponent,
+        MJCardHeaderDirective,
+        MJCardBodyDirective,
+        MJBadgeComponent,
+        MJIconComponent,
+    ],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
-        <section
+        <mj-card
             class="mjt-dw-shell mjt-qaw-shell"
+            Level="elevated"
+            [Elevation]="IsCompactMode ? 'none' : 'sm'"
+            [Padding]="IsCompactMode ? 'sm' : 'md'"
+            [Gap]="IsCompactMode ? 'sm' : 'md'"
+            [Radius]="IsCompactMode ? 'md' : 'lg'"
             [class.is-compact]="IsCompactMode"
+            [attr.data-compact]="IsCompactMode ? 'true' : null"
             [attr.data-surface]="SurfaceKind"
             [attr.data-size]="SizeClass"
-            [attr.aria-label]="Title"
+            [AriaLabel]="Title"
             [attr.aria-busy]="IsSubmitting">
-            <header class="mjt-dw-header">
+            <header mjCardHeader class="mjt-dw-header">
                 <div class="mjt-dw-title-wrap">
-                    <i class="fa-solid fa-circle-plus mjt-dw-title-icon" aria-hidden="true"></i>
+                    <mj-icon
+                        Name="check"
+                        Size="sm"
+                        Tone="info"
+                        [Decorative]="true"
+                        class="mjt-dw-title-icon" />
                     <h3 class="mjt-dw-title">{{ Title }}</h3>
                 </div>
                 @if (!IsCompactMode) {
-                    <span class="mjt-qaw-hint">Press Enter to add</span>
+                    <mj-badge
+                        class="mjt-qaw-hint"
+                        Tone="neutral"
+                        Variant="subtle"
+                        Size="xs"
+                        [Pill]="true">
+                        Press Enter to add
+                    </mj-badge>
                 }
             </header>
 
-            <div class="mjt-qaw-form">
+            <div mjCardBody class="mjt-qaw-form">
                 <div class="mjt-qaw-input-row">
                     <input
                         #quickAddTitleInput
@@ -262,11 +297,14 @@ export function GetQuickAddDueBucketLabel(bucket: TaskQuickAddDueBucket): string
                                 [attr.aria-checked]="SelectedPriority === prio"
                                 [attr.data-priority]="prio"
                                 (click)="setPriority(prio)">
-                                <span
-                                    class="mjt-pill mjt-qaw-prio-dot"
-                                    [class]="getPriorityPillClass(prio)">
+                                <mj-badge
+                                    class="mjt-qaw-prio-badge"
+                                    [Tone]="getPriorityBadgeTone(prio)"
+                                    [Variant]="SelectedPriority === prio ? 'solid' : 'subtle'"
+                                    Size="xs"
+                                    [Pill]="true">
                                     {{ prio }}
-                                </span>
+                                </mj-badge>
                             </button>
                         }
                     </div>
@@ -274,24 +312,24 @@ export function GetQuickAddDueBucketLabel(bucket: TaskQuickAddDueBucket): string
 
                 @if (ValidationMessage) {
                     <div class="mjt-qaw-feedback mjt-qaw-feedback--warning" role="alert">
-                        <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+                        <mj-icon Name="info" Size="xs" Tone="warning" [Decorative]="true" />
                         <span>{{ ValidationMessage }}</span>
                     </div>
                 } @else if (ErrorMessage) {
                     <div class="mjt-dw-error" role="alert">
                         <div class="mjt-dw-error-msg">
-                            <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                            <mj-icon Name="alert-triangle" Size="xs" Tone="error" [Decorative]="true" />
                             <span>{{ ErrorMessage }}</span>
                         </div>
                     </div>
                 } @else if (SuccessMessage) {
                     <div class="mjt-qaw-feedback mjt-qaw-feedback--success" role="status" aria-live="polite">
-                        <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
+                        <mj-icon Name="check" Size="xs" Tone="success" [Decorative]="true" />
                         <span>{{ SuccessMessage }}</span>
                     </div>
                 }
             </div>
-        </section>
+        </mj-card>
     `,
     styles: [
         TASKS_WIDGET_TOKENS_CSS,
@@ -304,9 +342,7 @@ export function GetQuickAddDueBucketLabel(bucket: TaskQuickAddDueBucket): string
             -webkit-app-region: no-drag;
         }
         .mjt-qaw-hint {
-            font-size: 11px;
-            color: var(--mj-text-muted);
-            white-space: nowrap;
+            flex-shrink: 0;
         }
         .mjt-qaw-form {
             display: flex;
@@ -372,10 +408,6 @@ export function GetQuickAddDueBucketLabel(bucket: TaskQuickAddDueBucket): string
         }
         .mjt-qaw-prio-btn {
             padding: 2px 3px;
-        }
-        .mjt-qaw-prio-dot {
-            font-size: 11px;
-            padding: 1px 7px;
         }
         .mjt-qaw-feedback {
             display: flex;
@@ -511,6 +543,11 @@ export class TaskQuickAddWidgetComponent
     /** Maps task priority to a semantic `--mj-*` pill class. */
     public getPriorityPillClass(priority: TaskQuickAddPriority): string {
         return GetTaskPriorityPillClass(priority);
+    }
+
+    /** Maps task priority to a built-in `<mj-badge>` primitive tone. */
+    public getPriorityBadgeTone(priority: TaskQuickAddPriority): TaskWidgetPrimitiveTone {
+        return GetTaskPriorityBadgeTone(priority);
     }
 
     /** Updates draft title and clears stale validation/error banners. */
