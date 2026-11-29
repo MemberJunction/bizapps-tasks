@@ -21,6 +21,7 @@ import {
     MJLeftNavComponent,
     MJLeftNavContentComponent,
     MJPageBodyComponent,
+    MJPageBodyInteriorComponent,
     MJPageHeaderComponent,
     MJPageLayoutComponent,
     MJPageSearchComponent,
@@ -301,6 +302,7 @@ const RAIL_COLLAPSED_SETTING = 'mj.tasks.categoryRailCollapsed.v1';
         MJPageLayoutComponent,
         MJPageHeaderComponent,
         MJPageBodyComponent,
+        MJPageBodyInteriorComponent,
         MJPageSearchComponent,
         MJFilterPopoverComponent,
         MJFilterPanelComponent,
@@ -456,7 +458,8 @@ const RAIL_COLLAPSED_SETTING = 'mj.tasks.categoryRailCollapsed.v1';
                 </mj-left-nav>
 
                 <mj-left-nav-content>
-                    <div class="mjt-proj-stage">
+                    <mj-page-body-interior [Padding]="false" [Flex]="ViewMode === 'gantt'">
+                        <div class="mjt-proj-stage" [class.mjt-proj-stage--fill]="ViewMode === 'gantt'">
                         @if (SavedViews.length > 0 || ShowSaveViewInput) {
                             <div class="mjt-saved-views-bar" role="region" aria-label="Saved filter views">
                                 <span class="mjt-saved-views-lbl">
@@ -663,7 +666,8 @@ const RAIL_COLLAPSED_SETTING = 'mj.tasks.categoryRailCollapsed.v1';
                             [TagOptions]="BulkTagOptions"
                             (ActionRequested)="OnBulkDockAction($event)">
                         </mjt-bulk-action-dock>
-                    </div>
+                        </div>
+                    </mj-page-body-interior>
                 </mj-left-nav-content>
             </mj-page-body>
         </mj-page-layout>
@@ -884,6 +888,14 @@ const RAIL_COLLAPSED_SETTING = 'mj.tasks.categoryRailCollapsed.v1';
             min-width: 0;
             width: 100%;
             box-sizing: border-box;
+        }
+        .mjt-proj-stage--fill {
+            display: flex;
+            flex-direction: column;
+            flex: 1 1 auto;
+            min-height: 0;
+            height: 100%;
+            overflow: hidden;
         }
         .mjt-wbs-stage {
             display: flex;
