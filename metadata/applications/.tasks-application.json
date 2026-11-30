@@ -56,6 +56,162 @@
         }
       ]
     },
+    "relatedEntities": {
+      "MJ: Components": [
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "ApprovalsWaitingOnMe",
+            "Namespace": "Tasks/Widgets",
+            "Version": "1.0.0",
+            "Title": "Approvals waiting on me",
+            "Description": "Pending approval tasks assigned to you with one-click Approve, Reject, and Open actions.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "BizAppsTasks.ApprovalsWaitingWidget",
+            "Icon": "fa-solid fa-stamp",
+            "Category": "Tasks",
+            "SupportedSurfaces": "home,dashboard,tray,desktop-widget,companion",
+            "Specification": {
+              "name": "ApprovalsWaitingOnMe",
+              "namespace": "Tasks/Widgets",
+              "version": "1.0.0",
+              "title": "Approvals waiting on me",
+              "description": "Pending approval tasks assigned to you with one-click Approve, Reject, and Open actions.",
+              "type": "widget",
+              "driverClass": "BizAppsTasks.ApprovalsWaitingWidget",
+              "defaultColSpan": 6,
+              "supportedSurfaces": [
+                "home",
+                "dashboard",
+                "tray",
+                "desktop-widget",
+                "companion"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "3E639984-D74A-42D0-936D-2A305F04C9CF"
+          }
+        },
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "MyDay",
+            "Namespace": "Tasks/Widgets",
+            "Version": "1.0.0",
+            "Title": "My day",
+            "Description": "Grouped Overdue, Due today, and Upcoming personal task buckets with priority badges.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "BizAppsTasks.MyDayWidget",
+            "Icon": "fa-solid fa-sun",
+            "Category": "Tasks",
+            "SupportedSurfaces": "home,dashboard,tray,desktop-widget,companion",
+            "Specification": {
+              "name": "MyDay",
+              "namespace": "Tasks/Widgets",
+              "version": "1.0.0",
+              "title": "My day",
+              "description": "Grouped Overdue, Due today, and Upcoming personal task buckets with priority badges.",
+              "type": "widget",
+              "driverClass": "BizAppsTasks.MyDayWidget",
+              "defaultColSpan": 6,
+              "supportedSurfaces": [
+                "home",
+                "dashboard",
+                "tray",
+                "desktop-widget",
+                "companion"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "90F785BF-13ED-4A8E-BDE0-9102E6C8E92E"
+          }
+        },
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "UrgencyStrip",
+            "Namespace": "Tasks/Widgets",
+            "Version": "1.0.0",
+            "Title": "Urgency strip",
+            "Description": "Clickable urgency summary pills for Overdue, Due today, Approvals waiting, Waiting on others, and Upcoming tasks.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "BizAppsTasks.UrgencyStripWidget",
+            "Icon": "fa-solid fa-gauge-high",
+            "Category": "Tasks",
+            "SupportedSurfaces": "home,dashboard,tray,desktop-widget,companion",
+            "Specification": {
+              "name": "UrgencyStrip",
+              "namespace": "Tasks/Widgets",
+              "version": "1.0.0",
+              "title": "Urgency strip",
+              "description": "Clickable urgency summary pills for Overdue, Due today, Approvals waiting, Waiting on others, and Upcoming tasks.",
+              "type": "widget",
+              "driverClass": "BizAppsTasks.UrgencyStripWidget",
+              "defaultColSpan": 12,
+              "supportedSurfaces": [
+                "home",
+                "dashboard",
+                "tray",
+                "desktop-widget",
+                "companion"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "95E992B0-26F7-4536-B35B-F50729855A4E"
+          }
+        },
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "QuickAdd",
+            "Namespace": "Tasks/Widgets",
+            "Version": "1.0.0",
+            "Title": "Quick add",
+            "Description": "Keyboard-first task capture with Today, Tomorrow, and Next week due buckets and priority selection.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "BizAppsTasks.QuickAddWidget",
+            "Icon": "fa-solid fa-circle-plus",
+            "Category": "Tasks",
+            "SupportedSurfaces": "home,dashboard,tray,desktop-widget,companion",
+            "Specification": {
+              "name": "QuickAdd",
+              "namespace": "Tasks/Widgets",
+              "version": "1.0.0",
+              "title": "Quick add",
+              "description": "Keyboard-first task capture with Today, Tomorrow, and Next week due buckets and priority selection.",
+              "type": "widget",
+              "driverClass": "BizAppsTasks.QuickAddWidget",
+              "defaultColSpan": 6,
+              "supportedSurfaces": [
+                "home",
+                "dashboard",
+                "tray",
+                "desktop-widget",
+                "companion"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "9825661E-EC86-475A-AAF0-08C8EE4B630D"
+          }
+        }
+      ]
+    },
     "primaryKey": {
       "ID": "22541055-8ED4-4850-8ACD-E5EE1887B15B"
     },
