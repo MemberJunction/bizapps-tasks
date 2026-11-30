@@ -9,10 +9,10 @@
 Every candidate panel under `packages/Angular/src/lib/form-panels/` was triaged for interactive controls, grids, trees, timers, and mutation handlers:
 
 - **Migrated (4 panels)**:
-  - `TaskHeaderPanel` (`task-header.panel.ts` / `task-header.panel.html`): `<mj-surface Level="bare" [Frameless]="true" Padding="none">` + `<mj-card>` + `<mj-badge>` (status, priority, type) + `<mj-metric>` (Progress, Due Date, Estimated Effort, Actual Logged).
-  - `TaskRiskAssessmentRisksPanel` (`task-risk-assessment.panel.ts`): `<mj-surface Level="bare" [Frameless]="true" Padding="none">` + `<mj-card>` + `<mj-icon>` + `<mj-badge>` (health, severity, evidence) + `<mj-stat-tile>` (4 KPI cards) + `<mj-row>`.
-  - `WorkReportArtifactPanel` (`work-report-artifact.panel.ts`): `<mj-surface Level="bare" [Frameless]="true" Padding="none">` + `<mj-card>` + `<mj-icon>` + `<mj-badge>` (MJ Doc version / Legacy Body) + `<mj-row>` (fallback notice).
-  - `SeriesOccurrencesPanel` (`meeting-sections.panels.ts`): `<mj-surface Level="bare" [Frameless]="true" Padding="none">` + `<mj-row>` (recurrence rule summary).
+  - `TaskHeaderPanel` (`task-header.panel.ts` / `task-header.panel.html`): `<mj-surface Level="bare" [Frameless]="true" Padding="none">` + `<mj-card>` + `<mj-badge>` (status, priority, type; `TaskPriorityBadgeTone` preserves `Critical`/`High` -> `'warning'` parity) + `<mj-metric>` (Progress, Due Date, Estimated Effort, Actual Logged).
+  - `TaskRiskAssessmentRisksPanel` (`task-risk-assessment.panel.ts`): `<mj-surface Level="bare" [Frameless]="true" Padding="none">` + `<mj-card>` + `<mj-badge>` (health/severity/evidence) + `<mj-stat-tile>` (4 KPI cards) + `<mj-row>` items; preserves `fa-solid fa-shield-halved` header icon and `--mj-brand-primary` color (no Wave-1 `mj-icon` shield glyph exists).
+  - `WorkReportArtifactPanel` (`work-report-artifact.panel.ts`): `<mj-surface Level="bare" [Frameless]="true" Padding="none">` + `<mj-card>` + `<mj-badge>` (MJ Doc version / Legacy Body) + `<mj-row>` + `<mj-icon Name="info">` (fallback notice); preserves `fa-solid fa-file-lines` header icon (no Wave-1 `mj-icon` document glyph exists).
+  - `SeriesOccurrencesPanel` (`meeting-sections.panels.ts`): `<mj-surface Level="bare" [Frameless]="true" Padding="none">` + `<mj-row>` (recurrence rule summary) above `<bizapps-meeting-list>`.
 - **Skipped (interactive / out of scope)**:
   - `TaskSubtasksPanel`, `TaskCategoryHierarchyPanel`, `TaskTemplateItemHierarchyPanel` (out of scope, interactive lists/trees/boards/Gantt).
   - `TaskOverviewPanel` (pure container delegating to interactive `TaskOverviewComponent` with approval/check-in mutations).
