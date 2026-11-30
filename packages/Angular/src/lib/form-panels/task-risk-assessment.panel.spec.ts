@@ -77,7 +77,7 @@ describe('TaskRiskAssessmentRisksPanel UI Primitives & Registration', () => {
         });
     });
 
-    it('renders bare frameless padding-none mj-surface, mj-card, mj-icon, mj-badge, 4 mj-stat-tiles, and mj-row risk items in baseline order', () => {
+    it('renders bare frameless padding-none mj-surface, mj-card, fa-shield-halved icon, mj-badge, 4 mj-stat-tiles, and mj-row risk items in baseline order', () => {
         const fixture = TestBed.createComponent(TaskRiskAssessmentRisksPanel);
         fixture.componentInstance.Record = makeRiskRecord();
         fixture.detectChanges();
@@ -89,7 +89,7 @@ describe('TaskRiskAssessmentRisksPanel UI Primitives & Registration', () => {
         expect(surface?.classList.contains('mj-surface-frameless')).toBe(true);
 
         expect(root.querySelector('mj-card.mjt-risk-panel')).not.toBeNull();
-        expect(root.querySelector('mj-icon svg')).not.toBeNull();
+        expect(root.querySelector('.mjt-risk-panel__icon.fa-solid.fa-shield-halved')).not.toBeNull();
 
         const healthBadge = root.querySelector('mj-badge[data-health="AtRisk"]');
         expect(healthBadge?.textContent?.trim()).toBe('At Risk');

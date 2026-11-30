@@ -7,7 +7,6 @@ import {
     MJCardBodyDirective,
     MJCardComponent,
     MJCardHeaderDirective,
-    MJIconComponent,
     MJRowComponent,
     MJRowContentDirective,
     MJRowTrailingDirective,
@@ -33,7 +32,7 @@ import {
  * into the `MJ_BizApps_Tasks: Task Risk Assessments` form (`slot: 'before-fields'`).
  *
  * Composes `@memberjunction/ui-primitives-core/angular` (`mj-surface`, `mj-card`, `mj-stat-tile`,
- * `mj-row`, `mj-badge`, `mj-icon`) with strictly semantic `--mj-*` CSS design tokens,
+ * `mj-row`, `mj-badge`) with strictly semantic `--mj-*` CSS design tokens,
  * `ChangeDetectionStrategy.OnPush`, and strongly typed entity property accessors.
  */
 @RegisterClassEx(BaseFormPanel, {
@@ -60,7 +59,6 @@ import {
         MJRowContentDirective,
         MJRowTrailingDirective,
         MJBadgeComponent,
-        MJIconComponent,
     ],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
@@ -74,12 +72,7 @@ import {
                 aria-label="Task Risk Assessment Summary">
                 <header mjCardHeader class="mjt-risk-panel__header">
                     <div class="mjt-risk-panel__title-group">
-                        <mj-icon
-                            class="mjt-risk-panel__icon"
-                            Name="alert-triangle"
-                            Size="sm"
-                            [Tone]="HealthTone"
-                            [Decorative]="true" />
+                        <i class="fa-solid fa-shield-halved mjt-risk-panel__icon" aria-hidden="true"></i>
                         <h2 class="mjt-risk-panel__title">Risk &amp; Forecast Summary</h2>
                     </div>
                     <mj-badge
@@ -201,6 +194,7 @@ import {
 
         .mjt-risk-panel__icon {
             color: var(--mj-brand-primary);
+            font-size: var(--mj-text-base);
         }
 
         .mjt-risk-panel__title {

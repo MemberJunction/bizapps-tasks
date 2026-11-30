@@ -421,7 +421,7 @@ async function buildAfterHtml(theme) {
         <mj-card class="${elevatedCard.ClassName} mjt-risk-panel" style="${cssVarsAttr(elevatedCard.CssVars)}" data-testid="panel-task-risk" aria-label="Task Risk Assessment Summary">
           <header class="mj-card-header mjt-risk-panel__header">
             <div class="mjt-risk-panel__title-group">
-              ${renderIcon({ Name: 'alert-triangle', Size: 'sm', Tone: 'warning', Decorative: true }, 'mjt-risk-panel__icon')}
+              <i class="fa-solid fa-shield-halved mjt-risk-panel__icon" aria-hidden="true"></i>
               <h2 class="mjt-risk-panel__title">Risk &amp; Forecast Summary</h2>
             </div>
             ${renderBadge({ Tone: 'warning', Variant: 'subtle', Size: 'sm', Pill: true }, 'At Risk', 'data-health="AtRisk"')}
