@@ -10,9 +10,12 @@ import { LoadTaskRecordLinks, type TaskRecordLink } from '../task-record-links';
 import { EnsureTasksEngineLoaded, MapTaskTypeStatusesToWidget } from '../tasks-engine.helper';
 import {
     FormatTaskDate,
+    TaskPriorityBadgeTone,
     TaskPriorityChipClass,
     TaskProgressLabel,
+    TaskStatusBadgeTone,
     TaskStatusChipClass,
+    type FormPanelBadgeTone,
 } from './task-form.helpers';
 
 /**
@@ -158,8 +161,16 @@ export class TaskHeaderPanel extends BaseFormPanel<mjBizAppsTasksTaskEntity> imp
         return TaskStatusChipClass(this.Record?.Status);
     }
 
+    public get StatusTone(): FormPanelBadgeTone {
+        return TaskStatusBadgeTone(this.Record?.Status);
+    }
+
     public get PriorityClass(): string {
         return TaskPriorityChipClass(this.Record?.Priority);
+    }
+
+    public get PriorityTone(): FormPanelBadgeTone {
+        return TaskPriorityBadgeTone(this.Record?.Priority);
     }
 
     public get Progress(): string {

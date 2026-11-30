@@ -4,6 +4,12 @@ import { BaseFormsModule } from '@memberjunction/ng-base-forms';
 import { HierarchyTreeComponent } from '@memberjunction/ng-hierarchy-tree';
 import { MJViewToggleComponent } from '@memberjunction/ng-ui-components';
 import {
+    MJBadgeComponent,
+    MJCardComponent,
+    MJMetricComponent,
+    MJSurfaceComponent,
+} from '@memberjunction/ui-primitives-core/angular';
+import {
     TaskCompletionRingComponent,
     TaskQuickCaptureComponent,
     TaskWorkflowStepperComponent,
@@ -32,6 +38,10 @@ const MODULE_PANELS = [TaskHeaderPanel, TaskSubtasksPanel, TaskOverviewPanel, Ta
         BaseFormsModule,
         HierarchyTreeComponent,
         MJViewToggleComponent,
+        MJSurfaceComponent,
+        MJCardComponent,
+        MJBadgeComponent,
+        MJMetricComponent,
         TaskCompletionRingComponent,
         TaskWorkflowStepperComponent,
         TaskQuickCaptureComponent,

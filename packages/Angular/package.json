@@ -44,6 +44,7 @@
     "@memberjunction/ng-kanban": "^6.3.0-edge.2",
     "@memberjunction/ng-gantt": "^6.3.0-edge.2",
     "@memberjunction/ng-hierarchy-tree": "^6.3.0-edge.2",
+    "@memberjunction/ui-primitives-core": "^6.3.0-edge.2",
     "@mj-biz-apps/common-entities": ">=5.55.0 <7.0.0"
   },
   "devDependencies": {
@@ -72,6 +73,7 @@
     "@memberjunction/ng-kanban": "6.3.0-edge.2",
     "@memberjunction/ng-gantt": "6.3.0-edge.2",
     "@memberjunction/ng-hierarchy-tree": "6.3.0-edge.2",
+    "@memberjunction/ui-primitives-core": "6.3.0-edge.2",
     "@mj-biz-apps/common-entities": "5.63.0"
   },
   "repository": {

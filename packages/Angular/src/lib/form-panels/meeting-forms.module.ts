@@ -5,6 +5,11 @@ import { BaseFormsModule } from '@memberjunction/ng-base-forms';
 import { ArtifactsModule } from '@memberjunction/ng-artifacts';
 import { MJButtonDirective, MjSlidePanelComponent } from '@memberjunction/ng-ui-components';
 import {
+    MJRowComponent,
+    MJRowContentDirective,
+    MJSurfaceComponent,
+} from '@memberjunction/ui-primitives-core/angular';
+import {
     MeetingAgendaComponent,
     MeetingFollowUpsComponent,
     MeetingHeaderComponent,
@@ -29,6 +34,9 @@ const MODULE_PANELS = [MeetingHeroPanel, MeetingAgendaPanel, MeetingPeoplePanel,
         ArtifactsModule,
         MJButtonDirective,
         MjSlidePanelComponent,
+        MJSurfaceComponent,
+        MJRowComponent,
+        MJRowContentDirective,
         MeetingHeaderComponent,
         MeetingLiveComponent,
         MeetingAgendaComponent,
