@@ -25,13 +25,15 @@ export function TaskStatusBadgeTone(
     }
 }
 
-/** Maps a Task `Priority` field to a semantic `@memberjunction/ui-primitives-core` badge tone. */
+/**
+ * Maps a Task `Priority` field to a semantic `@memberjunction/ui-primitives-core` badge tone.
+ * Preserves 1:1 color-semantic parity with `TaskPriorityChipClass` (`Critical` and `High` -> `'warning'`).
+ */
 export function TaskPriorityBadgeTone(
     priority: mjBizAppsTasksTaskEntity['Priority'] | string | null | undefined,
 ): FormPanelBadgeTone {
     switch (priority) {
         case 'Critical':
-            return 'error';
         case 'High':
             return 'warning';
         case 'Medium':

@@ -23,7 +23,7 @@ describe('task-form.helpers primitive badge-tone & formatting helpers', () => {
     });
 
     it('maps all Task Priority values and unmapped/null boundary inputs via TaskPriorityBadgeTone', () => {
-        expect(TaskPriorityBadgeTone('Critical')).toBe('error');
+        expect(TaskPriorityBadgeTone('Critical')).toBe('warning');
         expect(TaskPriorityBadgeTone('High')).toBe('warning');
         expect(TaskPriorityBadgeTone('Medium')).toBe('neutral');
         expect(TaskPriorityBadgeTone('Low')).toBe('neutral');
