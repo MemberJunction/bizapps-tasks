@@ -84,12 +84,7 @@ export const WORK_REPORT_VIEW_MODE_SETTING_KEY = 'mj.tasks.workReport.documentVi
                 aria-label="Work Report Document">
                 <header mjCardHeader class="mjt-doc-panel__header">
                     <div class="mjt-doc-panel__title-group">
-                        <mj-icon
-                            class="mjt-doc-panel__icon"
-                            Name="info"
-                            Size="sm"
-                            Tone="info"
-                            [Decorative]="true" />
+                        <i class="fa-solid fa-file-lines mjt-doc-panel__icon" aria-hidden="true"></i>
                         <div>
                             <h2 class="mjt-doc-panel__title">{{ DisplayTitle }}</h2>
                             <p class="mjt-doc-panel__subtitle">
@@ -206,6 +201,7 @@ export const WORK_REPORT_VIEW_MODE_SETTING_KEY = 'mj.tasks.workReport.documentVi
 
         .mjt-doc-panel__icon {
             color: var(--mj-brand-primary);
+            font-size: var(--mj-text-lg);
         }
 
         .mjt-doc-panel__title {

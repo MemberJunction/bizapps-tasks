@@ -117,7 +117,7 @@ describe('WorkReportArtifactPanel UI Primitives & Registration', () => {
         });
     });
 
-    it('renders bare frameless padding-none mj-surface, mj-card, mj-icon, and Legacy Body mj-badge when unlinked', async () => {
+    it('renders bare frameless padding-none mj-surface, mj-card, fa-file-lines icon, and Legacy Body mj-badge when unlinked', async () => {
         const fixture = TestBed.createComponent(WorkReportArtifactPanel);
         fixture.componentInstance.Record = makeWorkReportRecord();
         fixture.detectChanges();
@@ -130,7 +130,7 @@ describe('WorkReportArtifactPanel UI Primitives & Registration', () => {
         expect(surface?.classList.contains('mj-surface-bare')).toBe(true);
         expect(surface?.classList.contains('mj-surface-frameless')).toBe(true);
         expect(root.querySelector('mj-card.mjt-doc-panel')).not.toBeNull();
-        expect(root.querySelector('mj-icon svg')).not.toBeNull();
+        expect(root.querySelector('.mjt-doc-panel__icon.fa-solid.fa-file-lines')).not.toBeNull();
         expect(root.querySelector('mj-badge')?.textContent?.trim()).toBe('Legacy Body');
         expect(root.querySelector('.mjt-doc-panel__title')?.textContent?.trim()).toBe('Q4 Executive Work Report');
         expect(root.querySelector('.stub-markdown')?.textContent?.trim()).toBe(
@@ -178,6 +178,7 @@ describe('WorkReportArtifactPanel UI Primitives & Registration', () => {
         const fallbackRoot = fallbackFixture.nativeElement as HTMLElement;
         const noticeRow = fallbackRoot.querySelector('mj-row.mjt-doc-notice');
         expect(noticeRow).not.toBeNull();
+        expect(noticeRow?.querySelector('mj-icon svg')).not.toBeNull();
         expect(noticeRow?.textContent).toContain('Linked MJ Doc could not be loaded');
 
         const resolvedResult: ResolvedArtifactContent = {

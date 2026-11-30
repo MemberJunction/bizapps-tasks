@@ -466,7 +466,7 @@ async function buildAfterHtml(theme) {
         <mj-card class="${elevatedCard.ClassName} mjt-doc-panel" style="${cssVarsAttr(elevatedCard.CssVars)}" data-testid="panel-work-report" aria-label="Work Report Document">
           <header class="mj-card-header mjt-doc-panel__header">
             <div class="mjt-doc-panel__title-group">
-              ${renderIcon({ Name: 'info', Size: 'sm', Tone: 'info', Decorative: true }, 'mjt-doc-panel__icon')}
+              <i class="fa-solid fa-file-lines mjt-doc-panel__icon" aria-hidden="true"></i>
               <div>
                 <h2 class="mjt-doc-panel__title">Q4 Executive Work Report</h2>
                 <p class="mjt-doc-panel__subtitle">Linked MJ Doc · v3</p>
