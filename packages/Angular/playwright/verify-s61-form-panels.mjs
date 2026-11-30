@@ -35,11 +35,13 @@ function extractInlineStyles(relPath, hostReplacementClass) {
     if (!match) {
         return '';
     }
-    return match[1].replace(/:host\b/g, `.${hostReplacementClass}`);
+    return match[1]
+        .replace(/:host\s*::ng-deep\s*/g, `.${hostReplacementClass} `)
+        .replace(/:host\b/g, `.${hostReplacementClass}`);
 }
 
 function readCssFile(relPath) {
-    return readFileSync(resolve(REPO_ROOT, relPath), 'utf8');
+    return readFileSync(resolve(REPO_ROOT, relPath), 'utf8').replace(/:host\s*::ng-deep\s*/g, '');
 }
 
 function cssVarsAttr(vars) {
@@ -492,7 +494,7 @@ async function buildAfterHtml(theme) {
     <h2 class="s61-section-heading">SeriesOccurrencesPanel</h2>
     <div class="mjt-collapsible-stub" data-testid="panel-series-occurrences">
       <div class="mjt-collapsible-stub__title"><i class="fa-solid fa-repeat" aria-hidden="true"></i> Meetings in this series</div>
-      <mj-surface class="${bareSurface.ClassName}" style="${cssVarsAttr(bareSurface.CssVars)}">
+      <mj-surface class="${bareSurface.ClassName} mjt-series-surface" style="${cssVarsAttr(bareSurface.CssVars)}">
         <mj-row class="${rowXs.ClassName} mjt-series-rule-row" style="${cssVarsAttr(rowXs.CssVars)}">
           <span class="mj-row-content rule">Every week on Monday</span>
         </mj-row>
@@ -582,8 +584,15 @@ async function main() {
                 const baseEntry = baseline.find((b) => b.theme === afterEntry.theme);
                 if (!baseEntry) continue;
                 for (const key of Object.keys(afterEntry.snapshot.panels)) {
-                    const baseTokens = baseEntry.snapshot.panels[key].textTokens;
-                    const afterTokens = afterEntry.snapshot.panels[key].textTokens;
+                    const basePanel = baseEntry.snapshot.panels[key];
+                    const afterPanel = afterEntry.snapshot.panels[key];
+                    if (afterPanel.width !== basePanel.width || afterPanel.height !== basePanel.height) {
+                        throw new Error(
+                            `Geometry drift detected in ${key} (${afterEntry.theme}): baseline=${basePanel.width}x${basePanel.height}px, after=${afterPanel.width}x${afterPanel.height}px`,
+                        );
+                    }
+                    const baseTokens = basePanel.textTokens;
+                    const afterTokens = afterPanel.textTokens;
                     if (JSON.stringify(baseTokens) !== JSON.stringify(afterTokens)) {
                         throw new Error(
                             `Text/order drift detected in ${key} (${afterEntry.theme}):\n  baseline: ${JSON.stringify(baseTokens)}\n  after:    ${JSON.stringify(afterTokens)}`,

@@ -3,14 +3,14 @@
     "phase": "after",
     "theme": "light",
     "screenshotPath": "docs/screenshots/s6-1/after-light.png",
-    "bytes": 121200,
+    "bytes": 120419,
     "pageErrors": 0,
     "consoleErrors": 0,
     "snapshot": {
       "panels": {
         "task-header": {
           "width": 920,
-          "height": 239,
+          "height": 235,
           "textTokens": [
             "TASKHEADERPANEL",
             "Q4",
@@ -65,7 +65,7 @@
         },
         "task-risk-assessment": {
           "width": 920,
-          "height": 308,
+          "height": 301,
           "textTokens": [
             "TASKRISKASSESSMENTRISKSPANEL",
             "Risk",
@@ -144,7 +144,7 @@
         },
         "series-occurrences": {
           "width": 920,
-          "height": 168,
+          "height": 155,
           "textTokens": [
             "SERIESOCCURRENCESPANEL",
             "Meetings",
@@ -179,14 +179,14 @@
     "phase": "after",
     "theme": "dark",
     "screenshotPath": "docs/screenshots/s6-1/after-dark.png",
-    "bytes": 122623,
+    "bytes": 121982,
     "pageErrors": 0,
     "consoleErrors": 0,
     "snapshot": {
       "panels": {
         "task-header": {
           "width": 920,
-          "height": 239,
+          "height": 235,
           "textTokens": [
             "TASKHEADERPANEL",
             "Q4",
@@ -241,7 +241,7 @@
         },
         "task-risk-assessment": {
           "width": 920,
-          "height": 308,
+          "height": 301,
           "textTokens": [
             "TASKRISKASSESSMENTRISKSPANEL",
             "Risk",
@@ -320,7 +320,7 @@
         },
         "series-occurrences": {
           "width": 920,
-          "height": 168,
+          "height": 155,
           "textTokens": [
             "SERIESOCCURRENCESPANEL",
             "Meetings",

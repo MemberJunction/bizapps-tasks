@@ -386,7 +386,7 @@ export class MeetingLinksPanel extends MeetingSectionPanel {
     selector: 'mjt-series-occurrences-panel',
     template: `
         <mj-collapsible-panel SectionKey="occurrences" SectionName="Meetings in this series" Icon="fa-solid fa-repeat">
-            <mj-surface Level="bare" [Frameless]="true" Padding="none">
+            <mj-surface class="mjt-series-surface" Level="bare" [Frameless]="true" Padding="none">
                 <mj-row class="mjt-series-rule-row" Density="xs" [Interactive]="false">
                     <span mjRowContent class="rule">{{ RuleText }}</span>
                 </mj-row>
@@ -395,14 +395,18 @@ export class MeetingLinksPanel extends MeetingSectionPanel {
         </mj-collapsible-panel>
     `,
     styles: [`
+        .mjt-series-surface {
+            --mj-surface-gap: 10px;
+        }
         .mjt-series-rule-row {
             padding: 0;
             min-height: 0;
             border: 0;
-            margin: var(--mj-space-1) 0 var(--mj-space-2);
+            margin: 0;
         }
         .rule {
             font-size: var(--mj-text-xs);
+            line-height: 16px;
             color: var(--mj-text-muted);
         }
     `],

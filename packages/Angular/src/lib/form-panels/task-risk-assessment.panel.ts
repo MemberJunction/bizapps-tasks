@@ -204,6 +204,11 @@ import {
             color: var(--mj-text-primary);
         }
 
+        .mjt-risk-panel__header mj-badge {
+            --mj-badge-min-height: 21px;
+            --mj-badge-padding-inline: 10px;
+        }
+
         .mjt-risk-panel__body {
             gap: var(--mj-space-3);
         }
@@ -218,7 +223,21 @@ import {
             --mj-stat-tile-padding: var(--mj-space-2) var(--mj-space-3);
             --mj-stat-tile-bg: var(--mj-bg-surface-sunken);
             --mj-stat-tile-border: var(--mj-border-subtle);
-            --mj-metric-value-size: var(--mj-text-sm);
+            --mj-metric-xs-font-size: var(--mj-text-sm);
+            --mj-metric-min-height: 0;
+        }
+
+        :host ::ng-deep .mjt-metric-card .mj-metric {
+            border: 0;
+            min-height: 0;
+        }
+
+        :host ::ng-deep .mjt-metric-card .mj-metric-label {
+            line-height: 15px;
+        }
+
+        :host ::ng-deep .mjt-metric-card .mj-metric-value {
+            line-height: 17px;
         }
 
         .mjt-risk-panel__list {
@@ -278,6 +297,11 @@ import {
             padding: 0;
             min-height: 0;
             border: 0;
+        }
+
+        .mjt-risk-item__row mj-badge {
+            --mj-badge-xs-min-height: 19px;
+            border-width: 0;
         }
 
         .mjt-risk-item__kind {
