@@ -15,6 +15,17 @@ import { ArtifactsModule } from '@memberjunction/ng-artifacts';
 import { BaseFormPanel } from '@memberjunction/ng-base-forms';
 import { MarkdownModule } from '@memberjunction/ng-markdown';
 import {
+    MJBadgeComponent,
+    MJCardBodyDirective,
+    MJCardComponent,
+    MJCardHeaderDirective,
+    MJIconComponent,
+    MJRowComponent,
+    MJRowContentDirective,
+    MJRowLeadingDirective,
+    MJSurfaceComponent,
+} from '@memberjunction/ui-primitives-core/angular';
+import {
     ArtifactDualReadResolver,
     WORK_REPORTS_ENTITY_NAME,
     type ResolvedArtifactContent,
@@ -47,98 +58,124 @@ export const WORK_REPORT_VIEW_MODE_SETTING_KEY = 'mj.tasks.workReport.documentVi
 @Component({
     selector: 'mjt-work-report-artifact-panel',
     standalone: true,
-    imports: [CommonModule, ArtifactsModule, MarkdownModule],
+    imports: [
+        CommonModule,
+        ArtifactsModule,
+        MarkdownModule,
+        MJSurfaceComponent,
+        MJCardComponent,
+        MJCardHeaderDirective,
+        MJCardBodyDirective,
+        MJRowComponent,
+        MJRowLeadingDirective,
+        MJRowContentDirective,
+        MJBadgeComponent,
+        MJIconComponent,
+    ],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
-        <section class="mjt-doc-panel" aria-label="Work Report Document">
-            <header class="mjt-doc-panel__header">
-                <div class="mjt-doc-panel__title-group">
-                    <i class="fa-solid fa-file-lines mjt-doc-panel__icon" aria-hidden="true"></i>
-                    <div>
-                        <h2 class="mjt-doc-panel__title">{{ DisplayTitle }}</h2>
-                        <p class="mjt-doc-panel__subtitle">
-                            @if (HasAccessibleArtifact) {
-                                Linked MJ Doc
-                                @if (VersionNumber !== null) {
-                                    · v{{ VersionNumber }}
+        <mj-surface Level="bare" [Frameless]="true" Padding="none">
+            <mj-card
+                class="mjt-doc-panel"
+                Level="elevated"
+                Elevation="none"
+                Padding="md"
+                Gap="sm"
+                aria-label="Work Report Document">
+                <header mjCardHeader class="mjt-doc-panel__header">
+                    <div class="mjt-doc-panel__title-group">
+                        <mj-icon
+                            class="mjt-doc-panel__icon"
+                            Name="info"
+                            Size="sm"
+                            Tone="info"
+                            [Decorative]="true" />
+                        <div>
+                            <h2 class="mjt-doc-panel__title">{{ DisplayTitle }}</h2>
+                            <p class="mjt-doc-panel__subtitle">
+                                @if (HasAccessibleArtifact) {
+                                    Linked MJ Doc
+                                    @if (VersionNumber !== null) {
+                                        · v{{ VersionNumber }}
+                                    }
+                                } @else if (HasLinkedArtifactId) {
+                                    Legacy Summary Fallback (linked MJ Doc unavailable)
+                                } @else {
+                                    Legacy Work Report Summary
                                 }
-                            } @else if (HasLinkedArtifactId) {
-                                Legacy Summary Fallback (linked MJ Doc unavailable)
-                            } @else {
-                                Legacy Work Report Summary
-                            }
-                        </p>
+                            </p>
+                        </div>
                     </div>
-                </div>
 
-                <div class="mjt-doc-panel__controls">
-                    @if (HasAccessibleArtifact) {
-                        <span class="mjt-doc-badge mjt-doc-badge--artifact">
-                            <i class="fa-solid fa-book-open" aria-hidden="true"></i>
-                            MJ Doc@if (VersionNumber !== null) { v{{ VersionNumber }}}
+                    <div class="mjt-doc-panel__controls">
+                        @if (HasAccessibleArtifact) {
+                            <mj-badge Tone="info" Variant="subtle" Size="sm" [Pill]="true">
+                                MJ Doc@if (VersionNumber !== null) { v{{ VersionNumber }}}
+                            </mj-badge>
+                            <div class="mjt-doc-tabs" role="tablist" aria-label="Work report view mode">
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    class="mjt-doc-tab"
+                                    [class.mjt-doc-tab--active]="ViewMode === 'artifact'"
+                                    [attr.aria-selected]="ViewMode === 'artifact'"
+                                    (click)="SetViewMode('artifact')">
+                                    Published MJ Doc
+                                </button>
+                                <button
+                                    type="button"
+                                    role="tab"
+                                    class="mjt-doc-tab"
+                                    [class.mjt-doc-tab--active]="ViewMode === 'body'"
+                                    [attr.aria-selected]="ViewMode === 'body'"
+                                    (click)="SetViewMode('body')">
+                                    Legacy Summary
+                                </button>
+                            </div>
+                        } @else {
+                            <mj-badge Tone="neutral" Variant="subtle" Size="sm" [Pill]="true">
+                                Legacy Body
+                            </mj-badge>
+                        }
+                    </div>
+                </header>
+
+                @if (HasLinkedArtifactId && !HasAccessibleArtifact && !IsResolving) {
+                    <mj-row class="mjt-doc-notice" Density="sm" Tone="warning" [Interactive]="false" role="status">
+                        <span mjRowLeading>
+                            <mj-icon Name="info" Size="xs" Tone="warning" [Decorative]="true" />
                         </span>
-                        <div class="mjt-doc-tabs" role="tablist" aria-label="Work report view mode">
-                            <button
-                                type="button"
-                                role="tab"
-                                class="mjt-doc-tab"
-                                [class.mjt-doc-tab--active]="ViewMode === 'artifact'"
-                                [attr.aria-selected]="ViewMode === 'artifact'"
-                                (click)="SetViewMode('artifact')">
-                                Published MJ Doc
-                            </button>
-                            <button
-                                type="button"
-                                role="tab"
-                                class="mjt-doc-tab"
-                                [class.mjt-doc-tab--active]="ViewMode === 'body'"
-                                [attr.aria-selected]="ViewMode === 'body'"
-                                (click)="SetViewMode('body')">
-                                Legacy Summary
-                            </button>
+                        <span mjRowContent>
+                            Linked MJ Doc could not be loaded for this account; showing legacy report body instead.
+                        </span>
+                    </mj-row>
+                }
+
+                <div mjCardBody class="mjt-doc-panel__body">
+                    @if (IsResolving) {
+                        <p class="mjt-doc-loading">Resolving document…</p>
+                    } @else if (ShowArtifactViewer && ArtifactID) {
+                        <div class="mjt-artifact-viewer-host">
+                            <mj-artifact-viewer-panel
+                                [artifactId]="ArtifactID"
+                                [CurrentUser]="CurrentUser"
+                                [ShowHeader]="true"
+                                [ShowTabs]="true"
+                                [ShowCloseButton]="false"
+                                [ShowSaveToCollection]="true"
+                                [CanEdit]="false">
+                            </mj-artifact-viewer-panel>
+                        </div>
+                    } @else if (LegacyBody.trim().length > 0) {
+                        <div class="mjt-doc-markdown">
+                            <mj-markdown [data]="LegacyBody"></mj-markdown>
                         </div>
                     } @else {
-                        <span class="mjt-doc-badge mjt-doc-badge--legacy">
-                            <i class="fa-solid fa-align-left" aria-hidden="true"></i>
-                            Legacy Body
-                        </span>
+                        <p class="mjt-doc-empty">No report body recorded yet.</p>
                     }
                 </div>
-            </header>
-
-            @if (HasLinkedArtifactId && !HasAccessibleArtifact && !IsResolving) {
-                <div class="mjt-doc-notice" role="status">
-                    <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
-                    <span>
-                        Linked MJ Doc could not be loaded for this account; showing legacy report body instead.
-                    </span>
-                </div>
-            }
-
-            <div class="mjt-doc-panel__body">
-                @if (IsResolving) {
-                    <p class="mjt-doc-loading">Resolving document…</p>
-                } @else if (ShowArtifactViewer && ArtifactID) {
-                    <div class="mjt-artifact-viewer-host">
-                        <mj-artifact-viewer-panel
-                            [artifactId]="ArtifactID"
-                            [CurrentUser]="CurrentUser"
-                            [ShowHeader]="true"
-                            [ShowTabs]="true"
-                            [ShowCloseButton]="false"
-                            [ShowSaveToCollection]="true"
-                            [CanEdit]="false">
-                        </mj-artifact-viewer-panel>
-                    </div>
-                } @else if (LegacyBody.trim().length > 0) {
-                    <div class="mjt-doc-markdown">
-                        <mj-markdown [data]="LegacyBody"></mj-markdown>
-                    </div>
-                } @else {
-                    <p class="mjt-doc-empty">No report body recorded yet.</p>
-                }
-            </div>
-        </section>
+            </mj-card>
+        </mj-surface>
     `,
     styles: [`
         :host {
@@ -147,13 +184,6 @@ export const WORK_REPORT_VIEW_MODE_SETTING_KEY = 'mj.tasks.workReport.documentVi
         }
 
         .mjt-doc-panel {
-            background: var(--mj-bg-surface);
-            border: 1px solid var(--mj-border-default);
-            border-radius: var(--mj-radius-lg);
-            padding: var(--mj-space-4);
-            display: flex;
-            flex-direction: column;
-            gap: var(--mj-space-3);
             color: var(--mj-text-primary);
             font-family: var(--mj-font-family);
         }
@@ -176,7 +206,6 @@ export const WORK_REPORT_VIEW_MODE_SETTING_KEY = 'mj.tasks.workReport.documentVi
 
         .mjt-doc-panel__icon {
             color: var(--mj-brand-primary);
-            font-size: var(--mj-text-lg);
         }
 
         .mjt-doc-panel__title {
@@ -197,26 +226,6 @@ export const WORK_REPORT_VIEW_MODE_SETTING_KEY = 'mj.tasks.workReport.documentVi
             align-items: center;
             flex-wrap: wrap;
             gap: var(--mj-space-2);
-        }
-
-        .mjt-doc-badge {
-            display: inline-flex;
-            align-items: center;
-            gap: var(--mj-space-1);
-            padding: var(--mj-space-1) var(--mj-space-2);
-            border-radius: var(--mj-radius-sm);
-            font-size: var(--mj-text-xs);
-            font-weight: var(--mj-font-semibold);
-        }
-
-        .mjt-doc-badge--artifact {
-            background: var(--mj-status-info-bg);
-            color: var(--mj-status-info-text);
-        }
-
-        .mjt-doc-badge--legacy {
-            background: var(--mj-bg-surface-sunken);
-            color: var(--mj-text-secondary);
         }
 
         .mjt-doc-tabs {
@@ -251,14 +260,8 @@ export const WORK_REPORT_VIEW_MODE_SETTING_KEY = 'mj.tasks.workReport.documentVi
         }
 
         .mjt-doc-notice {
-            display: flex;
-            align-items: center;
-            gap: var(--mj-space-2);
-            padding: var(--mj-space-2) var(--mj-space-3);
-            border-radius: var(--mj-radius-md);
-            background: var(--mj-status-warning-bg);
-            color: var(--mj-status-warning-text);
             font-size: var(--mj-text-xs);
+            border-radius: var(--mj-radius-md);
         }
 
         .mjt-artifact-viewer-host {

@@ -386,11 +386,26 @@ export class MeetingLinksPanel extends MeetingSectionPanel {
     selector: 'mjt-series-occurrences-panel',
     template: `
         <mj-collapsible-panel SectionKey="occurrences" SectionName="Meetings in this series" Icon="fa-solid fa-repeat">
-            <div class="rule">{{ RuleText }}</div>
-            <bizapps-meeting-list [Meetings]="occurrences" [IsLoading]="loading" [ErrorMessage]="error" [ShowResponse]="false" EmptyTitle="No meetings yet" EmptyMessage="The series makes them once it is saved and active." (Selected)="open($event)" (OpenRequested)="open($event)"></bizapps-meeting-list>
+            <mj-surface Level="bare" [Frameless]="true" Padding="none">
+                <mj-row class="mjt-series-rule-row" Density="xs" [Interactive]="false">
+                    <span mjRowContent class="rule">{{ RuleText }}</span>
+                </mj-row>
+                <bizapps-meeting-list [Meetings]="occurrences" [IsLoading]="loading" [ErrorMessage]="error" [ShowResponse]="false" EmptyTitle="No meetings yet" EmptyMessage="The series makes them once it is saved and active." (Selected)="open($event)" (OpenRequested)="open($event)"></bizapps-meeting-list>
+            </mj-surface>
         </mj-collapsible-panel>
     `,
-    styles: [`.rule { font-size: 13px; color: var(--mj-text-muted, #64748b); margin: 4px 0 10px; }`],
+    styles: [`
+        .mjt-series-rule-row {
+            padding: 0;
+            min-height: 0;
+            border: 0;
+            margin: var(--mj-space-1) 0 var(--mj-space-2);
+        }
+        .rule {
+            font-size: var(--mj-text-xs);
+            color: var(--mj-text-muted);
+        }
+    `],
 })
 export class SeriesOccurrencesPanel extends BaseFormPanel<mjBizAppsTasksMeetingSeriesEntity> implements OnInit {
     private readonly cdr = inject(ChangeDetectorRef);

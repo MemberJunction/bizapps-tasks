@@ -1,17 +1,9 @@
 .mjt-hero {
-    display: flex;
-    flex-direction: column;
-    gap: var(--mj-space-3);
-    padding: var(--mj-space-4) var(--mj-space-5);
     margin-bottom: var(--mj-space-4);
-    background: var(--mj-bg-surface);
-    border: 1px solid var(--mj-border-default);
-    border-radius: var(--mj-radius-lg);
-    transition: all 0.2s ease;
 }
 
 .mjt-hero--collapsed {
-    padding: var(--mj-space-3) var(--mj-space-4);
+    --mj-card-padding: var(--mj-space-3) var(--mj-space-4);
 }
 
 .mjt-hero__crumb {
@@ -181,67 +173,28 @@
 }
 
 .mjt-stat {
-    display: flex;
-    flex-direction: column;
-    gap: 2px;
     min-width: 0;
 }
 
-.mjt-stat__label {
+.mjt-stat .mj-metric-label {
     font-size: var(--mj-text-xs);
     color: var(--mj-text-muted);
     text-transform: uppercase;
     letter-spacing: 0.04em;
 }
 
-.mjt-stat__value {
+.mjt-stat .mj-metric-value {
     font-size: var(--mj-text-base);
     font-weight: var(--mj-font-semibold);
     color: var(--mj-text-primary);
 }
 
-.mjt-stat__value--accent {
+.mjt-stat--accent .mj-metric-value {
     color: var(--mj-brand-primary);
 }
 
-.mjt-stat__value--success {
+.mjt-stat--success .mj-metric-value {
     color: var(--mj-status-success-text);
-}
-
-.mjt-chip {
-    display: inline-flex;
-    align-items: center;
-    gap: 4px;
-    padding: 2px 8px;
-    border-radius: var(--mj-radius-full);
-    font-size: var(--mj-text-xs);
-    font-weight: var(--mj-font-semibold);
-    background: var(--mj-bg-surface-sunken);
-    color: var(--mj-text-secondary);
-}
-
-.mjt-chip--ok {
-    background: var(--mj-status-success-bg);
-    color: var(--mj-status-success-text);
-}
-
-.mjt-chip--info {
-    background: var(--mj-status-info-bg);
-    color: var(--mj-status-info-text);
-}
-
-.mjt-chip--warn {
-    background: var(--mj-status-warning-bg);
-    color: var(--mj-status-warning-text);
-}
-
-.mjt-chip--error {
-    background: var(--mj-status-error-bg);
-    color: var(--mj-status-error-text);
-}
-
-.mjt-chip--muted {
-    color: var(--mj-text-muted);
 }
 
 .mjt-subtask-toolbar {

@@ -3,6 +3,18 @@ import { CommonModule } from '@angular/common';
 import { RegisterClassEx } from '@memberjunction/global';
 import { BaseFormPanel, BaseFormsModule } from '@memberjunction/ng-base-forms';
 import {
+    MJBadgeComponent,
+    MJCardBodyDirective,
+    MJCardComponent,
+    MJCardHeaderDirective,
+    MJIconComponent,
+    MJRowComponent,
+    MJRowContentDirective,
+    MJRowTrailingDirective,
+    MJStatTileComponent,
+    MJSurfaceComponent,
+} from '@memberjunction/ui-primitives-core/angular';
+import {
     ParseTaskRiskItems,
     TASK_RISK_ASSESSMENT_ENTITY,
     type TaskRiskHealthStatus,
@@ -10,13 +22,19 @@ import {
     type TaskRiskSeverity,
     type mjBizAppsTasksTaskRiskAssessmentEntity,
 } from '@mj-biz-apps/tasks-entities';
+import {
+    TaskRiskHealthBadgeTone,
+    TaskRiskSeverityBadgeTone,
+    type FormPanelBadgeTone,
+} from './task-form.helpers';
 
 /**
  * Form panel contributing a structured Risk Assessment Summary and typed Risks breakdown
  * into the `MJ_BizApps_Tasks: Task Risk Assessments` form (`slot: 'before-fields'`).
  *
- * Uses strictly semantic `--mj-*` CSS design tokens, `ChangeDetectionStrategy.OnPush`,
- * and strongly typed entity property accessors (zero `.Get()`/`.Set()`).
+ * Composes `@memberjunction/ui-primitives-core/angular` (`mj-surface`, `mj-card`, `mj-stat-tile`,
+ * `mj-row`, `mj-badge`, `mj-icon`) with strictly semantic `--mj-*` CSS design tokens,
+ * `ChangeDetectionStrategy.OnPush`, and strongly typed entity property accessors.
  */
 @RegisterClassEx(BaseFormPanel, {
     key: 'form-panel:TaskRiskAssessments:risks',
@@ -30,75 +48,132 @@ import {
 @Component({
     selector: 'mjt-task-risk-assessment-panel',
     standalone: true,
-    imports: [CommonModule, BaseFormsModule],
+    imports: [
+        CommonModule,
+        BaseFormsModule,
+        MJSurfaceComponent,
+        MJCardComponent,
+        MJCardHeaderDirective,
+        MJCardBodyDirective,
+        MJStatTileComponent,
+        MJRowComponent,
+        MJRowContentDirective,
+        MJRowTrailingDirective,
+        MJBadgeComponent,
+        MJIconComponent,
+    ],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
-        <section class="mjt-risk-panel" aria-label="Task Risk Assessment Summary">
-            <header class="mjt-risk-panel__header">
-                <div class="mjt-risk-panel__title-group">
-                    <i class="fa-solid fa-shield-halved mjt-risk-panel__icon" aria-hidden="true"></i>
-                    <h2 class="mjt-risk-panel__title">Risk &amp; Forecast Summary</h2>
-                </div>
-                <span class="mjt-health-badge" [attr.data-health]="HealthStatus">
-                    {{ HealthStatusLabel }}
-                </span>
-            </header>
+        <mj-surface Level="bare" [Frameless]="true" Padding="none">
+            <mj-card
+                class="mjt-risk-panel"
+                Level="elevated"
+                Elevation="none"
+                Padding="md"
+                Gap="sm"
+                aria-label="Task Risk Assessment Summary">
+                <header mjCardHeader class="mjt-risk-panel__header">
+                    <div class="mjt-risk-panel__title-group">
+                        <mj-icon
+                            class="mjt-risk-panel__icon"
+                            Name="alert-triangle"
+                            Size="sm"
+                            [Tone]="HealthTone"
+                            [Decorative]="true" />
+                        <h2 class="mjt-risk-panel__title">Risk &amp; Forecast Summary</h2>
+                    </div>
+                    <mj-badge
+                        [Tone]="HealthTone"
+                        Variant="subtle"
+                        Size="sm"
+                        [Pill]="true"
+                        [attr.data-health]="HealthStatus"
+                        [AriaLabel]="'Health status: ' + HealthStatusLabel">
+                        {{ HealthStatusLabel }}
+                    </mj-badge>
+                </header>
 
-            <div class="mjt-risk-panel__metrics">
-                <div class="mjt-metric-card">
-                    <span class="mjt-metric-card__label">Forecast Completion</span>
-                    <strong class="mjt-metric-card__value">{{ ForecastDateLabel }}</strong>
-                </div>
-                <div class="mjt-metric-card">
-                    <span class="mjt-metric-card__label">Forecast Confidence</span>
-                    <strong class="mjt-metric-card__value">{{ ConfidenceLabel }}</strong>
-                </div>
-                <div class="mjt-metric-card">
-                    <span class="mjt-metric-card__label">ML Breach Probability</span>
-                    <strong class="mjt-metric-card__value">{{ BreachProbabilityLabel }}</strong>
-                </div>
-                <div class="mjt-metric-card">
-                    <span class="mjt-metric-card__label">AI Run Cost</span>
-                    <strong class="mjt-metric-card__value">{{ CostLabel }}</strong>
-                </div>
-            </div>
+                <div mjCardBody class="mjt-risk-panel__body">
+                    <div class="mjt-risk-panel__metrics">
+                        <mj-stat-tile
+                            class="mjt-metric-card"
+                            Level="sunken"
+                            Elevation="none"
+                            Size="xs"
+                            Label="Forecast Completion"
+                            [Value]="ForecastDateLabel">
+                        </mj-stat-tile>
+                        <mj-stat-tile
+                            class="mjt-metric-card"
+                            Level="sunken"
+                            Elevation="none"
+                            Size="xs"
+                            Label="Forecast Confidence"
+                            [Value]="ConfidenceLabel">
+                        </mj-stat-tile>
+                        <mj-stat-tile
+                            class="mjt-metric-card"
+                            Level="sunken"
+                            Elevation="none"
+                            Size="xs"
+                            Label="ML Breach Probability"
+                            [Value]="BreachProbabilityLabel">
+                        </mj-stat-tile>
+                        <mj-stat-tile
+                            class="mjt-metric-card"
+                            Level="sunken"
+                            Elevation="none"
+                            Size="xs"
+                            Label="AI Run Cost"
+                            [Value]="CostLabel">
+                        </mj-stat-tile>
+                    </div>
 
-            <div class="mjt-risk-panel__list">
-                <div class="mjt-risk-panel__list-header">
-                    <h3 class="mjt-risk-panel__subtitle">Identified Risks ({{ ParsedRisks.length }})</h3>
-                    @if (TokensLabel) {
-                        <span class="mjt-risk-panel__tokens">{{ TokensLabel }}</span>
-                    }
-                </div>
+                    <div class="mjt-risk-panel__list">
+                        <div class="mjt-risk-panel__list-header">
+                            <h3 class="mjt-risk-panel__subtitle">Identified Risks ({{ ParsedRisks.length }})</h3>
+                            @if (TokensLabel) {
+                                <span class="mjt-risk-panel__tokens">{{ TokensLabel }}</span>
+                            }
+                        </div>
 
-                @if (ParsedRisks.length === 0) {
-                    <p class="mjt-risk-panel__empty">
-                        No structured risk items recorded for this assessment.
-                    </p>
-                } @else {
-                    <ul class="mjt-risk-items">
-                        @for (risk of ParsedRisks; track risk.kind + '-' + $index) {
-                            <li class="mjt-risk-item">
-                                <div class="mjt-risk-item__top">
-                                    <span class="mjt-risk-item__kind">{{ risk.kind }}</span>
-                                    <span class="mjt-severity-pill" [attr.data-severity]="risk.severity">
-                                        {{ SeverityLabel(risk.severity) }}
-                                    </span>
-                                </div>
-                                <p class="mjt-risk-item__mitigation">{{ risk.suggestedMitigation }}</p>
-                                @if (risk.evidenceLinks.length > 0) {
-                                    <div class="mjt-risk-item__evidence">
-                                        @for (link of risk.evidenceLinks; track link) {
-                                            <span class="mjt-evidence-chip">{{ link }}</span>
+                        @if (ParsedRisks.length === 0) {
+                            <p class="mjt-risk-panel__empty">
+                                No structured risk items recorded for this assessment.
+                            </p>
+                        } @else {
+                            <ul class="mjt-risk-items">
+                                @for (risk of ParsedRisks; track risk.kind + '-' + $index) {
+                                    <li class="mjt-risk-item">
+                                        <mj-row class="mjt-risk-item__row" Density="xs" [Interactive]="false">
+                                            <span mjRowContent class="mjt-risk-item__kind">{{ risk.kind }}</span>
+                                            <span mjRowTrailing>
+                                                <mj-badge
+                                                    [Tone]="SeverityTone(risk.severity)"
+                                                    Variant="subtle"
+                                                    Size="xs"
+                                                    [Pill]="true"
+                                                    [attr.data-severity]="risk.severity">
+                                                    {{ SeverityLabel(risk.severity) }}
+                                                </mj-badge>
+                                            </span>
+                                        </mj-row>
+                                        <p class="mjt-risk-item__mitigation">{{ risk.suggestedMitigation }}</p>
+                                        @if (risk.evidenceLinks.length > 0) {
+                                            <div class="mjt-risk-item__evidence">
+                                                @for (link of risk.evidenceLinks; track link) {
+                                                    <mj-badge Tone="info" Variant="outline" Size="xs">{{ link }}</mj-badge>
+                                                }
+                                            </div>
                                         }
-                                    </div>
+                                    </li>
                                 }
-                            </li>
+                            </ul>
                         }
-                    </ul>
-                }
-            </div>
-        </section>
+                    </div>
+                </div>
+            </mj-card>
+        </mj-surface>
     `,
     styles: [`
         :host {
@@ -107,13 +182,6 @@ import {
         }
 
         .mjt-risk-panel {
-            background: var(--mj-bg-surface);
-            border: 1px solid var(--mj-border-default);
-            border-radius: var(--mj-radius-lg);
-            padding: var(--mj-space-4);
-            display: flex;
-            flex-direction: column;
-            gap: var(--mj-space-3);
             color: var(--mj-text-primary);
             font-family: var(--mj-font-family);
         }
@@ -133,7 +201,6 @@ import {
 
         .mjt-risk-panel__icon {
             color: var(--mj-brand-primary);
-            font-size: var(--mj-text-base);
         }
 
         .mjt-risk-panel__title {
@@ -143,32 +210,8 @@ import {
             color: var(--mj-text-primary);
         }
 
-        .mjt-health-badge {
-            display: inline-flex;
-            align-items: center;
-            padding: 2px 10px;
-            border-radius: var(--mj-radius-full);
-            font-size: var(--mj-text-xs);
-            font-weight: var(--mj-font-semibold);
-            background: var(--mj-status-info-bg);
-            color: var(--mj-status-info-text);
-            border: 1px solid var(--mj-border-subtle);
-        }
-
-        .mjt-health-badge[data-health="OnTrack"],
-        .mjt-health-badge[data-health="Completed"] {
-            background: var(--mj-status-success-bg);
-            color: var(--mj-status-success-text);
-        }
-
-        .mjt-health-badge[data-health="AtRisk"] {
-            background: var(--mj-status-warning-bg);
-            color: var(--mj-status-warning-text);
-        }
-
-        .mjt-health-badge[data-health="OffTrack"] {
-            background: var(--mj-status-error-bg);
-            color: var(--mj-status-error-text);
+        .mjt-risk-panel__body {
+            gap: var(--mj-space-3);
         }
 
         .mjt-risk-panel__metrics {
@@ -178,24 +221,10 @@ import {
         }
 
         .mjt-metric-card {
-            background: var(--mj-bg-surface-sunken);
-            border: 1px solid var(--mj-border-subtle);
-            border-radius: var(--mj-radius-md);
-            padding: var(--mj-space-2) var(--mj-space-3);
-            display: flex;
-            flex-direction: column;
-            gap: 2px;
-        }
-
-        .mjt-metric-card__label {
-            font-size: var(--mj-text-xs);
-            color: var(--mj-text-muted);
-        }
-
-        .mjt-metric-card__value {
-            font-size: var(--mj-text-sm);
-            font-weight: var(--mj-font-semibold);
-            color: var(--mj-text-primary);
+            --mj-stat-tile-padding: var(--mj-space-2) var(--mj-space-3);
+            --mj-stat-tile-bg: var(--mj-bg-surface-sunken);
+            --mj-stat-tile-border: var(--mj-border-subtle);
+            --mj-metric-value-size: var(--mj-text-sm);
         }
 
         .mjt-risk-panel__list {
@@ -251,38 +280,16 @@ import {
             gap: var(--mj-space-1);
         }
 
-        .mjt-risk-item__top {
-            display: flex;
-            align-items: center;
-            justify-content: space-between;
-            gap: var(--mj-space-2);
+        .mjt-risk-item__row {
+            padding: 0;
+            min-height: 0;
+            border: 0;
         }
 
         .mjt-risk-item__kind {
             font-size: var(--mj-text-sm);
             font-weight: var(--mj-font-semibold);
             color: var(--mj-text-primary);
-        }
-
-        .mjt-severity-pill {
-            font-size: var(--mj-text-xs);
-            font-weight: var(--mj-font-semibold);
-            padding: 2px 8px;
-            border-radius: var(--mj-radius-full);
-            background: var(--mj-status-info-bg);
-            color: var(--mj-status-info-text);
-            text-transform: uppercase;
-        }
-
-        .mjt-severity-pill[data-severity="high"],
-        .mjt-severity-pill[data-severity="critical"] {
-            background: var(--mj-status-error-bg);
-            color: var(--mj-status-error-text);
-        }
-
-        .mjt-severity-pill[data-severity="medium"] {
-            background: var(--mj-status-warning-bg);
-            color: var(--mj-status-warning-text);
         }
 
         .mjt-risk-item__mitigation {
@@ -297,16 +304,6 @@ import {
             flex-wrap: wrap;
             gap: 6px;
             margin-top: 2px;
-        }
-
-        .mjt-evidence-chip {
-            font-size: var(--mj-text-xs);
-            font-family: var(--mj-font-family-mono);
-            padding: 2px 7px;
-            border-radius: var(--mj-radius-sm);
-            border: 1px solid var(--mj-border-default);
-            background: var(--mj-bg-surface);
-            color: var(--mj-text-link);
         }
     `],
 })
@@ -328,6 +325,10 @@ export class TaskRiskAssessmentRisksPanel extends BaseFormPanel<mjBizAppsTasksTa
             default:
                 return 'On Track';
         }
+    }
+
+    public get HealthTone(): FormPanelBadgeTone {
+        return TaskRiskHealthBadgeTone(this.Record?.HealthStatus);
     }
 
     public get ForecastDateLabel(): string {
@@ -369,5 +370,9 @@ export class TaskRiskAssessmentRisksPanel extends BaseFormPanel<mjBizAppsTasksTa
 
     public SeverityLabel(severity: TaskRiskSeverity): string {
         return severity.toUpperCase();
+    }
+
+    public SeverityTone(severity: TaskRiskSeverity | string | null | undefined): FormPanelBadgeTone {
+        return TaskRiskSeverityBadgeTone(severity);
     }
 }
