@@ -25,5 +25,5 @@ Every candidate panel under `packages/Angular/src/lib/form-panels/` was triaged 
 
 - `pnpm --filter @mj-biz-apps/tasks-ng build` (`ngc`)
 - `pnpm --filter @mj-biz-apps/tasks-ng test` (`vitest run` including 5 co-located `*.spec.ts` files)
-- `node packages/Angular/playwright/verify-s61-form-panels.mjs --phase after` (`docs/screenshots/s6-1/`)
+- Visual verification is performed in the live MJ Explorer app (UI review pending live-Explorer verification).
 - `npm run check:standards`, `npm run check:trademarks`, `npm run check:doc-anchors`, `npm run test:scripts`
