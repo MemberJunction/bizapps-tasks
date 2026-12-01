@@ -10,6 +10,7 @@ import { MEETING_NOTE_ENTITY, WORK_REPORTS_ENTITY_NAME } from '@mj-biz-apps/task
 
 vi.mock('@memberjunction/ng-artifacts', () => ({
     ArtifactsModule: class {},
+    ArtifactViewerPanelComponent: class {},
 }));
 
 import {

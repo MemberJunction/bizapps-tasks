@@ -25,6 +25,9 @@ import './lib/form-panels/task-forms.module.js';
 import './lib/sections/meetings-sections.component.js';
 import './lib/form-panels/meeting-forms.module.js';
 
+// Compiled dashboard widget parts (@RegisterClass(BaseDashboardPart, ...))
+import './lib/widgets/index.js';
+
 // Import the class registrations manifest (static code path the bundler can't
 // tree-shake — anchors every @RegisterClass class from tasks-entities).
 import { CLASS_REGISTRATIONS } from './lib/generated/class-registrations-manifest.js';
@@ -106,3 +109,6 @@ export * from './lib/sections/meetings-sections.component.js';
 export * from './lib/form-panels/meeting-hero.panel.js';
 export * from './lib/form-panels/meeting-sections.panels.js';
 export * from './lib/form-panels/meeting-forms.module.js';
+
+// Compiled Dashboard Widget Parts (BaseDashboardPart host wrappers)
+export * from './lib/widgets/index.js';

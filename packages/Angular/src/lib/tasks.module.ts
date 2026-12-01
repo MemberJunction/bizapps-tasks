@@ -53,6 +53,15 @@ import { TaskRiskAssessmentRisksPanel } from './form-panels/task-risk-assessment
 import { WorkReportArtifactPanel } from './form-panels/work-report-artifact.panel';
 import { MeetingNoteArtifactPanel } from './form-panels/meeting-note-artifact.panel';
 
+// Compiled Dashboard Widget Parts (@RegisterClass(BaseDashboardPart, ...))
+import {
+    LoadTasksDashboardWidgetParts,
+    TaskApprovalsWaitingWidgetPartComponent,
+    TaskMyDayWidgetPartComponent,
+    TaskQuickAddWidgetPartComponent,
+    TaskUrgencyStripWidgetPartComponent,
+} from './widgets/index';
+
 @NgModule({
     imports: [
         CommonModule,
@@ -96,6 +105,10 @@ import { MeetingNoteArtifactPanel } from './form-panels/meeting-note-artifact.pa
         MyMeetingsSectionResource,
         MeetingsSectionResource,
         MeetingSeriesSectionResource,
+        TaskApprovalsWaitingWidgetPartComponent,
+        TaskMyDayWidgetPartComponent,
+        TaskUrgencyStripWidgetPartComponent,
+        TaskQuickAddWidgetPartComponent,
     ],
     exports: [
         TaskPriorityBadgeComponent,
@@ -135,6 +148,10 @@ import { MeetingNoteArtifactPanel } from './form-panels/meeting-note-artifact.pa
         MyMeetingsSectionResource,
         MeetingsSectionResource,
         MeetingSeriesSectionResource,
+        TaskApprovalsWaitingWidgetPartComponent,
+        TaskMyDayWidgetPartComponent,
+        TaskUrgencyStripWidgetPartComponent,
+        TaskQuickAddWidgetPartComponent,
     ]
 })
 export class BizAppsTasksModule { }
@@ -144,6 +161,7 @@ export function LoadBizAppsTasksClient() {
     LoadTasksSectionResources();
     void ChiefOfStaffWorkReportsResource;
     LoadMeetingsSectionResources();
+    LoadTasksDashboardWidgetParts();
     void mjBizAppsTasksTaskRiskAssessmentFormComponent;
     void TaskRiskAssessmentRisksPanel;
     void mjBizAppsTasksWorkReportFormComponent;
