@@ -1,0 +1,82 @@
+# Chief of Staff home thread: the Tasks plan
+
+**This is the bizapps-tasks half of one epic.** The master plan, with the decisions, the framework security work and the wave order, is in `MemberJunction/MJ` at `plans/chief-of-staff-home-thread/README.md`. Where the two differ, the master plan wins.
+
+| | |
+|---|---|
+| **Sponsor** | Amith Nagarajan |
+| **Status** | Ruled 2026-12-02. Starts after MJ waves 3 and 4 merge (master plan section 10). |
+| **Linked pull requests** | MJ: the master plan. bizapps-software-factory (internal): the Phase 0 report. Numbers are in the pull request descriptions. |
+| **Depends on** | MJ: database-enforced RLS (`sensitive` switch), the home thread, Field Suggestion actions and groups, the notetaker. bizapps-tasks-github: issue and pull request state (read only). |
+
+## 1. What exists today (checked in Phase 0, 2026-12-02)
+
+- Meetings, meeting series, attendees, agenda items, meeting notes (`Body`, `Kind`, `Source`, `Status`, `ProposedTasks` JSON, nullable `ArtifactID`).
+- `Process Meeting Transcript` (`packages/Actions/src/custom/MeetingTypedActions.ts`, `packages/Actions/src/meetings/MeetingTranscriptService.ts`): a transcript from pasted text, an attached file (`AttachedFileTranscriptSource`) or Zoom (`ZoomTranscriptSource`); notes drafted by the prompt `Tasks: Meeting Notes from Transcript`; decisions pulled from lines starting `DECISION:` and not stored; commitments proposed after a local text-similarity check against the open tasks the caller can see (up to 250).
+- `Accept Meeting Commitments`, `Prepare Meeting Brief`, `Get Meeting Notes`, `Publish Meeting Note as MJ Doc`.
+- `TranscriptSourceBase` with two implementations: attached file and Zoom.
+- Private meetings limited to attendees by RLS (`Tasks: Visible Meetings`, `Tasks: Rows Of Visible Meetings`), bound on the `UI` role only.
+- A `meetings-transcript` Chief of Staff wake when a meeting is completed or gets a transcript file. The "retry for 24 hours" is a sentence in `metadata/chief-of-staff-skills/templates/meetings.skill.md`, not code.
+
+**Gaps to close in this plan:**
+
+1. Developer and Integration hold unfiltered grants on meetings and notes, which exempts them from the meeting RLS (master plan D5 removes this).
+2. A 1:1 created through generated CRUD keeps `Visibility = 'Standard'`; the Private default is applied only in `MeetingService.create`.
+3. Processing and accepting are limited to the organizer and meetings administrators (D8 opens processing to any attendee for their own notes).
+4. Some permission checks in the transcript and commitment actions run after work they should guard; move every check to the start of the action, before any external call or write.
+5. The Zoom source uses one org-wide Server-to-Server credential; transcript sources use the person's own connected credentials.
+6. The published MJ Doc is owned by the publisher with no permission delegate, so it does not follow the meeting's audience.
+7. The whole transcript and the attendees' emails go to an unpinned model with no redaction.
+8. Nothing signals that a meeting has ended.
+9. Meeting notes are not indexed for search.
+
+## 2. Phase T1: security and foundations
+
+- Remove the unfiltered Developer and Integration grants on meetings, attendees, agenda items, notes, links and series (D5). Support access goes through the logged support role from the master plan.
+- Apply the Private default for 1:1 meeting types in `MeetingEntityServer`, so every door gets it.
+- Move every permission check in `Process Meeting Transcript` and `Accept Meeting Commitments` to the start, before transcript fetches and task links; check that the caller can read any existing task it links; check every save's result.
+- Transcript files: a transcript file attached to a meeting is readable only by users who can read the meeting.
+- Turn on database-enforced RLS (master plan section 4, `sensitive`) for meetings, attendees, agenda items, notes, links and transcripts. The meeting filters already carry PostgreSQL variants; the classifier decides native or view layer for each.
+- An `IArtifactPermissionDelegate` for meetings: an MJ Doc made from a meeting's notes delegates to the meeting (`DelegateEntityID`, `DelegateRecordID`), so whoever can see the meeting can see the notes, and nobody else. `Publish Meeting Note as MJ Doc` sets the delegate.
+- Least data to the model: attendee emails replaced by stable placeholders; the prompt pinned to a model chosen by configuration (a cheaper one in tests).
+
+**Acceptance.** A user with `UI` and `Developer` who is not an attendee cannot read a Private meeting or its notes; a 1:1 created through GraphQL is Private; a non-organizer's call fails before any fetch or write; a notes MJ Doc is visible to attendees and not to others; every test passes on SQL Server and PostgreSQL.
+
+## 3. Phase T2: transcripts and the notes library
+
+- **Meeting ended.** A scheduled check at each meeting's calendar end time (the calendar sync already knows it) marks the meeting ended and fires the wake; a code-level retry with a capped number of attempts runs until a transcript appears or the window closes. The skill text stops promising a retry the code does not do.
+- **Transcript sources**, each a `TranscriptSourceBase` plug-in using the person's own connected credentials: Microsoft Teams through Graph (`onlineMeetings/{id}/transcripts`), Zoom moved to per-user OAuth, Google Meet, and `MJNotetakerTranscriptSource` for MJ's notetaker (master plan section 8).
+- **Any attendee may process** a meeting for their own private notes (D8); the organizer publishes shared notes.
+- **Notes as MJ Docs.** Each processed meeting produces a private MJ Doc (summary, decisions, action items, attendees, transcript link), delegated to the meeting. Decisions become rows, not only text.
+- **Library.** A "Meeting Notes" view per person, grouped by date, series and people.
+- **Search.** An Entity Document for meeting notes and transcripts, so scoped search finds them through the meeting's RLS. The Chief of Staff can answer "what did we decide about X with Y last month?"
+- **Long transcripts** are chunked, not rejected at 100,000 characters.
+
+**Acceptance.** A Teams meeting and a Zoom meeting both end up as private notes in the library without the user asking; scoped search finds them for an attendee and returns nothing for a non-attendee.
+
+## 4. Phase T3: self-maintaining tasks
+
+Built on the MJ Field Suggestion actions and groups (master plan section 7).
+
+- **Extraction.** Extend `MeetingTranscriptService`, plus a matching extractor for email and chat, to propose completions of existing tasks, due-date changes, reassignments and status changes, each matched to an existing task with a confidence score and a reference to the supporting passage. New tasks keep using commitment proposals and `Accept Meeting Commitments`.
+- **Sources.** Meetings; inbound email and SMS to the Chief of Staff through MJ Comms (master plan section 6.3); the person's connected mailbox when that setting is on; MJ conversations.
+- **Apply directly or suggest.** A change the policy allows and the evidence supports is applied directly, recording source and passage, with undo. Uncertain changes, missing or mixed evidence, and changes to someone else's task become Field Suggestions. Defaults: ask for everything until the person turns auto-apply on (D9).
+- **Other people's tasks** become suggestions on that task, for its owner; their Chief of Staff can include them in its summary.
+- **Evidence check before closing.** Before marking a task done the Chief of Staff looks for evidence, reading only what the requesting user can see: the user's work in MJ, related tasks and subtasks, and linked systems of record. For GitHub it reads the issue or pull request subtype from bizapps-tasks-github and checks `LastSyncedAt`, refreshing through `TasksGitHub.SyncRepositoryTasks` when stale, because freshness depends on webhooks. When the evidence contradicts the claim it says so instead of closing; when evidence is missing or mixed, it suggests.
+- **Summaries** to the home thread after each meeting or email batch, with accept-all, review and undo; a daily digest for what is pending.
+- **Undo and audit**: every applied change records its source and passage and can be undone.
+
+**Acceptance.** After a recorded meeting where Amith says he finished X and asks to move Y to Friday, X is marked done and Y's due date changes (auto-apply on), or both appear as suggestions he accepts in one click (auto-apply off); a teammate's task touched in the same meeting shows a suggestion for that teammate only; a claim that a task is done whose linked pull request is still open is not closed, and Amith gets a message naming the open pull request.
+
+## 5. Tests
+
+Frozen with the master plan's tests and run on every later slice, on SQL Server and PostgreSQL:
+
+1. A non-attendee, including one who holds Developer or Integration, cannot read a Private meeting, its notes, attendees, agenda items, transcript file or notes MJ Doc, through any read path in master plan section 9.
+2. A non-organizer cannot cause a transcript fetch or write a task link by calling the actions with someone else's meeting or task.
+3. A suggestion never shows a meeting passage to someone who cannot read the meeting.
+4. Applied changes can be undone, and the undo restores the previous value.
+
+## 6. Change log
+
+- 2026-12-02: written from the ruled master plan and the Phase 0 findings.
