@@ -44,15 +44,20 @@
 
 ## 3. Phase T2: transcripts and the notes library
 
+- **Normalized MJ Core Transcript & Notetaker substrate (replaces duplicated transcript storage):**
+  - `bizapps-tasks` adopts MJ Core's horizontal `MJ: Transcripts`, `MJ: Transcription Runs`, `MJ: Transcript Segments`, and `MJ: Notetaker Sessions` substrate (master plan section 8) rather than storing transcript text/JSON blobs in `__mj_BizAppsTasks`.
+  - `MeetingTranscript` is a slim join/ownership table with **real upward SQL foreign keys**: `MeetingID` (FK → `Meeting`), `TranscriptID NOT NULL` (FK → `__mj.Transcript`), `NotetakerSessionID NULL` (FK → `__mj.NotetakerSession`), `SourceCode`, `OwnerUserID` (FK → `__mj.User`), and `Scope` (`Private` | `Shared`, with `CHECK (Scope <> 'Private' OR OwnerUserID IS NOT NULL)`). Multiple attendees can each hold private transcripts/notetaker sessions for the same meeting (D8), so no single `NotetakerSessionID` column is placed on `Meeting`.
+  - `MeetingDecision` carries an optional `TranscriptSegmentID` FK → `__mj.TranscriptSegment` alongside `PassageRef`.
+  - **Legacy column deprecation (6.x lifecycle):** The previously shipped `Meeting.TranscriptFileID` column (`v1.14.x`) is kept physically intact through 6.x per `PUBLISH_NO_BREAK_POLICY.md`, marked deprecated via `metadata/entities/` JSON (`mj sync`), and slated for removal at the next major version. All Phase T2/T3 code migrates onto `__mj.Transcript` / `MeetingTranscript` (tagging `@izygmunt-BC` on the PR for visibility).
 - **Meeting ended.** A scheduled check at each meeting's calendar end time (the calendar sync already knows it) marks the meeting ended and fires the wake; a code-level retry with a capped number of attempts runs until a transcript appears or the window closes. The skill text stops promising a retry the code does not do.
-- **Transcript sources**, each a `TranscriptSourceBase` plug-in using the person's own connected credentials: Microsoft Teams through Graph (`onlineMeetings/{id}/transcripts`), Zoom moved to per-user OAuth, Google Meet, and `MJNotetakerTranscriptSource` for MJ's notetaker (master plan section 8).
+- **Transcript sources & `BaseNotetaker` plugin:** Each `TranscriptSourceBase` plug-in (Microsoft Teams through Graph `onlineMeetings/{id}/transcripts`, Zoom moved to per-user OAuth, Google Meet, attached files, and `MJNotetakerTranscriptSource`) writes/resolves normalized `__mj.Transcript` + `__mj.TranscriptSegment` rows linked via `MeetingTranscript`. In Wave 7, `TaskMeetingNotetaker extends BaseNotetaker` adds live agenda alignment, `MeetingNote`/`MeetingDecision` generation, and commitment extraction directly on top of MJ Core's notetaker lifecycle.
 - **Any attendee may process** a meeting for their own private notes (D8); the organizer publishes shared notes.
 - **Notes as MJ Docs.** Each processed meeting produces a private MJ Doc (summary, decisions, action items, attendees, transcript link), delegated to the meeting. Decisions become rows, not only text.
 - **Library.** A "Meeting Notes" view per person, grouped by date, series and people.
 - **Search.** An Entity Document for meeting notes and transcripts, so scoped search finds them through the meeting's RLS. The Chief of Staff can answer "what did we decide about X with Y last month?"
 - **Long transcripts** are chunked, not rejected at 100,000 characters.
 
-**Acceptance.** A Teams meeting and a Zoom meeting both end up as private notes in the library without the user asking; scoped search finds them for an attendee and returns nothing for a non-attendee.
+**Acceptance.** A Teams meeting and a Zoom meeting both end up as normalized `__mj.Transcript`/`TranscriptSegment` rows and private notes in the library without the user asking; scoped search finds them for an attendee and returns nothing for a non-attendee.
 
 ## 4. Phase T3: self-maintaining tasks
 
@@ -80,3 +85,4 @@ Frozen with the master plan's tests and run on every later slice, on SQL Server 
 ## 6. Change log
 
 - 2026-12-02: written from the ruled master plan and the Phase 0 findings.
+- 2026-12-03: updated Phase T2 schema & runtime plan to adopt MJ Core's horizontal `Transcript`/`TranscriptionRun`/`TranscriptSegment` & `NotetakerSession` substrate (master plan section 8); `MeetingTranscript` slimmed to a normalized join/ownership table with real upward FKs to `__mj.Transcript` and `__mj.NotetakerSession`, `Meeting.TranscriptFileID` marked deprecated via `metadata/entities/` JSON for the 6.x lifecycle (kept physically intact until major bump; `@izygmunt-BC` tagged on PR), and `TaskMeetingNotetaker extends BaseNotetaker` added.
