@@ -10,11 +10,11 @@
     <!-- ========================================
          FIELD PANELS
          ======================================== -->
-    <!-- Agenda Item Details Section -->
+    <!-- Details Section -->
     <mj-collapsible-panel
-        SectionKey="agendaItemDetails"
-        SectionName="Agenda Item Details"
-        Icon="fa fa-align-left"
+        SectionKey="details"
+        SectionName="Details"
+        Icon="fa-solid fa-align-left"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -77,34 +77,14 @@
             [FormContext]="formContext"
             LinkType="Record"
         ></mj-form-field>
-
-    </mj-collapsible-panel>
-
-    <!-- Planning and Timing Section -->
-    <mj-collapsible-panel
-        SectionKey="planningAndTiming"
-        SectionName="Planning and Timing"
-        Icon="fa fa-clock"
-        [Form]="this"
-        [FormContext]="formContext">
         <mj-form-field 
             [Record]="record"
-            [ShowLabel]="false"
+            [ShowLabel]="true"
             FieldName="DurationMinutes"
             Type="number"
             [EditMode]="EditMode"
             [FormContext]="formContext"
         ></mj-form-field>
-
-    </mj-collapsible-panel>
-
-    <!-- Execution Tracking Section -->
-    <mj-collapsible-panel
-        SectionKey="executionTracking"
-        SectionName="Execution Tracking"
-        Icon="fa fa-check-circle"
-        [Form]="this"
-        [FormContext]="formContext">
         <mj-form-field 
             [Record]="record"
             [ShowLabel]="true"
@@ -146,16 +126,22 @@
             [FormContext]="formContext"
             LinkType="Record"
         ></mj-form-field>
-
-    </mj-collapsible-panel>
-
-    <!-- Hierarchy Details Section -->
-    <mj-collapsible-panel
-        SectionKey="hierarchyDetails"
-        SectionName="Hierarchy Details"
-        Icon="fa fa-sitemap"
-        [Form]="this"
-        [FormContext]="formContext">
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
+            FieldName="__mj_CreatedAt"
+            Type="textbox"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
+            FieldName="__mj_UpdatedAt"
+            Type="textbox"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
         <mj-form-field 
             [Record]="record"
             [ShowLabel]="true"
@@ -199,32 +185,6 @@
 
     </mj-collapsible-panel>
 
-    <!-- System Metadata Section -->
-    <mj-collapsible-panel
-        SectionKey="systemMetadata"
-        SectionName="System Metadata"
-        Icon="fa fa-cog"
-        [Form]="this"
-        [FormContext]="formContext">
-        <mj-form-field 
-            [Record]="record"
-            [ShowLabel]="true"
-            FieldName="__mj_CreatedAt"
-            Type="textbox"
-            [EditMode]="EditMode"
-            [FormContext]="formContext"
-        ></mj-form-field>
-        <mj-form-field 
-            [Record]="record"
-            [ShowLabel]="true"
-            FieldName="__mj_UpdatedAt"
-            Type="textbox"
-            [EditMode]="EditMode"
-            [FormContext]="formContext"
-        ></mj-form-field>
-
-    </mj-collapsible-panel>
-
     <mj-form-panel-slot Entity="{{record.EntityInfo.Name}}" Slot="after-fields" [Record]="record" [FormComponent]="this" [FormContext]="formContext"></mj-form-panel-slot>
 
     <!-- ========================================
@@ -235,7 +195,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksMeetingAgendaItems"
         SectionName="Meeting Agenda Items"
-        Icon="fa fa-tasks"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -260,7 +220,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksMeetingNotes"
         SectionName="Meeting Notes"
-        Icon="fa fa-file-alt"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -275,6 +235,31 @@
                 [ShowToolbar]="true"
                 (Navigate)="OnFormNavigate($event)"
                 (AfterDataLoad)="SetSectionRowCount('mJBizAppsTasksMeetingNotes', $event.totalRowCount)"
+                >
+            </mj-explorer-entity-data-grid>
+        </div>
+        }
+    </mj-collapsible-panel>
+
+    <!-- Meeting Decisions Section -->
+    <mj-collapsible-panel
+        SectionKey="mJBizAppsTasksMeetingDecisions"
+        SectionName="Meeting Decisions"
+        Icon="fa-solid fa-table"
+        Variant="related-entity"
+        [Form]="this"
+        [FormContext]="formContext"
+        [BadgeCount]="GetSectionRowCount('mJBizAppsTasksMeetingDecisions')"
+        [DefaultExpanded]="false">
+        @if (record.IsSaved) {
+        <div>
+            <mj-explorer-entity-data-grid
+                [Params]="BuildRelationshipViewParamsByEntityName('MJ_BizApps_Tasks: Meeting Decisions','AgendaItemID')"
+                [NewRecordValues]="NewRecordValues('MJ_BizApps_Tasks: Meeting Decisions','AgendaItemID')"
+                [AllowLoad]="IsSectionExpanded('mJBizAppsTasksMeetingDecisions')"
+                [ShowToolbar]="true"
+                (Navigate)="OnFormNavigate($event)"
+                (AfterDataLoad)="SetSectionRowCount('mJBizAppsTasksMeetingDecisions', $event.totalRowCount)"
                 >
             </mj-explorer-entity-data-grid>
         </div>

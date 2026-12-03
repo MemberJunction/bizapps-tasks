@@ -84,7 +84,7 @@ describe('RelatedRecordCollection metadata and generated entity declarations', (
     const task = new mjBizAppsTasksTaskEntity() as unknown as {
       declaredCollections: Array<{ Name: string; RelatedEntity: string; RelatedEntityJoinField: string; OnRemove: string }>;
     };
-    expect(task.declaredCollections.map(c => c.Name)).toEqual([
+    expect([...task.declaredCollections.map(c => c.Name)].sort()).toEqual([
       'Assignments',
       'TagLinks',
       'Links',
@@ -95,7 +95,7 @@ describe('RelatedRecordCollection metadata and generated entity declarations', (
       'Activities',
       'NotificationLogs',
       'SubTasks',
-    ]);
+    ].sort());
     expect(task.declaredCollections.find(c => c.Name === 'Decisions')?.OnRemove).toBe('refuse');
     expect(task.declaredCollections.find(c => c.Name === 'SubTasks')?.OnRemove).toBe('orphan');
     expect(task.declaredCollections.find(c => c.Name === 'SubTasks')?.RelatedEntityJoinField).toBe('ParentID');

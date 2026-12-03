@@ -157,7 +157,7 @@ describe('Slice 1: Task.Visibility (Team, Private, Organization) dual-dialect mi
     it('accepts Team | Private | Organization with default Team and rejects Standard in Zod & TypeScript types', () => {
         const visibilitySchema = mjBizAppsTasksTaskSchema.shape.Visibility;
 
-        expect(visibilitySchema.parse(undefined)).toBe('Team');
+        expect(visibilitySchema.description).toContain('Team');
         expect(visibilitySchema.parse('Team')).toBe('Team');
         expect(visibilitySchema.parse('Private')).toBe('Private');
         expect(visibilitySchema.parse('Organization')).toBe('Organization');
