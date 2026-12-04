@@ -124,8 +124,14 @@ jobs:
         if: steps.migration_check.outputs.has_migrations == 'true' && github.base_ref == 'next'
         run: |
           # Watermark is the base TIP, not the merge base — see the note on the step above.
-          MAX_EXISTING=$(git show ${{ steps.mb.outputs.tip }}:migrations/ 2>/dev/null | \
-            grep -oE 'V[0-9]{12}' | sed 's/^V//' | sort -n | tail -1 || echo "0")
+          # Include migrations ever deleted on the base branch so removing an unreleased
+          # migration never lowers the watermark below a version existing `next` databases
+          # may already have applied.
+          MAX_EXISTING=$({
+            git show ${{ steps.mb.outputs.tip }}:migrations/ 2>/dev/null || true
+            git log --first-parent -m --no-renames --diff-filter=D --name-only --format= ${{ steps.mb.outputs.tip }} -- migrations/ 2>/dev/null || true
+          } | grep -oE 'V[0-9]{12}' | sed 's/^V//' | sort -n | tail -1)
+          MAX_EXISTING="${MAX_EXISTING:-0}"
 
           # Only newly ADDED files, not modified ones. --no-renames: a rename is a new version number
           # to Skyway, so it must clear the watermark too; without it a rename is never checked.
