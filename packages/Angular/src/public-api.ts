@@ -25,6 +25,9 @@ import './lib/form-panels/task-forms.module.js';
 import './lib/sections/meetings-sections.component.js';
 import './lib/form-panels/meeting-forms.module.js';
 
+// Compiled dashboard widget parts (@RegisterClass(BaseDashboardPart, ...))
+import './lib/widgets/index.js';
+
 // Import the class registrations manifest (static code path the bundler can't
 // tree-shake — anchors every @RegisterClass class from tasks-entities).
 import { CLASS_REGISTRATIONS } from './lib/generated/class-registrations-manifest.js';
@@ -39,19 +42,23 @@ export * from './lib/generated/generated-forms.module.js';
 export * from './lib/tasks.module.js';
 
 // Standalone components
+// NOTE: For pure WBS tree types/algorithms import from '@mj-biz-apps/tasks-core';
+// for L1/L2 presentational widgets (TaskWbsTreeComponent, TaskWbsSummaryStripComponent,
+// TaskWidgetItem, TaskWbsGroup, etc.) import directly from '@mj-biz-apps/tasks-ng-widgets'.
 export * from './lib/components/task-priority-badge/task-priority-badge.component.js';
 export * from './lib/components/task-assignee-list/task-assignee-list.component.js';
 export * from './lib/components/task-bulk-actions-bar/task-bulk-actions-bar.component.js';
 export * from './lib/components/task-list/task-list.component.js';
 export * from './lib/components/my-tasks/my-tasks.component.js';
 export * from './lib/components/task-detail-panel/task-detail-panel.component.js';
+export * from './lib/components/task-detail-panel/task-detail-contributions-slot.component.js';
 export * from './lib/components/task-edit-panel/task-edit-panel.component.js';
 export * from './lib/components/task-kanban/task-kanban.component.js';
 export * from './lib/components/task-gantt/task-gantt.component.js';
 export * from './lib/components/task-template-wizard/task-template-wizard.component.js';
 export * from './lib/components/task-dashboard/task-dashboard.component.js';
 export * from './lib/components/task-panel/task-panel.component.js';
-export * from './lib/components/goals-view/goals-view.component.js';
+export * from './lib/task-detail-contribution.js';
 export * from './lib/components/task-drawer-shell/task-drawer-shell.component.js';
 export * from './lib/components/record-link-picker/record-link-picker-dialog.component.js';
 export * from './lib/components/connected-tasks-host/connected-tasks-host.component.js';
@@ -74,6 +81,10 @@ export * from './lib/form-panels/task-header.panel.js';
 export * from './lib/form-panels/task-category-hierarchy.panel.js';
 export * from './lib/form-panels/task-template-item-hierarchy.panel.js';
 export * from './lib/form-panels/task-risk-assessment.panel.js';
+export * from './lib/form-panels/work-report-artifact.panel.js';
+export * from './lib/form-panels/meeting-note-artifact.panel.js';
+export { mjBizAppsTasksWorkReportFormComponent } from './lib/generated/Entities/mjBizAppsTasksWorkReport/mjbizappstasksworkreport.form.component.js';
+export { mjBizAppsTasksMeetingNoteFormComponent } from './lib/generated/Entities/mjBizAppsTasksMeetingNote/mjbizappstasksmeetingnote.form.component.js';
 
 // Pages & Section Resources
 export * from './lib/pages/tasks-dashboard.page.js';
@@ -98,3 +109,6 @@ export * from './lib/sections/meetings-sections.component.js';
 export * from './lib/form-panels/meeting-hero.panel.js';
 export * from './lib/form-panels/meeting-sections.panels.js';
 export * from './lib/form-panels/meeting-forms.module.js';
+
+// Compiled Dashboard Widget Parts (BaseDashboardPart host wrappers)
+export * from './lib/widgets/index.js';

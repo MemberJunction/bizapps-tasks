@@ -4,6 +4,12 @@ import { BaseFormsModule } from '@memberjunction/ng-base-forms';
 import { HierarchyTreeComponent } from '@memberjunction/ng-hierarchy-tree';
 import { MJViewToggleComponent } from '@memberjunction/ng-ui-components';
 import {
+    MJBadgeComponent,
+    MJCardComponent,
+    MJMetricComponent,
+    MJSurfaceComponent,
+} from '@memberjunction/ui-primitives-core/angular';
+import {
     TaskCompletionRingComponent,
     TaskQuickCaptureComponent,
     TaskWorkflowStepperComponent,
@@ -20,6 +26,8 @@ import { TaskSubtasksPanel } from './task-subtasks.panel';
 import { TaskTimePanel } from './task-time.panel';
 import { TaskTemplateItemHierarchyPanel } from './task-template-item-hierarchy.panel';
 import { TaskRiskAssessmentRisksPanel } from './task-risk-assessment.panel';
+import { WorkReportArtifactPanel } from './work-report-artifact.panel';
+import { MeetingNoteArtifactPanel } from './meeting-note-artifact.panel';
 
 const MODULE_PANELS = [TaskHeaderPanel, TaskSubtasksPanel, TaskOverviewPanel, TaskTimePanel];
 
@@ -30,6 +38,10 @@ const MODULE_PANELS = [TaskHeaderPanel, TaskSubtasksPanel, TaskOverviewPanel, Ta
         BaseFormsModule,
         HierarchyTreeComponent,
         MJViewToggleComponent,
+        MJSurfaceComponent,
+        MJCardComponent,
+        MJBadgeComponent,
+        MJMetricComponent,
         TaskCompletionRingComponent,
         TaskWorkflowStepperComponent,
         TaskQuickCaptureComponent,
@@ -41,12 +53,16 @@ const MODULE_PANELS = [TaskHeaderPanel, TaskSubtasksPanel, TaskOverviewPanel, Ta
         TaskCategoryHierarchyPanel,
         TaskTemplateItemHierarchyPanel,
         TaskRiskAssessmentRisksPanel,
+        WorkReportArtifactPanel,
+        MeetingNoteArtifactPanel,
     ],
     exports: [
         ...MODULE_PANELS,
         TaskCategoryHierarchyPanel,
         TaskTemplateItemHierarchyPanel,
         TaskRiskAssessmentRisksPanel,
+        WorkReportArtifactPanel,
+        MeetingNoteArtifactPanel,
     ],
 })
 export class TasksFormsModule {}

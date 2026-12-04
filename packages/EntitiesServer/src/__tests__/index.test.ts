@@ -15,7 +15,7 @@ vi.mock('@memberjunction/global', async (importOriginal) => {
         },
     };
 });
-vi.mock('@memberjunction/core', () => ({
+vi.mock('@memberjunction/core', async (importOriginal) => ({ ...(await importOriginal<typeof import('@memberjunction/core')>()),
     BaseEntity: class {},
     BaseEntityResult: class {
         public ValidationErrors: object[] = [];
@@ -25,6 +25,7 @@ vi.mock('@memberjunction/core', () => ({
             return {};
         }
     },
+    RegisterForStartup: () => () => {},
     BaseRemotableOperation: class {},
     CompositeKey: class { constructor(public KeyValuePairs: Array<{ FieldName: string; Value: string | number | boolean | null }>) {} },
     EntityPermissionType: { Read: 'Read' },
@@ -153,7 +154,8 @@ describe('@mj-biz-apps/tasks-entities-server', () => {
         expect(mod.ApplyTimesheetApprovalOutcomeForTask).toBeTypeOf('function');
         expect(mod.MeetingEntityServer).toBeDefined();
         expect(mod.MeetingSeriesEntityServer).toBeDefined();
-    });
+        expect(mod.TasksGetMyDayServerOperation).toBeDefined();
+    }, 15_000);
 
     it('does not re-export TasksSettings from @mj-biz-apps/tasks-core (Rule 5)', async () => {
         const mod = await import('../index.js');
