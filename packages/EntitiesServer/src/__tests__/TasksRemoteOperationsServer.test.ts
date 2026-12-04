@@ -1,9 +1,23 @@
 import { describe, expect, it, vi } from 'vitest';
-import { BaseEntity, RunView, UserInfo, type IMetadataProvider, type RunViewParams, type RunViewResult } from '@memberjunction/core';
+import {
+    BaseEntity,
+    BaseRemotableOperation,
+    DispatchRemoteOperationInProcess,
+    type EntityInfo,
+    RunView,
+    UserInfo,
+    type IMetadataProvider,
+    type IRunViewProvider,
+    type RunViewParams,
+    type RunViewResult,
+} from '@memberjunction/core';
 import { type MJAIAgentUserPolicyEntity } from '@memberjunction/core-entities';
 import { AgentUserPolicyEngine } from '@memberjunction/ai-core-plus';
+import { MJGlobal } from '@memberjunction/global';
+import { TASKS_GET_MY_DAY_OP_KEY, TasksLimitsResolver } from '@mj-biz-apps/tasks-core';
 import {
     TasksBulkUpdateServerOperation,
+    TasksGetMyDayServerOperation,
     TasksInstantiateTemplateServerOperation,
     TasksRunRecurringPlaybooksServerOperation,
 } from '../TasksRemoteOperationsServer.js';
@@ -1276,6 +1290,597 @@ describe('Tasks Remotable Operations — Agent User Policy Enforcement', () => {
             });
         } finally {
             engine.ClearCache();
+            runViewSpy.mockRestore();
+        }
+    });
+});
+
+describe('TasksGetMyDayServerOperation', () => {
+    const USER_UUID = '10000000-0000-4000-8000-000000000001';
+    const OTHER_USER_UUID = '10000000-0000-4000-8000-000000000099';
+    const ROLE_UUID = '20000000-0000-4000-8000-000000000002';
+    const PERSON_CALLER = '30000000-0000-4000-8000-000000000003';
+    const TYPE_GENERAL = '40000000-0000-4000-8000-000000000004';
+    const TYPE_APPROVAL = '40000000-0000-4000-8000-000000000005';
+    const TYPE_PLANNING = '40000000-0000-4000-8000-000000000006';
+    const AGENT_COS = 'c0500000-0000-4000-8000-000000000001';
+
+    function makeGetMyDayUser(overrides: Partial<{
+        ID: string;
+        Email: string;
+        LinkedEntityID: string;
+        LinkedEntityRecordID: string;
+        UserRoles: Array<{ RoleID: string }>;
+    }> = {}): UserInfo {
+        const provider = makeTestProvider({});
+        const user = new UserInfo(provider, {
+            ID: overrides.ID ?? USER_UUID,
+            Name: 'Sarah Connor',
+            Email: overrides.Email ?? 'sarah@example.com',
+            UserRoles: overrides.UserRoles ?? [{ RoleID: ROLE_UUID }],
+        });
+        if (overrides.LinkedEntityID) {
+            user.LinkedEntityID = Number(overrides.LinkedEntityID);
+            Reflect.set(user, 'LinkedEntityID', overrides.LinkedEntityID);
+        }
+        if (overrides.LinkedEntityRecordID) {
+            Reflect.set(user, 'LinkedEntityRecordID', overrides.LinkedEntityRecordID);
+        }
+        return user;
+    }
+
+    function makeGetMyDayProvider(
+        runViewImpl: (params: RunViewParams) => Promise<RunViewResult>,
+        options: { includeRunViews?: boolean } = {},
+    ): {
+        provider: IMetadataProvider;
+        runViewCalls: RunViewParams[];
+        runViewsCalls: RunViewParams[][];
+        runViewSpy: ReturnType<typeof vi.spyOn>;
+    } {
+        const runViewCalls: RunViewParams[] = [];
+        const runViewsCalls: RunViewParams[][] = [];
+        const makeEntityMeta = (id: string, name: string): EntityInfo =>
+            Object.assign(Object.create(Object.prototype) as EntityInfo, {
+                ID: id,
+                Name: name,
+                ParentChain: [],
+            });
+        const peopleEntity = makeEntityMeta(PERSON_ENTITY_ID, 'MJ_BizApps_Common: People');
+        const rolesEntity = makeEntityMeta(ROLE_ENTITY_ID, 'MJ: Roles');
+        const tasksEntity = makeEntityMeta('66666666-6666-4666-8666-666666666668', 'MJ_BizApps_Tasks: Tasks');
+
+        const baseProvider: Partial<IMetadataProvider & IRunViewProvider> = {
+            Entities: [peopleEntity, rolesEntity, tasksEntity],
+            EntityByID: (id: string) => [peopleEntity, rolesEntity, tasksEntity].find((e) => e.ID === id),
+            EntityByName: (name: string) => [peopleEntity, rolesEntity, tasksEntity].find((e) => e.Name === name),
+            RunView: async <T>(params: RunViewParams): Promise<RunViewResult<T>> => {
+                runViewCalls.push(params);
+                return (await runViewImpl(params)) as RunViewResult<T>;
+            },
+        };
+
+        if (options.includeRunViews !== false) {
+            baseProvider.RunViews = async <T>(paramsList: RunViewParams[]): Promise<RunViewResult<T>[]> => {
+                runViewsCalls.push(paramsList);
+                return Promise.all(paramsList.map((p) => runViewImpl(p))) as Promise<RunViewResult<T>[]>;
+            };
+        }
+
+        const provider = baseProvider as IMetadataProvider;
+        const rv = new RunView(provider as IRunViewProvider);
+        vi.spyOn(rv, 'RunView').mockImplementation(async (params: RunViewParams) => {
+            runViewCalls.push(params);
+            return runViewImpl(params);
+        });
+        if (options.includeRunViews !== false) {
+            vi.spyOn(rv, 'RunViews').mockImplementation(async (paramsList: RunViewParams[]) => {
+                runViewsCalls.push(paramsList);
+                return Promise.all(paramsList.map((p) => runViewImpl(p)));
+            });
+        }
+        const runViewSpy = vi.spyOn(RunView, 'FromMetadataProvider').mockReturnValue(rv);
+
+        return { provider, runViewCalls, runViewsCalls, runViewSpy };
+    }
+
+    it('registers TasksGetMyDayServerOperation in MJGlobal ClassFactory under TASKS_GET_MY_DAY_OP_KEY', () => {
+        const reg = MJGlobal.Instance.ClassFactory.GetRegistration(BaseRemotableOperation, TASKS_GET_MY_DAY_OP_KEY);
+        expect(reg).toBeDefined();
+        expect(reg?.SubClass).toBe(TasksGetMyDayServerOperation);
+    });
+
+    it('computes deterministic ApprovalsWaitingOnMe, Overdue, DueToday, Upcoming, WaitingOnOthers, UrgencyCounts, CallerPersonID, ResolvedOrganization, and AsOfIso via batched RunViews', async () => {
+        const now = new Date();
+        const startToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0));
+        const yesterdayIso = new Date(startToday.getTime() - 24 * 60 * 60 * 1000).toISOString();
+        const todayIso = new Date(startToday.getTime() + 12 * 60 * 60 * 1000).toISOString();
+        const twoDaysIso = new Date(startToday.getTime() + 2 * 24 * 60 * 60 * 1000).toISOString();
+        const beyondHorizonIso = new Date(startToday.getTime() + 25 * 24 * 60 * 60 * 1000).toISOString();
+
+        const TASK_APPROVAL = '11111111-1111-4111-8111-000000000001';
+        const TASK_OVERDUE = '11111111-1111-4111-8111-000000000002';
+        const TASK_TODAY = '11111111-1111-4111-8111-000000000003';
+        const TASK_UPCOMING = '11111111-1111-4111-8111-000000000004';
+        const TASK_DELEGATED = '11111111-1111-4111-8111-000000000005';
+        const TASK_BLOCKED_UNSCHEDULED = '11111111-1111-4111-8111-000000000006';
+        const TASK_PLANNING_OKR = '11111111-1111-4111-8111-000000000007';
+        const TASK_FAR_FUTURE = '11111111-1111-4111-8111-000000000008';
+
+        const { provider, runViewCalls, runViewsCalls, runViewSpy } = makeGetMyDayProvider(async (params) => {
+            if (params.EntityName === 'MJ_BizApps_Common: People') {
+                return makeRunViewResult([{ ID: PERSON_CALLER, LinkedUserID: USER_UUID }]);
+            }
+            if (params.EntityName === 'MJ_BizApps_Tasks: Task Assignments') {
+                if (params.ExtraFilter?.includes('TaskID IN')) {
+                    return makeRunViewResult([{ TaskID: TASK_DELEGATED }]);
+                }
+                return makeRunViewResult([
+                    { TaskID: TASK_APPROVAL },
+                    { TaskID: TASK_OVERDUE },
+                    { TaskID: TASK_TODAY },
+                    { TaskID: TASK_UPCOMING },
+                ]);
+            }
+            if (params.EntityName === 'MJ_BizApps_Tasks: Task Types') {
+                return makeRunViewResult([
+                    { ID: TYPE_GENERAL, Name: 'General', Code: 'GENERAL', IsApproval: false, ExtensionEntity: null },
+                    { ID: TYPE_APPROVAL, Name: 'Approval Request', Code: 'APPROVAL_REQUEST', IsApproval: true, ExtensionEntity: null },
+                    { ID: TYPE_PLANNING, Name: 'Priority Objective', Code: 'PRIORITY_OBJECTIVE', IsApproval: false, ExtensionEntity: 'MJ_BizApps_Planning: Objectives' },
+                ]);
+            }
+            if (params.EntityName === 'MJ_BizApps_Tasks: Tasks') {
+                return makeRunViewResult([
+                    {
+                        ID: TASK_APPROVAL,
+                        Name: 'Approve vendor SOW',
+                        Status: 'Open',
+                        Priority: 'High',
+                        Visibility: 'Organization',
+                        DueAt: todayIso,
+                        PercentComplete: 0,
+                        TypeID: TYPE_APPROVAL,
+                        Type: 'Approval Request',
+                        Category: 'Procurement',
+                        OrganizationID: ORG_1,
+                        Organization: 'Acme Enterprise Corp',
+                        ParentID: null,
+                        BlockedReason: null,
+                        HealthStatus: 'OnTrack',
+                        PredictedSLARiskBand: 'High',
+                        CreatedByPersonID: PERSON_OLD,
+                    },
+                    {
+                        ID: TASK_OVERDUE,
+                        Name: 'Close audit finding',
+                        Status: 'InProgress',
+                        Priority: 'Critical',
+                        Visibility: 'Team',
+                        DueAt: yesterdayIso,
+                        PercentComplete: 50,
+                        TypeID: TYPE_GENERAL,
+                        Type: 'General',
+                        Category: null,
+                        OrganizationID: ORG_1,
+                        Organization: 'Acme Enterprise Corp',
+                        ParentID: null,
+                        BlockedReason: null,
+                        HealthStatus: 'AtRisk',
+                        PredictedSLARiskBand: 'Critical',
+                        CreatedByPersonID: PERSON_CALLER,
+                    },
+                    {
+                        ID: TASK_TODAY,
+                        Name: 'Deliver client brief',
+                        Status: 'Open',
+                        Priority: 'Medium',
+                        Visibility: 'Team',
+                        DueAt: todayIso,
+                        PercentComplete: 10,
+                        TypeID: TYPE_GENERAL,
+                        Type: 'General',
+                        Category: null,
+                        OrganizationID: ORG_1,
+                        Organization: 'Acme Enterprise Corp',
+                        ParentID: null,
+                        BlockedReason: null,
+                        HealthStatus: 'OnTrack',
+                        PredictedSLARiskBand: 'Low',
+                        CreatedByPersonID: PERSON_CALLER,
+                    },
+                    {
+                        ID: TASK_UPCOMING,
+                        Name: 'Prepare Q4 review',
+                        Status: 'Open',
+                        Priority: 'Medium',
+                        Visibility: 'Team',
+                        DueAt: twoDaysIso,
+                        PercentComplete: 0,
+                        TypeID: TYPE_GENERAL,
+                        Type: 'General',
+                        Category: null,
+                        OrganizationID: ORG_1,
+                        Organization: 'Acme Enterprise Corp',
+                        ParentID: null,
+                        BlockedReason: null,
+                        HealthStatus: 'OnTrack',
+                        PredictedSLARiskBand: null,
+                        PredictedSLABreachProbability: 0.72,
+                        CreatedByPersonID: PERSON_CALLER,
+                    },
+                    {
+                        ID: TASK_DELEGATED,
+                        Name: 'Delegated legal check',
+                        Status: 'Open',
+                        Priority: 'Low',
+                        Visibility: 'Team',
+                        DueAt: twoDaysIso,
+                        PercentComplete: 0,
+                        TypeID: TYPE_GENERAL,
+                        Type: 'General',
+                        Category: null,
+                        OrganizationID: ORG_1,
+                        Organization: 'Acme Enterprise Corp',
+                        ParentID: null,
+                        BlockedReason: null,
+                        HealthStatus: null,
+                        PredictedSLARiskBand: null,
+                        CreatedByPersonID: PERSON_CALLER,
+                    },
+                    {
+                        ID: TASK_BLOCKED_UNSCHEDULED,
+                        Name: 'Blocked waiting on credentials',
+                        Status: 'Blocked',
+                        Priority: 'High',
+                        Visibility: 'Private',
+                        DueAt: null,
+                        PercentComplete: 20,
+                        TypeID: TYPE_GENERAL,
+                        Type: 'General',
+                        Category: null,
+                        OrganizationID: ORG_1,
+                        Organization: 'Acme Enterprise Corp',
+                        ParentID: null,
+                        BlockedReason: 'Pending external IAM approval',
+                        HealthStatus: 'OffTrack',
+                        PredictedSLARiskBand: null,
+                        CreatedByPersonID: PERSON_CALLER,
+                    },
+                    {
+                        ID: TASK_PLANNING_OKR,
+                        Name: 'Legacy OKR Objective',
+                        Status: 'Open',
+                        Priority: 'High',
+                        Visibility: 'Organization',
+                        DueAt: yesterdayIso,
+                        PercentComplete: 0,
+                        TypeID: TYPE_PLANNING,
+                        Type: 'Priority Objective',
+                        Category: null,
+                        OrganizationID: ORG_1,
+                        Organization: 'Acme Enterprise Corp',
+                        ParentID: null,
+                        BlockedReason: null,
+                        HealthStatus: null,
+                        PredictedSLARiskBand: null,
+                        CreatedByPersonID: PERSON_CALLER,
+                    },
+                    {
+                        ID: TASK_FAR_FUTURE,
+                        Name: 'Outside 7-day horizon',
+                        Status: 'Open',
+                        Priority: 'Low',
+                        Visibility: 'Team',
+                        DueAt: beyondHorizonIso,
+                        PercentComplete: 0,
+                        TypeID: TYPE_GENERAL,
+                        Type: 'General',
+                        Category: null,
+                        OrganizationID: ORG_1,
+                        Organization: 'Acme Enterprise Corp',
+                        ParentID: null,
+                        BlockedReason: null,
+                        HealthStatus: null,
+                        PredictedSLARiskBand: null,
+                        CreatedByPersonID: PERSON_CALLER,
+                    },
+                ]);
+            }
+            return makeRunViewResult([]);
+        });
+
+        try {
+            const user = makeGetMyDayUser();
+            const res = await DispatchRemoteOperationInProcess(
+                TASKS_GET_MY_DAY_OP_KEY,
+                { HorizonDays: 7, MaxItems: 10 },
+                { user },
+                provider,
+            );
+
+            expect(res.Success).toBe(true);
+            const out = res.Output as Awaited<ReturnType<TasksGetMyDayServerOperation['Execute']>>['Output'];
+            expect(out).toBeDefined();
+            expect(out!.CallerPersonID).toBe(PERSON_CALLER);
+            expect(out!.ResolvedOrganization).toBeNull();
+            expect(new Date(out!.AsOfIso).toISOString()).toBe(out!.AsOfIso);
+
+            // Batched RunViews executed for [Task Assignments, Task Types] and ResultType: 'simple' used throughout
+            expect(runViewsCalls.length).toBeGreaterThanOrEqual(1);
+            expect(runViewsCalls[0].map((q) => q.EntityName)).toEqual([
+                'MJ_BizApps_Tasks: Task Assignments',
+                'MJ_BizApps_Tasks: Task Types',
+            ]);
+            for (const q of [...runViewCalls, ...runViewsCalls.flat()]) {
+                expect(q.ResultType).toBe('simple');
+            }
+
+            expect(out!.ApprovalsWaitingOnMe.map((t) => t.ID)).toEqual([TASK_APPROVAL]);
+            expect(out!.ApprovalsWaitingOnMe[0].IsApproval).toBe(true);
+            expect(out!.ApprovalsWaitingOnMe[0].DeepLink).toContain(TASK_APPROVAL);
+
+            expect(out!.Overdue.map((t) => t.ID)).toEqual([TASK_OVERDUE]);
+            expect(out!.DueToday.map((t) => t.ID)).toEqual([TASK_APPROVAL, TASK_TODAY]);
+            expect(out!.Upcoming.map((t) => t.ID)).toEqual([TASK_UPCOMING]);
+            expect(out!.WaitingOnOthers.map((t) => t.ID)).toEqual([TASK_DELEGATED]);
+
+            expect(out!.UrgencyCounts).toEqual({
+                Overdue: 1,
+                DueToday: 2,
+                Upcoming: 1,
+                Blocked: 1,
+                WaitingOnOthers: 1,
+                PendingApprovals: 1,
+                SlaAtRisk: 3, // TASK_APPROVAL (High), TASK_OVERDUE (Critical), TASK_UPCOMING (0.72 >= 0.65)
+            });
+        } finally {
+            runViewSpy.mockRestore();
+        }
+    });
+
+    it('enforces enforceAgentPolicyForTasksRemoteOp Read check on MJ_BizApps_Tasks: Tasks before executing any RunView queries', async () => {
+        const engine = AgentUserPolicyEngine.Instance;
+        const { provider, runViewCalls, runViewsCalls, runViewSpy } = makeGetMyDayProvider(async () =>
+            makeRunViewResult([]),
+        );
+        const user = makeGetMyDayUser();
+
+        try {
+            engine.ClearCache();
+            engine.SetCachedPolicy(
+                makeAgentPolicy({
+                    AgentID: AGENT_COS,
+                    UserID: user.ID,
+                    DefaultDataAccessMode: 'Custom',
+                    EntityAccessRules: JSON.stringify([
+                        { entityPattern: 'MJ_BizApps_Tasks: Tasks', access: 'Deny' },
+                    ]),
+                    EntityAccessRulesObject: [{ entityPattern: 'MJ_BizApps_Tasks: Tasks', access: 'Deny' }],
+                }),
+                provider,
+            );
+
+            const op = new TasksGetMyDayServerOperation();
+            await engine.RunWithExecutingAgentContext(AGENT_COS, async () => {
+                const blocked = await op.ExecuteServer(
+                    { HorizonDays: 7, MaxItems: 10 },
+                    { provider, user, emitProgress: () => {} },
+                );
+                expect(blocked.Success).toBe(false);
+                expect(blocked.ErrorMessage).toContain('[POLICY_DENIED]');
+                expect(runViewCalls).toHaveLength(0);
+                expect(runViewsCalls).toHaveLength(0);
+            });
+
+            // Also verify ActionPolicyRules denial blocks before querying
+            engine.SetCachedPolicy(
+                makeAgentPolicy({
+                    AgentID: AGENT_COS,
+                    UserID: user.ID,
+                    DefaultDataAccessMode: 'ReadOnly',
+                    ActionPolicyRules: JSON.stringify([
+                        { actionPattern: 'BizAppsTasks.GetMyDay', policy: 'Deny' },
+                    ]),
+                    ActionPolicyRulesObject: [
+                        { actionPattern: 'BizAppsTasks.GetMyDay', policy: 'Deny' },
+                    ],
+                }),
+                provider,
+            );
+
+            await engine.RunWithExecutingAgentContext(AGENT_COS, async () => {
+                const actionDenied = await op.ExecuteServer(
+                    { HorizonDays: 7, MaxItems: 10 },
+                    { provider, user, emitProgress: () => {} },
+                );
+                expect(actionDenied.Success).toBe(false);
+                expect(actionDenied.ErrorMessage).toContain('[POLICY_DENIED]');
+                expect(runViewCalls).toHaveLength(0);
+                expect(runViewsCalls).toHaveLength(0);
+            });
+        } finally {
+            engine.ClearCache();
+            runViewSpy.mockRestore();
+        }
+    });
+
+    it('returns structured NO_PERSON_RECORD failure when caller Person is missing and supports email fallback safely', async () => {
+        const { provider, runViewSpy } = makeGetMyDayProvider(async (params) => {
+            if (params.EntityName === 'MJ_BizApps_Common: People') {
+                // Only match a Person owned by a DIFFERENT user so email fallback refuses hijacking
+                if (params.ExtraFilter?.includes('Email')) {
+                    return makeRunViewResult([{ ID: PERSON_OLD, LinkedUserID: OTHER_USER_UUID }]);
+                }
+                return makeRunViewResult([]);
+            }
+            return makeRunViewResult([]);
+        });
+
+        try {
+            const op = new TasksGetMyDayServerOperation();
+            const user = makeGetMyDayUser();
+            const res = await op.ExecuteServer(
+                {},
+                { provider, user, emitProgress: () => {} },
+            );
+            expect(res.Success).toBe(false);
+            expect(res.ResultCode).toBe('NO_PERSON_RECORD');
+            expect(res.ErrorMessage).toContain('People');
+        } finally {
+            runViewSpy.mockRestore();
+        }
+    });
+
+    it('resolves OrganizationID and OrganizationName, filters tasks, and returns NOT_FOUND / VALIDATION_ERROR / AMBIGUOUS cleanly', async () => {
+        const orgs: Array<{ ID: string; Name: string }> = [
+            { ID: ORG_1, Name: 'Acme Enterprise Corp' },
+            { ID: ORG_2, Name: 'Acme Labs' },
+        ];
+        const { provider, runViewCalls, runViewSpy } = makeGetMyDayProvider(async (params) => {
+            if (params.EntityName === 'MJ_BizApps_Common: People') {
+                return makeRunViewResult([{ ID: PERSON_CALLER, LinkedUserID: USER_UUID }]);
+            }
+            if (params.EntityName === 'MJ_BizApps_Common: Organizations') {
+                if (params.ExtraFilter?.includes(ORG_1)) {
+                    return makeRunViewResult([orgs[0]]);
+                }
+                if (params.ExtraFilter?.includes('Unknown')) {
+                    return makeRunViewResult([]);
+                }
+                if (params.ExtraFilter?.includes('Acme Enterprise')) {
+                    return makeRunViewResult([orgs[0]]);
+                }
+                if (params.ExtraFilter?.includes("'Acme'") || params.ExtraFilter?.includes('Acme')) {
+                    return makeRunViewResult(orgs);
+                }
+                return makeRunViewResult([]);
+            }
+            return makeRunViewResult([]);
+        });
+
+        try {
+            const op = new TasksGetMyDayServerOperation();
+            const user = makeGetMyDayUser();
+
+            // 1. Valid OrganizationID
+            const byId = await op.ExecuteServer({ OrganizationID: ORG_1 }, { provider, user, emitProgress: () => {} });
+            expect(byId.Success).toBe(true);
+            expect(byId.Output?.ResolvedOrganization).toEqual({ ID: ORG_1, Name: 'Acme Enterprise Corp' });
+            const taskCall = runViewCalls.find((c) => c.EntityName === 'MJ_BizApps_Tasks: Tasks');
+            expect(taskCall?.ExtraFilter).toContain(`OrganizationID = '${ORG_1}'`);
+
+            // 2. Invalid OrganizationID UUID
+            const badUuid = await op.ExecuteServer({ OrganizationID: 'not-a-uuid' }, { provider, user, emitProgress: () => {} });
+            expect(badUuid.Success).toBe(false);
+            expect(badUuid.ResultCode).toBe('VALIDATION_ERROR');
+
+            // 3. Unknown OrganizationID
+            const missingId = await op.ExecuteServer(
+                { OrganizationID: '99999999-9999-4999-8999-999999999991' },
+                { provider, user, emitProgress: () => {} },
+            );
+            expect(missingId.Success).toBe(false);
+            expect(missingId.ResultCode).toBe('NOT_FOUND');
+
+            // 4. Exact OrganizationName
+            const byName = await op.ExecuteServer(
+                { OrganizationName: 'Acme Enterprise Corp' },
+                { provider, user, emitProgress: () => {} },
+            );
+            expect(byName.Success).toBe(true);
+            expect(byName.Output?.ResolvedOrganization).toEqual({ ID: ORG_1, Name: 'Acme Enterprise Corp' });
+
+            // 5. Unknown OrganizationName
+            const unknownName = await op.ExecuteServer(
+                { OrganizationName: 'Unknown Corp' },
+                { provider, user, emitProgress: () => {} },
+            );
+            expect(unknownName.Success).toBe(false);
+            expect(unknownName.ResultCode).toBe('NOT_FOUND');
+
+            // 6. Ambiguous OrganizationName
+            const ambigName = await op.ExecuteServer(
+                { OrganizationName: 'Acme' },
+                { provider, user, emitProgress: () => {} },
+            );
+            expect(ambigName.Success).toBe(false);
+            expect(ambigName.ResultCode).toBe('AMBIGUOUS');
+        } finally {
+            runViewSpy.mockRestore();
+        }
+    });
+
+    it('clamps HorizonDays and MaxItems bounds (negative, zero, extreme, omitted) while preserving pre-truncation UrgencyCounts', async () => {
+        const now = new Date();
+        const startToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0));
+        const inTwoDaysIso = new Date(startToday.getTime() + 2 * 24 * 60 * 60 * 1000).toISOString();
+        const inTwentyDaysIso = new Date(startToday.getTime() + 20 * 24 * 60 * 60 * 1000).toISOString();
+        const yesterdayIso = new Date(startToday.getTime() - 24 * 60 * 60 * 1000).toISOString();
+
+        const TASK_A = '11111111-1111-4111-8111-000000000011';
+        const TASK_B = '11111111-1111-4111-8111-000000000012';
+        const TASK_C = '11111111-1111-4111-8111-000000000013';
+        const TASK_D = '11111111-1111-4111-8111-000000000014';
+
+        const { provider, runViewSpy } = makeGetMyDayProvider(async (params) => {
+            if (params.EntityName === 'MJ_BizApps_Common: People') {
+                return makeRunViewResult([{ ID: PERSON_CALLER, LinkedUserID: USER_UUID }]);
+            }
+            if (params.EntityName === 'MJ_BizApps_Tasks: Task Assignments') {
+                return makeRunViewResult([
+                    { TaskID: TASK_A },
+                    { TaskID: TASK_B },
+                    { TaskID: TASK_C },
+                    { TaskID: TASK_D },
+                ]);
+            }
+            if (params.EntityName === 'MJ_BizApps_Tasks: Task Types') {
+                return makeRunViewResult([{ ID: TYPE_GENERAL, Name: 'General', Code: 'GENERAL', IsApproval: false }]);
+            }
+            if (params.EntityName === 'MJ_BizApps_Tasks: Tasks') {
+                return makeRunViewResult([
+                    { ID: TASK_A, Name: 'Overdue 1', Status: 'Open', Priority: 'High', DueAt: yesterdayIso, PercentComplete: 0, TypeID: TYPE_GENERAL, Type: 'General', Category: null, OrganizationID: null, Organization: null, ParentID: null, BlockedReason: null, HealthStatus: null, CreatedByPersonID: PERSON_CALLER },
+                    { ID: TASK_B, Name: 'Overdue 2', Status: 'Open', Priority: 'Medium', DueAt: yesterdayIso, PercentComplete: 0, TypeID: TYPE_GENERAL, Type: 'General', Category: null, OrganizationID: null, Organization: null, ParentID: null, BlockedReason: null, HealthStatus: null, CreatedByPersonID: PERSON_CALLER },
+                    { ID: TASK_C, Name: 'Upcoming 2d', Status: 'Open', Priority: 'Medium', DueAt: inTwoDaysIso, PercentComplete: 0, TypeID: TYPE_GENERAL, Type: 'General', Category: null, OrganizationID: null, Organization: null, ParentID: null, BlockedReason: null, HealthStatus: null, CreatedByPersonID: PERSON_CALLER },
+                    { ID: TASK_D, Name: 'Upcoming 20d', Status: 'Open', Priority: 'Low', DueAt: inTwentyDaysIso, PercentComplete: 0, TypeID: TYPE_GENERAL, Type: 'General', Category: null, OrganizationID: null, Organization: null, ParentID: null, BlockedReason: null, HealthStatus: null, CreatedByPersonID: PERSON_CALLER },
+                ]);
+            }
+            return makeRunViewResult([]);
+        });
+
+        try {
+            const op = new TasksGetMyDayServerOperation();
+            const user = makeGetMyDayUser();
+            const limits = TasksLimitsResolver.Instance.GetCurrentLimits();
+
+            // 1. Negative HorizonDays (-10 -> clamped to 1) & MaxItems: 0 (clamped to 1)
+            const lowRes = await op.ExecuteServer(
+                { HorizonDays: -10, MaxItems: 0 },
+                { provider, user, emitProgress: () => {} },
+            );
+            expect(lowRes.Success).toBe(true);
+            expect(lowRes.Output?.Overdue).toHaveLength(1); // truncated to MaxItems=1
+            expect(lowRes.Output?.UrgencyCounts.Overdue).toBe(2); // pre-truncation total
+            expect(lowRes.Output?.Upcoming).toHaveLength(0); // 2d and 20d both outside clamped 1d horizon
+
+            // 2. Excessively large HorizonDays (999 -> clamped to BriefingMaxHorizonDays=30) includes 20d task
+            const highRes = await op.ExecuteServer(
+                { HorizonDays: limits.RunawayGuards.BriefingMaxHorizonDays + 500, MaxItems: 999 },
+                { provider, user, emitProgress: () => {} },
+            );
+            expect(highRes.Success).toBe(true);
+            expect(highRes.Output?.Upcoming.map((t) => t.ID)).toEqual([TASK_C, TASK_D]);
+            expect(highRes.Output?.UrgencyCounts.Upcoming).toBe(2);
+
+            // 3. Omitted defaults -> uses DefaultBriefingHorizonDays (7d -> includes 2d, excludes 20d)
+            const defaultRes = await op.ExecuteServer(
+                {},
+                { provider, user, emitProgress: () => {} },
+            );
+            expect(defaultRes.Success).toBe(true);
+            expect(defaultRes.Output?.Upcoming.map((t) => t.ID)).toEqual([TASK_C]);
+            expect(defaultRes.Output?.Overdue).toHaveLength(2);
+        } finally {
             runViewSpy.mockRestore();
         }
     });

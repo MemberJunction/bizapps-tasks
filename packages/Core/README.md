@@ -37,9 +37,16 @@ Client- and server-safe core services, settings, and pure business logic for Biz
 ### Task Workspace Helpers & Remotable Operations (`src/tasks`)
 - `TasksBulkUpdateOperation` (`BizAppsTasks.BulkUpdateTasks`): Typed `BaseRemotableOperation` shell for server-side bulk updates (Reassign People/MJ Roles, Redate exact/shift ±N days/clear, Status, Priority, Organization, Category, Start Date, Task Type, Workflow Stage, and idempotent Tag linking).
 - `TasksInstantiateTemplateOperation` (`BizAppsTasks.InstantiateTemplate`): Typed `BaseRemotableOperation` shell for server-side hierarchical playbook template instantiation with relative offsets, role mappings, dependencies, and target `OrganizationID`.
+- `TasksRunRecurringPlaybooksOperation` (`BizAppsTasks.RunRecurringPlaybooks`): Typed `BaseRemotableOperation` shell for idempotent recurring playbook launches across explicit Organizations or all mirrored internal Companies.
+- `TasksGetMyDayOperation` (`BizAppsTasks.GetMyDay`, `TASKS_GET_MY_DAY_OP_KEY`): Read-only `BaseRemotableOperation<TasksGetMyDayInput, TasksGetMyDayOutput>` shell (`GrantsServerWriteAuthority = false`, `ExposeAsAgentTool = true`, `ExposeAsMCPTool = true`) returning the caller's consolidated "My Day" task briefing (`ApprovalsWaitingOnMe`, `DueToday`, `Overdue`, `Upcoming`, `WaitingOnOthers`, `UrgencyCounts`, `CallerPersonID`, `ResolvedOrganization`, `AsOfIso`), optionally bounded by `HorizonDays`, `MaxItems`, or `OrganizationID` / `OrganizationName`.
 - `ParseQuickTaskInput`: Natural-language task parser (`tomorrow`, `@Assignee`, `#Tag`, `!priority`, `~2h`).
 - `ClassifyTaskHorizon`, `ComputeTaskUrgencyCounts`, `ComputeChildRollups`, `ComputeCriticalPathTaskIds`, `GroupTasksIntoMilestones`: Pure workspace bucketing, WBS rollup, DAG critical-path, and mobile milestone helpers.
 - `MatchesDueDateFilter`, `MatchesAssigneeFilter`: Unified Due Date (`overdue`, `today`, `week`, `month`, `none`) and Assignee (`__me__`, `__unassigned__`, `person:<id>`, `role:<id>`) predicates shared across Tree List, Board, and Gantt Timeline.
+
+### MJ Docs Dual-Read Resolution (`ArtifactDualReadResolver`)
+- `ArtifactDualReadResolver` (`BaseSingleton<ArtifactDualReadResolver>`): Batched dual-read resolver for `WorkReport` (Category A) and `MeetingNote` (Category B) records carrying nullable `ArtifactID` FKs to `MJ: Artifacts`.
+  - `ResolveBatch(records, options)` / `ResolveSingle(record, options)`: Deduplicates and validates UUIDs (`ValidateAndDeduplicateArtifactIDs`), chunks SQL `IN (...)` filters via `TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.SqlInClauseChunkSize`, queries `MJ: Artifacts` and latest `MJ: Artifact Versions` with `ResultType: 'simple'` (propagating `ContextUser`), supports header-only mode (`IncludeContent: false`), and falls back deterministically to legacy `Body` (`no_artifact_id`, `invalid_artifact_id`, `artifact_not_accessible`, `version_not_accessible`, `empty_artifact_content`).
+  - `WorkReportService` view models expose `ArtifactID`, `ArtifactName`, `ArtifactVersionNumber`, and `ResolvedContentSource` alongside preserved `Body`.
 
 ## The meetings rules (`src/meetings`)
 

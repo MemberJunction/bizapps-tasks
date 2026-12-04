@@ -196,5 +196,27 @@
     "primaryKey": {
       "ID": "B7E41C20-9A1F-4D83-8C5A-1F2E3D4C5B03"
     }
+  },
+  {
+    "fields": {
+      "Name": "Get My Day",
+      "OperationKey": "BizAppsTasks.GetMyDay",
+      "CategoryID": "@lookup:MJ: Remote Operation Categories.Name=Tasks and Playbooks",
+      "Description": "Returns the authenticated caller's consolidated My Day task briefing (ApprovalsWaitingOnMe, DueToday, Overdue, Upcoming, WaitingOnOthers, UrgencyCounts, CallerPersonID, ResolvedOrganization, AsOfIso), optionally bounded by HorizonDays and MaxItems or scoped to an Organization.",
+      "InputTypeName": "TasksGetMyDayInput",
+      "InputTypeDefinition": "@file:./types/bizapps-tasks-get-my-day.input.ts",
+      "InputTypeIsArray": false,
+      "OutputTypeName": "TasksGetMyDayOutput",
+      "OutputTypeDefinition": "@file:./types/bizapps-tasks-get-my-day.output.ts",
+      "OutputTypeIsArray": false,
+      "ExecutionMode": "Sync",
+      "RequiresSystemUser": false,
+      "GenerationType": "Manual",
+      "CodeApprovalStatus": "Approved",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "B7E41C20-9A1F-4D83-8C5A-1F2E3D4C5B04"
+    }
   }
 ]

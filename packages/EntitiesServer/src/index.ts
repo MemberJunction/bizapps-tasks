@@ -40,6 +40,7 @@ import { MeetingCalendarEventLinkHandler } from './calendar/MeetingCalendarEvent
 import { registerMeetingServerAIRuntime } from './ai/meeting-ai-runtime.js';
 import {
     TasksBulkUpdateServerOperation,
+    TasksGetMyDayServerOperation,
     TasksInstantiateTemplateServerOperation,
     TasksRunRecurringPlaybooksServerOperation,
 } from './TasksRemoteOperationsServer.js';
@@ -54,6 +55,7 @@ export { TaskAssignmentEntityServer, TASK_ASSIGNMENT_ENTITY } from './TaskAssign
 export { TaskLinkEntityServer, TASK_LINK_ENTITY, WORKFLOW_STEP_ENTITY, AGENT_REQUEST_ENTITY } from './TaskLinkEntityServer.js';
 export {
     TasksBulkUpdateServerOperation,
+    TasksGetMyDayServerOperation,
     TasksInstantiateTemplateServerOperation,
     TasksRunRecurringPlaybooksServerOperation,
 } from './TasksRemoteOperationsServer.js';
@@ -171,6 +173,7 @@ export function LoadBizAppsTasksEntitiesServer(): void {
         ZoomVideoProvider,
         MeetingCalendarEventLinkHandler,
         TasksBulkUpdateServerOperation,
+        TasksGetMyDayServerOperation,
         TasksInstantiateTemplateServerOperation,
         TasksRunRecurringPlaybooksServerOperation,
     ];

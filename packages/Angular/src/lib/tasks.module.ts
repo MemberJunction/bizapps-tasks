@@ -10,6 +10,7 @@ import { TaskBulkActionsBarComponent } from './components/task-bulk-actions-bar/
 import { TaskListComponent } from './components/task-list/task-list.component';
 import { MyTasksComponent } from './components/my-tasks/my-tasks.component';
 import { TaskDetailPanelComponent } from './components/task-detail-panel/task-detail-panel.component';
+import { TaskDetailContributionsSlotComponent } from './components/task-detail-panel/task-detail-contributions-slot.component';
 import { TaskEditPanelComponent } from './components/task-edit-panel/task-edit-panel.component';
 import { TaskKanbanComponent } from './components/task-kanban/task-kanban.component';
 import { TaskGanttComponent } from './components/task-gantt/task-gantt.component';
@@ -23,7 +24,6 @@ import { RunningTimerChipComponent } from './components/running-timer-chip/runni
 import { TaskTimeEffortComponent } from './components/task-time-effort/task-time-effort.component';
 import { TimeApproversComponent } from './components/time-approvers/time-approvers.component';
 import { MyTimeComponent } from './components/my-time/my-time.component';
-import { GoalsViewComponent } from './components/goals-view/goals-view.component';
 
 // Dashboard Pages
 import { TasksDashboardPageComponent } from './pages/tasks-dashboard.page';
@@ -47,7 +47,20 @@ import {
 } from './sections/tasks-sections.component';
 import { ChiefOfStaffWorkReportsResource } from './chief-of-staff/chief-of-staff-work-reports.component';
 import { mjBizAppsTasksTaskRiskAssessmentFormComponent } from './generated/Entities/mjBizAppsTasksTaskRiskAssessment/mjbizappstaskstaskriskassessment.form.component';
+import { mjBizAppsTasksWorkReportFormComponent } from './generated/Entities/mjBizAppsTasksWorkReport/mjbizappstasksworkreport.form.component';
+import { mjBizAppsTasksMeetingNoteFormComponent } from './generated/Entities/mjBizAppsTasksMeetingNote/mjbizappstasksmeetingnote.form.component';
 import { TaskRiskAssessmentRisksPanel } from './form-panels/task-risk-assessment.panel';
+import { WorkReportArtifactPanel } from './form-panels/work-report-artifact.panel';
+import { MeetingNoteArtifactPanel } from './form-panels/meeting-note-artifact.panel';
+
+// Compiled Dashboard Widget Parts (@RegisterClass(BaseDashboardPart, ...))
+import {
+    LoadTasksDashboardWidgetParts,
+    TaskApprovalsWaitingWidgetPartComponent,
+    TaskMyDayWidgetPartComponent,
+    TaskQuickAddWidgetPartComponent,
+    TaskUrgencyStripWidgetPartComponent,
+} from './widgets/index';
 
 @NgModule({
     imports: [
@@ -61,6 +74,7 @@ import { TaskRiskAssessmentRisksPanel } from './form-panels/task-risk-assessment
         TaskListComponent,
         MyTasksComponent,
         TaskDetailPanelComponent,
+        TaskDetailContributionsSlotComponent,
         TaskEditPanelComponent,
         TaskKanbanComponent,
         TaskGanttComponent,
@@ -74,7 +88,6 @@ import { TaskRiskAssessmentRisksPanel } from './form-panels/task-risk-assessment
         TaskTimeEffortComponent,
         TimeApproversComponent,
         MyTimeComponent,
-        GoalsViewComponent,
         TasksDashboardPageComponent,
         MyTasksPageComponent,
         MyTimePageComponent,
@@ -92,6 +105,10 @@ import { TaskRiskAssessmentRisksPanel } from './form-panels/task-risk-assessment
         MyMeetingsSectionResource,
         MeetingsSectionResource,
         MeetingSeriesSectionResource,
+        TaskApprovalsWaitingWidgetPartComponent,
+        TaskMyDayWidgetPartComponent,
+        TaskUrgencyStripWidgetPartComponent,
+        TaskQuickAddWidgetPartComponent,
     ],
     exports: [
         TaskPriorityBadgeComponent,
@@ -100,6 +117,7 @@ import { TaskRiskAssessmentRisksPanel } from './form-panels/task-risk-assessment
         TaskListComponent,
         MyTasksComponent,
         TaskDetailPanelComponent,
+        TaskDetailContributionsSlotComponent,
         TaskEditPanelComponent,
         TaskKanbanComponent,
         TaskGanttComponent,
@@ -113,7 +131,6 @@ import { TaskRiskAssessmentRisksPanel } from './form-panels/task-risk-assessment
         TaskTimeEffortComponent,
         TimeApproversComponent,
         MyTimeComponent,
-        GoalsViewComponent,
         TasksDashboardPageComponent,
         MyTasksPageComponent,
         MyTimePageComponent,
@@ -131,6 +148,10 @@ import { TaskRiskAssessmentRisksPanel } from './form-panels/task-risk-assessment
         MyMeetingsSectionResource,
         MeetingsSectionResource,
         MeetingSeriesSectionResource,
+        TaskApprovalsWaitingWidgetPartComponent,
+        TaskMyDayWidgetPartComponent,
+        TaskUrgencyStripWidgetPartComponent,
+        TaskQuickAddWidgetPartComponent,
     ]
 })
 export class BizAppsTasksModule { }
@@ -140,6 +161,11 @@ export function LoadBizAppsTasksClient() {
     LoadTasksSectionResources();
     void ChiefOfStaffWorkReportsResource;
     LoadMeetingsSectionResources();
+    LoadTasksDashboardWidgetParts();
     void mjBizAppsTasksTaskRiskAssessmentFormComponent;
     void TaskRiskAssessmentRisksPanel;
+    void mjBizAppsTasksWorkReportFormComponent;
+    void mjBizAppsTasksMeetingNoteFormComponent;
+    void WorkReportArtifactPanel;
+    void MeetingNoteArtifactPanel;
 }
