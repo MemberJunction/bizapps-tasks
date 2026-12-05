@@ -601,12 +601,11 @@ export async function wakeMeetingParticipantsForTranscript(input: {
             const meetingRes = await runViewCompat<{
                 Name: string;
                 OrganizerPersonID: string | null;
-                TranscriptFileID: string | null;
             }>(
                 {
                     EntityName: MEETING_ENTITY,
                     ExtraFilter: `ID = '${EscapeSQLString(input.meetingID)}'`,
-                    Fields: ['Name', 'OrganizerPersonID', 'TranscriptFileID'],
+                    Fields: ['Name', 'OrganizerPersonID'],
                     MaxRows: limits.ResourceGuards.DefaultLookupSingleRow,
                     ResultType: 'simple',
                 },
@@ -618,7 +617,6 @@ export async function wakeMeetingParticipantsForTranscript(input: {
             if (row) {
                 if (!meetingName) meetingName = row.Name;
                 if (!organizerPersonID) organizerPersonID = row.OrganizerPersonID;
-                if (!hasTranscriptFile) hasTranscriptFile = Boolean(row.TranscriptFileID);
             }
         }
         if (!meetingName) meetingName = input.meetingID;

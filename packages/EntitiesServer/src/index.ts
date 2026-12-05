@@ -35,6 +35,7 @@ import { MeetingSeriesEntityServer } from './MeetingSeriesEntityServer.js';
 import { MeetingAttendeeEntityServer, MeetingSeriesAttendeeEntityServer } from './MeetingAttendeeEntityServer.js';
 import { MeetingAgendaItemEntityServer, MeetingLinkEntityServer } from './MeetingAgendaItemEntityServer.js';
 import { MeetingNoteEntityServer } from './MeetingNoteEntityServer.js';
+import { MeetingTranscriptEntityServer } from './MeetingTranscriptEntityServer.js';
 import { ZoomVideoProvider } from './video/ZoomVideoProvider.js';
 import { MeetingCalendarEventLinkHandler } from './calendar/MeetingCalendarEventLinkHandler.js';
 import { registerMeetingServerAIRuntime } from './ai/meeting-ai-runtime.js';
@@ -118,11 +119,12 @@ export { MeetingSeriesEntityServer } from './MeetingSeriesEntityServer.js';
 export { MeetingAttendeeEntityServer, MeetingSeriesAttendeeEntityServer } from './MeetingAttendeeEntityServer.js';
 export { MeetingAgendaItemEntityServer, MeetingLinkEntityServer } from './MeetingAgendaItemEntityServer.js';
 export { MeetingNoteEntityServer } from './MeetingNoteEntityServer.js';
+export { MeetingTranscriptEntityServer } from './MeetingTranscriptEntityServer.js';
 export * from './video/VideoProviderBase.js';
 export { ZoomVideoProvider } from './video/ZoomVideoProvider.js';
 export { MeetingCalendarSyncService, type MeetingCalendarSyncOptions } from './calendar/MeetingCalendarSyncService.js';
 export { MeetingCalendarEventLinkHandler, extractMeetingRecordId } from './calendar/MeetingCalendarEventLinkHandler.js';
-export { registerMeetingServerAIRuntime, executeServerMeetingAIPrompt, readServerMeetingTranscriptFile } from './ai/meeting-ai-runtime.js';
+export { registerMeetingServerAIRuntime, executeServerMeetingAIPrompt } from './ai/meeting-ai-runtime.js';
 export { capturePostCommitToken, runAfterCommit } from './after-commit.js';
 export {
     resolveAssigneeUserIDsForTarget,
@@ -170,6 +172,7 @@ export function LoadBizAppsTasksEntitiesServer(): void {
         MeetingAgendaItemEntityServer,
         MeetingLinkEntityServer,
         MeetingNoteEntityServer,
+        MeetingTranscriptEntityServer,
         ZoomVideoProvider,
         MeetingCalendarEventLinkHandler,
         TasksBulkUpdateServerOperation,

@@ -6,7 +6,7 @@ Use this skill whenever the user asks about upcoming meetings, meeting preparati
 
 - **`Get My Upcoming Meetings`**: List the caller's non-cancelled upcoming meetings (`DaysAhead`, `IncludePastHours`, `Limit`) with attendee count, agenda readiness, notes status, and transcript status.
 - **`Prepare Meeting Brief`**: Gather a concise one-page brief for a meeting: attendees, agenda, prior notes from the same recurring series, open tasks involving attendees or linked to the meeting, and live-calendar re-check metadata.
-- **`Process Meeting Transcript`**: Locate and ingest a meeting transcript (checking an attached `TranscriptFileID` first, then configured transcript plugins such as Zoom Cloud Recordings, or accepting supplied `TranscriptText`), draft structured AI notes, extract decisions, and deduplicate proposed commitments against existing tasks over a 30-day window.
+- **`Process Meeting Transcript`**: Locate and ingest a meeting transcript (reusing an already-linked primary `MJ: Transcripts` row first, or retrieving via MJ Core `BaseTranscriptSource` drivers such as Zoom, Microsoft Teams, Google Meet, or attached `MJ: Files` via `FileID`, or accepting supplied `TranscriptText`), draft structured private AI notes, extract decisions, and deduplicate proposed commitments against existing tasks over a 30-day window.
 - **`Accept Meeting Commitments`**: Idempotently turn user-confirmed proposals from a meeting note into `ACTION_ITEM` tasks (or link duplicate-matched proposals to existing tasks via `LinkExistingMatches` so nothing is duplicated).
 - **`Get Meeting Notes`**: Read a meeting's saved notes, extracted decisions, agenda outcomes, and linked tasks (strictly respecting 1:1 private meeting visibility).
 

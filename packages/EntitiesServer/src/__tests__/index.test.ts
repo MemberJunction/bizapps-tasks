@@ -82,6 +82,7 @@ vi.mock('@mj-biz-apps/tasks-entities', () => ({
     mjBizAppsTasksMeetingAgendaItemEntity: class {},
     mjBizAppsTasksMeetingLinkEntity: class {},
     mjBizAppsTasksMeetingNoteEntity: class {},
+    mjBizAppsTasksMeetingTranscriptEntity: class {},
     mjBizAppsTasksVideoProviderEntity: class {},
 }));
 // The real tasks-core: the Meetings subclasses read its constants and pure rules at import time.

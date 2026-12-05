@@ -11,7 +11,7 @@ import type {
 } from '@mj-biz-apps/tasks-entities';
 import {
     executeMeetingAIPrompt,
-    readMeetingTranscriptFile,
+    readPrimaryMeetingTranscriptText,
     resolveMeetingPromptId,
 } from '../meetings/ai-prompt-execution.js';
 import {
@@ -80,6 +80,8 @@ export interface DraftFromTranscriptOptions {
     kind?: 'Notes' | 'Summary' | 'Decision';
     agendaItemId?: string | null;
     authorPersonId?: string | null;
+    transcriptId?: string | null;
+    scope?: mjBizAppsTasksMeetingNoteEntity['Scope'];
     promptRunner?: MeetingNotesPromptRunner;
 }
 
@@ -158,8 +160,8 @@ export async function defaultMeetingNotesPromptRunner(
 
 /**
  * AI-assisted meeting notes and proposed tasks (the meetings plan, § 8):
- * - drafts a `MeetingNote` (`Source = 'AI'`, `Status = 'Draft'`) with `ProposedTasks` from a transcript (or the
- *   meeting's `TranscriptFileID` in `MJ: Files`) and the meeting's structured agenda and attendees;
+ * - drafts a `MeetingNote` (`Source = 'AI'`, `Status = 'Draft'`, `Scope = 'Private'` by default) with `ProposedTasks`
+ *   from a transcript (or the meeting's primary linked `MJ: Transcripts` record) and the meeting's structured agenda and attendees;
  * - accepts a proposed task into a real `ACTION_ITEM` task with a `TaskLink` to the meeting or agenda item and
  *   an optional `TaskAssignment`, recording the created `taskId` on the proposal idempotently;
  * - dismisses a proposed task so it is never filed.
@@ -171,7 +173,8 @@ export class MeetingNotesService {
     ) {}
 
     /**
-     * Drafts an AI note with proposed tasks from a meeting's transcript (passed directly or read from `meeting.TranscriptFileID`).
+     * Drafts an AI note with proposed tasks from a meeting's transcript (passed directly or read from the primary
+     * linked `MJ_BizApps_Tasks: Meeting Transcripts` -> `MJ: Transcripts` record).
      * Uses the meeting type's `NotesPromptID` when present, otherwise looks up `Tasks: Meeting Notes from Transcript` in `MJ: AI Prompts`.
      */
     async draftFromTranscript(
@@ -191,8 +194,13 @@ export class MeetingNotesService {
         }
 
         let cleanTranscript = transcript?.trim() ?? '';
-        if (!cleanTranscript && meeting.TranscriptFileID) {
-            cleanTranscript = (await readMeetingTranscriptFile(this.provider, meeting.TranscriptFileID, contextUser)) ?? '';
+        let linkedTranscriptId: string | null = null;
+        if (!cleanTranscript) {
+            const primary = await readPrimaryMeetingTranscriptText(this.provider, meetingId, contextUser);
+            if (primary) {
+                cleanTranscript = primary.PlainText;
+                linkedTranscriptId = primary.TranscriptID;
+            }
         }
         if (!cleanTranscript) {
             throw new Error('A transcript is required to draft AI meeting notes.');
@@ -327,6 +335,9 @@ export class MeetingNotesService {
         note.Body = drafted.summary.trim();
         note.Source = 'AI';
         note.Status = 'Draft';
+        note.Scope = options.scope ?? 'Private';
+        note.OwnerUserID = contextUser.ID;
+        note.TranscriptID = options.transcriptId ?? linkedTranscriptId ?? null;
         note.AuthorPersonID = authorPersonId;
         note.AIPromptRunID = drafted.promptRunId ?? null;
         note.ProposedTasks = proposals.length ? serializeProposedTasks(proposals) : null;

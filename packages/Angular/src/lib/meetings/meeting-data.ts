@@ -25,6 +25,7 @@ import {
     MEETING_LINK_ENTITY,
     MEETING_NOTE_ENTITY,
     MEETING_SERIES_ENTITY,
+    MEETING_TRANSCRIPT_ENTITY,
     MEETING_TYPE_ENTITY,
     MeetingAgendaService,
     MeetingCalendarFile,
@@ -88,8 +89,6 @@ interface MeetingRecordRow {
     SeriesID: string | null;
     CancellationReason: string | null;
     ActualStartedAt: string | null;
-    TranscriptFileID: string | null;
-    TranscriptFile: string | null;
 }
 
 interface AttendeeRecordRow {
@@ -113,7 +112,7 @@ interface PersonRow {
     Email: string | null;
 }
 
-const MEETING_FIELDS = ['ID', 'Name', 'Description', 'Status', 'Visibility', 'Type', 'TypeID', 'StartsAt', 'EndsAt', 'TimeZone', 'LocationType', 'Location', 'VideoJoinURL', 'OrganizerPersonID', 'OrganizerPerson', 'SeriesID', 'CancellationReason', 'ActualStartedAt', 'TranscriptFileID', 'TranscriptFile'];
+const MEETING_FIELDS = ['ID', 'Name', 'Description', 'Status', 'Visibility', 'Type', 'TypeID', 'StartsAt', 'EndsAt', 'TimeZone', 'LocationType', 'Location', 'VideoJoinURL', 'OrganizerPersonID', 'OrganizerPerson', 'SeriesID', 'CancellationReason', 'ActualStartedAt'];
 const ATTENDEE_FIELDS = ['ID', 'MeetingID', 'PersonID', 'UserID', 'Email', 'DisplayName', 'Person', 'Role', 'ResponseStatus', 'AttendanceStatus'];
 
 const same = (a: string | null | undefined, b: string | null | undefined): boolean => !!a && !!b && a.toLowerCase() === b.toLowerCase();
@@ -137,8 +136,8 @@ export interface MeetingDetail {
     startedAt: Date | null;
     typeId: string | null;
     typeHasTemplate: boolean;
-    transcriptFileId: string | null;
-    transcriptFileName: string | null;
+    transcriptId: string | null;
+    transcriptTitle: string | null;
     attendees: AttendeeModel[];
     agenda: AgendaItemModel[];
     notes: NoteModel[];
@@ -332,12 +331,27 @@ export class MeetingData {
         const attendees = attendeeRows.map((a): AttendeeModel => ({
             id: a.ID, personId: a.PersonID, userId: a.UserID, email: a.Email, name: a.DisplayName || a.Person || a.Email || 'Guest', role: a.Role, responseStatus: a.ResponseStatus, attendanceStatus: a.AttendanceStatus, isMe: !!myRow && same(a.ID, myRow.ID),
         }));
-        const [agenda, notes, links] = await Promise.all([this.LoadAgenda(meetingId), this.LoadNotes(meetingId), this.LoadLinks(meetingId)]);
+        const [agenda, notes, links, transcriptLinks] = await Promise.all([
+            this.LoadAgenda(meetingId),
+            this.LoadNotes(meetingId),
+            this.LoadLinks(meetingId),
+            this.rows<{ TranscriptID: string; Transcript: string | null }>(
+                MEETING_TRANSCRIPT_ENTITY,
+                `MeetingID = '${quote(meetingId)}'`,
+                ['TranscriptID', 'Transcript'],
+                'IsPrimary DESC, LinkedAt DESC',
+                1,
+            ).catch((error: unknown) => {
+                LogError(`Meetings: linked transcript could not be read: ${MeetingData.Message(error)}`);
+                return [];
+            }),
+        ]);
+        const primaryTranscript = transcriptLinks[0] ?? null;
         const followUps = await this.LoadFollowUps(meetingId, agenda.map((a) => a.id));
         const permissions = meetingPermissions(row.isMine, !!myRow, this.Administers());
         return {
             row, description: record.Description, cancellationReason: record.CancellationReason, startedAt: record.ActualStartedAt ? new Date(record.ActualStartedAt) : null, typeId: record.TypeID,
-            typeHasTemplate: !!record.TypeID && this.typeTemplates.has(record.TypeID.toLowerCase()), transcriptFileId: record.TranscriptFileID ?? null, transcriptFileName: record.TranscriptFile ?? null, attendees, agenda, notes, followUps, links, permissions, myAttendeeId: myRow?.ID ?? null,
+            typeHasTemplate: !!record.TypeID && this.typeTemplates.has(record.TypeID.toLowerCase()), transcriptId: primaryTranscript?.TranscriptID ?? null, transcriptTitle: primaryTranscript?.Transcript ?? null, attendees, agenda, notes, followUps, links, permissions, myAttendeeId: myRow?.ID ?? null,
         };
     }
 

@@ -26,6 +26,11 @@ const {
 
 vi.mock('@memberjunction/actions-base', () => ({}));
 vi.mock('@memberjunction/actions', () => ({ BaseAction: class {} }));
+vi.mock('@memberjunction/core-actions', () => ({
+    ExtractDecisionsFromText: vi.fn(() => []),
+    NormalizeTranscriptText: vi.fn((text: string) => ({ Format: 'text', PlainText: text, Speakers: [], Segments: [] })),
+    RetrieveMeetingTranscript: vi.fn(),
+}));
 vi.mock('@memberjunction/global', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@memberjunction/global')>();
     return {

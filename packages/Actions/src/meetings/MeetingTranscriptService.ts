@@ -1,47 +1,57 @@
 import { Metadata, RunView, type IMetadataProvider, type UserInfo } from '@memberjunction/core';
+import {
+    ExtractDecisionsFromText,
+    NormalizeTranscriptText,
+    RetrieveMeetingTranscript,
+    type PersistedTranscriptResult,
+    type TranscriptMeetingRequest,
+    type TranscriptRetrievalOptions,
+} from '@memberjunction/core-actions';
 import { EscapeSQLString, IsValidUUID } from '@memberjunction/global';
 import {
     defaultMeetingNotesPromptRunner,
     deduplicateCommitmentsAgainstTasks,
-    extractDecisionsFromText,
+    entityFailure,
     MeetingNotesService,
-    normalizeTranscriptText,
     parseProposedTasks,
-    ResolveTranscriptSource,
+    readPrimaryMeetingTranscriptText,
     TasksLimitsResolver,
     type CommitmentCandidate,
     type DeduplicatedMatchedCommitment,
     type DeduplicatedNewCommitment,
-    type FetchedTranscript,
     type MeetingNotesPromptRunner,
     type TaskSimilarityCandidate,
-    type TranscriptMeetingContext,
-    type TranscriptSourceBase,
-    type TranscriptSourceContext,
 } from '@mj-biz-apps/tasks-core';
 import type {
     mjBizAppsTasksMeetingAttendeeEntity,
     mjBizAppsTasksMeetingEntity,
     mjBizAppsTasksMeetingNoteEntity,
-    mjBizAppsTasksVideoProviderEntity,
+    mjBizAppsTasksMeetingTranscriptEntity,
 } from '@mj-biz-apps/tasks-entities';
 import {
     MEETING_ATTENDEES_ENTITY,
+    MEETING_TRANSCRIPTS_ENTITY,
     MEETINGS_ENTITY,
     TASK_ASSIGNMENTS_ENTITY,
     TASKS_ENTITY,
     toIsoOrNull,
-    VIDEO_PROVIDERS_ENTITY,
 } from '../custom/action-helpers.js';
-import { extractZoomMeetingIdFromUrl } from './ZoomTranscriptSource.js';
 
 export type TranscriptProcessingStatus = 'PROCESSED' | 'TRANSCRIPT_NOT_READY' | 'NO_SOURCE';
 
+export type TranscriptRetrieverFn = (
+    request: TranscriptMeetingRequest,
+    contextUser: UserInfo,
+    options?: TranscriptRetrievalOptions,
+) => Promise<PersistedTranscriptResult>;
+
 export interface ProcessMeetingTranscriptInput {
     MeetingID: string;
-    /** Optional raw transcript text supplied directly (skips source discovery when non-empty). */
+    /** Optional raw transcript text supplied directly (skips provider discovery when non-empty). */
     TranscriptText?: string | null;
-    /** Optional explicit TranscriptSourceBase driver key override (e.g. 'ZoomTranscriptSource'). */
+    /** Optional attached `MJ: Files` ID to ingest through `AttachedFileTranscriptSource`. */
+    FileID?: string | null;
+    /** Optional explicit core `BaseTranscriptSource` driver key override (e.g. 'ZoomTranscriptSource'). */
     SourceDriver?: string | null;
     /** Deduplication lookback window in days. Default 30. */
     WindowDays?: number;
@@ -57,6 +67,7 @@ export interface ProcessMeetingTranscriptResult {
     Status: TranscriptProcessingStatus;
     MeetingID: string;
     MeetingName: string;
+    TranscriptID: string | null;
     SourceKey: string | null;
     NoteID: string | null;
     Summary: string | null;
@@ -65,11 +76,6 @@ export interface ProcessMeetingTranscriptResult {
     MatchedExistingTasks: DeduplicatedMatchedCommitment[];
     ProposedNewCommitments: DeduplicatedNewCommitment[];
     Message: string;
-}
-
-interface CandidateSourceSpec {
-    DriverKey: string;
-    Context: TranscriptSourceContext;
 }
 
 interface RawCandidateTaskRow {
@@ -88,10 +94,11 @@ interface RawCandidateAssignmentRow {
 }
 
 /**
- * Orchestrates meeting transcript ingestion (Workstream 6):
- * 1. Resolves configured `TranscriptSourceBase` plugins (`AttachedFileTranscriptSource` first when
- *    `Meeting.TranscriptFileID` is present, then the provider-matched source such as `ZoomTranscriptSource`).
- * 2. Drafts a structured `MeetingNote` via `MeetingNotesService.draftFromTranscript` (falling back
+ * Orchestrates meeting transcript ingestion on top of MJ Core's unified transcript framework:
+ * 1. Reuses an already-linked primary `MJ: Transcripts` row when present, or delegates retrieval and
+ *    persistence to `@memberjunction/core-actions`'s `RetrieveMeetingTranscript` and links the
+ *    persisted `TranscriptID` via `MJ_BizApps_Tasks: Meeting Transcripts`.
+ * 2. Drafts a structured private `MeetingNote` via `MeetingNotesService.draftFromTranscript` (falling back
  *    to `defaultMeetingNotesPromptRunner` when no AI prompt runtime is reachable and fallback is enabled).
  * 3. Extracts decisions and deduplicates proposed commitments against open/recent tasks within a
  *    configurable window (default 30 days) so existing commitments are linked rather than duplicated.
@@ -99,7 +106,7 @@ interface RawCandidateAssignmentRow {
 export class MeetingTranscriptService {
     constructor(
         private readonly provider: IMetadataProvider = Metadata.Provider,
-        private readonly resolveSource: (driverKey: string) => TranscriptSourceBase | null = ResolveTranscriptSource,
+        private readonly retrieveTranscript: TranscriptRetrieverFn = RetrieveMeetingTranscript,
     ) {}
 
     public async ProcessMeetingTranscript(
@@ -131,61 +138,85 @@ export class MeetingTranscriptService {
         const attendees = attendeesRes.Success ? (attendeesRes.Results ?? []) : [];
         const organizer = attendees.find((a) => a.Role === 'Organizer');
 
-        const meetingContext: TranscriptMeetingContext = {
-            MeetingID: meeting.ID,
-            Title: meeting.Name,
-            StartsAt: meeting.StartsAt instanceof Date ? meeting.StartsAt : new Date(meeting.StartsAt),
-            EndsAt: meeting.EndsAt instanceof Date ? meeting.EndsAt : new Date(meeting.EndsAt),
-            ProviderMeetingID: meeting.VideoMeetingID ?? null,
-            VideoJoinURL: meeting.VideoJoinURL ?? null,
-            TranscriptFileID: meeting.TranscriptFileID ?? null,
-            OrganizerEmail: organizer?.Email ?? null,
-            AttendeeEmails: attendees.map((a) => a.Email).filter((e): e is string => Boolean(e)),
-        };
-
-        let fetched: FetchedTranscript | null = null;
+        let plainText: string | null = null;
+        let speakers: string[] = [];
         let sourceKey: string | null = null;
-        let hadConfiguredSource = false;
+        let transcriptId: string | null = null;
+        let notReadyStatus: TranscriptProcessingStatus | null = null;
+        let notReadyMessage: string | null = null;
 
         if (input.TranscriptText?.trim()) {
-            const normalized = normalizeTranscriptText(input.TranscriptText);
+            const normalized = NormalizeTranscriptText(input.TranscriptText);
             sourceKey = 'InlineTranscript';
-            fetched = {
-                Reference: {
-                    SourceKey: sourceKey,
-                    ExternalTranscriptID: `inline:${meeting.ID}`,
-                    Title: meeting.Name,
-                    Format: normalized.Format,
-                },
-                PlainText: normalized.PlainText,
-                RawContent: input.TranscriptText,
-                ContentType: 'text/plain',
-                Speakers: normalized.Speakers,
-            };
+            plainText = normalized.PlainText;
+            speakers = normalized.Speakers;
         } else {
-            const candidateSpecs = await this.buildCandidateSources(meeting, input.SourceDriver ?? null, contextUser);
-            for (const spec of candidateSpecs) {
-                const driver = this.resolveSource(spec.DriverKey);
-                if (!driver) continue;
-                await driver.Initialize(spec.Context, contextUser);
-                if (!driver.IsConfigured) continue;
-                hadConfiguredSource = true;
+            const hasExplicitOverride = Boolean(input.FileID?.trim() || input.SourceDriver?.trim());
+            if (!hasExplicitOverride) {
+                const existingPrimary = await readPrimaryMeetingTranscriptText(this.provider, meeting.ID, contextUser);
+                if (existingPrimary && existingPrimary.PlainText.trim()) {
+                    plainText = existingPrimary.PlainText;
+                    transcriptId = existingPrimary.TranscriptID;
+                    sourceKey = 'LinkedTranscript';
+                    speakers = NormalizeTranscriptText(existingPrimary.PlainText).Speakers;
+                }
+            }
 
-                const ref = await driver.FindTranscript(meetingContext, contextUser);
-                if (ref) {
-                    fetched = await driver.FetchTranscript(ref, contextUser);
-                    sourceKey = ref.SourceKey || spec.DriverKey;
-                    break;
+            if (!plainText) {
+                const meetingEntity = this.provider.Entities.find(
+                    (e) => e.Name.toLowerCase() === MEETINGS_ENTITY.toLowerCase(),
+                );
+                const retrieved = await this.retrieveTranscript(
+                    {
+                        Title: meeting.Name,
+                        JoinUrl: meeting.VideoJoinURL ?? null,
+                        ExternalMeetingID: meeting.VideoMeetingID ?? null,
+                        TranscriptFileID: input.FileID ?? null,
+                        OrganizerEmail: organizer?.Email ?? null,
+                        StartsAt: meeting.StartsAt ?? null,
+                        EndsAt: meeting.EndsAt ?? null,
+                        HostEntityID: meetingEntity?.ID ?? null,
+                        HostRecordID: meetingEntity?.ID ? meeting.ID : null,
+                        DriverClassOverride: input.SourceDriver ?? null,
+                    },
+                    contextUser,
+                    { MetadataProvider: this.provider },
+                );
+
+                if (retrieved.Status === 'Ready' && retrieved.PlainText?.trim()) {
+                    plainText = retrieved.PlainText;
+                    speakers = retrieved.Speakers ?? [];
+                    transcriptId = retrieved.TranscriptID ?? null;
+                    sourceKey =
+                        input.SourceDriver?.trim() ||
+                        (retrieved.ExternalTranscriptKey?.includes(':')
+                            ? retrieved.ExternalTranscriptKey.split(':')[0]
+                            : null) ||
+                        'CoreTranscriptSource';
+                    if (transcriptId && IsValidUUID(transcriptId)) {
+                        await this.ensureMeetingTranscriptLink(meeting.ID, transcriptId, contextUser);
+                    }
+                } else if (retrieved.Status === 'NotReady') {
+                    notReadyStatus = 'TRANSCRIPT_NOT_READY';
+                    notReadyMessage =
+                        retrieved.Message ||
+                        `No transcript is ready yet for meeting "${meeting.Name}". Retry on the next wake.`;
+                } else {
+                    notReadyStatus = 'NO_SOURCE';
+                    notReadyMessage =
+                        retrieved.Message ||
+                        `No configured transcript source matched meeting "${meeting.Name}" (attach a transcript file or configure a meeting provider credential).`;
                 }
             }
         }
 
-        if (!fetched) {
-            const status: TranscriptProcessingStatus = hadConfiguredSource ? 'TRANSCRIPT_NOT_READY' : 'NO_SOURCE';
+        if (!plainText) {
+            const status: TranscriptProcessingStatus = notReadyStatus ?? 'NO_SOURCE';
             return {
                 Status: status,
                 MeetingID: meeting.ID,
                 MeetingName: meeting.Name,
+                TranscriptID: null,
                 SourceKey: null,
                 NoteID: null,
                 Summary: null,
@@ -194,15 +225,16 @@ export class MeetingTranscriptService {
                 MatchedExistingTasks: [],
                 ProposedNewCommitments: [],
                 Message:
-                    status === 'TRANSCRIPT_NOT_READY'
+                    notReadyMessage ??
+                    (status === 'TRANSCRIPT_NOT_READY'
                         ? `No transcript is ready yet for meeting "${meeting.Name}". Retry on the next wake.`
-                        : `No configured transcript source matched meeting "${meeting.Name}" (attach a transcript file or configure a video provider credential).`,
+                        : `No configured transcript source matched meeting "${meeting.Name}" (attach a transcript file or configure a meeting provider credential).`),
             };
         }
 
-        const note = await this.draftMeetingNote(meeting.ID, fetched.PlainText, input, contextUser);
+        const note = await this.draftMeetingNote(meeting.ID, plainText, transcriptId, input, contextUser);
         const proposals = parseProposedTasks(note.ProposedTasks);
-        const decisions = extractDecisionsFromText(`${fetched.PlainText}\n${note.Body ?? ''}`);
+        const decisions = ExtractDecisionsFromText(`${plainText}\n${note.Body ?? ''}`);
 
         const windowDays = Math.max(
             1,
@@ -231,10 +263,11 @@ export class MeetingTranscriptService {
             Status: 'PROCESSED',
             MeetingID: meeting.ID,
             MeetingName: meeting.Name,
+            TranscriptID: transcriptId,
             SourceKey: sourceKey,
             NoteID: note.ID,
             Summary: note.Body,
-            Speakers: fetched.Speakers ?? [],
+            Speakers: speakers,
             Decisions: decisions,
             MatchedExistingTasks: dedup.MatchedExistingTasks,
             ProposedNewCommitments: dedup.ProposedNewCommitments,
@@ -245,110 +278,70 @@ export class MeetingTranscriptService {
         };
     }
 
-    private async buildCandidateSources(
-        meeting: mjBizAppsTasksMeetingEntity,
-        explicitDriver: string | null,
+    /**
+     * Idempotently links a persisted core `MJ: Transcripts` row to this meeting via
+     * `MJ_BizApps_Tasks: Meeting Transcripts`, marking it primary when no primary link exists yet.
+     */
+    private async ensureMeetingTranscriptLink(
+        meetingId: string,
+        transcriptId: string,
         contextUser: UserInfo,
-    ): Promise<CandidateSourceSpec[]> {
-        const specs: CandidateSourceSpec[] = [];
-
-        // 1. Attached file always checked first when Meeting.TranscriptFileID is populated
-        if (meeting.TranscriptFileID?.trim()) {
-            specs.push({
-                DriverKey: 'AttachedFileTranscriptSource',
-                Context: {},
-            });
+    ): Promise<void> {
+        const limits = TasksLimitsResolver.Instance.GetCurrentLimits();
+        const rv = RunView.FromMetadataProvider(this.provider);
+        const existingRes = await rv.RunView<
+            Pick<mjBizAppsTasksMeetingTranscriptEntity, 'ID' | 'TranscriptID' | 'IsPrimary'>
+        >(
+            {
+                EntityName: MEETING_TRANSCRIPTS_ENTITY,
+                ExtraFilter: `MeetingID = '${EscapeSQLString(meetingId)}'`,
+                Fields: ['ID', 'TranscriptID', 'IsPrimary'],
+                MaxRows: limits.ResourceGuards.StandardListMaxRows,
+                ResultType: 'simple',
+            },
+            contextUser,
+        );
+        const rows = existingRes.Success ? (existingRes.Results ?? []) : [];
+        if (rows.some((r) => r.TranscriptID.toLowerCase() === transcriptId.toLowerCase())) {
+            return;
         }
-
-        // 2. Load video provider configuration if attached to the meeting
-        const singleRowMax = TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow;
-        let providerRow: Pick<mjBizAppsTasksVideoProviderEntity, 'Code' | 'CredentialID' | 'Configuration' | 'SupportsTranscripts'> | null = null;
-        if (meeting.VideoProviderID && IsValidUUID(meeting.VideoProviderID)) {
-            const rv = RunView.FromMetadataProvider(this.provider);
-            const vpRes = await rv.RunView<
-                Pick<mjBizAppsTasksVideoProviderEntity, 'Code' | 'CredentialID' | 'Configuration' | 'SupportsTranscripts'>
-            >(
-                {
-                    EntityName: VIDEO_PROVIDERS_ENTITY,
-                    ExtraFilter: `ID = '${EscapeSQLString(meeting.VideoProviderID)}'`,
-                    Fields: ['Code', 'CredentialID', 'Configuration', 'SupportsTranscripts'],
-                    MaxRows: singleRowMax,
-                    ResultType: 'simple',
-                },
-                contextUser,
+        const hasPrimary = rows.some((r) => Boolean(r.IsPrimary));
+        const link = await this.provider.GetEntityObject<mjBizAppsTasksMeetingTranscriptEntity>(
+            MEETING_TRANSCRIPTS_ENTITY,
+            contextUser,
+        );
+        link.NewRecord();
+        link.MeetingID = meetingId;
+        link.TranscriptID = transcriptId;
+        link.IsPrimary = !hasPrimary;
+        link.LinkedByUserID = contextUser.ID;
+        link.LinkedAt = new Date();
+        if (!(await link.Save())) {
+            throw new Error(
+                `Failed to link transcript '${transcriptId}' to meeting '${meetingId}': ${entityFailure(link)}`,
             );
-            providerRow = vpRes.Success ? (vpRes.Results?.[0] ?? null) : null;
         }
-
-        if (explicitDriver?.trim()) {
-            const trimmed = explicitDriver.trim();
-            if (!specs.some((s) => s.DriverKey === trimmed)) {
-                specs.push({
-                    DriverKey: trimmed,
-                    Context: {
-                        CredentialID: providerRow?.CredentialID ?? null,
-                        Configuration: providerRow?.Configuration ?? null,
-                    },
-                });
-            }
-            return specs;
-        }
-
-        // 3. Match Zoom provider or Zoom join URL
-        const isZoomProvider = providerRow?.Code?.toUpperCase() === 'ZOOM';
-        const hasZoomUrl = Boolean(extractZoomMeetingIdFromUrl(meeting.VideoJoinURL));
-        if (isZoomProvider || hasZoomUrl) {
-            let credentialId = providerRow?.CredentialID ?? null;
-            let configuration = providerRow?.Configuration ?? null;
-
-            if (!providerRow && hasZoomUrl) {
-                const rv = RunView.FromMetadataProvider(this.provider);
-                const zoomRes = await rv.RunView<
-                    Pick<mjBizAppsTasksVideoProviderEntity, 'CredentialID' | 'Configuration'>
-                >(
-                    {
-                        EntityName: VIDEO_PROVIDERS_ENTITY,
-                        ExtraFilter: `Code = 'ZOOM' AND IsActive = 1`,
-                        Fields: ['CredentialID', 'Configuration'],
-                        MaxRows: singleRowMax,
-                        ResultType: 'simple',
-                    },
-                    contextUser,
-                );
-                const zoomRow = zoomRes.Success ? zoomRes.Results?.[0] : undefined;
-                if (zoomRow) {
-                    credentialId = zoomRow.CredentialID ?? null;
-                    configuration = zoomRow.Configuration ?? null;
-                }
-            }
-
-            specs.push({
-                DriverKey: 'ZoomTranscriptSource',
-                Context: {
-                    CredentialID: credentialId,
-                    Configuration: configuration,
-                },
-            });
-        }
-
-        return specs;
     }
 
     private async draftMeetingNote(
         meetingID: string,
         plainText: string,
+        transcriptId: string | null,
         input: ProcessMeetingTranscriptInput,
         contextUser: UserInfo,
     ): Promise<mjBizAppsTasksMeetingNoteEntity> {
         const notesService = new MeetingNotesService(this.provider);
         if (input.PromptRunner) {
             return notesService.draftFromTranscript(meetingID, plainText, contextUser, {
+                transcriptId,
                 promptRunner: input.PromptRunner,
             });
         }
 
         try {
-            return await notesService.draftFromTranscript(meetingID, plainText, contextUser);
+            return await notesService.draftFromTranscript(meetingID, plainText, contextUser, {
+                transcriptId,
+            });
         } catch (err) {
             const allowFallback = input.AllowHeuristicFallback !== false;
             const msg = err instanceof Error ? err.message : String(err);
@@ -358,6 +351,7 @@ export class MeetingTranscriptService {
                 throw err;
             }
             return notesService.draftFromTranscript(meetingID, plainText, contextUser, {
+                transcriptId,
                 promptRunner: defaultMeetingNotesPromptRunner,
             });
         }

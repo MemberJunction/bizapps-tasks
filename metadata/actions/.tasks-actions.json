@@ -5604,7 +5604,7 @@
     "fields": {
       "Name": "Process Meeting Transcript",
       "CategoryID": "@lookup:MJ: Action Categories.Name=Tasks",
-      "Description": "Resolves configured TranscriptSourceBase plugins (attached TranscriptFileID first, then provider source such as ZoomTranscriptSource) or supplied TranscriptText, drafts structured MeetingNotes, extracts decisions, and deduplicates commitments against existing tasks in a 30-day window without silently creating unconfirmed tasks unless AutoCreateCommitments is true.",
+      "Description": "Reuses an already-linked primary MJ: Transcripts row or retrieves and persists one via MJ Core BaseTranscriptSource drivers (Zoom, Microsoft Teams, Google Meet, or attached MJ: Files via FileID) or supplied TranscriptText, links it through MeetingTranscript, drafts structured private MeetingNotes, extracts decisions, and deduplicates commitments against existing tasks in a 30-day window without silently creating unconfirmed tasks unless AutoCreateCommitments is true.",
       "Type": "Custom",
       "DriverClass": "ProcessMeetingTranscriptAction",
       "IconClass": "fa-solid fa-file-audio",
@@ -5656,12 +5656,26 @@
         {
           "fields": {
             "ActionID": "@parent:ID",
+            "Name": "FileID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Optional MJ: Files UUID of an uploaded transcript file to ingest through MJ Core AttachedFileTranscriptSource."
+          },
+          "primaryKey": {
+            "ID": "F2A7C6E4-8B91-4D25-9E4A-713C5B80E2D9"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
             "Name": "SourceDriver",
             "Type": "Input",
             "ValueType": "Scalar",
             "IsArray": false,
             "IsRequired": false,
-            "Description": "Optional explicit TranscriptSourceBase driver key override (e.g. ZoomTranscriptSource)."
+            "Description": "Optional explicit MJ Core BaseTranscriptSource driver key override (e.g. ZoomTranscriptSource, TeamsTranscriptSource, GoogleMeetTranscriptSource, or AttachedFileTranscriptSource)."
           },
           "primaryKey": {
             "ID": "D11C3CCF-9EF8-4636-9100-7C34A8137896"

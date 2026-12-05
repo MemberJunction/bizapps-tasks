@@ -5,10 +5,12 @@ import type {
   mjBizAppsTasksMeetingAgendaItemTypeEntityType,
   mjBizAppsTasksMeetingAgendaItemEntityType,
   mjBizAppsTasksMeetingAttendeeEntityType,
+  mjBizAppsTasksMeetingDecisionEntityType,
   mjBizAppsTasksMeetingLinkEntityType,
   mjBizAppsTasksMeetingNoteEntityType,
   mjBizAppsTasksMeetingSeriesEntityType,
   mjBizAppsTasksMeetingSeriesAttendeeEntityType,
+  mjBizAppsTasksMeetingTranscriptEntityType,
   mjBizAppsTasksMeetingTypeEntityType,
   mjBizAppsTasksMeetingEntityType,
   mjBizAppsTasksTaskActivityEntityType,
@@ -23,6 +25,7 @@ import type {
   mjBizAppsTasksTaskLinkEntityType,
   mjBizAppsTasksTaskNotificationConfigEntityType,
   mjBizAppsTasksTaskNotificationLogEntityType,
+  mjBizAppsTasksTaskRiskAssessmentEntityType,
   mjBizAppsTasksTaskRoleEntityType,
   mjBizAppsTasksTaskTagLinkEntityType,
   mjBizAppsTasksTaskTagEntityType,
@@ -43,8 +46,7 @@ import type {
   mjBizAppsTasksTimesheetEntityType,
   mjBizAppsTasksVideoProviderEntityType,
   mjBizAppsTasksWorkReportItemEntityType,
-  mjBizAppsTasksWorkReportEntityType,
-  mjBizAppsTasksTaskRiskAssessmentEntityType
+  mjBizAppsTasksWorkReportEntityType
 } from '../schemas/__mj_BizAppsTasks.js';
 
 /**
@@ -916,6 +918,304 @@ export class mjBizAppsTasksMeetingAttendeeEntity extends BaseEntity<mjBizAppsTas
 
 
 /**
+ * MJ_BizApps_Tasks: Meeting Decisions - strongly typed entity sub-class
+ * * Schema: __mj_BizAppsTasks
+ * * Base Table: MeetingDecision
+ * * Base View: vwMeetingDecisions
+ * * @description A structured decision captured in a meeting, extracted from a transcript or authored manually, with ownership, visibility scope, lifecycle status, and reference-only citation to MJ: Transcript Segments.
+ * * Primary Key: ID
+ * @extends {BaseEntity}
+ * @class
+ * @public
+ */
+@RegisterClass(BaseEntity, 'MJ_BizApps_Tasks: Meeting Decisions')
+export class mjBizAppsTasksMeetingDecisionEntity extends BaseEntity<mjBizAppsTasksMeetingDecisionEntityType> {
+    /**
+    * Loads the MJ_BizApps_Tasks: Meeting Decisions record from the database
+    * @param ID: string - primary key value to load the MJ_BizApps_Tasks: Meeting Decisions record.
+    * @param EntityRelationshipsToLoad - (optional) the relationships to load
+    * @returns {Promise<boolean>} - true if successful, false otherwise
+    * @public
+    * @async
+    * @memberof mjBizAppsTasksMeetingDecisionEntity
+    * @method
+    * @override
+    */
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]) : Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+
+    /**
+    * * Field Name: ID
+    * * Display Name: ID
+    * * SQL Data Type: uniqueidentifier
+    * * Default Value: newsequentialid()
+    * * Description: Primary key.
+    */
+    get ID(): string {
+        return this.Get('ID');
+    }
+    set ID(value: string) {
+        this.Set('ID', value);
+    }
+
+    /**
+    * * Field Name: MeetingID
+    * * Display Name: Meeting ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Tasks: Meetings (vwMeetings.ID)
+    * * Description: The meeting in which this decision was reached.
+    */
+    get MeetingID(): string {
+        return this.Get('MeetingID');
+    }
+    set MeetingID(value: string) {
+        this.Set('MeetingID', value);
+    }
+
+    /**
+    * * Field Name: MeetingNoteID
+    * * Display Name: Meeting Note ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Tasks: Meeting Notes (vwMeetingNotes.ID)
+    * * Description: Optional link to the meeting note from which this decision was extracted or published.
+    */
+    get MeetingNoteID(): string | null {
+        return this.Get('MeetingNoteID');
+    }
+    set MeetingNoteID(value: string | null) {
+        this.Set('MeetingNoteID', value);
+    }
+
+    /**
+    * * Field Name: AgendaItemID
+    * * Display Name: Agenda Item ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Tasks: Meeting Agenda Items (vwMeetingAgendaItems.ID)
+    * * Description: Optional link to the specific agenda item this decision resolved.
+    */
+    get AgendaItemID(): string | null {
+        return this.Get('AgendaItemID');
+    }
+    set AgendaItemID(value: string | null) {
+        this.Set('AgendaItemID', value);
+    }
+
+    /**
+    * * Field Name: TranscriptSegmentID
+    * * Display Name: Transcript Segment ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Transcript Segments (vwTranscriptSegments.ID)
+    * * Description: Optional foreign key to the supporting MJ: Transcript Segments utterance (reference-only evidence citation governed by core transcript RLS).
+    */
+    get TranscriptSegmentID(): string | null {
+        return this.Get('TranscriptSegmentID');
+    }
+    set TranscriptSegmentID(value: string | null) {
+        this.Set('TranscriptSegmentID', value);
+    }
+
+    /**
+    * * Field Name: Title
+    * * Display Name: Title
+    * * SQL Data Type: nvarchar(255)
+    * * Description: Short scannable headline summarizing the decision.
+    */
+    get Title(): string {
+        return this.Get('Title');
+    }
+    set Title(value: string) {
+        this.Set('Title', value);
+    }
+
+    /**
+    * * Field Name: DecisionText
+    * * Display Name: Decision Text
+    * * SQL Data Type: nvarchar(MAX)
+    * * Description: Full statement of what was decided.
+    */
+    get DecisionText(): string {
+        return this.Get('DecisionText');
+    }
+    set DecisionText(value: string) {
+        this.Set('DecisionText', value);
+    }
+
+    /**
+    * * Field Name: Rationale
+    * * Display Name: Rationale
+    * * SQL Data Type: nvarchar(MAX)
+    * * Description: Optional context, trade-offs, or reasoning behind the decision.
+    */
+    get Rationale(): string | null {
+        return this.Get('Rationale');
+    }
+    set Rationale(value: string | null) {
+        this.Set('Rationale', value);
+    }
+
+    /**
+    * * Field Name: OwnerPersonID
+    * * Display Name: Owner Person ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Common: People (vwPeople.ID)
+    * * Description: Optional BizApps Common Person accountable for executing or upholding this decision.
+    */
+    get OwnerPersonID(): string | null {
+        return this.Get('OwnerPersonID');
+    }
+    set OwnerPersonID(value: string | null) {
+        this.Set('OwnerPersonID', value);
+    }
+
+    /**
+    * * Field Name: OwnerUserID
+    * * Display Name: Owner User ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+    * * Description: MJ: Users ID of the user who owns this private decision record or is accountable for it.
+    */
+    get OwnerUserID(): string | null {
+        return this.Get('OwnerUserID');
+    }
+    set OwnerUserID(value: string | null) {
+        this.Set('OwnerUserID', value);
+    }
+
+    /**
+    * * Field Name: Scope
+    * * Display Name: Scope
+    * * SQL Data Type: nvarchar(20)
+    * * Default Value: Private
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Private
+    *   * Shared
+    * * Description: Visibility scope of this decision: Private (default, visible only to OwnerUserID) or Shared (visible to meeting attendees).
+    */
+    get Scope(): 'Private' | 'Shared' {
+        return this.Get('Scope');
+    }
+    set Scope(value: 'Private' | 'Shared') {
+        this.Set('Scope', value);
+    }
+
+    /**
+    * * Field Name: Status
+    * * Display Name: Status
+    * * SQL Data Type: nvarchar(20)
+    * * Default Value: Confirmed
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Confirmed
+    *   * Proposed
+    *   * Revoked
+    *   * Superseded
+    * * Description: Lifecycle status of the decision: Proposed, Confirmed, Superseded, or Revoked.
+    */
+    get Status(): 'Confirmed' | 'Proposed' | 'Revoked' | 'Superseded' {
+        return this.Get('Status');
+    }
+    set Status(value: 'Confirmed' | 'Proposed' | 'Revoked' | 'Superseded') {
+        this.Set('Status', value);
+    }
+
+    /**
+    * * Field Name: DecidedAt
+    * * Display Name: Decided At
+    * * SQL Data Type: datetimeoffset
+    * * Description: UTC timestamp when the decision was made or confirmed.
+    */
+    get DecidedAt(): Date | null {
+        return this.Get('DecidedAt');
+    }
+    set DecidedAt(value: Date | null) {
+        this.Set('DecidedAt', value);
+    }
+
+    /**
+    * * Field Name: PassageRef
+    * * Display Name: Passage Ref
+    * * SQL Data Type: nvarchar(500)
+    * * Description: Optional human-readable timestamp locator referencing the supporting transcript range (for example t=00:14:22-00:15:08).
+    */
+    get PassageRef(): string | null {
+        return this.Get('PassageRef');
+    }
+    set PassageRef(value: string | null) {
+        this.Set('PassageRef', value);
+    }
+
+    /**
+    * * Field Name: __mj_CreatedAt
+    * * Display Name: Created At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    */
+    get __mj_CreatedAt(): Date {
+        return this.Get('__mj_CreatedAt');
+    }
+
+    /**
+    * * Field Name: __mj_UpdatedAt
+    * * Display Name: Updated At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    */
+    get __mj_UpdatedAt(): Date {
+        return this.Get('__mj_UpdatedAt');
+    }
+
+    /**
+    * * Field Name: Meeting
+    * * Display Name: Meeting
+    * * SQL Data Type: nvarchar(255)
+    */
+    get Meeting(): string | null {
+        return this.Get('Meeting');
+    }
+
+    /**
+    * * Field Name: AgendaItem
+    * * Display Name: Agenda Item
+    * * SQL Data Type: nvarchar(500)
+    */
+    get AgendaItem(): string | null {
+        return this.Get('AgendaItem');
+    }
+
+    /**
+    * * Field Name: TranscriptSegment
+    * * Display Name: Transcript Segment
+    * * SQL Data Type: nvarchar(200)
+    */
+    get TranscriptSegment(): string | null {
+        return this.Get('TranscriptSegment');
+    }
+
+    /**
+    * * Field Name: OwnerPerson
+    * * Display Name: Owner Person
+    * * SQL Data Type: nvarchar(250)
+    */
+    get OwnerPerson(): string | null {
+        return this.Get('OwnerPerson');
+    }
+
+    /**
+    * * Field Name: OwnerUser
+    * * Display Name: Owner User
+    * * SQL Data Type: nvarchar(100)
+    */
+    get OwnerUser(): string | null {
+        return this.Get('OwnerUser');
+    }
+}
+
+
+/**
  * MJ_BizApps_Tasks: Meeting Links - strongly typed entity sub-class
  * * Schema: __mj_BizAppsTasks
  * * Base Table: MeetingLink
@@ -1340,6 +1640,79 @@ export class mjBizAppsTasksMeetingNoteEntity extends BaseEntity<mjBizAppsTasksMe
     }
 
     /**
+    * * Field Name: Scope
+    * * Display Name: Scope
+    * * SQL Data Type: nvarchar(20)
+    * * Default Value: Private
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Private
+    *   * Shared
+    * * Description: Visibility scope of this meeting note: Private (default, owned by an individual attendee) or Shared (published for all meeting attendees).
+    */
+    get Scope(): 'Private' | 'Shared' {
+        return this.Get('Scope');
+    }
+    set Scope(value: 'Private' | 'Shared') {
+        this.Set('Scope', value);
+    }
+
+    /**
+    * * Field Name: OwnerUserID
+    * * Display Name: Owner User ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+    * * Description: MJ: Users ID of the attendee who owns this private meeting note (or drafted it prior to publication).
+    */
+    get OwnerUserID(): string | null {
+        return this.Get('OwnerUserID');
+    }
+    set OwnerUserID(value: string | null) {
+        this.Set('OwnerUserID', value);
+    }
+
+    /**
+    * * Field Name: TranscriptID
+    * * Display Name: Transcript ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Transcripts (vwTranscripts.ID)
+    * * Description: Optional foreign key to the MJ: Transcripts record from which this meeting note was drafted.
+    */
+    get TranscriptID(): string | null {
+        return this.Get('TranscriptID');
+    }
+    set TranscriptID(value: string | null) {
+        this.Set('TranscriptID', value);
+    }
+
+    /**
+    * * Field Name: PublishedAt
+    * * Display Name: Published At
+    * * SQL Data Type: datetimeoffset
+    * * Description: UTC timestamp when this meeting note was published to shared scope for meeting attendees.
+    */
+    get PublishedAt(): Date | null {
+        return this.Get('PublishedAt');
+    }
+    set PublishedAt(value: Date | null) {
+        this.Set('PublishedAt', value);
+    }
+
+    /**
+    * * Field Name: PublishedByUserID
+    * * Display Name: Published By User ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+    * * Description: MJ: Users ID of the organizer or administrator who published this meeting note to shared scope.
+    */
+    get PublishedByUserID(): string | null {
+        return this.Get('PublishedByUserID');
+    }
+    set PublishedByUserID(value: string | null) {
+        this.Set('PublishedByUserID', value);
+    }
+
+    /**
     * * Field Name: Meeting
     * * Display Name: Meeting
     * * SQL Data Type: nvarchar(255)
@@ -1382,6 +1755,33 @@ export class mjBizAppsTasksMeetingNoteEntity extends BaseEntity<mjBizAppsTasksMe
     */
     get Artifact(): string | null {
         return this.Get('Artifact');
+    }
+
+    /**
+    * * Field Name: OwnerUser
+    * * Display Name: Owner User
+    * * SQL Data Type: nvarchar(100)
+    */
+    get OwnerUser(): string | null {
+        return this.Get('OwnerUser');
+    }
+
+    /**
+    * * Field Name: Transcript
+    * * Display Name: Transcript
+    * * SQL Data Type: nvarchar(255)
+    */
+    get Transcript(): string | null {
+        return this.Get('Transcript');
+    }
+
+    /**
+    * * Field Name: PublishedByUser
+    * * Display Name: Published By User
+    * * SQL Data Type: nvarchar(100)
+    */
+    get PublishedByUser(): string | null {
+        return this.Get('PublishedByUser');
     }
 }
 
@@ -1949,6 +2349,192 @@ export class mjBizAppsTasksMeetingSeriesAttendeeEntity extends BaseEntity<mjBizA
 
 
 /**
+ * MJ_BizApps_Tasks: Meeting Transcripts - strongly typed entity sub-class
+ * * Schema: __mj_BizAppsTasks
+ * * Base Table: MeetingTranscript
+ * * Base View: vwMeetingTranscripts
+ * * @description Slim join table linking a BizApps Tasks Meeting to a normalized MJ: Transcripts record (and optional MJ: Notetaker Sessions capture). Transcript text, segments, language, and Native DB RLS live strictly in MJ Core.
+ * * Primary Key: ID
+ * @extends {BaseEntity}
+ * @class
+ * @public
+ */
+@RegisterClass(BaseEntity, 'MJ_BizApps_Tasks: Meeting Transcripts')
+export class mjBizAppsTasksMeetingTranscriptEntity extends BaseEntity<mjBizAppsTasksMeetingTranscriptEntityType> {
+    /**
+    * Loads the MJ_BizApps_Tasks: Meeting Transcripts record from the database
+    * @param ID: string - primary key value to load the MJ_BizApps_Tasks: Meeting Transcripts record.
+    * @param EntityRelationshipsToLoad - (optional) the relationships to load
+    * @returns {Promise<boolean>} - true if successful, false otherwise
+    * @public
+    * @async
+    * @memberof mjBizAppsTasksMeetingTranscriptEntity
+    * @method
+    * @override
+    */
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]) : Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+
+    /**
+    * * Field Name: ID
+    * * Display Name: ID
+    * * SQL Data Type: uniqueidentifier
+    * * Default Value: newsequentialid()
+    * * Description: Primary key.
+    */
+    get ID(): string {
+        return this.Get('ID');
+    }
+    set ID(value: string) {
+        this.Set('ID', value);
+    }
+
+    /**
+    * * Field Name: MeetingID
+    * * Display Name: Meeting ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Tasks: Meetings (vwMeetings.ID)
+    * * Description: The BizApps Tasks Meeting linked to the core transcript.
+    */
+    get MeetingID(): string {
+        return this.Get('MeetingID');
+    }
+    set MeetingID(value: string) {
+        this.Set('MeetingID', value);
+    }
+
+    /**
+    * * Field Name: TranscriptID
+    * * Display Name: Transcript ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Transcripts (vwTranscripts.ID)
+    * * Description: Foreign key to the normalized MJ: Transcripts header holding runs, segments, ownership, and visibility.
+    */
+    get TranscriptID(): string {
+        return this.Get('TranscriptID');
+    }
+    set TranscriptID(value: string) {
+        this.Set('TranscriptID', value);
+    }
+
+    /**
+    * * Field Name: NotetakerSessionID
+    * * Display Name: Notetaker Session ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Notetaker Sessions (vwNotetakerSessions.ID)
+    * * Description: Optional foreign key to the MJ: Notetaker Sessions record that produced this transcript.
+    */
+    get NotetakerSessionID(): string | null {
+        return this.Get('NotetakerSessionID');
+    }
+    set NotetakerSessionID(value: string | null) {
+        this.Set('NotetakerSessionID', value);
+    }
+
+    /**
+    * * Field Name: IsPrimary
+    * * Display Name: Is Primary
+    * * SQL Data Type: bit
+    * * Default Value: 0
+    * * Description: When 1, designates this linked transcript as the primary transcript for the meeting.
+    */
+    get IsPrimary(): boolean {
+        return this.Get('IsPrimary');
+    }
+    set IsPrimary(value: boolean) {
+        this.Set('IsPrimary', value);
+    }
+
+    /**
+    * * Field Name: LinkedByUserID
+    * * Display Name: Linked By User ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+    * * Description: Optional MJ: Users ID of the user who linked this core transcript to the meeting.
+    */
+    get LinkedByUserID(): string | null {
+        return this.Get('LinkedByUserID');
+    }
+    set LinkedByUserID(value: string | null) {
+        this.Set('LinkedByUserID', value);
+    }
+
+    /**
+    * * Field Name: LinkedAt
+    * * Display Name: Linked At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: sysdatetimeoffset()
+    * * Description: UTC timestamp when this core transcript was linked to the meeting.
+    */
+    get LinkedAt(): Date {
+        return this.Get('LinkedAt');
+    }
+    set LinkedAt(value: Date) {
+        this.Set('LinkedAt', value);
+    }
+
+    /**
+    * * Field Name: __mj_CreatedAt
+    * * Display Name: Created At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    */
+    get __mj_CreatedAt(): Date {
+        return this.Get('__mj_CreatedAt');
+    }
+
+    /**
+    * * Field Name: __mj_UpdatedAt
+    * * Display Name: Updated At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    */
+    get __mj_UpdatedAt(): Date {
+        return this.Get('__mj_UpdatedAt');
+    }
+
+    /**
+    * * Field Name: Meeting
+    * * Display Name: Meeting
+    * * SQL Data Type: nvarchar(255)
+    */
+    get Meeting(): string | null {
+        return this.Get('Meeting');
+    }
+
+    /**
+    * * Field Name: Transcript
+    * * Display Name: Transcript
+    * * SQL Data Type: nvarchar(255)
+    */
+    get Transcript(): string | null {
+        return this.Get('Transcript');
+    }
+
+    /**
+    * * Field Name: NotetakerSession
+    * * Display Name: Notetaker Session
+    * * SQL Data Type: nvarchar(255)
+    */
+    get NotetakerSession(): string | null {
+        return this.Get('NotetakerSession');
+    }
+
+    /**
+    * * Field Name: LinkedByUser
+    * * Display Name: Linked By User
+    * * SQL Data Type: nvarchar(100)
+    */
+    get LinkedByUser(): string | null {
+        return this.Get('LinkedByUser');
+    }
+}
+
+
+/**
  * MJ_BizApps_Tasks: Meeting Types - strongly typed entity sub-class
  * * Schema: __mj_BizAppsTasks
  * * Base Table: MeetingType
@@ -2264,14 +2850,6 @@ export class mjBizAppsTasksMeetingEntity extends BaseEntity<mjBizAppsTasksMeetin
         return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
     }
 
-    /**
-    * Validate() method override for MJ_BizApps_Tasks: Meetings entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * Table-Level: End date and time must occur after the start date and time.
-    * * Table-Level: Series ID and occurrence start time must either both be set or both be empty, ensuring recurring meeting occurrences always link to their series schedule.
-    * @public
-    * @method
-    * @override
-    */
     public override Validate(): ValidationResult {
         const result = super.Validate();
         this.ValidateEndsAtAfterStartsAt(result);
@@ -2648,20 +3226,6 @@ export class mjBizAppsTasksMeetingEntity extends BaseEntity<mjBizAppsTasksMeetin
     }
 
     /**
-    * * Field Name: TranscriptFileID
-    * * Display Name: Transcript File ID
-    * * SQL Data Type: uniqueidentifier
-    * * Related Entity/Foreign Key: MJ: Files (vwFiles.ID)
-    * * Description: The MJ: Files record holding the transcript, uploaded by a person or saved there by the provider's driver. A transcript is a file in MemberJunction's storage, never a URL a user typed.
-    */
-    get TranscriptFileID(): string | null {
-        return this.Get('TranscriptFileID');
-    }
-    set TranscriptFileID(value: string | null) {
-        this.Set('TranscriptFileID', value);
-    }
-
-    /**
     * * Field Name: CreatedByPersonID
     * * Display Name: Created By Person ID
     * * SQL Data Type: uniqueidentifier
@@ -2693,6 +3257,95 @@ export class mjBizAppsTasksMeetingEntity extends BaseEntity<mjBizAppsTasksMeetin
     */
     get __mj_UpdatedAt(): Date {
         return this.Get('__mj_UpdatedAt');
+    }
+
+    /**
+    * * Field Name: TranscriptFetchStatus
+    * * Display Name: Transcript Fetch Status
+    * * SQL Data Type: nvarchar(20)
+    * * Default Value: Not Started
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Completed
+    *   * Exhausted
+    *   * Failed
+    *   * Fetching
+    *   * Not Started
+    *   * Pending
+    * * Description: Code-level transcript acquisition status for this meeting: Not Started, Pending, Fetching, Completed, Exhausted, or Failed.
+    */
+    get TranscriptFetchStatus(): 'Completed' | 'Exhausted' | 'Failed' | 'Fetching' | 'Not Started' | 'Pending' {
+        return this.Get('TranscriptFetchStatus');
+    }
+    set TranscriptFetchStatus(value: 'Completed' | 'Exhausted' | 'Failed' | 'Fetching' | 'Not Started' | 'Pending') {
+        this.Set('TranscriptFetchStatus', value);
+    }
+
+    /**
+    * * Field Name: TranscriptFetchAttempts
+    * * Display Name: Transcript Fetch Attempts
+    * * SQL Data Type: int
+    * * Default Value: 0
+    * * Description: Number of automated transcript fetch attempts completed for this meeting. Must be non-negative.
+    */
+    get TranscriptFetchAttempts(): number {
+        return this.Get('TranscriptFetchAttempts');
+    }
+    set TranscriptFetchAttempts(value: number) {
+        this.Set('TranscriptFetchAttempts', value);
+    }
+
+    /**
+    * * Field Name: TranscriptNextRetryAt
+    * * Display Name: Transcript Next Retry At
+    * * SQL Data Type: datetimeoffset
+    * * Description: Scheduled UTC timestamp for the next bounded transcript fetch retry when TranscriptFetchStatus is Pending.
+    */
+    get TranscriptNextRetryAt(): Date | null {
+        return this.Get('TranscriptNextRetryAt');
+    }
+    set TranscriptNextRetryAt(value: Date | null) {
+        this.Set('TranscriptNextRetryAt', value);
+    }
+
+    /**
+    * * Field Name: TranscriptLastAttemptAt
+    * * Display Name: Transcript Last Attempt At
+    * * SQL Data Type: datetimeoffset
+    * * Description: UTC timestamp of the most recent transcript fetch attempt.
+    */
+    get TranscriptLastAttemptAt(): Date | null {
+        return this.Get('TranscriptLastAttemptAt');
+    }
+    set TranscriptLastAttemptAt(value: Date | null) {
+        this.Set('TranscriptLastAttemptAt', value);
+    }
+
+    /**
+    * * Field Name: TranscriptLastError
+    * * Display Name: Transcript Last Error
+    * * SQL Data Type: nvarchar(MAX)
+    * * Description: Diagnostic error message recorded when the most recent transcript fetch attempt failed.
+    */
+    get TranscriptLastError(): string | null {
+        return this.Get('TranscriptLastError');
+    }
+    set TranscriptLastError(value: string | null) {
+        this.Set('TranscriptLastError', value);
+    }
+
+    /**
+    * * Field Name: NotetakerSessionID
+    * * Display Name: Notetaker Session ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Notetaker Sessions (vwNotetakerSessions.ID)
+    * * Description: Optional foreign key to the MJ: Notetaker Sessions record capturing audio and transcript for this meeting.
+    */
+    get NotetakerSessionID(): string | null {
+        return this.Get('NotetakerSessionID');
+    }
+    set NotetakerSessionID(value: string | null) {
+        this.Set('NotetakerSessionID', value);
     }
 
     /**
@@ -2732,21 +3385,21 @@ export class mjBizAppsTasksMeetingEntity extends BaseEntity<mjBizAppsTasksMeetin
     }
 
     /**
-    * * Field Name: TranscriptFile
-    * * Display Name: Transcript File
-    * * SQL Data Type: nvarchar(500)
-    */
-    get TranscriptFile(): string | null {
-        return this.Get('TranscriptFile');
-    }
-
-    /**
     * * Field Name: CreatedByPerson
     * * Display Name: Created By Person
     * * SQL Data Type: nvarchar(250)
     */
     get CreatedByPerson(): string | null {
         return this.Get('CreatedByPerson');
+    }
+
+    /**
+    * * Field Name: NotetakerSession
+    * * Display Name: Notetaker Session
+    * * SQL Data Type: nvarchar(255)
+    */
+    get NotetakerSession(): string | null {
+        return this.Get('NotetakerSession');
     }
 }
 
@@ -4932,6 +5585,173 @@ export class mjBizAppsTasksTaskNotificationLogEntity extends BaseEntity<mjBizApp
 }
 
 
+/**
+ * MJ_BizApps_Tasks: Task Risk Assessments - strongly typed entity sub-class
+ * * Schema: __mj_BizAppsTasks
+ * * Base Table: TaskRiskAssessment
+ * * Base View: vwTaskRiskAssessments
+ * * @description AI-generated project risk assessments and completion date forecasts linked to a root project Task, syncing latest health, confidence, and forecast completion date onto the Task.
+ * * Primary Key: ID
+ * @extends {BaseEntity}
+ * @class
+ * @public
+ */
+@RegisterClass(BaseEntity, 'MJ_BizApps_Tasks: Task Risk Assessments')
+export class mjBizAppsTasksTaskRiskAssessmentEntity extends BaseEntity<mjBizAppsTasksTaskRiskAssessmentEntityType> {
+    /**
+    * Loads the MJ_BizApps_Tasks: Task Risk Assessments record from the database
+    * @param ID: string - primary key value to load the MJ_BizApps_Tasks: Task Risk Assessments record.
+    * @param EntityRelationshipsToLoad - (optional) the relationships to load
+    * @returns {Promise<boolean>} - true if successful, false otherwise
+    * @public
+    * @async
+    * @memberof mjBizAppsTasksTaskRiskAssessmentEntity
+    * @method
+    * @override
+    */
+    public async Load(ID: string, EntityRelationshipsToLoad?: string[]) : Promise<boolean> {
+        const compositeKey: CompositeKey = new CompositeKey();
+        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
+        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+
+    /**
+    * Validate() method override for MJ_BizApps_Tasks: Task Risk Assessments entity.
+    * @public
+    * @method
+    * @override
+    */
+    public override Validate(): ValidationResult {
+        const result = super.Validate();
+        this.ValidateForecastConfidenceRange(result);
+        this.ValidateMLBreachProbabilityRange(result);
+        result.Success = result.Success && (result.Errors.length === 0);
+
+        return result;
+    }
+
+    public ValidateForecastConfidenceRange(result: ValidationResult): void {
+        if (this.ForecastConfidence != null && (this.ForecastConfidence < 0 || this.ForecastConfidence > 100)) {
+            result.Errors.push(new ValidationErrorInfo(
+                'ForecastConfidence',
+                'Forecast confidence must be between 0 and 100.',
+                this.ForecastConfidence,
+                ValidationErrorType.Failure
+            ));
+        }
+    }
+
+    public ValidateMLBreachProbabilityRange(result: ValidationResult): void {
+        if (this.MLBreachProbability != null && (this.MLBreachProbability < 0 || this.MLBreachProbability > 1)) {
+            result.Errors.push(new ValidationErrorInfo(
+                'MLBreachProbability',
+                'ML breach probability must be between 0 and 1.',
+                this.MLBreachProbability,
+                ValidationErrorType.Failure
+            ));
+        }
+    }
+
+    get ID(): string {
+        return this.Get('ID');
+    }
+    set ID(value: string) {
+        this.Set('ID', value);
+    }
+
+    get TaskID(): string {
+        return this.Get('TaskID');
+    }
+    set TaskID(value: string) {
+        this.Set('TaskID', value);
+    }
+
+    get AssessedAt(): Date {
+        return this.Get('AssessedAt');
+    }
+    set AssessedAt(value: Date) {
+        this.Set('AssessedAt', value);
+    }
+
+    get ForecastCompletionDate(): Date | null {
+        return this.Get('ForecastCompletionDate');
+    }
+    set ForecastCompletionDate(value: Date | null) {
+        this.Set('ForecastCompletionDate', value);
+    }
+
+    get ForecastConfidence(): number | null {
+        return this.Get('ForecastConfidence');
+    }
+    set ForecastConfidence(value: number | null) {
+        this.Set('ForecastConfidence', value);
+    }
+
+    get HealthStatus(): 'AtRisk' | 'Completed' | 'OffTrack' | 'OnTrack' | 'Paused' {
+        return this.Get('HealthStatus');
+    }
+    set HealthStatus(value: 'AtRisk' | 'Completed' | 'OffTrack' | 'OnTrack' | 'Paused') {
+        this.Set('HealthStatus', value);
+    }
+
+    get MLBreachProbability(): number | null {
+        return this.Get('MLBreachProbability');
+    }
+    set MLBreachProbability(value: number | null) {
+        this.Set('MLBreachProbability', value);
+    }
+
+    get Risks(): string {
+        return this.Get('Risks');
+    }
+    set Risks(value: string) {
+        this.Set('Risks', value);
+    }
+
+    get AgentRunID(): string | null {
+        return this.Get('AgentRunID');
+    }
+    set AgentRunID(value: string | null) {
+        this.Set('AgentRunID', value);
+    }
+
+    get PromptTokens(): number | null {
+        return this.Get('PromptTokens');
+    }
+    set PromptTokens(value: number | null) {
+        this.Set('PromptTokens', value);
+    }
+
+    get CompletionTokens(): number | null {
+        return this.Get('CompletionTokens');
+    }
+    set CompletionTokens(value: number | null) {
+        this.Set('CompletionTokens', value);
+    }
+
+    get TotalCostUSD(): number | null {
+        return this.Get('TotalCostUSD');
+    }
+    set TotalCostUSD(value: number | null) {
+        this.Set('TotalCostUSD', value);
+    }
+
+    get __mj_CreatedAt(): Date {
+        return this.Get('__mj_CreatedAt');
+    }
+
+    get __mj_UpdatedAt(): Date {
+        return this.Get('__mj_UpdatedAt');
+    }
+
+    get Task(): string | null {
+        return this.Get('Task');
+    }
+
+    get AgentRun(): string | null {
+        return this.Get('AgentRun');
+    }
+}
 /**
  * MJ_BizApps_Tasks: Task Roles - strongly typed entity sub-class
  * * Schema: __mj_BizAppsTasks
@@ -10208,170 +11028,3 @@ export class mjBizAppsTasksWorkReportEntity extends BaseEntity<mjBizAppsTasksWor
 }
 
 
-/**
- * MJ_BizApps_Tasks: Task Risk Assessments - strongly typed entity sub-class
- * * Schema: __mj_BizAppsTasks
- * * Base Table: TaskRiskAssessment
- * * Base View: vwTaskRiskAssessments
- * * @description AI-generated project risk assessments and completion date forecasts linked to a root project Task, syncing latest health, confidence, and forecast completion date onto the Task.
- * * Primary Key: ID
- * @extends {BaseEntity}
- * @class
- * @public
- */
-@RegisterClass(BaseEntity, 'MJ_BizApps_Tasks: Task Risk Assessments')
-export class mjBizAppsTasksTaskRiskAssessmentEntity extends BaseEntity<mjBizAppsTasksTaskRiskAssessmentEntityType> {
-    /**
-    * Loads the MJ_BizApps_Tasks: Task Risk Assessments record from the database
-    * @param ID: string - primary key value to load the MJ_BizApps_Tasks: Task Risk Assessments record.
-    * @param EntityRelationshipsToLoad - (optional) the relationships to load
-    * @returns {Promise<boolean>} - true if successful, false otherwise
-    * @public
-    * @async
-    * @memberof mjBizAppsTasksTaskRiskAssessmentEntity
-    * @method
-    * @override
-    */
-    public async Load(ID: string, EntityRelationshipsToLoad?: string[]) : Promise<boolean> {
-        const compositeKey: CompositeKey = new CompositeKey();
-        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
-        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
-    }
-
-    /**
-    * Validate() method override for MJ_BizApps_Tasks: Task Risk Assessments entity.
-    * @public
-    * @method
-    * @override
-    */
-    public override Validate(): ValidationResult {
-        const result = super.Validate();
-        this.ValidateForecastConfidenceRange(result);
-        this.ValidateMLBreachProbabilityRange(result);
-        result.Success = result.Success && (result.Errors.length === 0);
-
-        return result;
-    }
-
-    public ValidateForecastConfidenceRange(result: ValidationResult): void {
-        if (this.ForecastConfidence != null && (this.ForecastConfidence < 0 || this.ForecastConfidence > 100)) {
-            result.Errors.push(new ValidationErrorInfo(
-                'ForecastConfidence',
-                'Forecast confidence must be between 0 and 100.',
-                this.ForecastConfidence,
-                ValidationErrorType.Failure
-            ));
-        }
-    }
-
-    public ValidateMLBreachProbabilityRange(result: ValidationResult): void {
-        if (this.MLBreachProbability != null && (this.MLBreachProbability < 0 || this.MLBreachProbability > 1)) {
-            result.Errors.push(new ValidationErrorInfo(
-                'MLBreachProbability',
-                'ML breach probability must be between 0 and 1.',
-                this.MLBreachProbability,
-                ValidationErrorType.Failure
-            ));
-        }
-    }
-
-    get ID(): string {
-        return this.Get('ID');
-    }
-    set ID(value: string) {
-        this.Set('ID', value);
-    }
-
-    get TaskID(): string {
-        return this.Get('TaskID');
-    }
-    set TaskID(value: string) {
-        this.Set('TaskID', value);
-    }
-
-    get AssessedAt(): Date {
-        return this.Get('AssessedAt');
-    }
-    set AssessedAt(value: Date) {
-        this.Set('AssessedAt', value);
-    }
-
-    get ForecastCompletionDate(): Date | null {
-        return this.Get('ForecastCompletionDate');
-    }
-    set ForecastCompletionDate(value: Date | null) {
-        this.Set('ForecastCompletionDate', value);
-    }
-
-    get ForecastConfidence(): number | null {
-        return this.Get('ForecastConfidence');
-    }
-    set ForecastConfidence(value: number | null) {
-        this.Set('ForecastConfidence', value);
-    }
-
-    get HealthStatus(): 'AtRisk' | 'Completed' | 'OffTrack' | 'OnTrack' | 'Paused' {
-        return this.Get('HealthStatus');
-    }
-    set HealthStatus(value: 'AtRisk' | 'Completed' | 'OffTrack' | 'OnTrack' | 'Paused') {
-        this.Set('HealthStatus', value);
-    }
-
-    get MLBreachProbability(): number | null {
-        return this.Get('MLBreachProbability');
-    }
-    set MLBreachProbability(value: number | null) {
-        this.Set('MLBreachProbability', value);
-    }
-
-    get Risks(): string {
-        return this.Get('Risks');
-    }
-    set Risks(value: string) {
-        this.Set('Risks', value);
-    }
-
-    get AgentRunID(): string | null {
-        return this.Get('AgentRunID');
-    }
-    set AgentRunID(value: string | null) {
-        this.Set('AgentRunID', value);
-    }
-
-    get PromptTokens(): number | null {
-        return this.Get('PromptTokens');
-    }
-    set PromptTokens(value: number | null) {
-        this.Set('PromptTokens', value);
-    }
-
-    get CompletionTokens(): number | null {
-        return this.Get('CompletionTokens');
-    }
-    set CompletionTokens(value: number | null) {
-        this.Set('CompletionTokens', value);
-    }
-
-    get TotalCostUSD(): number | null {
-        return this.Get('TotalCostUSD');
-    }
-    set TotalCostUSD(value: number | null) {
-        this.Set('TotalCostUSD', value);
-    }
-
-    get __mj_CreatedAt(): Date {
-        return this.Get('__mj_CreatedAt');
-    }
-
-    get __mj_UpdatedAt(): Date {
-        return this.Get('__mj_UpdatedAt');
-    }
-
-    get Task(): string | null {
-        return this.Get('Task');
-    }
-
-    get AgentRun(): string | null {
-        return this.Get('AgentRun');
-    }
-}
