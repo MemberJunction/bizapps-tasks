@@ -760,8 +760,7 @@ describe('Software Factory Work Item Visibility Under Team Visibility RLS', () =
     });
 
     it('defaults newly created Software Factory work items to Team visibility', () => {
-        expect(mjBizAppsTasksTaskSchema.shape.Visibility.description).toContain('Team');
-        expect(mjBizAppsTasksTaskSchema.shape.Visibility.parse('Team')).toBe('Team');
+        expect(mjBizAppsTasksTaskSchema.shape.Visibility.parse(undefined)).toBe('Team');
     });
 
     it.each<SqlDialect>(['sqlserver', 'postgresql'])(

@@ -25,8 +25,42 @@
 -- =============================================================================
 
 ---------------------------------------------------------------------------
--- 1. Meeting: Drop legacy TranscriptFileID; add retry state & NotetakerSessionID FK
+-- 1. Meeting: Preserve legacy TranscriptFileID links into MeetingLink, then drop column;
+--    add retry state & NotetakerSessionID FK
 ---------------------------------------------------------------------------
+IF COL_LENGTH(N'[${flyway:defaultSchema}].[Meeting]', N'TranscriptFileID') IS NOT NULL
+BEGIN
+    DECLARE @FilesEntityID UNIQUEIDENTIFIER = (
+        SELECT TOP 1 [ID]
+        FROM [${mjSchema}].[Entity]
+        WHERE [Name] = N'MJ: Files'
+    );
+    IF @FilesEntityID IS NOT NULL
+    BEGIN
+        INSERT INTO [${flyway:defaultSchema}].[MeetingLink] (
+            [MeetingID],
+            [EntityID],
+            [RecordID],
+            [Description]
+        )
+        SELECT
+            m.[ID],
+            @FilesEntityID,
+            CAST(m.[TranscriptFileID] AS NVARCHAR(450)),
+            N'Migrated legacy transcript file attachment'
+        FROM [${flyway:defaultSchema}].[Meeting] AS m
+        WHERE m.[TranscriptFileID] IS NOT NULL
+          AND NOT EXISTS (
+              SELECT 1
+              FROM [${flyway:defaultSchema}].[MeetingLink] AS ml
+              WHERE ml.[MeetingID] = m.[ID]
+                AND ml.[EntityID] = @FilesEntityID
+                AND ml.[RecordID] = CAST(m.[TranscriptFileID] AS NVARCHAR(450))
+          );
+    END
+END
+GO
+
 IF EXISTS (
     SELECT 1
     FROM sys.foreign_keys
@@ -183,9 +217,16 @@ ALTER TABLE [${flyway:defaultSchema}].[MeetingNote]
             CHECK ([Scope] IN (N'Private', N'Shared'));
 GO
 
+-- Backfill pre-existing notes (which predate per-attendee private scope) to Shared so
+-- legacy notes remain visible to meeting attendees once private-note RLS activates.
+UPDATE [${flyway:defaultSchema}].[MeetingNote]
+SET [Scope] = N'Shared'
+WHERE [OwnerUserID] IS NULL;
+GO
+
 EXEC sp_addextendedproperty
     @name = N'MS_Description',
-    @value = N'Visibility scope of this meeting note: Private (default, owned by an individual attendee) or Shared (published for all meeting attendees).',
+    @value = N'Visibility scope of this meeting note: Private (default for new attendee-owned drafts) or Shared (visible to meeting attendees; RLS enforcement ships with the private-notes runtime).',
     @level0type = N'SCHEMA', @level0name = N'${flyway:defaultSchema}',
     @level1type = N'TABLE',  @level1name = N'MeetingNote',
     @level2type = N'COLUMN', @level2name = N'Scope';
@@ -346,7 +387,7 @@ GO
 
 EXEC sp_addextendedproperty
     @name = N'MS_Description',
-    @value = N'Visibility scope of this decision: Private (default, visible only to OwnerUserID) or Shared (visible to meeting attendees).',
+    @value = N'Visibility scope of this decision: Private (default for attendee-owned drafts) or Shared (visible to meeting attendees; RLS enforcement ships with the private-notes runtime).',
     @level0type = N'SCHEMA', @level0name = N'${flyway:defaultSchema}',
     @level1type = N'TABLE',  @level1name = N'MeetingDecision',
     @level2type = N'COLUMN', @level2name = N'Scope';
@@ -394,6 +435,11 @@ CREATE TABLE [${flyway:defaultSchema}].[MeetingTranscript] (
     CONSTRAINT [FK_MeetingTranscript_LinkedByUser] FOREIGN KEY ([LinkedByUserID]) REFERENCES [${mjSchema}].[User]([ID]),
     CONSTRAINT [UQ_MeetingTranscript_Meeting_Transcript] UNIQUE ([MeetingID], [TranscriptID])
 );
+GO
+
+CREATE UNIQUE NONCLUSTERED INDEX [UQ_MeetingTranscript_Meeting_Primary]
+    ON [${flyway:defaultSchema}].[MeetingTranscript] ([MeetingID])
+    WHERE [IsPrimary] = 1;
 GO
 
 EXEC sp_addextendedproperty

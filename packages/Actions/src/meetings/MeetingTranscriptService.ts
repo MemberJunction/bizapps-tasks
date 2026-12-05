@@ -11,6 +11,7 @@ import { EscapeSQLString, IsValidUUID } from '@memberjunction/global';
 import {
     defaultMeetingNotesPromptRunner,
     deduplicateCommitmentsAgainstTasks,
+    entityFailure,
     MeetingNotesService,
     parseProposedTasks,
     readPrimaryMeetingTranscriptText,
@@ -186,7 +187,12 @@ export class MeetingTranscriptService {
                     plainText = retrieved.PlainText;
                     speakers = retrieved.Speakers ?? [];
                     transcriptId = retrieved.TranscriptID ?? null;
-                    sourceKey = input.SourceDriver?.trim() || retrieved.CredentialMode || 'CoreTranscriptSource';
+                    sourceKey =
+                        input.SourceDriver?.trim() ||
+                        (retrieved.ExternalTranscriptKey?.includes(':')
+                            ? retrieved.ExternalTranscriptKey.split(':')[0]
+                            : null) ||
+                        'CoreTranscriptSource';
                     if (transcriptId && IsValidUUID(transcriptId)) {
                         await this.ensureMeetingTranscriptLink(meeting.ID, transcriptId, contextUser);
                     }
@@ -310,7 +316,11 @@ export class MeetingTranscriptService {
         link.IsPrimary = !hasPrimary;
         link.LinkedByUserID = contextUser.ID;
         link.LinkedAt = new Date();
-        await link.Save();
+        if (!(await link.Save())) {
+            throw new Error(
+                `Failed to link transcript '${transcriptId}' to meeting '${meetingId}': ${entityFailure(link)}`,
+            );
+        }
     }
 
     private async draftMeetingNote(

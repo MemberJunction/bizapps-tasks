@@ -183,23 +183,23 @@ export const mjBizAppsTasksMeetingAgendaItemSchema = z.object({
         * * SQL Data Type: nvarchar(255)`),
     RootParentID: z.string().nullable().describe(`
         * * Field Name: RootParentID
-        * * Display Name: Root Parent ID
+        * * Display Name: Root Parent
         * * SQL Data Type: uniqueidentifier`),
     ParentIDDepth: z.number().nullable().describe(`
         * * Field Name: ParentIDDepth
-        * * Display Name: Parent ID Depth
+        * * Display Name: Depth
         * * SQL Data Type: int`),
     ParentIDPath: z.string().nullable().describe(`
         * * Field Name: ParentIDPath
-        * * Display Name: Parent ID Path
+        * * Display Name: Path
         * * SQL Data Type: nvarchar(MAX)`),
     ParentIDIsLeaf: z.boolean().nullable().describe(`
         * * Field Name: ParentIDIsLeaf
-        * * Display Name: Parent ID Is Leaf
+        * * Display Name: Is Leaf
         * * SQL Data Type: bit`),
     ParentIDChildCount: z.number().nullable().describe(`
         * * Field Name: ParentIDChildCount
-        * * Display Name: Parent ID Child Count
+        * * Display Name: Child Count
         * * SQL Data Type: int`),
 });
 
@@ -1425,7 +1425,7 @@ export const mjBizAppsTasksTaskAgentRunSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
-    Task: z.string().nullable().describe(`
+    Task: z.string().describe(`
         * * Field Name: Task
         * * Display Name: Task
         * * SQL Data Type: nvarchar(255)`),
@@ -2221,14 +2221,12 @@ export const mjBizAppsTasksTaskRiskAssessmentSchema = z.object({
         * * Field Name: __mj_CreatedAt
         * * Display Name: Created At
         * * SQL Data Type: datetimeoffset
-        * * Default Value: getutcdate()
-        * * Description: Record creation timestamp in UTC.`),
+        * * Default Value: getutcdate()`),
     __mj_UpdatedAt: z.date().describe(`
         * * Field Name: __mj_UpdatedAt
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
-        * * Default Value: getutcdate()
-        * * Description: Record last-updated timestamp in UTC.`),
+        * * Default Value: getutcdate()`),
     Task: z.string().nullable().describe(`
         * * Field Name: Task
         * * Display Name: Task Name
@@ -2240,7 +2238,6 @@ export const mjBizAppsTasksTaskRiskAssessmentSchema = z.object({
 });
 
 export type mjBizAppsTasksTaskRiskAssessmentEntityType = z.infer<typeof mjBizAppsTasksTaskRiskAssessmentSchema>;
-
 /**
  * zod schema definition for the entity MJ_BizApps_Tasks: Task Roles
  */
@@ -2684,11 +2681,11 @@ export const mjBizAppsTasksTaskTimeEntrySchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
-    Task: z.string().nullable().describe(`
+    Task: z.string().describe(`
         * * Field Name: Task
         * * Display Name: Task
         * * SQL Data Type: nvarchar(255)`),
-    Person: z.string().nullable().describe(`
+    Person: z.string().describe(`
         * * Field Name: Person
         * * Display Name: Person
         * * SQL Data Type: nvarchar(250)`),
@@ -2746,7 +2743,7 @@ export const mjBizAppsTasksTaskTimeEntryLinkSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
-    Entity: z.string().nullable().describe(`
+    Entity: z.string().describe(`
         * * Field Name: Entity
         * * Display Name: Entity
         * * SQL Data Type: nvarchar(255)`),
@@ -2803,11 +2800,11 @@ export const mjBizAppsTasksTaskTimerSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
-    Task: z.string().nullable().describe(`
+    Task: z.string().describe(`
         * * Field Name: Task
         * * Display Name: Task
         * * SQL Data Type: nvarchar(255)`),
-    Person: z.string().nullable().describe(`
+    Person: z.string().describe(`
         * * Field Name: Person
         * * Display Name: Person
         * * SQL Data Type: nvarchar(250)`),
@@ -3301,7 +3298,7 @@ export const mjBizAppsTasksTaskSchema = z.object({
         * * SQL Data Type: uniqueidentifier
         * * Related Entity/Foreign Key: MJ_BizApps_Common: Organizations (vwOrganizations.ID)
         * * Description: Optional owning or scoping Organization for this task (supports both internal legal entities mirrored from MJ: Companies via Organization.LinkedCompanyID and external client/partner organizations). Child sub-tasks inherit their parent OrganizationID by default.`),
-    Visibility: z.union([z.literal('Organization'), z.literal('Private'), z.literal('Team')]).describe(`
+    Visibility: z.union([z.literal('Organization'), z.literal('Private'), z.literal('Team')]).default('Team').describe(`
         * * Field Name: Visibility
         * * Display Name: Visibility
         * * SQL Data Type: nvarchar(20)
@@ -3321,14 +3318,12 @@ export const mjBizAppsTasksTaskSchema = z.object({
         * * Field Name: RecurrenceTemplateID
         * * Display Name: Recurrence Template ID
         * * SQL Data Type: uniqueidentifier
-        * * Related Entity/Foreign Key: MJ_BizApps_Tasks: Task Templates (vwTaskTemplates.ID)
-        * * Description: Template ID stamped on the root task of a recurring playbook run; combined with OrganizationID and RecurrencePeriodKey in UX_Task_RecurringPlaybook_Org_Period to guarantee atomic idempotency.`),
+        * * Related Entity/Foreign Key: MJ_BizApps_Tasks: Task Templates (vwTaskTemplates.ID)`),
     RecurrencePeriodKey: z.string().nullable().describe(`
         * * Field Name: RecurrencePeriodKey
         * * Display Name: Recurrence Period Key
-        * * SQL Data Type: nvarchar(40)
-        * * Description: Fiscal or recurrence period key (e.g., 2026-12 or 2026-Q4) stamped on the root task of a recurring playbook run for database-enforced uniqueness per organization and template.`),
-    Type: z.string().nullable().describe(`
+        * * SQL Data Type: nvarchar(40)`),
+    Type: z.string().describe(`
         * * Field Name: Type
         * * Display Name: Type
         * * SQL Data Type: nvarchar(100)`),
@@ -3472,7 +3467,7 @@ export const mjBizAppsTasksTimeApproverSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
-    ApproverPerson: z.string().nullable().describe(`
+    ApproverPerson: z.string().describe(`
         * * Field Name: ApproverPerson
         * * Display Name: Approver Person
         * * SQL Data Type: nvarchar(250)`),
@@ -3591,7 +3586,7 @@ export const mjBizAppsTasksTimesheetApprovalSchema = z.object({
         * * Field Name: ScopeTask
         * * Display Name: Scope Task
         * * SQL Data Type: nvarchar(255)`),
-    ApprovalTask: z.string().nullable().describe(`
+    ApprovalTask: z.string().describe(`
         * * Field Name: ApprovalTask
         * * Display Name: Approval Task
         * * SQL Data Type: nvarchar(255)`),
@@ -3652,7 +3647,7 @@ export const mjBizAppsTasksTimesheetLinkSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
-    Entity: z.string().nullable().describe(`
+    Entity: z.string().describe(`
         * * Field Name: Entity
         * * Display Name: Entity
         * * SQL Data Type: nvarchar(255)`),
@@ -3828,7 +3823,7 @@ export const mjBizAppsTasksTimesheetSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
-    Person: z.string().nullable().describe(`
+    Person: z.string().describe(`
         * * Field Name: Person
         * * Display Name: Person
         * * SQL Data Type: nvarchar(250)`),
@@ -3977,10 +3972,6 @@ export const mjBizAppsTasksWorkReportItemSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
-    WorkReport: z.string().nullable().describe(`
-        * * Field Name: WorkReport
-        * * Display Name: Work Report
-        * * SQL Data Type: nvarchar(255)`),
     Task: z.string().nullable().describe(`
         * * Field Name: Task
         * * Display Name: Task Description
@@ -4092,3 +4083,4 @@ export const mjBizAppsTasksWorkReportSchema = z.object({
 });
 
 export type mjBizAppsTasksWorkReportEntityType = z.infer<typeof mjBizAppsTasksWorkReportSchema>;
+

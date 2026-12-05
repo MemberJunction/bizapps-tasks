@@ -1,4 +1,4 @@
--- @mj-pg-provenance: split-bake v1 source=V202612031600__v1.17.x__ChiefOfStaff_Meetings_Transcripts_Decisions.sql source-sha256=3f4ed90d9f64ac8db7d5a40fa29fec04a2bb6bde0a40bbab827c73e8b2c58911 mode=needs-hand-rebaked
+-- @mj-pg-provenance: split-bake v1 source=V202612031600__v1.17.x__ChiefOfStaff_Meetings_Transcripts_Decisions.sql source-sha256=b141ed5558185fa1326d065ac7a4ac55b2efe15fa7c0a983beae74571e282bbe mode=needs-hand-rebaked
 -- ============================================================================
 -- MemberJunction PostgreSQL Migration
 -- Converted from SQL Server using TypeScript conversion pipeline
@@ -37,6 +37,42 @@ SET standard_conforming_strings = on;
 
 
 -- ===================== DDL: Tables, PKs, Indexes =====================
+
+DO $$
+DECLARE
+    v_files_entity_id UUID;
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM pg_attribute
+        WHERE attrelid = to_regclass('__mj_BizAppsTasks."Meeting"')
+          AND attname = 'TranscriptFileID'
+          AND NOT attisdropped
+    ) THEN
+        SELECT "ID" INTO v_files_entity_id
+        FROM ${mjSchema}."Entity"
+        WHERE "Name" = 'MJ: Files'
+        LIMIT 1;
+
+        IF v_files_entity_id IS NOT NULL THEN
+            INSERT INTO __mj_BizAppsTasks."MeetingLink" ("MeetingID", "EntityID", "RecordID", "Description")
+            SELECT
+                m."ID",
+                v_files_entity_id,
+                m."TranscriptFileID"::TEXT,
+                'Migrated legacy transcript file attachment'
+            FROM __mj_BizAppsTasks."Meeting" AS m
+            WHERE m."TranscriptFileID" IS NOT NULL
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM __mj_BizAppsTasks."MeetingLink" AS ml
+                  WHERE ml."MeetingID" = m."ID"
+                    AND ml."EntityID" = v_files_entity_id
+                    AND ml."RecordID" = m."TranscriptFileID"::TEXT
+              );
+        END IF;
+    END IF;
+END $$;
 
 ALTER TABLE __mj_BizAppsTasks."Meeting" DROP CONSTRAINT IF EXISTS "FK_Meeting_TranscriptFile";
 
@@ -78,6 +114,10 @@ ALTER TABLE __mj_BizAppsTasks."MeetingNote"
  ADD COLUMN IF NOT EXISTS "TranscriptID" UUID NULL,
  ADD COLUMN IF NOT EXISTS "PublishedAt" TIMESTAMPTZ NULL,
  ADD COLUMN IF NOT EXISTS "PublishedByUserID" UUID NULL;
+
+UPDATE __mj_BizAppsTasks."MeetingNote"
+SET "Scope" = 'Shared'
+WHERE "OwnerUserID" IS NULL;
 
 ---------------------------------------------------------------------------
 -- 3. MeetingDecision: First-class structured decision records with core TranscriptSegmentID FK
@@ -127,8 +167,12 @@ CREATE TABLE __mj_BizAppsTasks."MeetingTranscript" (
  CONSTRAINT "FK_MeetingTranscript_Transcript" FOREIGN KEY ("TranscriptID") REFERENCES ${mjSchema}."Transcript"("ID"),
  CONSTRAINT "FK_MeetingTranscript_NotetakerSession" FOREIGN KEY ("NotetakerSessionID") REFERENCES ${mjSchema}."NotetakerSession"("ID"),
  CONSTRAINT "FK_MeetingTranscript_LinkedByUser" FOREIGN KEY ("LinkedByUserID") REFERENCES ${mjSchema}."User"("ID"),
- CONSTRAINT "UQ_MeetingTranscript_Meeting_Transcript" UNIQUE NULLS NOT DISTINCT ("MeetingID", "TranscriptID")
+ CONSTRAINT "UQ_MeetingTranscript_Meeting_Transcript" UNIQUE ("MeetingID", "TranscriptID")
 );
+
+CREATE UNIQUE INDEX IF NOT EXISTS "UQ_MeetingTranscript_Meeting_Primary"
+    ON __mj_BizAppsTasks."MeetingTranscript" ("MeetingID")
+    WHERE "IsPrimary" = TRUE;
 
 ALTER TABLE __mj_BizAppsTasks."MeetingDecision"
  ADD COLUMN IF NOT EXISTS "__mj_CreatedAt" TIMESTAMPTZ NULL;

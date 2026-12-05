@@ -361,6 +361,58 @@ describe('MeetingTranscriptService', () => {
         expect(fakeRetriever).not.toHaveBeenCalled();
         expect(result.Decisions).toEqual(['Launch beta on Monday.']);
     });
+
+    it('throws when persisting the MeetingTranscript link fails (ADV-7)', async () => {
+        const provider = {
+            Entities: entitiesList,
+            GetEntityObject: vi.fn().mockImplementation(async (entityName: string) => {
+                if (entityName === 'MJ_BizApps_Tasks: Meetings') {
+                    return {
+                        ID: MEETING_1,
+                        Name: 'Exec Sync',
+                        StartsAt: new Date('2026-11-20T15:00:00Z'),
+                        EndsAt: new Date('2026-11-20T15:30:00Z'),
+                        VideoJoinURL: 'https://us02web.zoom.us/j/98765432101',
+                        Load: vi.fn().mockResolvedValue(true),
+                    };
+                }
+                if (entityName === 'MJ_BizApps_Tasks: Meeting Transcripts') {
+                    return {
+                        NewRecord: vi.fn(),
+                        LatestResult: { Message: 'Unique primary link violation' },
+                        Save: vi.fn().mockResolvedValue(false),
+                    };
+                }
+                throw new Error(`Unexpected entity ${entityName}`);
+            }),
+        } as Partial<IMetadataProvider> as IMetadataProvider;
+
+        const fakeRetriever = vi.fn().mockResolvedValue({
+            Status: 'Ready',
+            TranscriptID: TRANSCRIPT_1,
+            TranscriptionRunID: '77777777-7777-4777-8777-777777777701',
+            MeetingProviderID: null,
+            ExternalTranscriptKey: `zoom:${MEETING_1}`,
+            CredentialMode: 'User',
+            Deduplicated: false,
+            SegmentCount: 1,
+            WordCount: 5,
+            DurationMs: 5000,
+            Speakers: ['Alice'],
+            PlainText: 'Alice: DECISION: Ship Friday.',
+            Attempts: 1,
+            Message: 'OK',
+        } satisfies PersistedTranscriptResult);
+
+        runViewMock
+            .mockResolvedValueOnce({ Success: true, Results: [] }) // attendees
+            .mockResolvedValueOnce({ Success: true, Results: [] }); // existing MeetingTranscript links
+
+        const service = new MeetingTranscriptService(provider, fakeRetriever);
+        await expect(
+            service.ProcessMeetingTranscript({ MeetingID: MEETING_1 }, aliceUser),
+        ).rejects.toThrow(/Failed to link transcript.*Unique primary link violation/);
+    });
 });
 
 describe('6 Typed Meetings Actions', () => {

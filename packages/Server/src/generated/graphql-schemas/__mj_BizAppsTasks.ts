@@ -1406,7 +1406,7 @@ export class CreatemjBizAppsTasksMeetingNoteInput {
     ProposedTasks: string | null;
 
     @Field({ nullable: true })
-    ArtifactID: string | null;
+    ArtifactID?: string | null;
 
     @Field({ nullable: true })
     Scope?: string;
@@ -5436,63 +5436,62 @@ export class mjBizAppsTasksTaskNotificationLogResolver extends ResolverBase {
 //****************************************************************************
 @ObjectType({ description: "AI-generated project risk assessments and completion date forecasts linked to a root project Task, syncing latest health, confidence, and forecast completion date onto the Task." })
 export class mjBizAppsTasksTaskRiskAssessment_ {
-    @Field({description: "Primary key for the task risk assessment."}) 
+    @Field({description: "Primary key for the task risk assessment."})
     @MaxLength(36)
     ID: string;
-        
-    @Field({nullable: true, description: "The project root task (or tracked task) evaluated by this risk assessment."}) 
+
+    @Field({nullable: true, description: "The project root task (or tracked task) evaluated by this risk assessment."})
     @MaxLength(36)
     TaskID?: string;
-        
-    @Field({nullable: true, description: "Timestamp when this risk assessment was produced."}) 
+
+    @Field({nullable: true, description: "Timestamp when this risk assessment was produced."})
     AssessedAt?: Date;
-        
-    @Field({nullable: true, description: "Forecasted completion timestamp estimated by the Project Risk Analyst."}) 
+
+    @Field({nullable: true, description: "Forecasted completion timestamp estimated by the Project Risk Analyst."})
     ForecastCompletionDate?: Date;
-        
-    @Field(() => Int, {nullable: true, description: "Confidence score (0-100) in the forecasted completion date and health status, synced onto Task.ConfidenceScore."}) 
+
+    @Field(() => Int, {nullable: true, description: "Confidence score (0-100) in the forecasted completion date and health status, synced onto Task.ConfidenceScore."})
     ForecastConfidence?: number;
-        
-    @Field({nullable: true, description: "Assessed project health status: OnTrack, AtRisk, OffTrack, Completed, or Paused."}) 
+
+    @Field({nullable: true, description: "Assessed project health status: OnTrack, AtRisk, OffTrack, Completed, or Paused."})
     @MaxLength(20)
     HealthStatus?: string;
-        
-    @Field(() => Float, {nullable: true, description: "ML model breach probability (0.0000 - 1.0000) consumed as one input to the risk assessment."}) 
+
+    @Field(() => Float, {nullable: true, description: "ML model breach probability (0.0000 - 1.0000) consumed as one input to the risk assessment."})
     MLBreachProbability?: number;
-        
-    @Field({nullable: true, description: "JSON array of structured risk items ({ kind, severity, evidenceLinks, suggestedMitigation })."}) 
+
+    @Field({nullable: true, description: "JSON array of structured risk items ({ kind, severity, evidenceLinks, suggestedMitigation })."})
     Risks?: string;
-        
-    @Field({nullable: true, description: "Optional MemberJunction AI Agent Run that generated this assessment."}) 
+
+    @Field({nullable: true, description: "Optional MemberJunction AI Agent Run that generated this assessment."})
     @MaxLength(36)
     AgentRunID?: string;
-        
-    @Field(() => Int, {nullable: true, description: "Input prompt token count consumed while generating this risk assessment."}) 
+
+    @Field(() => Int, {nullable: true, description: "Input prompt token count consumed while generating this risk assessment."})
     PromptTokens?: number;
-        
-    @Field(() => Int, {nullable: true, description: "Output completion token count generated for this risk assessment."}) 
+
+    @Field(() => Int, {nullable: true, description: "Output completion token count generated for this risk assessment."})
     CompletionTokens?: number;
-        
-    @Field(() => Float, {nullable: true, description: "Total LLM inference cost in USD attributed to this risk assessment."}) 
+
+    @Field(() => Float, {nullable: true, description: "Total LLM inference cost in USD attributed to this risk assessment."})
     TotalCostUSD?: number;
-        
-    @Field({description: "Record creation timestamp in UTC."}) 
+
+    @Field()
     _mj__CreatedAt: Date;
-        
-    @Field({description: "Record last-updated timestamp in UTC."}) 
+
+    @Field()
     _mj__UpdatedAt: Date;
-        
-    @Field({nullable: true}) 
+
+    @Field({nullable: true})
     @MaxLength(255)
     Task?: string;
-        
-    @Field({nullable: true}) 
+
+    @Field({nullable: true})
     @MaxLength(255)
     AgentRun?: string;
-        
+
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
-        
 }
 
 //****************************************************************************
@@ -5539,7 +5538,6 @@ export class CreatemjBizAppsTasksTaskRiskAssessmentInput {
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
-    
 
 //****************************************************************************
 // INPUT TYPE for MJ_BizApps_Tasks: Task Risk Assessments
@@ -5588,7 +5586,7 @@ export class UpdatemjBizAppsTasksTaskRiskAssessmentInput {
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
-    
+
 //****************************************************************************
 // RESOLVER for MJ_BizApps_Tasks: Task Risk Assessments
 //****************************************************************************
@@ -5636,6 +5634,7 @@ export class mjBizAppsTasksTaskRiskAssessmentResolver extends ResolverBase {
         input.EntityName = 'MJ_BizApps_Tasks: Task Risk Assessments';
         return super.RunDynamicViewGeneric(input, provider, userPayload, pubSub);
     }
+
     @Query(() => mjBizAppsTasksTaskRiskAssessment_, { nullable: true })
     async mjBizAppsTasksTaskRiskAssessment(@Arg('ID', () => String) ID: string, @Ctx() { userPayload, providers }: AppContext, @PubSub() pubSub: PubSubEngine): Promise<mjBizAppsTasksTaskRiskAssessment_ | null> {
         this.CheckUserReadPermissions('MJ_BizApps_Tasks: Task Risk Assessments', userPayload);
@@ -5645,7 +5644,7 @@ export class mjBizAppsTasksTaskRiskAssessmentResolver extends ResolverBase {
         const result = await this.MapFieldNamesToCodeNames('MJ_BizApps_Tasks: Task Risk Assessments', rows && rows.length > 0 ? rows[0] : null, this.GetUserFromPayload(userPayload));
         return result;
     }
-    
+
     @Mutation(() => mjBizAppsTasksTaskRiskAssessment_)
     async CreatemjBizAppsTasksTaskRiskAssessment(
         @Arg('input', () => CreatemjBizAppsTasksTaskRiskAssessmentInput) input: CreatemjBizAppsTasksTaskRiskAssessmentInput,
@@ -5653,9 +5652,9 @@ export class mjBizAppsTasksTaskRiskAssessmentResolver extends ResolverBase {
         @PubSub() pubSub: PubSubEngine
     ) {
         const provider = GetReadWriteProvider(providers);
-        return this.CreateRecord('MJ_BizApps_Tasks: Task Risk Assessments', input, provider, userPayload, pubSub)
+        return this.CreateRecord('MJ_BizApps_Tasks: Task Risk Assessments', input, provider, userPayload, pubSub);
     }
-        
+
     @Mutation(() => mjBizAppsTasksTaskRiskAssessment_)
     async UpdatemjBizAppsTasksTaskRiskAssessment(
         @Arg('input', () => UpdatemjBizAppsTasksTaskRiskAssessmentInput) input: UpdatemjBizAppsTasksTaskRiskAssessmentInput,
@@ -5665,17 +5664,14 @@ export class mjBizAppsTasksTaskRiskAssessmentResolver extends ResolverBase {
         const provider = GetReadWriteProvider(providers);
         return this.UpdateRecord('MJ_BizApps_Tasks: Task Risk Assessments', input, provider, userPayload, pubSub);
     }
-    
+
     @Mutation(() => mjBizAppsTasksTaskRiskAssessment_)
     async DeletemjBizAppsTasksTaskRiskAssessment(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
         const provider = GetReadWriteProvider(providers);
         const key = new CompositeKey([{FieldName: 'ID', Value: ID}]);
         return this.DeleteRecord('MJ_BizApps_Tasks: Task Risk Assessments', key, options, provider, userPayload, pubSub);
     }
-    
-}
-
-//****************************************************************************
+}//****************************************************************************
 // ENTITY CLASS for MJ_BizApps_Tasks: Task Roles
 //****************************************************************************
 @ObjectType()
@@ -8275,11 +8271,11 @@ export class mjBizAppsTasksTask_ {
     @MaxLength(36)
     OrganizationID?: string;
         
-    @Field({nullable: true, description: "Controls who may read this task and its child records (assignments, dependencies, check-ins, comments, links, activities, time entries, risk assessments). Team (default) is visible to the creator, assignees, root-task owner, and everyone up their reporting chains; Private restricts visibility to the creator and assignees; Organization makes the task visible to everyone in the task's organization."}) 
+    @Field({nullable: true, description: "Controls who may read this task and its child records (assignments, check-ins, comments, activities). Standard (default) is visible across the organization; Private restricts visibility to the creator, assignees (direct Person or MJ Role members), and creator/assignees of the root parent task."}) 
     @MaxLength(20)
     Visibility?: string;
-        
-    @Field({nullable: true, description: "AI-forecasted completion date synced from the latest Task Risk Assessment for project health rollups and Chief of Staff briefings."}) 
+
+    @Field({nullable: true, description: "AI-forecasted completion date synced from the latest Task Risk Assessment for project health rollups and Chief of Staff briefings."})
     ForecastCompletionDate?: Date;
         
     @Field({nullable: true, description: "Template ID stamped on the root task of a recurring playbook run; combined with OrganizationID and RecurrencePeriodKey in UX_Task_RecurringPlaybook_Org_Period to guarantee atomic idempotency."}) 
@@ -10105,10 +10101,6 @@ export class mjBizAppsTasksWorkReportItem_ {
         
     @Field({nullable: true}) 
     @MaxLength(255)
-    WorkReport?: string;
-        
-    @Field({nullable: true}) 
-    @MaxLength(255)
     Task?: string;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
@@ -10310,10 +10302,6 @@ export class mjBizAppsTasksWorkReport_ {
     @Field() 
     _mj__UpdatedAt: Date;
         
-    @Field({nullable: true, description: "Optional foreign key to an MJ: Artifacts (MJ Doc) record backing this work report. Enables Category A MJ Doc authoring and versioning while preserving legacy Body for backward compatibility."}) 
-    @MaxLength(36)
-    ArtifactID?: string;
-        
     @Field({nullable: true}) 
     @MaxLength(250)
     Person?: string;
@@ -10325,9 +10313,11 @@ export class mjBizAppsTasksWorkReport_ {
     @Field({nullable: true}) 
     @MaxLength(250)
     ReviewedByPerson?: string;
-        
-    @Field({nullable: true}) 
-    @MaxLength(255)
+
+    @Field({nullable: true, description: "Optional foreign key to an MJ: Artifacts (MJ Doc) record backing this work report. Enables Category A MJ Doc authoring and versioning while preserving legacy Body for backward compatibility."})
+    ArtifactID?: string;
+
+    @Field({nullable: true})
     Artifact?: string;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
@@ -10373,11 +10363,11 @@ export class CreatemjBizAppsTasksWorkReportInput {
     @Field({ nullable: true })
     ReviewedAt: Date | null;
 
-    @Field({ nullable: true })
-    ArtifactID: string | null;
-
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
+
+    @Field({nullable: true})
+    ArtifactID?: string | null;
 }
     
 
@@ -10419,14 +10409,14 @@ export class UpdatemjBizAppsTasksWorkReportInput {
     @Field({ nullable: true })
     ReviewedAt?: Date | null;
 
-    @Field({ nullable: true })
-    ArtifactID?: string | null;
-
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
 
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
+
+    @Field({nullable: true})
+    ArtifactID?: string | null;
 }
     
 //****************************************************************************
@@ -10514,3 +10504,4 @@ export class mjBizAppsTasksWorkReportResolver extends ResolverBase {
     }
     
 }
+

@@ -337,11 +337,14 @@ export class MeetingData {
             this.LoadLinks(meetingId),
             this.rows<{ TranscriptID: string; Transcript: string | null }>(
                 MEETING_TRANSCRIPT_ENTITY,
-                `MeetingID = '${meetingId}'`,
+                `MeetingID = '${quote(meetingId)}'`,
                 ['TranscriptID', 'Transcript'],
                 'IsPrimary DESC, LinkedAt DESC',
                 1,
-            ).catch(() => []),
+            ).catch((error: unknown) => {
+                LogError(`Meetings: linked transcript could not be read: ${MeetingData.Message(error)}`);
+                return [];
+            }),
         ]);
         const primaryTranscript = transcriptLinks[0] ?? null;
         const followUps = await this.LoadFollowUps(meetingId, agenda.map((a) => a.id));
