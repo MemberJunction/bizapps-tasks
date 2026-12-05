@@ -443,8 +443,7 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
         const meeting = await this.metadataProvider.GetEntityObject<mjBizAppsTasksMeetingEntity>(MEETING_ENTITY, caller);
         if (!(await meeting.Load(meetingId))) return;
         if (meeting.VideoMeetingID || meeting.Status === 'Cancelled') return;
-        const hostEmail = await this.resolveOrganizerHostEmail(meeting.OrganizerPersonID, caller);
-        const platformUser = await this.resolvePlatformCallUser(meeting.OrganizerPersonID, caller);
+        const { platformUser, hostEmail } = await this.resolvePlatformCallContext(meeting.OrganizerPersonID, caller);
         const created = await ready.driver.CreateMeeting(
             ready.provider,
             {
@@ -480,8 +479,7 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
         const ready = await this.loadConfiguredDriver(meetingProviderId, `update video meeting ${videoMeetingId}`);
         const caller = this.ContextCurrentUser;
         if (!ready || !caller) return;
-        const hostEmail = await this.resolveOrganizerHostEmail(organizerPersonId, caller);
-        const platformUser = await this.resolvePlatformCallUser(organizerPersonId, caller);
+        const { platformUser, hostEmail } = await this.resolvePlatformCallContext(organizerPersonId, caller);
         await ready.driver.UpdateMeeting(ready.provider, videoMeetingId, { ...input, HostEmail: hostEmail }, platformUser);
     }
 
@@ -494,7 +492,7 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
         const ready = await this.loadConfiguredDriver(meetingProviderId, `delete video meeting ${videoMeetingId}`);
         const caller = this.ContextCurrentUser;
         if (!ready || !caller) return;
-        const platformUser = await this.resolvePlatformCallUser(organizerPersonId, caller);
+        const { platformUser } = await this.resolvePlatformCallContext(organizerPersonId, caller);
         await ready.driver.DeleteMeeting(ready.provider, videoMeetingId, platformUser);
     }
 
@@ -520,25 +518,46 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
     }
 
     /**
-     * Resolves the UserInfo passed to MJ Core's `BaseMeetingProvider`.
-     * When the caller is the organizer, returns the caller directly so their own per-user OAuth
-     * connection (if connected) is used first. When an authorized meeting administrator (already
-     * vetted by `ValidateAsync`) creates, reschedules, or cancels another person's meeting,
-     * delegates under the system `Owner` user so `BaseMeetingProvider`'s `OrgCredential` host check
-     * does not reject legitimate admin-delegated edits/cancellations.
+     * Resolves the `(platformUser, hostEmail)` pair passed to MJ Core's `BaseMeetingProvider`.
+     *
+     * - **Organizer caller:** passes `caller` directly so their own per-user OAuth connection (if
+     *   connected) is used first, and prefers `caller.Email` over `Person.Email` so an organizer
+     *   whose `User.Email` differs from `Person.Email` is never rejected by `BaseMeetingProvider`'s
+     *   anti-impersonation check under organization-wide credentials.
+     * - **Vetted meeting administrator acting on another organizer's meeting:** delegates under a
+     *   normalized `Owner` clone of the system user (trimming SQL `NCHAR(15)` `'Owner          '`
+     *   padding so `BaseMeetingProvider`'s `Type === 'Owner'` check succeeds at runtime) and passes
+     *   the organizer's email (falling back to the administrator's email rather than the system
+     *   placeholder when the organizer's Person row has no email).
      */
-    private async resolvePlatformCallUser(organizerPersonId: string, caller: UserInfo): Promise<UserInfo> {
+    private async resolvePlatformCallContext(
+        organizerPersonId: string,
+        caller: UserInfo,
+    ): Promise<{ platformUser: UserInfo; hostEmail: string | null }> {
         const callerPersonId = await personIdForUser(this.metadataProvider, caller);
+        const callerEmail = caller.Email?.trim() || null;
+
         if (callerIsOrganizer(callerPersonId, organizerPersonId)) {
-            return caller;
+            const hostEmail = callerEmail ?? (await this.resolveOrganizerHostEmail(organizerPersonId, caller));
+            return { platformUser: caller, hostEmail };
         }
+
+        const organizerEmail = await this.resolveOrganizerHostEmail(organizerPersonId, caller);
+        const hostEmail = organizerEmail ?? callerEmail;
+
         if (callerAdministersMeetings(this.metadataProvider, caller)) {
             const sysUser = await WellKnownUserSource.Instance.GetSystemUser(this.metadataProvider);
             if (sysUser) {
-                return sysUser;
+                const normalizedOwner = Object.assign(
+                    Object.create(Object.getPrototypeOf(sysUser) as object),
+                    sysUser,
+                    { Type: sysUser.Type?.trim() || 'Owner' },
+                ) as UserInfo;
+                return { platformUser: normalizedOwner, hostEmail };
             }
         }
-        return caller;
+
+        return { platformUser: caller, hostEmail: callerEmail ?? hostEmail };
     }
 
     private async loadConfiguredDriver(
