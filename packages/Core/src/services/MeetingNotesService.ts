@@ -22,7 +22,13 @@ import {
     MEETING_TYPE_ENTITY,
     entityFailure,
 } from '../meetings/entity-names.js';
-import { callerAdministersMeetings, callerIsOrganizer } from '../meetings/meeting-access.js';
+import {
+    callerAdministersMeetings,
+    callerIsOrganizer,
+    ensureCallerMayProcessMeetingTranscript,
+} from '../meetings/meeting-access.js';
+import { chunkTranscriptText, redactAttendeeEmails, restoreRedactedEmails } from '../meetings/transcript-redaction.js';
+import { UUIDsEqual } from '@memberjunction/global';
 import { PEOPLE_ENTITY, personIdForUser } from '../meetings/person-user.js';
 import {
     extractClaimedProposedTaskId,
@@ -188,10 +194,15 @@ export class MeetingNotesService {
             throw new Error('The meeting was not found, or you may not see it.');
         }
 
+        const requestedScope: mjBizAppsTasksMeetingNoteEntity['Scope'] = options.scope ?? 'Private';
         const callerPersonId = await personIdForUser(this.provider, contextUser);
-        if (!callerAdministersMeetings(this.provider, contextUser) && !callerIsOrganizer(callerPersonId, meeting.OrganizerPersonID)) {
-            throw new Error('Only the meeting organizer or a meetings administrator can draft AI meeting notes.');
-        }
+        await ensureCallerMayProcessMeetingTranscript(
+            this.provider,
+            meeting,
+            contextUser,
+            callerPersonId,
+            requestedScope,
+        );
 
         let cleanTranscript = transcript?.trim() ?? '';
         let linkedTranscriptId: string | null = null;
@@ -205,10 +216,14 @@ export class MeetingNotesService {
         if (!cleanTranscript) {
             throw new Error('A transcript is required to draft AI meeting notes.');
         }
-        const maxTranscriptChars =
-            TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.MaxMeetingTranscriptChars;
-        if (cleanTranscript.length > maxTranscriptChars) {
-            throw new Error(`Transcript exceeds the maximum allowed length of ${maxTranscriptChars} characters.`);
+        const limits = TasksLimitsResolver.Instance.GetCurrentLimits();
+        const maxTranscriptChars = limits.ResourceGuards.MaxMeetingTranscriptChars;
+        const maxChunks = limits.RunawayGuards.MaxMeetingTranscriptChunks;
+        const maxTotalChars = maxTranscriptChars * maxChunks;
+        if (cleanTranscript.length > maxTotalChars) {
+            throw new Error(
+                `Transcript exceeds the maximum allowed total length of ${maxTotalChars} characters (${maxChunks} chunks of ${maxTranscriptChars}).`,
+            );
         }
 
         let typePromptId: string | null = null;
@@ -251,19 +266,32 @@ export class MeetingNotesService {
             ),
         ]);
 
-        const contextInput: MeetingTranscriptContext = {
-            meeting,
-            promptId,
-            promptName: DEFAULT_MEETING_NOTES_PROMPT_NAME,
-            agendaItems: agendaRes.Success ? agendaRes.Results : [],
-            attendees: attendeeRes.Success ? attendeeRes.Results : [],
-            transcript: cleanTranscript,
-        };
+        const rawAttendees = attendeeRes.Success ? attendeeRes.Results : [];
+        const agendaItems = agendaRes.Success ? agendaRes.Results : [];
 
-        let drafted: DraftedMeetingNotesOutput;
-        if (options.promptRunner) {
-            drafted = await options.promptRunner(contextInput, contextUser);
-        } else {
+        // Redact once across the entire transcript so placeholder numbering stays consistent across all chunks.
+        const globalRedacted = redactAttendeeEmails(cleanTranscript, rawAttendees);
+        const transcriptChunks = chunkTranscriptText(globalRedacted.redactedTranscript, maxTranscriptChars);
+        if (transcriptChunks.length > maxChunks) {
+            throw new Error(
+                `Transcript split into ${transcriptChunks.length} chunks, exceeding the maximum allowed ${maxChunks} chunks.`,
+            );
+        }
+
+        const runSingleChunk = async (chunkText: string): Promise<DraftedMeetingNotesOutput> => {
+            const chunkContext: MeetingTranscriptContext = {
+                meeting,
+                promptId,
+                promptName: DEFAULT_MEETING_NOTES_PROMPT_NAME,
+                agendaItems,
+                attendees: globalRedacted.redactedAttendees,
+                transcript: chunkText,
+            };
+
+            if (options.promptRunner) {
+                return options.promptRunner(chunkContext, contextUser);
+            }
+
             const aiResult = await executeMeetingAIPrompt<DraftedMeetingNotesOutput>(
                 this.provider,
                 promptId,
@@ -273,28 +301,79 @@ export class MeetingNotesService {
                     startsAt: meeting.StartsAt instanceof Date ? meeting.StartsAt.toISOString() : String(meeting.StartsAt ?? ''),
                     endsAt: meeting.EndsAt instanceof Date ? meeting.EndsAt.toISOString() : String(meeting.EndsAt ?? ''),
                     timeZone: meeting.TimeZone ?? 'UTC',
-                    agendaItemsJson: JSON.stringify(contextInput.agendaItems, null, 2),
-                    attendeesJson: JSON.stringify(contextInput.attendees, null, 2),
-                    transcript: cleanTranscript,
+                    agendaItemsJson: JSON.stringify(chunkContext.agendaItems, null, 2),
+                    attendeesJson: JSON.stringify(chunkContext.attendees, null, 2),
+                    transcript: chunkContext.transcript,
                 },
                 contextUser,
             );
             if (!aiResult?.parsed || typeof aiResult.parsed.summary !== 'string' || !aiResult.parsed.summary.trim()) {
                 throw new Error('The AI prompt did not return a valid meeting summary.');
             }
-            drafted = {
+            return {
                 ...aiResult.parsed,
                 promptRunId: aiResult.promptRunId ?? aiResult.parsed.promptRunId ?? null,
             };
+        };
+
+        let drafted: DraftedMeetingNotesOutput;
+        if (transcriptChunks.length <= 1) {
+            drafted = await runSingleChunk(transcriptChunks[0] ?? globalRedacted.redactedTranscript);
+        } else {
+            const chunkSummaries: string[] = [];
+            const mergedTasks: NonNullable<DraftedMeetingNotesOutput['proposedTasks']> = [];
+            const seenTaskKeys = new Set<string>();
+            let firstTitle: string | null | undefined;
+            let lastPromptRunId: string | null = null;
+
+            for (let i = 0; i < transcriptChunks.length; i += 1) {
+                const part = await runSingleChunk(transcriptChunks[i]);
+                if (!firstTitle && part.title) firstTitle = part.title;
+                if (part.promptRunId) lastPromptRunId = part.promptRunId;
+                chunkSummaries.push(`### Part ${i + 1} of ${transcriptChunks.length}\n\n${part.summary.trim()}`);
+                for (const task of part.proposedTasks ?? []) {
+                    const dedupKey = `${(task.title ?? '').trim().toLowerCase()}|${(task.assigneePersonId ?? '').trim().toLowerCase()}`;
+                    if (!dedupKey || seenTaskKeys.has(dedupKey)) continue;
+                    seenTaskKeys.add(dedupKey);
+                    mergedTasks.push(task);
+                }
+            }
+
+            drafted = {
+                title: firstTitle ?? `${meeting.Name} — AI Notes`,
+                summary: chunkSummaries.join('\n\n'),
+                proposedTasks: mergedTasks,
+                promptRunId: lastPromptRunId,
+            };
         }
 
+        // Restore any echoed placeholders back to original emails in the persisted note and cap merged summary length.
+        const maxBodyChars = limits.ResourceGuards.MaxMeetingNoteBodyChars;
+        const restoredSummary = restoreRedactedEmails(drafted.summary.trim(), globalRedacted.emailToPlaceholder);
+        const boundedSummary =
+            restoredSummary.length > maxBodyChars
+                ? `${restoredSummary.slice(0, maxBodyChars - 16)}\n\n[Truncated]`
+                : restoredSummary;
+        drafted = {
+            ...drafted,
+            title: drafted.title ? restoreRedactedEmails(drafted.title, globalRedacted.emailToPlaceholder) : drafted.title,
+            summary: boundedSummary,
+            proposedTasks: (drafted.proposedTasks ?? []).map((p) => ({
+                ...p,
+                title: restoreRedactedEmails(p.title, globalRedacted.emailToPlaceholder),
+                description: p.description
+                    ? restoreRedactedEmails(p.description, globalRedacted.emailToPlaceholder)
+                    : p.description,
+            })),
+        };
+
         const attendeeNameByPersonId = new Map<string, string>();
-        for (const att of contextInput.attendees) {
+        for (const att of rawAttendees) {
             if (!att.PersonID) continue;
             const label = (att.DisplayName || att.Person || att.Email || '').trim();
             attendeeNameByPersonId.set(att.PersonID.toLowerCase(), label);
         }
-        const validAgendaItemIds = new Set(contextInput.agendaItems.map((item) => item.ID.toLowerCase()));
+        const validAgendaItemIds = new Set(agendaItems.map((item) => item.ID.toLowerCase()));
 
         const proposals = parseProposedTasks(
             JSON.stringify(
@@ -335,7 +414,7 @@ export class MeetingNotesService {
         note.Body = drafted.summary.trim();
         note.Source = 'AI';
         note.Status = 'Draft';
-        note.Scope = options.scope ?? 'Private';
+        note.Scope = requestedScope;
         note.OwnerUserID = contextUser.ID;
         note.TranscriptID = options.transcriptId ?? linkedTranscriptId ?? null;
         note.AuthorPersonID = authorPersonId;
@@ -562,12 +641,82 @@ export class MeetingNotesService {
         return { note, proposal: dismissedProposal };
     }
 
+    /**
+     * Explicitly publishes a Private meeting note into a new Shared meeting note visible to all meeting
+     * attendees (`PublishedFromNoteID = privateNote.ID`), leaving the private source note untouched (D8).
+     * Requires the caller to own the private note (or administer meetings) AND be the meeting organizer
+     * (or administer meetings).
+     */
+    async publishPrivateNoteToShared(
+        privateNoteId: string,
+        contextUser: UserInfo,
+        options: { title?: string | null; body?: string | null } = {},
+    ): Promise<mjBizAppsTasksMeetingNoteEntity> {
+        const sourceNote = await this.provider.GetEntityObject<mjBizAppsTasksMeetingNoteEntity>(
+            MEETING_NOTE_ENTITY,
+            contextUser,
+        );
+        if (!(await sourceNote.Load(privateNoteId))) {
+            throw new Error('The meeting note was not found, or you may not see it.');
+        }
+
+        const isAdmin = callerAdministersMeetings(this.provider, contextUser);
+        if (sourceNote.Scope !== 'Private') {
+            throw new Error('Only a Private meeting note can be published to Shared.');
+        }
+        if (!isAdmin && (!sourceNote.OwnerUserID || !UUIDsEqual(sourceNote.OwnerUserID, contextUser.ID))) {
+            throw new Error('Only the owner of a private meeting note can publish it to Shared.');
+        }
+
+        const meeting = await this.provider.GetEntityObject<mjBizAppsTasksMeetingEntity>(MEETING_ENTITY, contextUser);
+        if (!(await meeting.Load(sourceNote.MeetingID))) {
+            throw new Error('The meeting was not found, or you may not see it.');
+        }
+        const callerPersonId = await personIdForUser(this.provider, contextUser);
+        if (!isAdmin && !callerIsOrganizer(callerPersonId, meeting.OrganizerPersonID)) {
+            throw new Error('Only the meeting organizer or a meetings administrator can publish shared meeting notes.');
+        }
+
+        const sharedNote = await this.provider.GetEntityObject<mjBizAppsTasksMeetingNoteEntity>(
+            MEETING_NOTE_ENTITY,
+            contextUser,
+        );
+        sharedNote.NewRecord();
+        sharedNote.MeetingID = sourceNote.MeetingID;
+        sharedNote.AgendaItemID = sourceNote.AgendaItemID ?? null;
+        sharedNote.Kind = sourceNote.Kind;
+        sharedNote.Title = options.title?.trim() || sourceNote.Title || `${meeting.Name} — Shared Notes`;
+        sharedNote.Body = options.body?.trim() || sourceNote.Body;
+        sharedNote.Source = sourceNote.Source;
+        sharedNote.Status = 'Final';
+        sharedNote.Scope = 'Shared';
+        sharedNote.OwnerUserID = contextUser.ID;
+        sharedNote.PublishedAt = new Date();
+        sharedNote.PublishedByUserID = contextUser.ID;
+        sharedNote.TranscriptID = sourceNote.TranscriptID ?? null;
+        sharedNote.AuthorPersonID = callerPersonId ?? sourceNote.AuthorPersonID ?? meeting.OrganizerPersonID;
+        sharedNote.AIPromptRunID = sourceNote.AIPromptRunID ?? null;
+        sharedNote.ProposedTasks = sourceNote.ProposedTasks ?? null;
+
+        if (!(await sharedNote.Save())) {
+            throw new Error(`The shared meeting note was not saved: ${entityFailure(sharedNote)}`);
+        }
+        return sharedNote;
+    }
+
     private async ensureCallerMayManageProposals(
         note: mjBizAppsTasksMeetingNoteEntity,
         contextUser: UserInfo,
     ): Promise<string | null> {
         const callerPersonId = await personIdForUser(this.provider, contextUser);
         if (callerAdministersMeetings(this.provider, contextUser)) return callerPersonId;
+
+        if (note.Scope === 'Private') {
+            if (note.OwnerUserID && UUIDsEqual(note.OwnerUserID, contextUser.ID)) {
+                return callerPersonId;
+            }
+            throw new Error('Only the owner of a private meeting note or a meetings administrator can accept or dismiss its proposed tasks.');
+        }
 
         const isNoteAuthor =
             Boolean(callerPersonId && note.AuthorPersonID) &&

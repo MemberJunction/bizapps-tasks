@@ -8692,5 +8692,316 @@
         }
       ]
     }
+  },
+  {
+    "fields": {
+      "Name": "Publish Meeting Note to Shared",
+      "CategoryID": "@lookup:MJ: Action Categories.Name=Tasks",
+      "Description": "Explicitly publishes an owner's Private meeting note into a new Shared meeting note visible to all attendees of the meeting, leaving the original Private note untouched (D8).",
+      "Type": "Custom",
+      "DriverClass": "PublishMeetingNoteToSharedAction",
+      "IconClass": "fa-solid fa-share-nodes",
+      "UserPrompt": "Publish a private meeting note to a shared meeting note visible to all meeting attendees.",
+      "CodeApprovalStatus": "Approved",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "C1A8D004-4E2B-4B91-8A10-100000000001"
+    },
+    "relatedEntities": {
+      "MJ: Action Params": [
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "MeetingNoteID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "UUID of the Private Meeting Note to publish as Shared."
+          },
+          "primaryKey": {
+            "ID": "C1A8D004-4E2B-4B91-8A10-100000000101"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Title",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Optional title override for the newly created Shared note."
+          },
+          "primaryKey": {
+            "ID": "C1A8D004-4E2B-4B91-8A10-100000000102"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Body",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Optional Markdown body override for the newly created Shared note."
+          },
+          "primaryKey": {
+            "ID": "C1A8D004-4E2B-4B91-8A10-100000000103"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SharedNoteID",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "UUID of the newly created Shared Meeting Note."
+          },
+          "primaryKey": {
+            "ID": "C1A8D004-4E2B-4B91-8A10-100000000104"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Summary",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Human-readable publish confirmation."
+          },
+          "primaryKey": {
+            "ID": "C1A8D004-4E2B-4B91-8A10-100000000105"
+          }
+        }
+      ],
+      "MJ: Action Result Codes": [
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "SUCCESS",
+            "IsSuccess": true,
+            "Description": "Private meeting note published as a new Shared meeting note."
+          },
+          "primaryKey": {
+            "ID": "C1A8D004-4E2B-4B91-8A10-100000000201"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "VALIDATION_ERROR",
+            "IsSuccess": false,
+            "Description": "Invalid MeetingNoteID or note is not Private."
+          },
+          "primaryKey": {
+            "ID": "C1A8D004-4E2B-4B91-8A10-100000000202"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "NOT_FOUND",
+            "IsSuccess": false,
+            "Description": "Meeting Note or Meeting was not found or is not accessible."
+          },
+          "primaryKey": {
+            "ID": "C1A8D004-4E2B-4B91-8A10-100000000203"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "PERMISSION_DENIED",
+            "IsSuccess": false,
+            "Description": "Caller does not own the Private note or is not the meeting organizer / meetings administrator."
+          },
+          "primaryKey": {
+            "ID": "C1A8D004-4E2B-4B91-8A10-100000000204"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "ERROR",
+            "IsSuccess": false,
+            "Description": "Unexpected persistence error."
+          },
+          "primaryKey": {
+            "ID": "C1A8D004-4E2B-4B91-8A10-100000000205"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "fields": {
+      "Name": "Propose Task Updates From Text",
+      "CategoryID": "@lookup:MJ: Action Categories.Name=Tasks",
+      "Description": "Extracts field updates for existing tasks (completion, due-date, priority) from meeting transcripts, inbound email, SMS, or conversation turns, verifies completion claims against caller-visible subtasks, dependencies, and linked GitHub PRs/Issues, and creates grouped MJ: Field Suggestions with reference-only evidence citations (Phase T3).",
+      "Type": "Custom",
+      "DriverClass": "ProposeTaskUpdatesFromTextAction",
+      "IconClass": "fa-solid fa-wand-magic-sparkles",
+      "UserPrompt": "Extract task update proposals from a transcript, email, SMS, or conversation with evidence checks and Field Suggestions.",
+      "CodeApprovalStatus": "Approved",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "C1A8D005-4E2B-4B91-8A10-100000000001"
+    },
+    "relatedEntities": {
+      "MJ: Action Params": [
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Text",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "Source text (meeting transcript, email body, SMS, or conversation turn) to analyze for task updates."
+          },
+          "primaryKey": {
+            "ID": "C1A8D005-4E2B-4B91-8A10-100000000101"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SourceKind",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Source channel: Meeting (default), Email, SMS, or Conversation."
+          },
+          "primaryKey": {
+            "ID": "C1A8D005-4E2B-4B91-8A10-100000000102"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "EvidenceEntityName",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Polymorphic entity name for evidence attribution (defaults to MJ_BizApps_Tasks: Meetings)."
+          },
+          "primaryKey": {
+            "ID": "C1A8D005-4E2B-4B91-8A10-100000000103"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "EvidenceRecordID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "UUID of the supporting source record (meeting, transcript segment, or conversation)."
+          },
+          "primaryKey": {
+            "ID": "C1A8D005-4E2B-4B91-8A10-100000000104"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SuggestionGroupID",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Batch UUID grouping all Field Suggestions produced from this source."
+          },
+          "primaryKey": {
+            "ID": "C1A8D005-4E2B-4B91-8A10-100000000105"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Result",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "JSON payload listing AutoApplied, Suggested, and Contradicted task updates."
+          },
+          "primaryKey": {
+            "ID": "C1A8D005-4E2B-4B91-8A10-100000000106"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Summary",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Concise human-readable summary of evaluated task updates."
+          },
+          "primaryKey": {
+            "ID": "C1A8D005-4E2B-4B91-8A10-100000000107"
+          }
+        }
+      ],
+      "MJ: Action Result Codes": [
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "SUCCESS",
+            "IsSuccess": true,
+            "Description": "Task update proposals evaluated and Field Suggestions persisted."
+          },
+          "primaryKey": {
+            "ID": "C1A8D005-4E2B-4B91-8A10-100000000201"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "VALIDATION_ERROR",
+            "IsSuccess": false,
+            "Description": "Missing text, invalid SourceKind, or invalid EvidenceRecordID."
+          },
+          "primaryKey": {
+            "ID": "C1A8D005-4E2B-4B91-8A10-100000000202"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "PERMISSION_DENIED",
+            "IsSuccess": false,
+            "Description": "Missing ContextUser or caller lacks permission."
+          },
+          "primaryKey": {
+            "ID": "C1A8D005-4E2B-4B91-8A10-100000000203"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "ERROR",
+            "IsSuccess": false,
+            "Description": "Unexpected evaluation or persistence error."
+          },
+          "primaryKey": {
+            "ID": "C1A8D005-4E2B-4B91-8A10-100000000204"
+          }
+        }
+      ]
+    }
   }
 ]

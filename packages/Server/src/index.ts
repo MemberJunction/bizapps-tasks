@@ -30,6 +30,10 @@ import { LoadBizAppsTasksHumanTaskProvider } from './workflow/BizAppsTasksHumanT
 import { OverdueTaskNotificationJob } from './scheduled-jobs/OverdueTaskNotificationJob.js';
 import { MeetingSeriesMaterializationJob } from './scheduled-jobs/MeetingSeriesMaterializationJob.js';
 import {
+    MeetingEndedTranscriptPollJob,
+    type MeetingEndedPollDetails,
+} from './scheduled-jobs/MeetingEndedTranscriptPollJob.js';
+import {
     ReconcileStaleTimesheetApprovals,
     TimesheetApprovalReconcileJob,
     type TimesheetApprovalReconcileSummary,
@@ -52,6 +56,8 @@ import {
 export {
     OverdueTaskNotificationJob,
     MeetingSeriesMaterializationJob,
+    MeetingEndedTranscriptPollJob,
+    type MeetingEndedPollDetails,
     TimesheetApprovalReconcileJob,
     ReconcileStaleTimesheetApprovals,
     type TimesheetApprovalReconcileSummary,
@@ -81,6 +87,7 @@ export const RESOLVER_PATHS: string[] = [
 const SERVER_REGISTERED_CLASSES = [
     OverdueTaskNotificationJob,
     MeetingSeriesMaterializationJob,
+    MeetingEndedTranscriptPollJob,
     TimesheetApprovalReconcileJob,
     StartTimerOperationServer,
     StopTimerOperationServer,

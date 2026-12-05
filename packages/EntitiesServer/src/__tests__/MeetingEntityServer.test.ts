@@ -216,6 +216,31 @@ describe('a meeting\'s status', () => {
         expect((await meeting.ValidateAsync()).Success).toBe(true);
     });
 
+    it('ADV-9: allows Scheduled -> Completed auto-complete for system/Owner principal (including NCHAR-padded Owner) and stamps ActualStartedAt/ActualEndedAt, while refusing regular users', async () => {
+        // Regular organizer cannot skip InProgress directly via Scheduled -> Completed
+        const userMeeting = scheduled();
+        userMeeting.ContextCurrentUser = { ID: 'U-ADA', Type: 'User', UserRoles: [], LinkedEntityID: null, LinkedEntityRecordID: null };
+        userMeeting.Status = 'Completed';
+        const userResult = await userMeeting.ValidateAsync();
+        expect(userResult.Success).toBe(false);
+        expect(userResult.Errors[0].Message).toMatch(/A Scheduled meeting moves to/);
+
+        // System/Owner principal (with SQL NCHAR(15) trailing spaces) can auto-complete an ended Scheduled meeting
+        const sysMeeting = scheduled();
+        sysMeeting.ContextCurrentUser = {
+            ID: '99999999-9999-4999-8999-999999999999',
+            Type: 'Owner          ',
+            UserRoles: [],
+            LinkedEntityID: null,
+            LinkedEntityRecordID: null,
+        };
+        sysMeeting.Status = 'Completed';
+        expect((await sysMeeting.ValidateAsync()).Success).toBe(true);
+        expect(await sysMeeting.Save()).toBe(true);
+        expect(sysMeeting.ActualStartedAt).toEqual(sysMeeting.StartsAt);
+        expect(sysMeeting.ActualEndedAt).toBeInstanceOf(Date);
+    });
+
     it('stamps the cancellation and tells the video provider after the commit', async () => {
         const meeting = scheduled();
         meeting.seed({ VideoProviderID: 'VP1', VideoMeetingID: 'zoom-123' });

@@ -580,9 +580,10 @@ export async function wakeMeetingParticipantsForTranscript(input: {
     meetingName?: string | null;
     organizerPersonID?: string | null;
     noteID?: string | null;
-    eventType: 'MeetingCompleted' | 'MeetingTranscriptAttached' | 'MeetingNoteSaved';
+    eventType: 'MeetingCompleted' | 'MeetingTranscriptAttached' | 'MeetingNoteSaved' | 'MeetingTranscriptUnavailable';
     hasTranscriptFile: boolean;
     excludeActingUser: boolean;
+    customWakeReason?: string | null;
     actingUser: UserInfo;
     provider?: IMetadataProvider;
     runViewProvider?: IRunViewProvider;
@@ -666,11 +667,14 @@ export async function wakeMeetingParticipantsForTranscript(input: {
         }
 
         const wakeReason =
-            input.eventType === 'MeetingCompleted'
+            input.customWakeReason?.trim() ||
+            (input.eventType === 'MeetingCompleted'
                 ? `Meeting "${meetingName}" completed; check for transcript, notes, and follow-up commitments.`
                 : input.eventType === 'MeetingTranscriptAttached'
                   ? `Transcript attached to meeting "${meetingName}"; ready to process notes and commitments.`
-                  : `Meeting notes updated for "${meetingName}"; review extracted decisions and commitments.`;
+                  : input.eventType === 'MeetingTranscriptUnavailable'
+                    ? `No platform transcript appeared for "${meetingName}". Ensure cloud recording/transcription is enabled or attach a transcript manually.`
+                    : `Meeting notes updated for "${meetingName}"; review extracted decisions and commitments.`);
 
         let woken = 0;
         for (const targetUserID of participantUserIDs) {

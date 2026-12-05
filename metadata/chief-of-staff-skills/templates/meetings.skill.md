@@ -6,9 +6,10 @@ Use this skill whenever the user asks about upcoming meetings, meeting preparati
 
 - **`Get My Upcoming Meetings`**: List the caller's non-cancelled upcoming meetings (`DaysAhead`, `IncludePastHours`, `Limit`) with attendee count, agenda readiness, notes status, and transcript status.
 - **`Prepare Meeting Brief`**: Gather a concise one-page brief for a meeting: attendees, agenda, prior notes from the same recurring series, open tasks involving attendees or linked to the meeting, and live-calendar re-check metadata.
-- **`Process Meeting Transcript`**: Locate and ingest a meeting transcript (reusing an already-linked primary `MJ: Transcripts` row first, or retrieving via MJ Core `BaseTranscriptSource` drivers such as Zoom, Microsoft Teams, Google Meet, or attached `MJ: Files` via `FileID`, or accepting supplied `TranscriptText`), draft structured private AI notes, extract decisions, and deduplicate proposed commitments against existing tasks over a 30-day window.
+- **`Process Meeting Transcript`**: Locate and ingest a meeting transcript (reusing an already-linked primary `MJ: Transcripts` row first, or retrieving via MJ Core `BaseTranscriptSource` drivers such as Zoom, Microsoft Teams, Google Meet, or attached `MJ: Files` via `FileID`, or accepting supplied `TranscriptText`), draft structured private AI notes (default `Scope = 'Private'` for any attendee per D8; `'Shared'` for organizer/admin), persist structured `MeetingDecision` rows linked to transcript segments, and deduplicate proposed commitments against existing tasks over a 30-day window.
+- **`Publish Meeting Note to Shared`**: Explicitly publish an owner's `Scope = 'Private'` meeting note into a new `Scope = 'Shared'` note visible to all meeting attendees (organizer or meetings administrator only), leaving the private source note untouched.
 - **`Accept Meeting Commitments`**: Idempotently turn user-confirmed proposals from a meeting note into `ACTION_ITEM` tasks (or link duplicate-matched proposals to existing tasks via `LinkExistingMatches` so nothing is duplicated).
-- **`Get Meeting Notes`**: Read a meeting's saved notes, extracted decisions, agenda outcomes, and linked tasks (strictly respecting 1:1 private meeting visibility).
+- **`Get Meeting Notes`**: Read a meeting's saved notes, structured decisions, agenda outcomes, and linked tasks (strictly respecting 1:1 private meeting visibility and private note ownership).
 
 ## 2. Meeting Preparation & Live Calendar Re-check
 
@@ -22,9 +23,9 @@ Use this skill whenever the user asks about upcoming meetings, meeting preparati
 
 1. Call **`Process Meeting Transcript`** (leaving `AutoCreateCommitments` as `false` unless the user has explicitly authorized automatic creation).
 2. Branch on the returned `Status`:
-   - **`TRANSCRIPT_NOT_READY`**: The recording/transcript is not available yet — do not bother the user; let the post-meeting wake retry (up to 24 hours).
-   - **`NO_SOURCE`**: No transcript file is attached and no transcript source is configured for this meeting — ask the user if they want to paste or upload a transcript.
-   - **`PROCESSED`**: Review `Summary`, `Decisions`, `MatchedExistingTasks` (30-day deduplication hits), and `ProposedNewCommitments`.
+   - **`TRANSCRIPT_NOT_READY`**: The recording/transcript is not available yet — do not bother the user; the `Meeting Ended & Transcript Poll` scheduled job retries automatically with a bounded cap (up to 6 checks across 24 hours) and notifies the organizer once if cloud recording/transcription was not enabled.
+   - **`NO_SOURCE`**: No transcript file is attached and no transcript source is configured for this meeting (or it was hosted in an external tenant) — ask the user if they want to paste or upload a transcript.
+   - **`PROCESSED`**: Review `Summary`, `Decisions` (persisted as `MeetingDecision` rows), `MatchedExistingTasks` (30-day deduplication hits), and `ProposedNewCommitments`.
 3. **Confirm before creating tasks**: Present the summary, decisions, existing-task links, and proposed new commitments cleanly to the user.
    - Only after user confirmation, call **`Accept Meeting Commitments`** with `MeetingNoteID`, selected `ProposalIDs`, and `LinkExistingMatches` for commitments that already have a tracked task.
    - Never silently dump commitments onto other teammates' active task lists; propose them for review or route via peer Chief of Staff coordination.
