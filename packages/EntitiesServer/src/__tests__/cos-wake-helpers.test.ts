@@ -251,7 +251,7 @@ describe('Server CoS coalesced wake helpers', () => {
                 };
             }
             if (p.EntityName === 'MJ_BizApps_Tasks: Meetings') {
-                return { Success: true, Results: [{ Name: 'Weekly Sync', OrganizerPersonID: PERSON_ALICE, TranscriptFileID: null }] };
+                return { Success: true, Results: [{ Name: 'Weekly Sync', OrganizerPersonID: PERSON_ALICE }] };
             }
             if (p.EntityName === 'MJ: Users') return { Success: true, Results: [{ ID: USER_ALICE }] };
             return { Success: true, Results: [] };

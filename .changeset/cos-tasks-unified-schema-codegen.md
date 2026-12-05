@@ -1,7 +1,10 @@
 ---
-"@mj-biz-apps/tasks-entities": minor
-"@mj-biz-apps/tasks-server": minor
-"@mj-biz-apps/tasks-ng": minor
+"@mj-biz-apps/tasks-entities": major
+"@mj-biz-apps/tasks-core": major
+"@mj-biz-apps/tasks-server": major
+"@mj-biz-apps/tasks-actions": major
+"@mj-biz-apps/tasks-ng-widgets": major
+"@mj-biz-apps/tasks-ng": major
 ---
 
-Unified additive database schema migration (SQL Server + PostgreSQL) and generated entity/GraphQL/form classes for Chief of Staff meetings, transcripts, and decisions (`Meeting` transcript retry + `NotetakerSessionID`, `MeetingNote` private/shared scope & publish provenance, new `MeetingDecision` and `MeetingTranscript` tables).
+Breaking (6.x): Move meeting transcript storage, source drivers, and transcript parsing onto MJ Core (`MJ: Transcripts`, `MJ: Transcription Runs`, `MJ: Transcript Segments`, `@memberjunction/core-actions`), drop `Meeting.TranscriptFileID` and legacy Tasks-local transcript source/parser classes (`TranscriptSourceBase`, `ZoomTranscriptSource`, `AttachedFileTranscriptSource`, `transcript-parsing.ts`), and add the slim `MeetingTranscript` join table, `MeetingDecision` table, `Meeting` retry/notetaker columns, and `MeetingNote` private/shared scope and publish provenance.

@@ -354,6 +354,12 @@ export const mjBizAppsTasksMeetingDecisionSchema = z.object({
         * * SQL Data Type: uniqueidentifier
         * * Related Entity/Foreign Key: MJ_BizApps_Tasks: Meeting Agenda Items (vwMeetingAgendaItems.ID)
         * * Description: Optional link to the specific agenda item this decision resolved.`),
+    TranscriptSegmentID: z.string().nullable().describe(`
+        * * Field Name: TranscriptSegmentID
+        * * Display Name: Transcript Segment ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Transcript Segments (vwTranscriptSegments.ID)
+        * * Description: Optional foreign key to the supporting MJ: Transcript Segments utterance (reference-only evidence citation governed by core transcript RLS).`),
     Title: z.string().describe(`
         * * Field Name: Title
         * * Display Name: Title
@@ -412,7 +418,7 @@ export const mjBizAppsTasksMeetingDecisionSchema = z.object({
         * * Field Name: PassageRef
         * * Display Name: Passage Ref
         * * SQL Data Type: nvarchar(500)
-        * * Description: Locator referencing the supporting transcript segment or timestamp range (for example t=00:14:22-00:15:08).`),
+        * * Description: Optional human-readable timestamp locator referencing the supporting transcript range (for example t=00:14:22-00:15:08).`),
     __mj_CreatedAt: z.date().describe(`
         * * Field Name: __mj_CreatedAt
         * * Display Name: Created At
@@ -431,6 +437,10 @@ export const mjBizAppsTasksMeetingDecisionSchema = z.object({
         * * Field Name: AgendaItem
         * * Display Name: Agenda Item
         * * SQL Data Type: nvarchar(500)`),
+    TranscriptSegment: z.string().nullable().describe(`
+        * * Field Name: TranscriptSegment
+        * * Display Name: Transcript Segment
+        * * SQL Data Type: nvarchar(200)`),
     OwnerPerson: z.string().nullable().describe(`
         * * Field Name: OwnerPerson
         * * Display Name: Owner Person
@@ -499,7 +509,7 @@ export const mjBizAppsTasksMeetingLinkSchema = z.object({
         * * Field Name: Series
         * * Display Name: Series
         * * SQL Data Type: nvarchar(255)`),
-    Entity: z.string().describe(`
+    Entity: z.string().nullable().describe(`
         * * Field Name: Entity
         * * Display Name: Entity
         * * SQL Data Type: nvarchar(255)`),
@@ -619,11 +629,12 @@ export const mjBizAppsTasksMeetingNoteSchema = z.object({
         * * SQL Data Type: uniqueidentifier
         * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
         * * Description: MJ: Users ID of the attendee who owns this private meeting note (or drafted it prior to publication).`),
-    TranscriptSourceCode: z.string().nullable().describe(`
-        * * Field Name: TranscriptSourceCode
-        * * Display Name: Transcript Source Code
-        * * SQL Data Type: nvarchar(50)
-        * * Description: Stable code of the TranscriptSourceBase plug-in that supplied the source transcript (for example TEAMS, ZOOM, GOOGLE_MEET, MJ_NOTETAKER, FILE, or PASTED).`),
+    TranscriptID: z.string().nullable().describe(`
+        * * Field Name: TranscriptID
+        * * Display Name: Transcript ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Transcripts (vwTranscripts.ID)
+        * * Description: Optional foreign key to the MJ: Transcripts record from which this meeting note was drafted.`),
     PublishedAt: z.date().nullable().describe(`
         * * Field Name: PublishedAt
         * * Display Name: Published At
@@ -659,6 +670,10 @@ export const mjBizAppsTasksMeetingNoteSchema = z.object({
         * * Field Name: OwnerUser
         * * Display Name: Owner User
         * * SQL Data Type: nvarchar(100)`),
+    Transcript: z.string().nullable().describe(`
+        * * Field Name: Transcript
+        * * Display Name: Transcript
+        * * SQL Data Type: nvarchar(255)`),
     PublishedByUser: z.string().nullable().describe(`
         * * Field Name: PublishedByUser
         * * Display Name: Published By User
@@ -893,90 +908,37 @@ export const mjBizAppsTasksMeetingTranscriptSchema = z.object({
         * * Display Name: Meeting ID
         * * SQL Data Type: uniqueidentifier
         * * Related Entity/Foreign Key: MJ_BizApps_Tasks: Meetings (vwMeetings.ID)
-        * * Description: The meeting this transcript belongs to.`),
-    SourceCode: z.string().describe(`
-        * * Field Name: SourceCode
-        * * Display Name: Source Code
-        * * SQL Data Type: nvarchar(50)
-        * * Description: Stable code identifying the transcript source plug-in (TEAMS, ZOOM, GOOGLE_MEET, MJ_NOTETAKER, FILE, or PASTED).`),
-    ExternalTranscriptID: z.string().nullable().describe(`
-        * * Field Name: ExternalTranscriptID
-        * * Display Name: External Transcript ID
-        * * SQL Data Type: nvarchar(255)
-        * * Description: Provider-assigned external identifier for idempotent transcript ingestion and deduplication.`),
-    FileID: z.string().nullable().describe(`
-        * * Field Name: FileID
-        * * Display Name: File ID
+        * * Description: The BizApps Tasks Meeting linked to the core transcript.`),
+    TranscriptID: z.string().describe(`
+        * * Field Name: TranscriptID
+        * * Display Name: Transcript ID
         * * SQL Data Type: uniqueidentifier
-        * * Related Entity/Foreign Key: MJ: Files (vwFiles.ID)
-        * * Description: Optional MJ: Files record storing the raw transcript artifact (VTT, SRT, or plain text).`),
+        * * Related Entity/Foreign Key: MJ: Transcripts (vwTranscripts.ID)
+        * * Description: Foreign key to the normalized MJ: Transcripts header holding runs, segments, ownership, and visibility.`),
     NotetakerSessionID: z.string().nullable().describe(`
         * * Field Name: NotetakerSessionID
         * * Display Name: Notetaker Session ID
         * * SQL Data Type: uniqueidentifier
-        * * Description: Optional soft reference to the MJ: Notetaker Sessions record that produced this transcript.`),
-    OwnerUserID: z.string().nullable().describe(`
-        * * Field Name: OwnerUserID
-        * * Display Name: Owner User ID
+        * * Related Entity/Foreign Key: MJ: Notetaker Sessions (vwNotetakerSessions.ID)
+        * * Description: Optional foreign key to the MJ: Notetaker Sessions record that produced this transcript.`),
+    IsPrimary: z.boolean().describe(`
+        * * Field Name: IsPrimary
+        * * Display Name: Is Primary
+        * * SQL Data Type: bit
+        * * Default Value: 0
+        * * Description: When 1, designates this linked transcript as the primary transcript for the meeting.`),
+    LinkedByUserID: z.string().nullable().describe(`
+        * * Field Name: LinkedByUserID
+        * * Display Name: Linked By User ID
         * * SQL Data Type: uniqueidentifier
         * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
-        * * Description: MJ: Users ID of the attendee who fetched or captured this transcript.`),
-    Scope: z.union([z.literal('Private'), z.literal('Shared')]).describe(`
-        * * Field Name: Scope
-        * * Display Name: Scope
-        * * SQL Data Type: nvarchar(20)
-        * * Default Value: Private
-    * * Value List Type: List
-    * * Possible Values 
-    *   * Private
-    *   * Shared
-        * * Description: Visibility scope of this transcript: Private (default, owned by OwnerUserID) or Shared (visible to meeting attendees).`),
-    LanguageCode: z.string().nullable().describe(`
-        * * Field Name: LanguageCode
-        * * Display Name: Language Code
-        * * SQL Data Type: nvarchar(20)
-        * * Description: BCP-47 language code of the transcript content (for example en-US).`),
-    FullText: z.string().nullable().describe(`
-        * * Field Name: FullText
-        * * Display Name: Full Text
-        * * SQL Data Type: nvarchar(MAX)
-        * * Description: Normalized plain-text transcript used for chunked summarization and scoped full-text/vector search.`),
-    SegmentsJSON: z.string().nullable().describe(`
-        * * Field Name: SegmentsJSON
-        * * Display Name: Segments JSON
-        * * SQL Data Type: nvarchar(MAX)
-        * * Description: JSON array of speaker-attributed timestamped transcript segments.`),
-    CharacterCount: z.number().nullable().describe(`
-        * * Field Name: CharacterCount
-        * * Display Name: Character Count
-        * * SQL Data Type: int
-        * * Description: Total character length of FullText for chunking budget and diagnostics.`),
-    ChunkCount: z.number().nullable().describe(`
-        * * Field Name: ChunkCount
-        * * Display Name: Chunk Count
-        * * SQL Data Type: int
-        * * Description: Number of processing chunks produced when summarizing a long transcript.`),
-    CapturedAt: z.date().nullable().describe(`
-        * * Field Name: CapturedAt
-        * * Display Name: Captured At
+        * * Description: Optional MJ: Users ID of the user who linked this core transcript to the meeting.`),
+    LinkedAt: z.date().describe(`
+        * * Field Name: LinkedAt
+        * * Display Name: Linked At
         * * SQL Data Type: datetimeoffset
-        * * Description: UTC timestamp when the transcript was captured or ingested.`),
-    Status: z.union([z.literal('Failed'), z.literal('Pending'), z.literal('Ready')]).describe(`
-        * * Field Name: Status
-        * * Display Name: Status
-        * * SQL Data Type: nvarchar(20)
-        * * Default Value: Pending
-    * * Value List Type: List
-    * * Possible Values 
-    *   * Failed
-    *   * Pending
-    *   * Ready
-        * * Description: Ingestion status of this transcript record: Pending, Ready, or Failed.`),
-    ErrorMessage: z.string().nullable().describe(`
-        * * Field Name: ErrorMessage
-        * * Display Name: Error Message
-        * * SQL Data Type: nvarchar(MAX)
-        * * Description: Diagnostic error message when transcript ingestion or normalization fails.`),
+        * * Default Value: sysdatetimeoffset()
+        * * Description: UTC timestamp when this core transcript was linked to the meeting.`),
     __mj_CreatedAt: z.date().describe(`
         * * Field Name: __mj_CreatedAt
         * * Display Name: Created At
@@ -991,13 +953,17 @@ export const mjBizAppsTasksMeetingTranscriptSchema = z.object({
         * * Field Name: Meeting
         * * Display Name: Meeting
         * * SQL Data Type: nvarchar(255)`),
-    File: z.string().nullable().describe(`
-        * * Field Name: File
-        * * Display Name: File
-        * * SQL Data Type: nvarchar(500)`),
-    OwnerUser: z.string().nullable().describe(`
-        * * Field Name: OwnerUser
-        * * Display Name: Owner User
+    Transcript: z.string().nullable().describe(`
+        * * Field Name: Transcript
+        * * Display Name: Transcript
+        * * SQL Data Type: nvarchar(255)`),
+    NotetakerSession: z.string().nullable().describe(`
+        * * Field Name: NotetakerSession
+        * * Display Name: Notetaker Session
+        * * SQL Data Type: nvarchar(255)`),
+    LinkedByUser: z.string().nullable().describe(`
+        * * Field Name: LinkedByUser
+        * * Display Name: Linked By User
         * * SQL Data Type: nvarchar(100)`),
 });
 
@@ -1254,12 +1220,6 @@ export const mjBizAppsTasksMeetingSchema = z.object({
         * * Display Name: Video Recording URL
         * * SQL Data Type: nvarchar(1000)
         * * Description: Where the provider's recording can be watched.`),
-    TranscriptFileID: z.string().nullable().describe(`
-        * * Field Name: TranscriptFileID
-        * * Display Name: Transcript File ID
-        * * SQL Data Type: uniqueidentifier
-        * * Related Entity/Foreign Key: MJ: Files (vwFiles.ID)
-        * * Description: The MJ: Files record holding the transcript, uploaded by a person or saved there by the provider's driver. A transcript is a file in MemberJunction's storage, never a URL a user typed.`),
     CreatedByPersonID: z.string().nullable().describe(`
         * * Field Name: CreatedByPersonID
         * * Display Name: Created By Person ID
@@ -1315,7 +1275,8 @@ export const mjBizAppsTasksMeetingSchema = z.object({
         * * Field Name: NotetakerSessionID
         * * Display Name: Notetaker Session ID
         * * SQL Data Type: uniqueidentifier
-        * * Description: Optional soft reference to an MJ: Notetaker Sessions record capturing audio and transcript for this meeting.`),
+        * * Related Entity/Foreign Key: MJ: Notetaker Sessions (vwNotetakerSessions.ID)
+        * * Description: Optional foreign key to the MJ: Notetaker Sessions record capturing audio and transcript for this meeting.`),
     Type: z.string().nullable().describe(`
         * * Field Name: Type
         * * Display Name: Type
@@ -1332,14 +1293,14 @@ export const mjBizAppsTasksMeetingSchema = z.object({
         * * Field Name: OrganizerPerson
         * * Display Name: Organizer Person
         * * SQL Data Type: nvarchar(250)`),
-    TranscriptFile: z.string().nullable().describe(`
-        * * Field Name: TranscriptFile
-        * * Display Name: Transcript File
-        * * SQL Data Type: nvarchar(500)`),
     CreatedByPerson: z.string().nullable().describe(`
         * * Field Name: CreatedByPerson
         * * Display Name: Created By Person
         * * SQL Data Type: nvarchar(250)`),
+    NotetakerSession: z.string().nullable().describe(`
+        * * Field Name: NotetakerSession
+        * * Display Name: Notetaker Session
+        * * SQL Data Type: nvarchar(255)`),
 });
 
 export type mjBizAppsTasksMeetingEntityType = z.infer<typeof mjBizAppsTasksMeetingSchema>;
@@ -2842,11 +2803,11 @@ export const mjBizAppsTasksTaskTimerSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
-    Task: z.string().describe(`
+    Task: z.string().nullable().describe(`
         * * Field Name: Task
         * * Display Name: Task
         * * SQL Data Type: nvarchar(255)`),
-    Person: z.string().describe(`
+    Person: z.string().nullable().describe(`
         * * Field Name: Person
         * * Display Name: Person
         * * SQL Data Type: nvarchar(250)`),
@@ -3511,7 +3472,7 @@ export const mjBizAppsTasksTimeApproverSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
-    ApproverPerson: z.string().describe(`
+    ApproverPerson: z.string().nullable().describe(`
         * * Field Name: ApproverPerson
         * * Display Name: Approver Person
         * * SQL Data Type: nvarchar(250)`),
@@ -4057,7 +4018,7 @@ export const mjBizAppsTasksWorkReportSchema = z.object({
         * * Field Name: Title
         * * Display Name: Title
         * * SQL Data Type: nvarchar(255)
-        * * Description: Optional concise headline for the report (e.g., Daily 15Five — 2026-11-09).`),
+        * * Description: Optional concise headline for the report (e.g., Daily Work Report — 2026-11-09).`),
     Body: z.string().describe(`
         * * Field Name: Body
         * * Display Name: Body

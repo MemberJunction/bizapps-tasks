@@ -1,11 +1,11 @@
 import { Metadata, RunView, type UserInfo } from '@memberjunction/core';
 import type { ActionResultSimple, RunActionParams } from '@memberjunction/actions-base';
 import { BaseAction } from '@memberjunction/actions';
+import { ExtractDecisionsFromText } from '@memberjunction/core-actions';
 import { TypedActionPolicyGuard } from '@memberjunction/ai-core-plus';
 import { EscapeSQLString, IsValidUUID, NormalizeUUID, RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import {
     COS_TASKS_INBOX_WORKSTREAM_KEY,
-    extractDecisionsFromText,
     markProposedTaskAccepted,
     MeetingNotesService,
     parseProposedTasks,
@@ -37,6 +37,7 @@ import {
     MEETING_AGENDA_ITEMS_ENTITY,
     MEETING_ATTENDEES_ENTITY,
     MEETING_NOTES_ENTITY,
+    MEETING_TRANSCRIPTS_ENTITY,
     MEETINGS_ENTITY,
     resolveCallerPerson,
     resolveUserIDForPersonRecord,
@@ -65,7 +66,6 @@ interface RawMeetingRow {
     OrganizerPersonID: string;
     OrganizerPerson?: string | null;
     Visibility: mjBizAppsTasksMeetingEntity['Visibility'];
-    TranscriptFileID?: string | null;
     Type?: string | null;
 }
 
@@ -345,7 +345,6 @@ export class GetMyUpcomingMeetingsAction extends BaseAction {
                         'OrganizerPersonID',
                         'OrganizerPerson',
                         'Visibility',
-                        'TranscriptFileID',
                         'Type',
                     ],
                     OrderBy: 'StartsAt ASC',
@@ -365,10 +364,11 @@ export class GetMyUpcomingMeetingsAction extends BaseAction {
             const agendaCountByMeeting = new Map<string, number>();
             const attendeeCountByMeeting = new Map<string, number>();
             const notesCountByMeeting = new Map<string, number>();
+            const meetingsWithTranscript = new Set<string>();
 
             if (meetingIDs.length > 0) {
                 const inList = meetingIDs.map((id) => `'${EscapeSQLString(id)}'`).join(', ');
-                const [agendaRes, attCountRes, notesRes] = await Promise.all([
+                const [agendaRes, attCountRes, notesRes, transcriptLinksRes] = await Promise.all([
                     rv.RunView<{ MeetingID: string }>(
                         { EntityName: MEETING_AGENDA_ITEMS_ENTITY, ExtraFilter: `MeetingID IN (${inList})`, Fields: ['MeetingID'], ResultType: 'simple' },
                         user,
@@ -379,6 +379,10 @@ export class GetMyUpcomingMeetingsAction extends BaseAction {
                     ),
                     rv.RunView<{ MeetingID: string }>(
                         { EntityName: MEETING_NOTES_ENTITY, ExtraFilter: `MeetingID IN (${inList})`, Fields: ['MeetingID'], ResultType: 'simple' },
+                        user,
+                    ),
+                    rv.RunView<{ MeetingID: string }>(
+                        { EntityName: MEETING_TRANSCRIPTS_ENTITY, ExtraFilter: `MeetingID IN (${inList})`, Fields: ['MeetingID'], ResultType: 'simple' },
                         user,
                     ),
                 ]);
@@ -394,6 +398,9 @@ export class GetMyUpcomingMeetingsAction extends BaseAction {
                 for (const r of notesRes.Success ? (notesRes.Results ?? []) : []) {
                     const k = NormalizeUUID(r.MeetingID);
                     notesCountByMeeting.set(k, (notesCountByMeeting.get(k) ?? 0) + 1);
+                }
+                for (const r of transcriptLinksRes.Success ? (transcriptLinksRes.Results ?? []) : []) {
+                    meetingsWithTranscript.add(NormalizeUUID(r.MeetingID));
                 }
             }
 
@@ -418,7 +425,7 @@ export class GetMyUpcomingMeetingsAction extends BaseAction {
                     AgendaItemCount: agendaCount,
                     HasAgenda: agendaCount > 0,
                     HasNotes: notesCount > 0,
-                    HasTranscript: Boolean(m.TranscriptFileID),
+                    HasTranscript: meetingsWithTranscript.has(k),
                     DeepLink: buildMeetingDeepLink(m.ID),
                 };
             });
@@ -751,6 +758,7 @@ export class ProcessMeetingTranscriptAction extends BaseAction {
 
         try {
             const transcriptText = getStringParam(params, 'TranscriptText');
+            const fileID = getStringParam(params, 'FileID');
             const sourceDriver = getStringParam(params, 'SourceDriver');
             const windowDays =
                 getNumberParam(params, 'WindowDays') ??
@@ -761,6 +769,7 @@ export class ProcessMeetingTranscriptAction extends BaseAction {
                 {
                     MeetingID: meetingID,
                     TranscriptText: transcriptText,
+                    FileID: fileID,
                     SourceDriver: sourceDriver,
                     WindowDays: windowDays,
                 },
@@ -1022,12 +1031,12 @@ export class GetMeetingNotesAction extends BaseAction {
             const rv = new RunView();
             const escapedMeetingID = EscapeSQLString(meetingID);
 
-            const [meetingRes, notesRes, agendaRes] = await Promise.all([
+            const [meetingRes, notesRes, agendaRes, transcriptRes] = await Promise.all([
                 rv.RunView<RawMeetingRow>(
                     {
                         EntityName: MEETINGS_ENTITY,
                         ExtraFilter: `ID = '${escapedMeetingID}'`,
-                        Fields: ['ID', 'Name', 'Status', 'StartsAt', 'EndsAt', 'OrganizerPerson', 'Visibility', 'TranscriptFileID'],
+                        Fields: ['ID', 'Name', 'Status', 'StartsAt', 'EndsAt', 'OrganizerPerson', 'Visibility'],
                         MaxRows: limits.ResourceGuards.DefaultLookupSingleRow,
                         ResultType: 'simple',
                     },
@@ -1051,6 +1060,16 @@ export class GetMeetingNotesAction extends BaseAction {
                         Fields: ['ID', 'Sequence', 'Name', 'Status', 'Outcome'],
                         OrderBy: 'Sequence ASC',
                         MaxRows: limits.ResourceGuards.StandardBatchMaxRows,
+                        ResultType: 'simple',
+                    },
+                    user,
+                ),
+                rv.RunView<{ ID: string }>(
+                    {
+                        EntityName: MEETING_TRANSCRIPTS_ENTITY,
+                        ExtraFilter: `MeetingID = '${escapedMeetingID}'`,
+                        Fields: ['ID'],
+                        MaxRows: limits.ResourceGuards.DefaultLookupSingleRow,
                         ResultType: 'simple',
                     },
                     user,
@@ -1107,7 +1126,7 @@ export class GetMeetingNotesAction extends BaseAction {
                 if (n.Kind === 'Decision' && n.Body.trim()) {
                     decisions.push(n.Body.trim());
                 } else {
-                    decisions.push(...extractDecisionsFromText(n.Body));
+                    decisions.push(...ExtractDecisionsFromText(n.Body));
                 }
             }
             for (const item of agenda) {
@@ -1147,7 +1166,7 @@ export class GetMeetingNotesAction extends BaseAction {
                         StartsAt: toIsoOrNull(meeting.StartsAt),
                         EndsAt: toIsoOrNull(meeting.EndsAt),
                         Organizer: meeting.OrganizerPerson ?? null,
-                        HasTranscript: Boolean(meeting.TranscriptFileID),
+                        HasTranscript: transcriptRes.Success && (transcriptRes.Results?.length ?? 0) > 0,
                         DeepLink: buildMeetingDeepLink(meeting.ID),
                     },
                     meetingGuard.DeniedFieldPatterns,
@@ -1281,7 +1300,6 @@ export class GetMyMeetingsBriefingAction extends BaseAction {
                         'OrganizerPersonID',
                         'OrganizerPerson',
                         'Visibility',
-                        'TranscriptFileID',
                         'Type',
                     ],
                     OrderBy: 'StartsAt ASC',
@@ -1303,10 +1321,11 @@ export class GetMyMeetingsBriefingAction extends BaseAction {
             const agendaCountByMeeting = new Map<string, number>();
             const attendeeCountByMeeting = new Map<string, number>();
             const notesByMeeting = new Map<string, RawMeetingNoteRow[]>();
+            const meetingsWithTranscript = new Set<string>();
 
             if (allMeetingIDs.length > 0) {
                 const inList = allMeetingIDs.map((id) => `'${EscapeSQLString(id)}'`).join(', ');
-                const [agendaRes, attCountRes, notesRes] = await Promise.all([
+                const [agendaRes, attCountRes, notesRes, transcriptLinksRes] = await Promise.all([
                     rv.RunView<{ MeetingID: string }>(
                         {
                             EntityName: MEETING_AGENDA_ITEMS_ENTITY,
@@ -1334,6 +1353,15 @@ export class GetMyMeetingsBriefingAction extends BaseAction {
                         },
                         user,
                     ),
+                    rv.RunView<{ MeetingID: string }>(
+                        {
+                            EntityName: MEETING_TRANSCRIPTS_ENTITY,
+                            ExtraFilter: `MeetingID IN (${inList})`,
+                            Fields: ['MeetingID'],
+                            ResultType: 'simple',
+                        },
+                        user,
+                    ),
                 ]);
 
                 for (const r of agendaRes.Success ? (agendaRes.Results ?? []) : []) {
@@ -1349,6 +1377,9 @@ export class GetMyMeetingsBriefingAction extends BaseAction {
                     const list = notesByMeeting.get(k) ?? [];
                     list.push(n);
                     notesByMeeting.set(k, list);
+                }
+                for (const r of transcriptLinksRes.Success ? (transcriptLinksRes.Results ?? []) : []) {
+                    meetingsWithTranscript.add(NormalizeUUID(r.MeetingID));
                 }
             }
 
@@ -1385,7 +1416,7 @@ export class GetMyMeetingsBriefingAction extends BaseAction {
                         AgendaItemCount: agendaCount,
                         HasAgenda: agendaCount > 0,
                         HasNotes: meetingNotes.length > 0,
-                        HasTranscript: Boolean(m.TranscriptFileID),
+                        HasTranscript: meetingsWithTranscript.has(normID),
                         DeepLink: buildMeetingDeepLink(m.ID),
                     });
                 } else {
@@ -1421,7 +1452,7 @@ export class GetMyMeetingsBriefingAction extends BaseAction {
                             EndsAt: toIsoOrNull(m.EndsAt),
                             Organizer: m.OrganizerPerson ?? null,
                             Visibility: m.Visibility,
-                            HasTranscript: Boolean(m.TranscriptFileID),
+                            HasTranscript: meetingsWithTranscript.has(normID),
                             NeedsTranscriptProcessing: needsTranscriptProcessing,
                             NeedsCommitmentAcceptance: needsCommitmentAcceptance,
                             PendingCommitmentsCount: pendingCommitmentsCount,

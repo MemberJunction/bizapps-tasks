@@ -200,15 +200,6 @@
         <mj-form-field 
             [Record]="record"
             [ShowLabel]="true"
-            FieldName="TranscriptFileID"
-            Type="textbox"
-            [EditMode]="EditMode"
-            [FormContext]="formContext"
-            LinkType="Record"
-        ></mj-form-field>
-        <mj-form-field 
-            [Record]="record"
-            [ShowLabel]="true"
             FieldName="CreatedByPersonID"
             Type="textbox"
             [EditMode]="EditMode"
@@ -278,6 +269,7 @@
             Type="textbox"
             [EditMode]="EditMode"
             [FormContext]="formContext"
+            LinkType="Record"
         ></mj-form-field>
 
     </mj-collapsible-panel>
@@ -413,31 +405,6 @@
         }
     </mj-collapsible-panel>
 
-    <!-- Meeting Transcripts Section -->
-    <mj-collapsible-panel
-        SectionKey="mJBizAppsTasksMeetingTranscripts"
-        SectionName="Meeting Transcripts"
-        Icon="fa-solid fa-table"
-        Variant="related-entity"
-        [Form]="this"
-        [FormContext]="formContext"
-        [BadgeCount]="GetSectionRowCount('mJBizAppsTasksMeetingTranscripts')"
-        [DefaultExpanded]="false">
-        @if (record.IsSaved) {
-        <div>
-            <mj-explorer-entity-data-grid
-                [Params]="BuildRelationshipViewParamsByEntityName('MJ_BizApps_Tasks: Meeting Transcripts','MeetingID')"
-                [NewRecordValues]="NewRecordValues('MJ_BizApps_Tasks: Meeting Transcripts','MeetingID')"
-                [AllowLoad]="IsSectionExpanded('mJBizAppsTasksMeetingTranscripts')"
-                [ShowToolbar]="true"
-                (Navigate)="OnFormNavigate($event)"
-                (AfterDataLoad)="SetSectionRowCount('mJBizAppsTasksMeetingTranscripts', $event.totalRowCount)"
-                >
-            </mj-explorer-entity-data-grid>
-        </div>
-        }
-    </mj-collapsible-panel>
-
     <!-- Meeting Decisions Section -->
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksMeetingDecisions"
@@ -457,6 +424,31 @@
                 [ShowToolbar]="true"
                 (Navigate)="OnFormNavigate($event)"
                 (AfterDataLoad)="SetSectionRowCount('mJBizAppsTasksMeetingDecisions', $event.totalRowCount)"
+                >
+            </mj-explorer-entity-data-grid>
+        </div>
+        }
+    </mj-collapsible-panel>
+
+    <!-- Meeting Transcripts Section -->
+    <mj-collapsible-panel
+        SectionKey="mJBizAppsTasksMeetingTranscripts"
+        SectionName="Meeting Transcripts"
+        Icon="fa-solid fa-table"
+        Variant="related-entity"
+        [Form]="this"
+        [FormContext]="formContext"
+        [BadgeCount]="GetSectionRowCount('mJBizAppsTasksMeetingTranscripts')"
+        [DefaultExpanded]="false">
+        @if (record.IsSaved) {
+        <div>
+            <mj-explorer-entity-data-grid
+                [Params]="BuildRelationshipViewParamsByEntityName('MJ_BizApps_Tasks: Meeting Transcripts','MeetingID')"
+                [NewRecordValues]="NewRecordValues('MJ_BizApps_Tasks: Meeting Transcripts','MeetingID')"
+                [AllowLoad]="IsSectionExpanded('mJBizAppsTasksMeetingTranscripts')"
+                [ShowToolbar]="true"
+                (Navigate)="OnFormNavigate($event)"
+                (AfterDataLoad)="SetSectionRowCount('mJBizAppsTasksMeetingTranscripts', $event.totalRowCount)"
                 >
             </mj-explorer-entity-data-grid>
         </div>

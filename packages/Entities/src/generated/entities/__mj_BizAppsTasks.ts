@@ -826,7 +826,7 @@ export class mjBizAppsTasksMeetingAttendeeEntity extends BaseEntity<mjBizAppsTas
  * * Schema: __mj_BizAppsTasks
  * * Base Table: MeetingDecision
  * * Base View: vwMeetingDecisions
- * * @description A structured decision captured in a meeting, extracted from a transcript or authored manually, with ownership, visibility scope, lifecycle status, and transcript passage citation.
+ * * @description A structured decision captured in a meeting, extracted from a transcript or authored manually, with ownership, visibility scope, lifecycle status, and reference-only citation to MJ: Transcript Segments.
  * * Primary Key: ID
  * @extends {BaseEntity}
  * @class
@@ -905,6 +905,20 @@ export class mjBizAppsTasksMeetingDecisionEntity extends BaseEntity<mjBizAppsTas
     }
     set AgendaItemID(value: string | null) {
         this.Set('AgendaItemID', value);
+    }
+
+    /**
+    * * Field Name: TranscriptSegmentID
+    * * Display Name: Transcript Segment ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Transcript Segments (vwTranscriptSegments.ID)
+    * * Description: Optional foreign key to the supporting MJ: Transcript Segments utterance (reference-only evidence citation governed by core transcript RLS).
+    */
+    get TranscriptSegmentID(): string | null {
+        return this.Get('TranscriptSegmentID');
+    }
+    set TranscriptSegmentID(value: string | null) {
+        this.Set('TranscriptSegmentID', value);
     }
 
     /**
@@ -1029,7 +1043,7 @@ export class mjBizAppsTasksMeetingDecisionEntity extends BaseEntity<mjBizAppsTas
     * * Field Name: PassageRef
     * * Display Name: Passage Ref
     * * SQL Data Type: nvarchar(500)
-    * * Description: Locator referencing the supporting transcript segment or timestamp range (for example t=00:14:22-00:15:08).
+    * * Description: Optional human-readable timestamp locator referencing the supporting transcript range (for example t=00:14:22-00:15:08).
     */
     get PassageRef(): string | null {
         return this.Get('PassageRef');
@@ -1074,6 +1088,15 @@ export class mjBizAppsTasksMeetingDecisionEntity extends BaseEntity<mjBizAppsTas
     */
     get AgendaItem(): string | null {
         return this.Get('AgendaItem');
+    }
+
+    /**
+    * * Field Name: TranscriptSegment
+    * * Display Name: Transcript Segment
+    * * SQL Data Type: nvarchar(200)
+    */
+    get TranscriptSegment(): string | null {
+        return this.Get('TranscriptSegment');
     }
 
     /**
@@ -1251,7 +1274,7 @@ export class mjBizAppsTasksMeetingLinkEntity extends BaseEntity<mjBizAppsTasksMe
     * * Display Name: Entity
     * * SQL Data Type: nvarchar(255)
     */
-    get Entity(): string {
+    get Entity(): string | null {
         return this.Get('Entity');
     }
 }
@@ -1518,16 +1541,17 @@ export class mjBizAppsTasksMeetingNoteEntity extends BaseEntity<mjBizAppsTasksMe
     }
 
     /**
-    * * Field Name: TranscriptSourceCode
-    * * Display Name: Transcript Source Code
-    * * SQL Data Type: nvarchar(50)
-    * * Description: Stable code of the TranscriptSourceBase plug-in that supplied the source transcript (for example TEAMS, ZOOM, GOOGLE_MEET, MJ_NOTETAKER, FILE, or PASTED).
+    * * Field Name: TranscriptID
+    * * Display Name: Transcript ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Transcripts (vwTranscripts.ID)
+    * * Description: Optional foreign key to the MJ: Transcripts record from which this meeting note was drafted.
     */
-    get TranscriptSourceCode(): string | null {
-        return this.Get('TranscriptSourceCode');
+    get TranscriptID(): string | null {
+        return this.Get('TranscriptID');
     }
-    set TranscriptSourceCode(value: string | null) {
-        this.Set('TranscriptSourceCode', value);
+    set TranscriptID(value: string | null) {
+        this.Set('TranscriptID', value);
     }
 
     /**
@@ -1609,6 +1633,15 @@ export class mjBizAppsTasksMeetingNoteEntity extends BaseEntity<mjBizAppsTasksMe
     */
     get OwnerUser(): string | null {
         return this.Get('OwnerUser');
+    }
+
+    /**
+    * * Field Name: Transcript
+    * * Display Name: Transcript
+    * * SQL Data Type: nvarchar(255)
+    */
+    get Transcript(): string | null {
+        return this.Get('Transcript');
     }
 
     /**
@@ -2125,7 +2158,7 @@ export class mjBizAppsTasksMeetingSeriesAttendeeEntity extends BaseEntity<mjBizA
  * * Schema: __mj_BizAppsTasks
  * * Base Table: MeetingTranscript
  * * Base View: vwMeetingTranscripts
- * * @description A captured transcript for a meeting from any TranscriptSourceBase plug-in (Microsoft Teams, Zoom, Google Meet, MJ Notetaker, attached file, or pasted text), supporting chunked processing and RLS-scoped search.
+ * * @description Slim join table linking a BizApps Tasks Meeting to a normalized MJ: Transcripts record (and optional MJ: Notetaker Sessions capture). Transcript text, segments, language, and Native DB RLS live strictly in MJ Core.
  * * Primary Key: ID
  * @extends {BaseEntity}
  * @class
@@ -2169,7 +2202,7 @@ export class mjBizAppsTasksMeetingTranscriptEntity extends BaseEntity<mjBizAppsT
     * * Display Name: Meeting ID
     * * SQL Data Type: uniqueidentifier
     * * Related Entity/Foreign Key: MJ_BizApps_Tasks: Meetings (vwMeetings.ID)
-    * * Description: The meeting this transcript belongs to.
+    * * Description: The BizApps Tasks Meeting linked to the core transcript.
     */
     get MeetingID(): string {
         return this.Get('MeetingID');
@@ -2179,50 +2212,25 @@ export class mjBizAppsTasksMeetingTranscriptEntity extends BaseEntity<mjBizAppsT
     }
 
     /**
-    * * Field Name: SourceCode
-    * * Display Name: Source Code
-    * * SQL Data Type: nvarchar(50)
-    * * Description: Stable code identifying the transcript source plug-in (TEAMS, ZOOM, GOOGLE_MEET, MJ_NOTETAKER, FILE, or PASTED).
-    */
-    get SourceCode(): string {
-        return this.Get('SourceCode');
-    }
-    set SourceCode(value: string) {
-        this.Set('SourceCode', value);
-    }
-
-    /**
-    * * Field Name: ExternalTranscriptID
-    * * Display Name: External Transcript ID
-    * * SQL Data Type: nvarchar(255)
-    * * Description: Provider-assigned external identifier for idempotent transcript ingestion and deduplication.
-    */
-    get ExternalTranscriptID(): string | null {
-        return this.Get('ExternalTranscriptID');
-    }
-    set ExternalTranscriptID(value: string | null) {
-        this.Set('ExternalTranscriptID', value);
-    }
-
-    /**
-    * * Field Name: FileID
-    * * Display Name: File ID
+    * * Field Name: TranscriptID
+    * * Display Name: Transcript ID
     * * SQL Data Type: uniqueidentifier
-    * * Related Entity/Foreign Key: MJ: Files (vwFiles.ID)
-    * * Description: Optional MJ: Files record storing the raw transcript artifact (VTT, SRT, or plain text).
+    * * Related Entity/Foreign Key: MJ: Transcripts (vwTranscripts.ID)
+    * * Description: Foreign key to the normalized MJ: Transcripts header holding runs, segments, ownership, and visibility.
     */
-    get FileID(): string | null {
-        return this.Get('FileID');
+    get TranscriptID(): string {
+        return this.Get('TranscriptID');
     }
-    set FileID(value: string | null) {
-        this.Set('FileID', value);
+    set TranscriptID(value: string) {
+        this.Set('TranscriptID', value);
     }
 
     /**
     * * Field Name: NotetakerSessionID
     * * Display Name: Notetaker Session ID
     * * SQL Data Type: uniqueidentifier
-    * * Description: Optional soft reference to the MJ: Notetaker Sessions record that produced this transcript.
+    * * Related Entity/Foreign Key: MJ: Notetaker Sessions (vwNotetakerSessions.ID)
+    * * Description: Optional foreign key to the MJ: Notetaker Sessions record that produced this transcript.
     */
     get NotetakerSessionID(): string | null {
         return this.Get('NotetakerSessionID');
@@ -2232,145 +2240,45 @@ export class mjBizAppsTasksMeetingTranscriptEntity extends BaseEntity<mjBizAppsT
     }
 
     /**
-    * * Field Name: OwnerUserID
-    * * Display Name: Owner User ID
+    * * Field Name: IsPrimary
+    * * Display Name: Is Primary
+    * * SQL Data Type: bit
+    * * Default Value: 0
+    * * Description: When 1, designates this linked transcript as the primary transcript for the meeting.
+    */
+    get IsPrimary(): boolean {
+        return this.Get('IsPrimary');
+    }
+    set IsPrimary(value: boolean) {
+        this.Set('IsPrimary', value);
+    }
+
+    /**
+    * * Field Name: LinkedByUserID
+    * * Display Name: Linked By User ID
     * * SQL Data Type: uniqueidentifier
     * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
-    * * Description: MJ: Users ID of the attendee who fetched or captured this transcript.
+    * * Description: Optional MJ: Users ID of the user who linked this core transcript to the meeting.
     */
-    get OwnerUserID(): string | null {
-        return this.Get('OwnerUserID');
+    get LinkedByUserID(): string | null {
+        return this.Get('LinkedByUserID');
     }
-    set OwnerUserID(value: string | null) {
-        this.Set('OwnerUserID', value);
+    set LinkedByUserID(value: string | null) {
+        this.Set('LinkedByUserID', value);
     }
 
     /**
-    * * Field Name: Scope
-    * * Display Name: Scope
-    * * SQL Data Type: nvarchar(20)
-    * * Default Value: Private
-    * * Value List Type: List
-    * * Possible Values 
-    *   * Private
-    *   * Shared
-    * * Description: Visibility scope of this transcript: Private (default, owned by OwnerUserID) or Shared (visible to meeting attendees).
-    */
-    get Scope(): 'Private' | 'Shared' {
-        return this.Get('Scope');
-    }
-    set Scope(value: 'Private' | 'Shared') {
-        this.Set('Scope', value);
-    }
-
-    /**
-    * * Field Name: LanguageCode
-    * * Display Name: Language Code
-    * * SQL Data Type: nvarchar(20)
-    * * Description: BCP-47 language code of the transcript content (for example en-US).
-    */
-    get LanguageCode(): string | null {
-        return this.Get('LanguageCode');
-    }
-    set LanguageCode(value: string | null) {
-        this.Set('LanguageCode', value);
-    }
-
-    /**
-    * * Field Name: FullText
-    * * Display Name: Full Text
-    * * SQL Data Type: nvarchar(MAX)
-    * * Description: Normalized plain-text transcript used for chunked summarization and scoped full-text/vector search.
-    */
-    get FullText(): string | null {
-        return this.Get('FullText');
-    }
-    set FullText(value: string | null) {
-        this.Set('FullText', value);
-    }
-
-    /**
-    * * Field Name: SegmentsJSON
-    * * Display Name: Segments JSON
-    * * SQL Data Type: nvarchar(MAX)
-    * * Description: JSON array of speaker-attributed timestamped transcript segments.
-    */
-    get SegmentsJSON(): string | null {
-        return this.Get('SegmentsJSON');
-    }
-    set SegmentsJSON(value: string | null) {
-        this.Set('SegmentsJSON', value);
-    }
-
-    /**
-    * * Field Name: CharacterCount
-    * * Display Name: Character Count
-    * * SQL Data Type: int
-    * * Description: Total character length of FullText for chunking budget and diagnostics.
-    */
-    get CharacterCount(): number | null {
-        return this.Get('CharacterCount');
-    }
-    set CharacterCount(value: number | null) {
-        this.Set('CharacterCount', value);
-    }
-
-    /**
-    * * Field Name: ChunkCount
-    * * Display Name: Chunk Count
-    * * SQL Data Type: int
-    * * Description: Number of processing chunks produced when summarizing a long transcript.
-    */
-    get ChunkCount(): number | null {
-        return this.Get('ChunkCount');
-    }
-    set ChunkCount(value: number | null) {
-        this.Set('ChunkCount', value);
-    }
-
-    /**
-    * * Field Name: CapturedAt
-    * * Display Name: Captured At
+    * * Field Name: LinkedAt
+    * * Display Name: Linked At
     * * SQL Data Type: datetimeoffset
-    * * Description: UTC timestamp when the transcript was captured or ingested.
+    * * Default Value: sysdatetimeoffset()
+    * * Description: UTC timestamp when this core transcript was linked to the meeting.
     */
-    get CapturedAt(): Date | null {
-        return this.Get('CapturedAt');
+    get LinkedAt(): Date {
+        return this.Get('LinkedAt');
     }
-    set CapturedAt(value: Date | null) {
-        this.Set('CapturedAt', value);
-    }
-
-    /**
-    * * Field Name: Status
-    * * Display Name: Status
-    * * SQL Data Type: nvarchar(20)
-    * * Default Value: Pending
-    * * Value List Type: List
-    * * Possible Values 
-    *   * Failed
-    *   * Pending
-    *   * Ready
-    * * Description: Ingestion status of this transcript record: Pending, Ready, or Failed.
-    */
-    get Status(): 'Failed' | 'Pending' | 'Ready' {
-        return this.Get('Status');
-    }
-    set Status(value: 'Failed' | 'Pending' | 'Ready') {
-        this.Set('Status', value);
-    }
-
-    /**
-    * * Field Name: ErrorMessage
-    * * Display Name: Error Message
-    * * SQL Data Type: nvarchar(MAX)
-    * * Description: Diagnostic error message when transcript ingestion or normalization fails.
-    */
-    get ErrorMessage(): string | null {
-        return this.Get('ErrorMessage');
-    }
-    set ErrorMessage(value: string | null) {
-        this.Set('ErrorMessage', value);
+    set LinkedAt(value: Date) {
+        this.Set('LinkedAt', value);
     }
 
     /**
@@ -2403,21 +2311,30 @@ export class mjBizAppsTasksMeetingTranscriptEntity extends BaseEntity<mjBizAppsT
     }
 
     /**
-    * * Field Name: File
-    * * Display Name: File
-    * * SQL Data Type: nvarchar(500)
+    * * Field Name: Transcript
+    * * Display Name: Transcript
+    * * SQL Data Type: nvarchar(255)
     */
-    get File(): string | null {
-        return this.Get('File');
+    get Transcript(): string | null {
+        return this.Get('Transcript');
     }
 
     /**
-    * * Field Name: OwnerUser
-    * * Display Name: Owner User
+    * * Field Name: NotetakerSession
+    * * Display Name: Notetaker Session
+    * * SQL Data Type: nvarchar(255)
+    */
+    get NotetakerSession(): string | null {
+        return this.Get('NotetakerSession');
+    }
+
+    /**
+    * * Field Name: LinkedByUser
+    * * Display Name: Linked By User
     * * SQL Data Type: nvarchar(100)
     */
-    get OwnerUser(): string | null {
-        return this.Get('OwnerUser');
+    get LinkedByUser(): string | null {
+        return this.Get('LinkedByUser');
     }
 }
 
@@ -3032,20 +2949,6 @@ export class mjBizAppsTasksMeetingEntity extends BaseEntity<mjBizAppsTasksMeetin
     }
 
     /**
-    * * Field Name: TranscriptFileID
-    * * Display Name: Transcript File ID
-    * * SQL Data Type: uniqueidentifier
-    * * Related Entity/Foreign Key: MJ: Files (vwFiles.ID)
-    * * Description: The MJ: Files record holding the transcript, uploaded by a person or saved there by the provider's driver. A transcript is a file in MemberJunction's storage, never a URL a user typed.
-    */
-    get TranscriptFileID(): string | null {
-        return this.Get('TranscriptFileID');
-    }
-    set TranscriptFileID(value: string | null) {
-        this.Set('TranscriptFileID', value);
-    }
-
-    /**
     * * Field Name: CreatedByPersonID
     * * Display Name: Created By Person ID
     * * SQL Data Type: uniqueidentifier
@@ -3158,7 +3061,8 @@ export class mjBizAppsTasksMeetingEntity extends BaseEntity<mjBizAppsTasksMeetin
     * * Field Name: NotetakerSessionID
     * * Display Name: Notetaker Session ID
     * * SQL Data Type: uniqueidentifier
-    * * Description: Optional soft reference to an MJ: Notetaker Sessions record capturing audio and transcript for this meeting.
+    * * Related Entity/Foreign Key: MJ: Notetaker Sessions (vwNotetakerSessions.ID)
+    * * Description: Optional foreign key to the MJ: Notetaker Sessions record capturing audio and transcript for this meeting.
     */
     get NotetakerSessionID(): string | null {
         return this.Get('NotetakerSessionID');
@@ -3204,21 +3108,21 @@ export class mjBizAppsTasksMeetingEntity extends BaseEntity<mjBizAppsTasksMeetin
     }
 
     /**
-    * * Field Name: TranscriptFile
-    * * Display Name: Transcript File
-    * * SQL Data Type: nvarchar(500)
-    */
-    get TranscriptFile(): string | null {
-        return this.Get('TranscriptFile');
-    }
-
-    /**
     * * Field Name: CreatedByPerson
     * * Display Name: Created By Person
     * * SQL Data Type: nvarchar(250)
     */
     get CreatedByPerson(): string | null {
         return this.Get('CreatedByPerson');
+    }
+
+    /**
+    * * Field Name: NotetakerSession
+    * * Display Name: Notetaker Session
+    * * SQL Data Type: nvarchar(255)
+    */
+    get NotetakerSession(): string | null {
+        return this.Get('NotetakerSession');
     }
 }
 
@@ -7231,7 +7135,7 @@ export class mjBizAppsTasksTaskTimerEntity extends BaseEntity<mjBizAppsTasksTask
     * * Display Name: Task
     * * SQL Data Type: nvarchar(255)
     */
-    get Task(): string {
+    get Task(): string | null {
         return this.Get('Task');
     }
 
@@ -7240,7 +7144,7 @@ export class mjBizAppsTasksTaskTimerEntity extends BaseEntity<mjBizAppsTasksTask
     * * Display Name: Person
     * * SQL Data Type: nvarchar(250)
     */
-    get Person(): string {
+    get Person(): string | null {
         return this.Get('Person');
     }
 }
@@ -9177,7 +9081,7 @@ export class mjBizAppsTasksTimeApproverEntity extends BaseEntity<mjBizAppsTasksT
     * * Display Name: Approver Person
     * * SQL Data Type: nvarchar(250)
     */
-    get ApproverPerson(): string {
+    get ApproverPerson(): string | null {
         return this.Get('ApproverPerson');
     }
 
@@ -10628,7 +10532,7 @@ export class mjBizAppsTasksWorkReportItemEntity extends BaseEntity<mjBizAppsTask
  * * Schema: __mj_BizAppsTasks
  * * Base Table: WorkReport
  * * Base View: vwWorkReports
- * * @description Daily or periodic 15Five work reports summarizing what got done, what is next, blockers, and at-risk objectives for a person, drafted by their Chief of Staff and reviewed with supervisor feedback.
+ * * @description Daily or periodic work reports summarizing what got done, what is next, blockers, and at-risk objectives for a person, drafted by their Chief of Staff and reviewed with supervisor feedback.
  * * Primary Key: ID
  * @extends {BaseEntity}
  * @class
@@ -10762,7 +10666,7 @@ export class mjBizAppsTasksWorkReportEntity extends BaseEntity<mjBizAppsTasksWor
     * * Field Name: Title
     * * Display Name: Title
     * * SQL Data Type: nvarchar(255)
-    * * Description: Optional concise headline for the report (e.g., Daily 15Five — 2026-11-09).
+    * * Description: Optional concise headline for the report (e.g., Daily Work Report — 2026-11-09).
     */
     get Title(): string | null {
         return this.Get('Title');

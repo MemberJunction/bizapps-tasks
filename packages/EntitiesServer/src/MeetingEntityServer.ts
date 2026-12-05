@@ -128,7 +128,6 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
 
         const videoProviderIdBefore = isNew ? null : valueBefore(this, 'VideoProviderID');
         const videoMeetingIdBefore = isNew ? null : valueBefore(this, 'VideoMeetingID');
-        const transcriptFileBefore = isNew ? null : valueBefore(this, 'TranscriptFileID');
         const providerChanged =
             !isNew &&
             (videoProviderIdBefore ?? '').toLowerCase() !== (this.VideoProviderID ?? '').toLowerCase();
@@ -235,14 +234,10 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
 
         // Post-meeting transcript/follow-up Chief of Staff wake (coalesced per participant on `meetings-transcript`)
         const completedNow = this.Status === 'Completed' && before !== 'Completed';
-        const transcriptAttachedNow =
-            Boolean(this.TranscriptFileID) &&
-            (isNew || (transcriptFileBefore ?? '').toLowerCase() !== (this.TranscriptFileID ?? '').toLowerCase());
         const actingUser = this.ContextCurrentUser;
-        if ((completedNow || transcriptAttachedNow) && actingUser) {
+        if (completedNow && actingUser) {
             const meetingName = this.Name;
             const organizerPersonID = this.OrganizerPersonID;
-            const hasTranscriptFile = Boolean(this.TranscriptFileID);
             const provider = this.metadataProvider;
             const runViewProvider = this.RunViewProviderToUse;
             runAfterCommit(
@@ -253,8 +248,8 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
                         meetingID: meetingId,
                         meetingName,
                         organizerPersonID,
-                        eventType: transcriptAttachedNow ? 'MeetingTranscriptAttached' : 'MeetingCompleted',
-                        hasTranscriptFile,
+                        eventType: 'MeetingCompleted',
+                        hasTranscriptFile: false,
                         excludeActingUser: false,
                         actingUser,
                         provider,

@@ -22,8 +22,8 @@ export class mjBizAppsTasksMeetingFormComponent extends BaseFormComponent {
             { sectionKey: 'mJBizAppsTasksMeetingAttendees', sectionName: 'Meeting Attendees', isExpanded: false },
             { sectionKey: 'mJBizAppsTasksMeetingNotes', sectionName: 'Meeting Notes', isExpanded: false },
             { sectionKey: 'mJBizAppsTasksMeetingLinks', sectionName: 'Meeting Links', isExpanded: false },
-            { sectionKey: 'mJBizAppsTasksMeetingTranscripts', sectionName: 'Meeting Transcripts', isExpanded: false },
-            { sectionKey: 'mJBizAppsTasksMeetingDecisions', sectionName: 'Meeting Decisions', isExpanded: false }
+            { sectionKey: 'mJBizAppsTasksMeetingDecisions', sectionName: 'Meeting Decisions', isExpanded: false },
+            { sectionKey: 'mJBizAppsTasksMeetingTranscripts', sectionName: 'Meeting Transcripts', isExpanded: false }
         ]);
     }
 }

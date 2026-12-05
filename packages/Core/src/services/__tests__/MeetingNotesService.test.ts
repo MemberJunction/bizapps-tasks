@@ -5,6 +5,7 @@ import {
     MEETING_ATTENDEE_ENTITY,
     MEETING_ENTITY,
     MEETING_NOTE_ENTITY,
+    MEETING_TRANSCRIPT_ENTITY,
     MEETING_TYPE_ENTITY,
 } from '../../meetings/entity-names.js';
 import { PEOPLE_ENTITY } from '../../meetings/person-user.js';
@@ -340,31 +341,33 @@ describe('MeetingNotesService', () => {
         expect(recovered.proposal.taskId).toBe(recovered.task.ID);
     });
 
-    it('reads TranscriptFileID via GetFileContents and executes RunAIPrompt when no transcript string is passed', async () => {
+    it('reads primary linked core Transcript and executes RunAIPrompt when no transcript string is passed', async () => {
         const world = buildFakeWorld();
         const executeGqlCalls: Array<{ query: string; variables?: Record<string, unknown> }> = [];
-        const baseGetEntityObject = world.provider.GetEntityObject.bind(world.provider);
-        (world.provider as unknown as { GetEntityObject: typeof world.provider.GetEntityObject }).GetEntityObject = async (
-            entityName: string,
-            user?: UserInfo,
+        const baseRunView = (world.provider as unknown as { RunView: (p: { EntityName: string }) => Promise<{ Success: boolean; Results: unknown[] }> }).RunView;
+        (world.provider as unknown as { RunView: (p: { EntityName: string }) => Promise<{ Success: boolean; Results: unknown[] }> }).RunView = async (
+            params: { EntityName: string },
         ) => {
-            const obj = await baseGetEntityObject(entityName, user);
-            if (entityName === MEETING_ENTITY) {
-                (obj as unknown as Record<string, unknown>).TranscriptFileID = 'file-transcript-1';
+            if (params.EntityName === MEETING_TRANSCRIPT_ENTITY) {
+                return { Success: true, Results: [{ TranscriptID: 'tr-1', IsPrimary: true }] };
             }
-            return obj;
+            if (params.EntityName === 'MJ: Transcripts') {
+                return {
+                    Success: true,
+                    Results: [{ ID: 'tr-1', Title: 'Q4 Forecast', Status: 'Ready', ActiveTranscriptionRunID: 'run-1' }],
+                };
+            }
+            if (params.EntityName === 'MJ: Transcript Segments') {
+                return {
+                    Success: true,
+                    Results: [{ SpeakerLabel: 'Ivy', Text: 'Ivy and Jun reviewed the Q4 forecast.' }],
+                };
+            }
+            return baseRunView(params);
         };
         (world.provider as unknown as { ExecuteGQL: (query: string, variables?: Record<string, unknown>) => Promise<Record<string, unknown>> }).ExecuteGQL =
             async (query: string, variables?: Record<string, unknown>) => {
                 executeGqlCalls.push({ query, variables });
-                if (query.includes('GetFileContents')) {
-                    return {
-                        GetFileContents: {
-                            Success: true,
-                            Base64: Buffer.from('Ivy and Jun reviewed the Q4 forecast.').toString('base64'),
-                        },
-                    };
-                }
                 if (query.includes('RunAIPrompt')) {
                     return {
                         RunAIPrompt: {
@@ -392,7 +395,10 @@ describe('MeetingNotesService', () => {
         const note = await service.draftFromTranscript(MEETING_ID, null, USER);
         expect(note.Title).toBe('Q4 Forecast Notes');
         expect(note.AIPromptRunID).toBe('ai-run-777');
-        expect(executeGqlCalls).toHaveLength(2);
+        expect(note.Scope).toBe('Private');
+        expect(note.OwnerUserID).toBe(USER.ID);
+        expect(note.TranscriptID).toBe('tr-1');
+        expect(executeGqlCalls).toHaveLength(1);
         const proposals = parseProposedTasks(note.ProposedTasks);
         expect(proposals).toHaveLength(1);
         expect(proposals[0].title).toBe('Publish approved forecast');

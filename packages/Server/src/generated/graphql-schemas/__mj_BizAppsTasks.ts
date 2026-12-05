@@ -780,7 +780,7 @@ export class mjBizAppsTasksMeetingAttendeeResolver extends ResolverBase {
 //****************************************************************************
 // ENTITY CLASS for MJ_BizApps_Tasks: Meeting Decisions
 //****************************************************************************
-@ObjectType({ description: "A structured decision captured in a meeting, extracted from a transcript or authored manually, with ownership, visibility scope, lifecycle status, and transcript passage citation." })
+@ObjectType({ description: "A structured decision captured in a meeting, extracted from a transcript or authored manually, with ownership, visibility scope, lifecycle status, and reference-only citation to MJ: Transcript Segments." })
 export class mjBizAppsTasksMeetingDecision_ {
     @Field({description: "Primary key."}) 
     @MaxLength(36)
@@ -797,6 +797,10 @@ export class mjBizAppsTasksMeetingDecision_ {
     @Field({nullable: true, description: "Optional link to the specific agenda item this decision resolved."}) 
     @MaxLength(36)
     AgendaItemID?: string;
+        
+    @Field({nullable: true, description: "Optional foreign key to the supporting MJ: Transcript Segments utterance (reference-only evidence citation governed by core transcript RLS)."}) 
+    @MaxLength(36)
+    TranscriptSegmentID?: string;
         
     @Field({nullable: true, description: "Short scannable headline summarizing the decision."}) 
     @MaxLength(255)
@@ -827,7 +831,7 @@ export class mjBizAppsTasksMeetingDecision_ {
     @Field({nullable: true, description: "UTC timestamp when the decision was made or confirmed."}) 
     DecidedAt?: Date;
         
-    @Field({nullable: true, description: "Locator referencing the supporting transcript segment or timestamp range (for example t=00:14:22-00:15:08)."}) 
+    @Field({nullable: true, description: "Optional human-readable timestamp locator referencing the supporting transcript range (for example t=00:14:22-00:15:08)."}) 
     @MaxLength(500)
     PassageRef?: string;
         
@@ -844,6 +848,10 @@ export class mjBizAppsTasksMeetingDecision_ {
     @Field({nullable: true}) 
     @MaxLength(500)
     AgendaItem?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(200)
+    TranscriptSegment?: string;
         
     @Field({nullable: true}) 
     @MaxLength(250)
@@ -874,6 +882,9 @@ export class CreatemjBizAppsTasksMeetingDecisionInput {
 
     @Field({ nullable: true })
     AgendaItemID: string | null;
+
+    @Field({ nullable: true })
+    TranscriptSegmentID: string | null;
 
     @Field({ nullable: true })
     Title?: string;
@@ -923,6 +934,9 @@ export class UpdatemjBizAppsTasksMeetingDecisionInput {
 
     @Field({ nullable: true })
     AgendaItemID?: string | null;
+
+    @Field({ nullable: true })
+    TranscriptSegmentID?: string | null;
 
     @Field({ nullable: true })
     Title?: string;
@@ -1305,9 +1319,9 @@ export class mjBizAppsTasksMeetingNote_ {
     @MaxLength(36)
     OwnerUserID?: string;
         
-    @Field({nullable: true, description: "Stable code of the TranscriptSourceBase plug-in that supplied the source transcript (for example TEAMS, ZOOM, GOOGLE_MEET, MJ_NOTETAKER, FILE, or PASTED)."}) 
-    @MaxLength(50)
-    TranscriptSourceCode?: string;
+    @Field({nullable: true, description: "Optional foreign key to the MJ: Transcripts record from which this meeting note was drafted."}) 
+    @MaxLength(36)
+    TranscriptID?: string;
         
     @Field({nullable: true, description: "UTC timestamp when this meeting note was published to shared scope for meeting attendees."}) 
     PublishedAt?: Date;
@@ -1339,6 +1353,10 @@ export class mjBizAppsTasksMeetingNote_ {
     @Field({nullable: true}) 
     @MaxLength(100)
     OwnerUser?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    Transcript?: string;
         
     @Field({nullable: true}) 
     @MaxLength(100)
@@ -1397,7 +1415,7 @@ export class CreatemjBizAppsTasksMeetingNoteInput {
     OwnerUserID: string | null;
 
     @Field({ nullable: true })
-    TranscriptSourceCode: string | null;
+    TranscriptID: string | null;
 
     @Field({ nullable: true })
     PublishedAt: Date | null;
@@ -1458,7 +1476,7 @@ export class UpdatemjBizAppsTasksMeetingNoteInput {
     OwnerUserID?: string | null;
 
     @Field({ nullable: true })
-    TranscriptSourceCode?: string | null;
+    TranscriptID?: string | null;
 
     @Field({ nullable: true })
     PublishedAt?: Date | null;
@@ -2064,65 +2082,33 @@ export class mjBizAppsTasksMeetingSeriesAttendeeResolver extends ResolverBase {
 //****************************************************************************
 // ENTITY CLASS for MJ_BizApps_Tasks: Meeting Transcripts
 //****************************************************************************
-@ObjectType({ description: "A captured transcript for a meeting from any TranscriptSourceBase plug-in (Microsoft Teams, Zoom, Google Meet, MJ Notetaker, attached file, or pasted text), supporting chunked processing and RLS-scoped search." })
+@ObjectType({ description: "Slim join table linking a BizApps Tasks Meeting to a normalized MJ: Transcripts record (and optional MJ: Notetaker Sessions capture). Transcript text, segments, language, and Native DB RLS live strictly in MJ Core." })
 export class mjBizAppsTasksMeetingTranscript_ {
     @Field({description: "Primary key."}) 
     @MaxLength(36)
     ID: string;
         
-    @Field({nullable: true, description: "The meeting this transcript belongs to."}) 
+    @Field({nullable: true, description: "The BizApps Tasks Meeting linked to the core transcript."}) 
     @MaxLength(36)
     MeetingID?: string;
         
-    @Field({nullable: true, description: "Stable code identifying the transcript source plug-in (TEAMS, ZOOM, GOOGLE_MEET, MJ_NOTETAKER, FILE, or PASTED)."}) 
-    @MaxLength(50)
-    SourceCode?: string;
-        
-    @Field({nullable: true, description: "Provider-assigned external identifier for idempotent transcript ingestion and deduplication."}) 
-    @MaxLength(255)
-    ExternalTranscriptID?: string;
-        
-    @Field({nullable: true, description: "Optional MJ: Files record storing the raw transcript artifact (VTT, SRT, or plain text)."}) 
+    @Field({nullable: true, description: "Foreign key to the normalized MJ: Transcripts header holding runs, segments, ownership, and visibility."}) 
     @MaxLength(36)
-    FileID?: string;
+    TranscriptID?: string;
         
-    @Field({nullable: true, description: "Optional soft reference to the MJ: Notetaker Sessions record that produced this transcript."}) 
+    @Field({nullable: true, description: "Optional foreign key to the MJ: Notetaker Sessions record that produced this transcript."}) 
     @MaxLength(36)
     NotetakerSessionID?: string;
         
-    @Field({nullable: true, description: "MJ: Users ID of the attendee who fetched or captured this transcript."}) 
+    @Field(() => Boolean, {nullable: true, description: "When 1, designates this linked transcript as the primary transcript for the meeting."}) 
+    IsPrimary?: boolean;
+        
+    @Field({nullable: true, description: "Optional MJ: Users ID of the user who linked this core transcript to the meeting."}) 
     @MaxLength(36)
-    OwnerUserID?: string;
+    LinkedByUserID?: string;
         
-    @Field({nullable: true, description: "Visibility scope of this transcript: Private (default, owned by OwnerUserID) or Shared (visible to meeting attendees)."}) 
-    @MaxLength(20)
-    Scope?: string;
-        
-    @Field({nullable: true, description: "BCP-47 language code of the transcript content (for example en-US)."}) 
-    @MaxLength(20)
-    LanguageCode?: string;
-        
-    @Field({nullable: true, description: "Normalized plain-text transcript used for chunked summarization and scoped full-text/vector search."}) 
-    FullText?: string;
-        
-    @Field({nullable: true, description: "JSON array of speaker-attributed timestamped transcript segments."}) 
-    SegmentsJSON?: string;
-        
-    @Field(() => Int, {nullable: true, description: "Total character length of FullText for chunking budget and diagnostics."}) 
-    CharacterCount?: number;
-        
-    @Field(() => Int, {nullable: true, description: "Number of processing chunks produced when summarizing a long transcript."}) 
-    ChunkCount?: number;
-        
-    @Field({nullable: true, description: "UTC timestamp when the transcript was captured or ingested."}) 
-    CapturedAt?: Date;
-        
-    @Field({nullable: true, description: "Ingestion status of this transcript record: Pending, Ready, or Failed."}) 
-    @MaxLength(20)
-    Status?: string;
-        
-    @Field({nullable: true, description: "Diagnostic error message when transcript ingestion or normalization fails."}) 
-    ErrorMessage?: string;
+    @Field({nullable: true, description: "UTC timestamp when this core transcript was linked to the meeting."}) 
+    LinkedAt?: Date;
         
     @Field() 
     _mj__CreatedAt: Date;
@@ -2135,12 +2121,16 @@ export class mjBizAppsTasksMeetingTranscript_ {
     Meeting?: string;
         
     @Field({nullable: true}) 
-    @MaxLength(500)
-    File?: string;
+    @MaxLength(255)
+    Transcript?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    NotetakerSession?: string;
         
     @Field({nullable: true}) 
     @MaxLength(100)
-    OwnerUser?: string;
+    LinkedByUser?: string;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
@@ -2159,46 +2149,19 @@ export class CreatemjBizAppsTasksMeetingTranscriptInput {
     MeetingID?: string;
 
     @Field({ nullable: true })
-    SourceCode?: string;
-
-    @Field({ nullable: true })
-    ExternalTranscriptID: string | null;
-
-    @Field({ nullable: true })
-    FileID: string | null;
+    TranscriptID?: string;
 
     @Field({ nullable: true })
     NotetakerSessionID: string | null;
 
-    @Field({ nullable: true })
-    OwnerUserID: string | null;
+    @Field(() => Boolean, { nullable: true })
+    IsPrimary?: boolean;
 
     @Field({ nullable: true })
-    Scope?: string;
+    LinkedByUserID: string | null;
 
     @Field({ nullable: true })
-    LanguageCode: string | null;
-
-    @Field({ nullable: true })
-    FullText: string | null;
-
-    @Field({ nullable: true })
-    SegmentsJSON: string | null;
-
-    @Field(() => Int, { nullable: true })
-    CharacterCount: number | null;
-
-    @Field(() => Int, { nullable: true })
-    ChunkCount: number | null;
-
-    @Field({ nullable: true })
-    CapturedAt: Date | null;
-
-    @Field({ nullable: true })
-    Status?: string;
-
-    @Field({ nullable: true })
-    ErrorMessage: string | null;
+    LinkedAt?: Date;
 
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
@@ -2217,46 +2180,19 @@ export class UpdatemjBizAppsTasksMeetingTranscriptInput {
     MeetingID?: string;
 
     @Field({ nullable: true })
-    SourceCode?: string;
-
-    @Field({ nullable: true })
-    ExternalTranscriptID?: string | null;
-
-    @Field({ nullable: true })
-    FileID?: string | null;
+    TranscriptID?: string;
 
     @Field({ nullable: true })
     NotetakerSessionID?: string | null;
 
-    @Field({ nullable: true })
-    OwnerUserID?: string | null;
+    @Field(() => Boolean, { nullable: true })
+    IsPrimary?: boolean;
 
     @Field({ nullable: true })
-    Scope?: string;
+    LinkedByUserID?: string | null;
 
     @Field({ nullable: true })
-    LanguageCode?: string | null;
-
-    @Field({ nullable: true })
-    FullText?: string | null;
-
-    @Field({ nullable: true })
-    SegmentsJSON?: string | null;
-
-    @Field(() => Int, { nullable: true })
-    CharacterCount?: number | null;
-
-    @Field(() => Int, { nullable: true })
-    ChunkCount?: number | null;
-
-    @Field({ nullable: true })
-    CapturedAt?: Date | null;
-
-    @Field({ nullable: true })
-    Status?: string;
-
-    @Field({ nullable: true })
-    ErrorMessage?: string | null;
+    LinkedAt?: Date;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
@@ -2698,10 +2634,6 @@ export class mjBizAppsTasksMeeting_ {
     @MaxLength(1000)
     VideoRecordingURL?: string;
         
-    @Field({nullable: true, description: "The MJ: Files record holding the transcript, uploaded by a person or saved there by the provider's driver. A transcript is a file in MemberJunction's storage, never a URL a user typed."}) 
-    @MaxLength(36)
-    TranscriptFileID?: string;
-        
     @Field({nullable: true, description: "The person who created the meeting, as Task.CreatedByPersonID."}) 
     @MaxLength(36)
     CreatedByPersonID?: string;
@@ -2728,7 +2660,7 @@ export class mjBizAppsTasksMeeting_ {
     @Field({nullable: true, description: "Diagnostic error message recorded when the most recent transcript fetch attempt failed."}) 
     TranscriptLastError?: string;
         
-    @Field({nullable: true, description: "Optional soft reference to an MJ: Notetaker Sessions record capturing audio and transcript for this meeting."}) 
+    @Field({nullable: true, description: "Optional foreign key to the MJ: Notetaker Sessions record capturing audio and transcript for this meeting."}) 
     @MaxLength(36)
     NotetakerSessionID?: string;
         
@@ -2749,12 +2681,12 @@ export class mjBizAppsTasksMeeting_ {
     OrganizerPerson?: string;
         
     @Field({nullable: true}) 
-    @MaxLength(500)
-    TranscriptFile?: string;
-        
-    @Field({nullable: true}) 
     @MaxLength(250)
     CreatedByPerson?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    NotetakerSession?: string;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
@@ -2834,9 +2766,6 @@ export class CreatemjBizAppsTasksMeetingInput {
 
     @Field({ nullable: true })
     VideoRecordingURL: string | null;
-
-    @Field({ nullable: true })
-    TranscriptFileID: string | null;
 
     @Field({ nullable: true })
     CreatedByPersonID: string | null;
@@ -2937,9 +2866,6 @@ export class UpdatemjBizAppsTasksMeetingInput {
 
     @Field({ nullable: true })
     VideoRecordingURL?: string | null;
-
-    @Field({ nullable: true })
-    TranscriptFileID?: string | null;
 
     @Field({ nullable: true })
     CreatedByPersonID?: string | null;
@@ -10337,7 +10263,7 @@ export class mjBizAppsTasksWorkReportItemResolver extends ResolverBase {
 //****************************************************************************
 // ENTITY CLASS for MJ_BizApps_Tasks: Work Reports
 //****************************************************************************
-@ObjectType({ description: "Daily or periodic 15Five work reports summarizing what got done, what is next, blockers, and at-risk objectives for a person, drafted by their Chief of Staff and reviewed with supervisor feedback." })
+@ObjectType({ description: "Daily or periodic work reports summarizing what got done, what is next, blockers, and at-risk objectives for a person, drafted by their Chief of Staff and reviewed with supervisor feedback." })
 export class mjBizAppsTasksWorkReport_ {
     @Field() 
     @MaxLength(36)
@@ -10353,7 +10279,7 @@ export class mjBizAppsTasksWorkReport_ {
     @Field({nullable: true, description: "Inclusive end date of the reporting window."}) 
     PeriodEnd?: Date;
         
-    @Field({nullable: true, description: "Optional concise headline for the report (e.g., Daily 15Five — 2026-11-09)."}) 
+    @Field({nullable: true, description: "Optional concise headline for the report (e.g., Daily Work Report — 2026-11-09)."}) 
     @MaxLength(255)
     Title?: string;
         
