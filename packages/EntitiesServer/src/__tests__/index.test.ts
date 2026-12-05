@@ -82,6 +82,7 @@ vi.mock('@mj-biz-apps/tasks-entities', () => ({
     mjBizAppsTasksMeetingAgendaItemEntity: class {},
     mjBizAppsTasksMeetingLinkEntity: class {},
     mjBizAppsTasksMeetingNoteEntity: class {},
+    mjBizAppsTasksMeetingDecisionEntity: class {},
     mjBizAppsTasksMeetingTranscriptEntity: class {},
     mjBizAppsTasksVideoProviderEntity: class {},
 }));
@@ -114,6 +115,7 @@ vi.mock('@memberjunction/communication-engine', () => ({
 }));
 vi.mock('@memberjunction/core-entities', () => ({
     ApplicationSettingEngine: { Instance: {} },
+    BaseArtifactPermissionDelegate: class {},
     MJAIAgentRunEntity: class {},
 }));
 vi.mock('@memberjunction/ai-core-plus', () => ({
@@ -155,6 +157,8 @@ describe('@mj-biz-apps/tasks-entities-server', () => {
         expect(mod.ApplyTimesheetApprovalOutcomeForTask).toBeTypeOf('function');
         expect(mod.MeetingEntityServer).toBeDefined();
         expect(mod.MeetingSeriesEntityServer).toBeDefined();
+        expect(mod.MeetingDecisionEntityServer).toBeDefined();
+        expect(mod.MeetingArtifactPermissionDelegate).toBeDefined();
         expect(mod.TasksGetMyDayServerOperation).toBeDefined();
     }, 15_000);
 

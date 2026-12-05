@@ -17,6 +17,7 @@ const {
     acceptProposedTaskMock,
     retrieveMeetingTranscriptMock,
     readPrimaryMeetingTranscriptTextMock,
+    personIdForUserMock,
     entitiesList,
 } = vi.hoisted(() => ({
     checkEntityAccessMock: vi.fn(),
@@ -32,6 +33,7 @@ const {
     acceptProposedTaskMock: vi.fn(),
     retrieveMeetingTranscriptMock: vi.fn(),
     readPrimaryMeetingTranscriptTextMock: vi.fn(),
+    personIdForUserMock: vi.fn(),
     entitiesList: [
         { ID: 'e0000010-0000-4000-8000-000000000010', Name: 'MJ_BizApps_Tasks: Meetings' },
         { ID: 'e0000011-0000-4000-8000-000000000011', Name: 'MJ_BizApps_Tasks: Tasks' },
@@ -121,6 +123,7 @@ vi.mock('@mj-biz-apps/tasks-core', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@mj-biz-apps/tasks-core')>();
     return {
         ...actual,
+        personIdForUser: personIdForUserMock,
         readPrimaryMeetingTranscriptText: readPrimaryMeetingTranscriptTextMock,
         WorkReportService: {
             Instance: {
@@ -183,6 +186,7 @@ beforeEach(() => {
     vi.clearAllMocks();
     checkEntityAccessMock.mockResolvedValue({ Allowed: true, Active: true, DeniedFieldPatterns: [] });
     resolvePersonForUserMock.mockResolvedValue({ ID: PERSON_ALICE, Email: 'alice@example.com' });
+    personIdForUserMock.mockResolvedValue(PERSON_ALICE);
     resolveUserIDForPersonMock.mockResolvedValue(null);
     getSystemUserMock.mockReturnValue({ ID: SYSTEM_USER_ID, Name: 'System', Email: 'system@mj.local' });
     triggerWakeMock.mockResolvedValue({ triggered: true, resultCode: 'WAKE_SCHEDULED' });
@@ -196,6 +200,7 @@ describe('MeetingTranscriptService', () => {
             GetEntityObject: vi.fn().mockResolvedValue({
                 ID: MEETING_1,
                 Name: 'Zoom Sync',
+                OrganizerPersonID: PERSON_ALICE,
                 StartsAt: new Date('2026-11-20T15:00:00Z'),
                 EndsAt: new Date('2026-11-20T15:30:00Z'),
                 VideoJoinURL: 'https://us02web.zoom.us/j/12345678901',
@@ -239,6 +244,7 @@ describe('MeetingTranscriptService', () => {
                     return {
                         ID: MEETING_1,
                         Name: 'Exec Sync',
+                        OrganizerPersonID: PERSON_ALICE,
                         StartsAt: new Date('2026-11-20T15:00:00Z'),
                         EndsAt: new Date('2026-11-20T15:30:00Z'),
                         VideoJoinURL: 'https://us02web.zoom.us/j/98765432101',
@@ -254,6 +260,13 @@ describe('MeetingTranscriptService', () => {
                         }),
                     };
                     return linkObj;
+                }
+                if (entityName === 'MJ_BizApps_Tasks: Meeting Decisions') {
+                    return {
+                        ID: '88888888-8888-4888-8888-888888888801',
+                        NewRecord: vi.fn(),
+                        Save: vi.fn().mockResolvedValue(true),
+                    };
                 }
                 throw new Error(`Unexpected entity ${entityName}`);
             }),
@@ -289,6 +302,11 @@ describe('MeetingTranscriptService', () => {
         runViewMock
             .mockResolvedValueOnce({ Success: true, Results: [] }) // attendees
             .mockResolvedValueOnce({ Success: true, Results: [] }) // existing MeetingTranscript links
+            .mockResolvedValueOnce({
+                Success: true,
+                Results: [{ ID: '99999999-1111-4111-8111-111111111101', StartMs: 12000, EndMs: 18000, Text: 'Alice: DECISION: Approve Q4 rollout.' }],
+            }) // transcript segments
+            .mockResolvedValueOnce({ Success: true, Results: [] }) // existing meeting decisions
             .mockResolvedValueOnce({
                 Success: true,
                 Results: [
@@ -329,12 +347,22 @@ describe('MeetingTranscriptService', () => {
     it('reuses an already-linked primary core transcript without calling RetrieveMeetingTranscript', async () => {
         const provider = {
             Entities: entitiesList,
-            GetEntityObject: vi.fn().mockResolvedValue({
-                ID: MEETING_1,
-                Name: 'Product Sync',
-                StartsAt: new Date('2026-11-20T15:00:00Z'),
-                EndsAt: new Date('2026-11-20T15:30:00Z'),
-                Load: vi.fn().mockResolvedValue(true),
+            GetEntityObject: vi.fn().mockImplementation(async (entityName: string) => {
+                if (entityName === 'MJ_BizApps_Tasks: Meeting Decisions') {
+                    return {
+                        ID: '88888888-8888-4888-8888-888888888802',
+                        NewRecord: vi.fn(),
+                        Save: vi.fn().mockResolvedValue(true),
+                    };
+                }
+                return {
+                    ID: MEETING_1,
+                    Name: 'Product Sync',
+                    OrganizerPersonID: PERSON_ALICE,
+                    StartsAt: new Date('2026-11-20T15:00:00Z'),
+                    EndsAt: new Date('2026-11-20T15:30:00Z'),
+                    Load: vi.fn().mockResolvedValue(true),
+                };
             }),
         } as Partial<IMetadataProvider> as IMetadataProvider;
 
@@ -349,6 +377,8 @@ describe('MeetingTranscriptService', () => {
         });
         runViewMock
             .mockResolvedValueOnce({ Success: true, Results: [] }) // attendees
+            .mockResolvedValueOnce({ Success: true, Results: [] }) // transcript segments
+            .mockResolvedValueOnce({ Success: true, Results: [] }) // existing meeting decisions
             .mockResolvedValueOnce({ Success: true, Results: [] }); // recent tasks
 
         const fakeRetriever = vi.fn();
@@ -370,6 +400,7 @@ describe('MeetingTranscriptService', () => {
                     return {
                         ID: MEETING_1,
                         Name: 'Exec Sync',
+                        OrganizerPersonID: PERSON_ALICE,
                         StartsAt: new Date('2026-11-20T15:00:00Z'),
                         EndsAt: new Date('2026-11-20T15:30:00Z'),
                         VideoJoinURL: 'https://us02web.zoom.us/j/98765432101',
@@ -481,6 +512,7 @@ describe('6 Typed Meetings Actions', () => {
         getEntityObjectMock.mockResolvedValueOnce({
             ID: MEETING_1,
             Name: 'Design Review',
+            OrganizerPersonID: PERSON_ALICE,
             StartsAt: new Date('2026-11-20T15:00:00Z'),
             EndsAt: new Date('2026-11-20T15:30:00Z'),
             Load: vi.fn().mockResolvedValue(true),
@@ -507,6 +539,8 @@ describe('6 Typed Meetings Actions', () => {
         const noteEntity = {
             ID: NOTE_1,
             MeetingID: MEETING_1,
+            Scope: 'Private',
+            OwnerUserID: USER_ALICE,
             ProposedTasks: JSON.stringify([
                 { id: 'proposal-1', title: 'Send Q4 deck', status: 'Pending', taskId: null },
                 { id: 'proposal-2', title: 'Schedule vendor call', status: 'Pending', taskId: null },
@@ -521,7 +555,9 @@ describe('6 Typed Meetings Actions', () => {
         getEntityObjectMock
             .mockResolvedValueOnce(noteEntity)
             .mockResolvedValueOnce(linkEntity);
-        runViewMock.mockResolvedValueOnce({ Success: true, Results: [] }); // no existing link
+        runViewMock
+            .mockResolvedValueOnce({ Success: true, Results: [{ ID: TASK_EXISTING }] }) // readable existing task check
+            .mockResolvedValueOnce({ Success: true, Results: [] }); // no existing link
         acceptProposedTaskMock.mockResolvedValueOnce({
             task: { ID: TASK_NEW, Name: 'Schedule vendor call' },
             proposal: { id: 'proposal-2', title: 'Schedule vendor call' },
@@ -543,6 +579,7 @@ describe('6 Typed Meetings Actions', () => {
             .mockResolvedValueOnce({ Success: true, Results: [{ ID: NOTE_1, Kind: 'Summary', Title: 'Notes', Body: 'DECISION: Approve Q4 budget.', Source: 'AI', Status: 'Draft', ProposedTasks: null }] })
             .mockResolvedValueOnce({ Success: true, Results: [{ ID: 'ag-1', Sequence: 1, Name: 'Budget', Status: 'Done', Outcome: 'Approved unanimously' }] })
             .mockResolvedValueOnce({ Success: true, Results: [{ ID: 'mt-1' }] }) // meeting transcripts
+            .mockResolvedValueOnce({ Success: true, Results: [] }) // persisted meeting decisions
             .mockResolvedValueOnce({ Success: true, Results: [{ TaskID: TASK_EXISTING }] })
             .mockResolvedValueOnce({ Success: true, Results: [{ ID: TASK_EXISTING, Name: 'Publish budget', Status: 'Open', DueAt: null }] });
 
@@ -561,6 +598,7 @@ describe('6 Typed Meetings Actions', () => {
         getEntityObjectMock.mockResolvedValueOnce({
             ID: MEETING_1,
             Name: 'Sprint Planning',
+            OrganizerPersonID: PERSON_ALICE,
             StartsAt: new Date('2026-11-20T15:00:00Z'),
             EndsAt: new Date('2026-11-20T15:30:00Z'),
             Load: vi.fn().mockResolvedValue(true),
@@ -580,6 +618,7 @@ describe('6 Typed Meetings Actions', () => {
 
         const procParams = makeParams({
             MeetingID: MEETING_1,
+            Scope: 'Shared',
             TranscriptText: 'Alice: ACTION: Alice drafts spec\nBob: ACTION: Bob benchmarks API',
         });
         const procRes = await run(new ProcessMeetingTranscriptAction(), makeRunParams(procParams));
@@ -598,6 +637,8 @@ describe('6 Typed Meetings Actions', () => {
             ID: NOTE_1,
             MeetingID: MEETING_1,
             Meeting: 'Sprint Planning',
+            Scope: 'Private',
+            OwnerUserID: USER_ALICE,
             ProposedTasks: JSON.stringify([
                 { id: 'p-2', title: 'Bob benchmarks API', assigneePersonId: PERSON_BOB, status: 'Pending', taskId: null },
             ]),

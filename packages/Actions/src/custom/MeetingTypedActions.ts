@@ -5,10 +5,14 @@ import { ExtractDecisionsFromText } from '@memberjunction/core-actions';
 import { TypedActionPolicyGuard } from '@memberjunction/ai-core-plus';
 import { EscapeSQLString, IsValidUUID, NormalizeUUID, RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import {
+    callerAdministersMeetings,
+    callerIsOrganizer,
     COS_TASKS_INBOX_WORKSTREAM_KEY,
+    entityFailure,
     markProposedTaskAccepted,
     MeetingNotesService,
     parseProposedTasks,
+    personIdForUser,
     ResolveBriefingContributorBounds,
     RunWithBriefingContributorTimeout,
     SerializeBriefingPayloadWithLimit,
@@ -18,6 +22,7 @@ import {
 import type {
     mjBizAppsTasksMeetingAgendaItemEntity,
     mjBizAppsTasksMeetingAttendeeEntity,
+    mjBizAppsTasksMeetingDecisionEntity,
     mjBizAppsTasksMeetingEntity,
     mjBizAppsTasksMeetingNoteEntity,
     mjBizAppsTasksTaskEntity,
@@ -36,6 +41,7 @@ import {
     getStringParam,
     MEETING_AGENDA_ITEMS_ENTITY,
     MEETING_ATTENDEES_ENTITY,
+    MEETING_DECISIONS_ENTITY,
     MEETING_NOTES_ENTITY,
     MEETING_TRANSCRIPTS_ENTITY,
     MEETINGS_ENTITY,
@@ -760,6 +766,12 @@ export class ProcessMeetingTranscriptAction extends BaseAction {
             const transcriptText = getStringParam(params, 'TranscriptText');
             const fileID = getStringParam(params, 'FileID');
             const sourceDriver = getStringParam(params, 'SourceDriver');
+            const rawScope = getStringParam(params, 'Scope');
+            if (rawScope && rawScope !== 'Private' && rawScope !== 'Shared') {
+                return failResult('VALIDATION_ERROR', "Scope must be 'Private' or 'Shared'.", params);
+            }
+            const requestedScope: mjBizAppsTasksMeetingNoteEntity['Scope'] =
+                rawScope === 'Shared' ? 'Shared' : 'Private';
             const windowDays =
                 getNumberParam(params, 'WindowDays') ??
                 TasksLimitsResolver.Instance.GetCurrentLimits().Tuning.FindSimilarDefaultWindowDays;
@@ -771,6 +783,7 @@ export class ProcessMeetingTranscriptAction extends BaseAction {
                     TranscriptText: transcriptText,
                     FileID: fileID,
                     SourceDriver: sourceDriver,
+                    Scope: requestedScope,
                     WindowDays: windowDays,
                 },
                 user,
@@ -798,15 +811,18 @@ export class ProcessMeetingTranscriptAction extends BaseAction {
                         `Matched commitment from meeting transcript: ${matched.ProposalTitle}`,
                         user,
                     );
-                    if (linked) {
-                        autoLinkedTaskIDs.push(matched.MatchedTask.TaskID);
+                    if (!linked) {
+                        throw new Error(
+                            `Failed to link existing task '${matched.MatchedTask.TaskID}' to meeting '${meetingID}'.`,
+                        );
                     }
+                    autoLinkedTaskIDs.push(matched.MatchedTask.TaskID);
                 }
             }
 
-            // Route other attendees' commitments to their Chief of Staff via coalesced 'tasks-inbox' wake
+            // Route other attendees' commitments only when the note is Shared or tasks were actually created/linked.
             let routedAttendeeUserIDs: string[] = [];
-            if (result.Status === 'PROCESSED') {
+            if (result.Status === 'PROCESSED' && (requestedScope === 'Shared' || autoCreate)) {
                 const commitmentRefs: AttendeeCommitmentRef[] = [
                     ...result.ProposedNewCommitments.map((p) => ({
                         AssigneePersonID: p.AssigneePersonID ?? null,
@@ -846,7 +862,9 @@ export class ProcessMeetingTranscriptAction extends BaseAction {
         } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
             if (/not found/i.test(msg)) return failResult('NOT_FOUND', msg, params);
-            if (/Only the meeting organizer/i.test(msg)) return failResult('PERMISSION_DENIED', msg, params);
+            if (/Only a meeting attendee|Only the meeting organizer|Only the owner/i.test(msg)) {
+                return failResult('PERMISSION_DENIED', msg, params);
+            }
             return failResult('ERROR', msg, params);
         }
     }
@@ -892,12 +910,76 @@ export class AcceptMeetingCommitmentsAction extends BaseAction {
                 return failResult('NOT_FOUND', `Meeting note '${noteID}' was not found or is not accessible.`, params);
             }
 
+            // Front-load EVERY authorization check BEFORE linking any existing task or mutating note state (Phase T1 Gap #4).
+            const isMeetingsAdmin = callerAdministersMeetings(Metadata.Provider, user);
+            const callerPersonId = await personIdForUser(Metadata.Provider, user);
+            if (!isMeetingsAdmin) {
+                if (note.Scope === 'Private') {
+                    if (!note.OwnerUserID || !UUIDsEqual(note.OwnerUserID, user.ID)) {
+                        return failResult(
+                            'PERMISSION_DENIED',
+                            'Only the owner of a private meeting note or a meetings administrator can accept its proposed tasks.',
+                            params,
+                        );
+                    }
+                } else {
+                    const isAuthor = Boolean(callerPersonId && note.AuthorPersonID && UUIDsEqual(callerPersonId, note.AuthorPersonID));
+                    let isOrganizer = false;
+                    if (!isAuthor && note.MeetingID) {
+                        const meeting = await md.GetEntityObject<mjBizAppsTasksMeetingEntity>(MEETINGS_ENTITY, user);
+                        if (await meeting.Load(note.MeetingID)) {
+                            isOrganizer = callerIsOrganizer(callerPersonId, meeting.OrganizerPersonID);
+                        }
+                    }
+                    if (!isAuthor && !isOrganizer) {
+                        return failResult(
+                            'PERMISSION_DENIED',
+                            'Only the meeting organizer, the note author, or a meetings administrator can accept proposed tasks.',
+                            params,
+                        );
+                    }
+                }
+            }
+
             const existingProposals = parseProposedTasks(note.ProposedTasks);
             const requestedProposalIDs = getStringListParam(params, 'ProposalIDs');
             const linkMatches = parseLinkExistingMatches(getStringParam(params, 'LinkExistingMatches'));
             const linkByProposal = new Map<string, string>(
                 linkMatches.map((m) => [m.ProposalID.toLowerCase(), m.ExistingTaskID]),
             );
+
+            // Verify caller can READ every ExistingTaskID before creating ANY TaskLink or saving ANY change (Phase T1).
+            if (linkMatches.length > 0) {
+                const uniqueTaskIds = Array.from(new Set(linkMatches.map((m) => m.ExistingTaskID)));
+                const rvCheck = new RunView();
+                const readableRes = await rvCheck.RunView<{ ID: string }>(
+                    {
+                        EntityName: TASKS_ENTITY,
+                        ExtraFilter: `ID IN (${uniqueTaskIds.map((id) => `'${EscapeSQLString(id)}'`).join(', ')})`,
+                        Fields: ['ID'],
+                        MaxRows: uniqueTaskIds.length,
+                        ResultType: 'simple',
+                    },
+                    user,
+                );
+                if (!readableRes.Success) {
+                    return failResult(
+                        'PERMISSION_DENIED',
+                        readableRes.ErrorMessage || 'Could not verify read access on target tasks.',
+                        params,
+                    );
+                }
+                const readableIds = new Set((readableRes.Results ?? []).map((r) => NormalizeUUID(r.ID)));
+                for (const targetTaskId of uniqueTaskIds) {
+                    if (!readableIds.has(NormalizeUUID(targetTaskId))) {
+                        return failResult(
+                            'PERMISSION_DENIED',
+                            `Existing task '${targetTaskId}' was not found or is not accessible to the calling user.`,
+                            params,
+                        );
+                    }
+                }
+            }
 
             const targetProposalIDs =
                 requestedProposalIDs.length > 0
@@ -916,7 +998,7 @@ export class AcceptMeetingCommitmentsAction extends BaseAction {
             const linkedTasks: Array<{ ProposalID: string; ExistingTaskID: string; DeepLink: string }> = [];
             const routedCommitmentRefs: AttendeeCommitmentRef[] = [];
 
-            // 1. Link proposals matched to existing tasks (prevents duplicates!)
+            // 1. Link proposals matched to existing tasks (prevents duplicates!) — checking every Save result!
             let updatedProposals = existingProposals;
             let proposalsModified = false;
             for (const match of linkMatches) {
@@ -924,12 +1006,19 @@ export class AcceptMeetingCommitmentsAction extends BaseAction {
                     (p) => p.id.toLowerCase() === match.ProposalID.toLowerCase(),
                 );
                 if (!target) continue;
-                await ensureMeetingTaskLink(
+                const linked = await ensureMeetingTaskLink(
                     match.ExistingTaskID,
                     note.MeetingID,
                     `Linked existing task to meeting commitment: ${target.title}`,
                     user,
                 );
+                if (!linked) {
+                    return failResult(
+                        'ERROR',
+                        `Failed to link existing task '${match.ExistingTaskID}' to meeting '${note.MeetingID}'.`,
+                        params,
+                    );
+                }
                 updatedProposals = markProposedTaskAccepted(updatedProposals, target.id, match.ExistingTaskID);
                 proposalsModified = true;
                 linkedTasks.push({
@@ -947,7 +1036,13 @@ export class AcceptMeetingCommitmentsAction extends BaseAction {
 
             if (proposalsModified) {
                 note.ProposedTasks = serializeProposedTasks(updatedProposals);
-                await note.Save();
+                if (!(await note.Save())) {
+                    return failResult(
+                        'ERROR',
+                        `Failed to save updated meeting note proposals: ${entityFailure(note)}`,
+                        params,
+                    );
+                }
             }
 
             // 2. Accept remaining requested proposals via idempotent MeetingNotesService.acceptProposedTask
@@ -1031,7 +1126,7 @@ export class GetMeetingNotesAction extends BaseAction {
             const rv = new RunView();
             const escapedMeetingID = EscapeSQLString(meetingID);
 
-            const [meetingRes, notesRes, agendaRes, transcriptRes] = await Promise.all([
+            const [meetingRes, notesRes, agendaRes, transcriptRes, decisionsRes] = await Promise.all([
                 rv.RunView<RawMeetingRow>(
                     {
                         EntityName: MEETINGS_ENTITY,
@@ -1070,6 +1165,22 @@ export class GetMeetingNotesAction extends BaseAction {
                         ExtraFilter: `MeetingID = '${escapedMeetingID}'`,
                         Fields: ['ID'],
                         MaxRows: limits.ResourceGuards.DefaultLookupSingleRow,
+                        ResultType: 'simple',
+                    },
+                    user,
+                ),
+                rv.RunView<
+                    Pick<
+                        mjBizAppsTasksMeetingDecisionEntity,
+                        'ID' | 'Title' | 'DecisionText' | 'Status' | 'Scope' | 'TranscriptSegmentID' | 'PassageRef' | 'DecidedAt'
+                    >
+                >(
+                    {
+                        EntityName: MEETING_DECISIONS_ENTITY,
+                        ExtraFilter: `MeetingID = '${escapedMeetingID}'`,
+                        Fields: ['ID', 'Title', 'DecisionText', 'Status', 'Scope', 'TranscriptSegmentID', 'PassageRef', 'DecidedAt'],
+                        OrderBy: '__mj_CreatedAt DESC',
+                        MaxRows: limits.ResourceGuards.StandardListMaxRows,
                         ResultType: 'simple',
                     },
                     user,
@@ -1121,7 +1232,13 @@ export class GetMeetingNotesAction extends BaseAction {
                 }
             }
 
+            const persistedDecisions = decisionsRes.Success ? (decisionsRes.Results ?? []) : [];
             const decisions: string[] = [];
+            for (const d of persistedDecisions) {
+                if (d.DecisionText?.trim()) {
+                    decisions.push(d.DecisionText.trim());
+                }
+            }
             for (const n of notes) {
                 if (n.Kind === 'Decision' && n.Body.trim()) {
                     decisions.push(n.Body.trim());
@@ -1173,6 +1290,16 @@ export class GetMeetingNotesAction extends BaseAction {
                 ),
                 Notes: formattedNotes,
                 Decisions: Array.from(new Set(decisions)),
+                StructuredDecisions: persistedDecisions.map((d) => ({
+                    ID: d.ID,
+                    Title: d.Title,
+                    DecisionText: d.DecisionText,
+                    Status: d.Status,
+                    Scope: d.Scope,
+                    TranscriptSegmentID: d.TranscriptSegmentID ?? null,
+                    PassageRef: d.PassageRef ?? null,
+                    DecidedAt: toIsoOrNull(d.DecidedAt),
+                })),
                 LinkedTasks: linkedTasks,
             };
 

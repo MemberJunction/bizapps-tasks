@@ -6,6 +6,8 @@ export * from './custom/WorkReportActions.js';
 export * from './custom/TaskTypedActions.js';
 export * from './custom/MeetingTypedActions.js';
 export * from './custom/PublishMeetingNoteAsMJDocAction.js';
+export * from './custom/PublishMeetingNoteToSharedAction.js';
+export * from './custom/ProposeTaskUpdatesFromTextAction.js';
 export * from './custom/ExecuteAssignedAgentAction.js';
 export * from './custom/ApprovalOutcomeHookAction.js';
 export * from './custom/RunRecurringPlaybooksAction.js';

@@ -1,10 +1,11 @@
 import { BaseEntity, LogError, RunView, ValidationErrorInfo, ValidationErrorType, type EntityDeleteOptions, type EntitySaveOptions, type IMetadataProvider, type ValidationResult } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
-import { mjBizAppsTasksMeetingAttendeeEntity, mjBizAppsTasksMeetingEntity, mjBizAppsTasksMeetingSeriesEntity, mjBizAppsTasksVideoProviderEntity } from '@mj-biz-apps/tasks-entities';
+import { mjBizAppsTasksMeetingAttendeeEntity, mjBizAppsTasksMeetingEntity, mjBizAppsTasksMeetingSeriesEntity, mjBizAppsTasksMeetingTypeEntity, mjBizAppsTasksVideoProviderEntity } from '@mj-biz-apps/tasks-entities';
 import {
     MEETING_ATTENDEE_ENTITY,
     MEETING_ENTITY,
     MEETING_SERIES_ENTITY,
+    MEETING_TYPE_ENTITY,
     VIDEO_PROVIDER_ENTITY,
     TasksLimitsResolver,
     TasksSettings,
@@ -84,7 +85,13 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
         }
         const before = this.statusBefore;
         if (before && before !== this.Status) {
-            const refusal = meetingStatusMoveRefusal(before, this.Status);
+            const isSystemAutoComplete =
+                before === 'Scheduled' &&
+                this.Status === 'Completed' &&
+                (this.isMaintainedBySync ||
+                    (Boolean(this.ContextCurrentUser) &&
+                        callerAdministersMeetings(this.metadataProvider, this.ContextCurrentUser)));
+            const refusal = isSystemAutoComplete ? null : meetingStatusMoveRefusal(before, this.Status);
             if (refusal) return fail(result, 'Status', refusal);
             if (!this.isMaintainedBySync && isOrganizerOnlyMove(before, this.Status) && !(await this.callerMayRun())) {
                 const verb = this.Status === 'InProgress' ? 'starts' : this.Status === 'Completed' ? 'ends' : 'cancels';
@@ -308,10 +315,36 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
         return callerIsOrganizer(personId, this.OrganizerPersonID);
     }
 
-    /** A new meeting's zone defaults from the business time zone when none was given. */
+    /**
+     * A new meeting's zone defaults from the business time zone when none was given, and
+     * its Visibility inherits `MeetingType.DefaultVisibility` (e.g. `'Private'` for 1:1 types)
+     * whenever the caller did not explicitly set Visibility — ensuring GraphQL and direct CRUD
+     * creates match `MeetingService.create` (Phase T1).
+     */
     private async stampDefaults(isNew: boolean): Promise<void> {
         if (!isNew) return;
         if (!this.TimeZone || !isValidTimeZone(this.TimeZone)) this.TimeZone = await this.defaultTimeZone();
+        const visibilityField = this.Fields.find((f) => f.CodeName === 'Visibility');
+        const callerExplicitlySetVisibility = Boolean(visibilityField?.Dirty && this.Visibility);
+        if (this.TypeID && (!callerExplicitlySetVisibility || !this.Visibility)) {
+            try {
+                const meetingType = await this.metadataProvider.GetEntityObject<mjBizAppsTasksMeetingTypeEntity>(
+                    MEETING_TYPE_ENTITY,
+                    this.ContextCurrentUser,
+                );
+                if (await meetingType.Load(this.TypeID)) {
+                    if (meetingType.DefaultVisibility === 'Private') {
+                        this.Visibility = 'Private';
+                    }
+                }
+            } catch (error) {
+                LogError(
+                    `MeetingEntityServer: could not load MeetingType '${this.TypeID}' for default visibility: ${
+                        error instanceof Error ? error.message : String(error)
+                    }`,
+                );
+            }
+        }
     }
 
     private async defaultTimeZone(): Promise<string> {
@@ -330,7 +363,12 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
         if (before === this.Status) return;
         const now = new Date();
         if (this.Status === 'InProgress' && !this.ActualStartedAt) this.ActualStartedAt = now;
-        if (this.Status === 'Completed' && !this.ActualEndedAt) this.ActualEndedAt = now;
+        if (this.Status === 'Completed') {
+            if (before === 'Scheduled' && !this.ActualStartedAt && this.StartsAt) {
+                this.ActualStartedAt = this.StartsAt;
+            }
+            if (!this.ActualEndedAt) this.ActualEndedAt = now;
+        }
         if (this.Status === 'Cancelled' && !this.CancelledAt) this.CancelledAt = now;
     }
 
