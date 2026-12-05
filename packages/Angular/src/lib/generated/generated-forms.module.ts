@@ -57,7 +57,6 @@ import { mjBizAppsTasksTimesheetApprovalFormComponent } from "./Entities/mjBizAp
 import { mjBizAppsTasksTimesheetFormComponent } from "./Entities/mjBizAppsTasksTimesheet/mjbizappstaskstimesheet.form.component";
 import { mjBizAppsTasksTimesheetLinkFormComponent } from "./Entities/mjBizAppsTasksTimesheetLink/mjbizappstaskstimesheetlink.form.component";
 import { mjBizAppsTasksTimesheetScheduleFormComponent } from "./Entities/mjBizAppsTasksTimesheetSchedule/mjbizappstaskstimesheetschedule.form.component";
-import { mjBizAppsTasksVideoProviderFormComponent } from "./Entities/mjBizAppsTasksVideoProvider/mjbizappstasksvideoprovider.form.component";
 import { mjBizAppsTasksWorkReportFormComponent } from "./Entities/mjBizAppsTasksWorkReport/mjbizappstasksworkreport.form.component";
 import { mjBizAppsTasksWorkReportItemFormComponent } from "./Entities/mjBizAppsTasksWorkReportItem/mjbizappstasksworkreportitem.form.component";
    
@@ -446,8 +445,7 @@ export class GeneratedForms_SubModule_26 { }
 declarations: [
     mjBizAppsTasksMeetingAgendaItemFormComponent,
     mjBizAppsTasksTaskRiskAssessmentFormComponent,
-    mjBizAppsTasksTaskTemplateItemFormComponent,
-    mjBizAppsTasksVideoProviderFormComponent
+    mjBizAppsTasksTaskTemplateItemFormComponent
 ],
 imports: [
     CommonModule,

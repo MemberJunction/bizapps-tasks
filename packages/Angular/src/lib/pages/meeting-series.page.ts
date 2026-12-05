@@ -15,7 +15,7 @@ import {
     type MeetingTypeOption,
     type SeriesDraft,
     type SeriesModel,
-    type VideoProviderOption,
+    type MeetingProviderOption,
 } from '@mj-biz-apps/tasks-ng-widgets';
 import { MeetingData } from '../meetings/meeting-data';
 import { MEETINGS_PAGE_CSS, OpenSeriesRecord } from './meetings-shared';
@@ -64,7 +64,7 @@ import { MEETINGS_PAGE_CSS, OpenSeriesRecord } from './meetings-shared';
         </div>
         <mj-dialog [Visible]="newOpen" Title="New series" Size="lg" (Close)="newOpen = false">
             <div class="mjt-dialog-body">
-                <bizapps-meeting-series-editor [Value]="draft" [Types]="types" [VideoProviders]="providers" [Busy]="saving" [ErrorMessage]="saveError" (SaveRequested)="create($event)" (CancelRequested)="newOpen = false"></bizapps-meeting-series-editor>
+                <bizapps-meeting-series-editor [Value]="draft" [Types]="types" [MeetingProviders]="providers" [Busy]="saving" [ErrorMessage]="saveError" (SaveRequested)="create($event)" (CancelRequested)="newOpen = false"></bizapps-meeting-series-editor>
             </div>
         </mj-dialog>
     `,
@@ -92,7 +92,7 @@ export class MeetingSeriesPageComponent implements OnInit {
     protected saveError = '';
     protected draft: SeriesDraft = emptySeriesDraft(viewerTimeZone(), null);
     protected types: MeetingTypeOption[] = [];
-    public providers: VideoProviderOption[] = [];
+    public providers: MeetingProviderOption[] = [];
     public readonly formatMinutes = formatMinutes;
 
     async ngOnInit(): Promise<void> {
@@ -147,7 +147,7 @@ export class MeetingSeriesPageComponent implements OnInit {
         this.newOpen = true;
         this.cdr.markForCheck();
         try {
-            [this.types, this.providers] = await Promise.all([this.data.LoadTypes(), this.data.LoadVideoProviders()]);
+            [this.types, this.providers] = await Promise.all([this.data.LoadTypes(), this.data.LoadMeetingProviders()]);
         } catch (e) {
             this.saveError = `The form's choices could not be read: ${MeetingData.Message(e)}`;
         }

@@ -31,7 +31,7 @@ export interface NewMeeting {
     description?: string | null;
     locationType?: mjBizAppsTasksMeetingEntity['LocationType'] | null;
     location?: string | null;
-    videoProviderId?: string | null;
+    meetingProviderId?: string | null;
     visibility?: mjBizAppsTasksMeetingEntity['Visibility'] | null;
     status?: 'Draft' | 'Scheduled';
     attendees?: readonly NewMeetingAttendee[];
@@ -93,7 +93,7 @@ export class MeetingService {
         if (input.timeZone) meeting.TimeZone = input.timeZone;
         meeting.LocationType = input.locationType ?? type?.DefaultLocationType ?? 'Virtual';
         meeting.Location = input.location ?? null;
-        meeting.VideoProviderID = input.videoProviderId ?? type?.DefaultVideoProviderID ?? null;
+        meeting.MeetingProviderID = input.meetingProviderId ?? type?.DefaultMeetingProviderID ?? null;
         meeting.Visibility = input.visibility ?? type?.DefaultVisibility ?? 'Standard';
         meeting.Status = input.status ?? 'Scheduled';
         meeting.CreatedByPersonID = input.createdByPersonId ?? null;

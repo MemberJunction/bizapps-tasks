@@ -14,7 +14,7 @@ import {
     type MeetingTypeOption,
     type NewMeetingDraft,
     type PersonOption,
-    type VideoProviderOption,
+    type MeetingProviderOption,
 } from '@mj-biz-apps/tasks-ng-widgets';
 import { MeetingData } from '../meetings/meeting-data';
 import { MEETINGS_PAGE_CSS, OpenMeetingRecord } from './meetings-shared';
@@ -68,7 +68,7 @@ type StatusFilter = 'open' | MeetingStatus | 'all';
         </div>
         <mj-dialog [Visible]="newOpen" Title="New meeting" Size="lg" (Close)="newOpen = false">
             <div class="mjt-dialog-body">
-                <bizapps-new-meeting-form [Value]="draft" [Types]="types" [People]="people" [VideoProviders]="providers" [TypesWithTemplate]="typesWithTemplate" [Busy]="saving" [ErrorMessage]="saveError" (SubmitRequested)="create($event)" (CancelRequested)="newOpen = false"></bizapps-new-meeting-form>
+                <bizapps-new-meeting-form [Value]="draft" [Types]="types" [People]="people" [MeetingProviders]="providers" [TypesWithTemplate]="typesWithTemplate" [Busy]="saving" [ErrorMessage]="saveError" (SubmitRequested)="create($event)" (CancelRequested)="newOpen = false"></bizapps-new-meeting-form>
             </div>
         </mj-dialog>
     `,
@@ -93,7 +93,7 @@ export class MeetingsPageComponent implements OnInit, OnDestroy {
     protected draft: NewMeetingDraft = emptyMeetingDraft(viewerTimeZone());
     protected types: MeetingTypeOption[] = [];
     protected people: PersonOption[] = [];
-    public providers: VideoProviderOption[] = [];
+    public providers: MeetingProviderOption[] = [];
     protected typesWithTemplate: string[] = [];
     private reloadTimer: ReturnType<typeof setTimeout> | null = null;
 
@@ -159,7 +159,7 @@ export class MeetingsPageComponent implements OnInit, OnDestroy {
         this.newOpen = true;
         this.cdr.markForCheck();
         try {
-            [this.people, this.providers] = await Promise.all([this.data.LoadPeople(), this.data.LoadVideoProviders()]);
+            [this.people, this.providers] = await Promise.all([this.data.LoadPeople(), this.data.LoadMeetingProviders()]);
         } catch (e) {
             this.saveError = `The form's choices could not be read: ${MeetingData.Message(e)}`;
         }
