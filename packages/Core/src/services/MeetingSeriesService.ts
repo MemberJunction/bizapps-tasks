@@ -264,7 +264,7 @@ export class MeetingSeriesService {
         meeting.TimeZone = series.TimeZone;
         meeting.LocationType = series.LocationType;
         meeting.Location = series.Location;
-        meeting.VideoProviderID = series.VideoProviderID;
+        meeting.MeetingProviderID = series.MeetingProviderID;
         meeting.Visibility = series.Visibility;
         if (!sameInstant(meeting.StartsAt, startsAt)) meeting.StartsAt = startsAt;
         if (!sameInstant(meeting.EndsAt, endsAt)) meeting.EndsAt = endsAt;

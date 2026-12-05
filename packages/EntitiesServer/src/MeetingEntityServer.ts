@@ -1,12 +1,18 @@
 import { BaseEntity, LogError, RunView, ValidationErrorInfo, ValidationErrorType, type EntityDeleteOptions, type EntitySaveOptions, type IMetadataProvider, type ValidationResult } from '@memberjunction/core';
-import { RegisterClass } from '@memberjunction/global';
-import { mjBizAppsTasksMeetingAttendeeEntity, mjBizAppsTasksMeetingEntity, mjBizAppsTasksMeetingSeriesEntity, mjBizAppsTasksMeetingTypeEntity, mjBizAppsTasksVideoProviderEntity } from '@mj-biz-apps/tasks-entities';
+import type { MJMeetingProviderEntity } from '@memberjunction/core-entities';
 import {
+    ResolveMeetingProviderDriver,
+    type BaseMeetingProvider,
+    type PlatformMeetingInput,
+} from '@memberjunction/core-actions';
+import { RegisterClass } from '@memberjunction/global';
+import { mjBizAppsTasksMeetingAttendeeEntity, mjBizAppsTasksMeetingEntity, mjBizAppsTasksMeetingSeriesEntity, mjBizAppsTasksMeetingTypeEntity } from '@mj-biz-apps/tasks-entities';
+import {
+    CORE_MEETING_PROVIDER_ENTITY,
     MEETING_ATTENDEE_ENTITY,
     MEETING_ENTITY,
     MEETING_SERIES_ENTITY,
     MEETING_TYPE_ENTITY,
-    VIDEO_PROVIDER_ENTITY,
     TasksLimitsResolver,
     TasksSettings,
     callerAdministersMeetings,
@@ -24,7 +30,6 @@ import { capturePostCommitToken, runAfterCommit } from './after-commit.js';
 import { MeetingCalendarSyncService } from './calendar/MeetingCalendarSyncService.js';
 import { wakeMeetingParticipantsForTranscript } from './cos-wake-helpers.js';
 import { callerOwnsMeeting, meetingCaller, valueBefore } from './meeting-caller.js';
-import { resolveVideoProviderDriver, type VideoMeetingInput, type VideoProviderBase } from './video/VideoProviderBase.js';
 
 const fail = (result: ValidationResult, field: string, message: string): ValidationResult => {
     result.Success = false;
@@ -77,9 +82,9 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
                 return fail(result, 'DialInDetails', 'DialInDetails is maintained by the video provider integration and cannot be changed directly.');
             }
             const joinUrlField = this.Fields.find((f) => f.CodeName === 'VideoJoinURL');
-            if (this.VideoProviderID != null && this.VideoProviderID !== '') {
+            if (this.MeetingProviderID != null && this.MeetingProviderID !== '') {
                 if ((!this.IsSaved && this.VideoJoinURL != null && this.VideoJoinURL !== '') || (this.IsSaved && joinUrlField?.Dirty)) {
-                    return fail(result, 'VideoJoinURL', 'VideoJoinURL is maintained by the selected video provider; clear VideoProviderID to enter a custom join link.');
+                    return fail(result, 'VideoJoinURL', 'VideoJoinURL is maintained by the selected meeting provider; clear MeetingProviderID to enter a custom join link.');
                 }
             }
         }
@@ -133,16 +138,16 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
         const maintainedBySync = this.isMaintainedBySync;
         await this.stampDefaults(isNew);
 
-        const videoProviderIdBefore = isNew ? null : valueBefore(this, 'VideoProviderID');
+        const meetingProviderIdBefore = isNew ? null : valueBefore(this, 'MeetingProviderID');
         const videoMeetingIdBefore = isNew ? null : valueBefore(this, 'VideoMeetingID');
         const providerChanged =
             !isNew &&
-            (videoProviderIdBefore ?? '').toLowerCase() !== (this.VideoProviderID ?? '').toLowerCase();
+            (meetingProviderIdBefore ?? '').toLowerCase() !== (this.MeetingProviderID ?? '').toLowerCase();
         const joinUrlField = this.Fields.find((f) => f.CodeName === 'VideoJoinURL');
-        const callerTypedCustomJoinUrl = Boolean(joinUrlField?.Dirty && !this.VideoProviderID && this.VideoJoinURL);
+        const callerTypedCustomJoinUrl = Boolean(joinUrlField?.Dirty && !this.MeetingProviderID && this.VideoJoinURL);
         const videoDetailsChanged = !isNew && this.hasVideoDetailsDirty();
 
-        if (providerChanged && !maintainedBySync && (videoMeetingIdBefore || videoProviderIdBefore)) {
+        if (providerChanged && !maintainedBySync && (videoMeetingIdBefore || meetingProviderIdBefore)) {
             this.isServerClearingVideo = true;
             this.VideoMeetingID = null;
             this.DialInDetails = null;
@@ -163,7 +168,7 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
 
         const cancelling = this.Status === 'Cancelled' && before !== 'Cancelled';
         const videoMeetingId = this.VideoMeetingID;
-        const videoProviderId = this.VideoProviderID;
+        const meetingProviderId = this.MeetingProviderID;
 
         try {
             await this.ensureOrganizerAttendee();
@@ -187,8 +192,8 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
             }
         };
 
-        if (cancelling && (videoProviderIdBefore ?? videoProviderId) && (videoMeetingIdBefore ?? videoMeetingId)) {
-            const targetProviderId = (videoProviderIdBefore ?? videoProviderId)!;
+        if (cancelling && (meetingProviderIdBefore ?? meetingProviderId) && (videoMeetingIdBefore ?? videoMeetingId)) {
+            const targetProviderId = (meetingProviderIdBefore ?? meetingProviderId)!;
             const targetMeetingId = (videoMeetingIdBefore ?? videoMeetingId)!;
             runAfterCommit(this.ProviderToUse, `cancel video meeting ${targetMeetingId}`, async () => {
                 await MeetingCalendarSyncService.enqueueSync(meetingId, async () => {
@@ -201,34 +206,34 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
         } else if (providerChanged && !cancelling && !maintainedBySync) {
             runAfterCommit(this.ProviderToUse, `replace video meeting for ${meetingId}`, async () => {
                 await MeetingCalendarSyncService.enqueueSync(meetingId, async () => {
-                    if (videoProviderIdBefore && videoMeetingIdBefore) {
+                    if (meetingProviderIdBefore && videoMeetingIdBefore) {
                         await runVideoStepSafely(`delete prior video meeting ${videoMeetingIdBefore}`, () =>
-                            this.deleteVideoMeeting(videoProviderIdBefore, videoMeetingIdBefore),
+                            this.deleteVideoMeeting(meetingProviderIdBefore, videoMeetingIdBefore),
                         );
                     }
-                    if (videoProviderId && this.Status !== 'Draft') {
+                    if (meetingProviderId && this.Status !== 'Draft') {
                         await runVideoStepSafely(`provision video meeting for ${meetingId}`, () =>
-                            this.provisionVideoMeeting(meetingId, videoProviderId),
+                            this.provisionVideoMeeting(meetingId, meetingProviderId),
                         );
                     }
                     await runCalendarSyncIfConfigured();
                 });
             });
-        } else if (!cancelling && this.Status !== 'Draft' && videoProviderId && !videoMeetingId && !maintainedBySync) {
+        } else if (!cancelling && this.Status !== 'Draft' && meetingProviderId && !videoMeetingId && !maintainedBySync) {
             runAfterCommit(this.ProviderToUse, `provision video meeting for ${meetingId}`, async () => {
                 await MeetingCalendarSyncService.enqueueSync(meetingId, async () => {
                     await runVideoStepSafely(`provision video meeting for ${meetingId}`, () =>
-                        this.provisionVideoMeeting(meetingId, videoProviderId),
+                        this.provisionVideoMeeting(meetingId, meetingProviderId),
                     );
                     await runCalendarSyncIfConfigured();
                 });
             });
-        } else if (!cancelling && !isNew && videoProviderId && videoMeetingId && videoDetailsChanged && !maintainedBySync) {
+        } else if (!cancelling && !isNew && meetingProviderId && videoMeetingId && videoDetailsChanged && !maintainedBySync) {
             const snapshot = this.videoInputSnapshot();
             runAfterCommit(this.ProviderToUse, `update video meeting ${videoMeetingId}`, async () => {
                 await MeetingCalendarSyncService.enqueueSync(meetingId, async () => {
                     await runVideoStepSafely(`update video meeting ${videoMeetingId}`, () =>
-                        this.updateVideoMeeting(videoProviderId, videoMeetingId, snapshot),
+                        this.updateVideoMeeting(meetingProviderId, videoMeetingId, snapshot),
                     );
                     await runCalendarSyncIfConfigured();
                 });
@@ -271,13 +276,13 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
 
     public override async Delete(options?: EntityDeleteOptions): Promise<boolean> {
         const meetingId = this.ID;
-        const videoProviderId = this.VideoProviderID;
+        const meetingProviderId = this.MeetingProviderID;
         const videoMeetingId = this.VideoMeetingID;
         const wasCancelled = this.Status === 'Cancelled';
         if (!(await super.Delete(options))) return false;
 
-        if (!wasCancelled && videoProviderId && videoMeetingId) {
-            runAfterCommit(this.ProviderToUse, `delete video meeting ${videoMeetingId}`, () => this.deleteVideoMeeting(videoProviderId, videoMeetingId));
+        if (!wasCancelled && meetingProviderId && videoMeetingId) {
+            runAfterCommit(this.ProviderToUse, `delete video meeting ${videoMeetingId}`, () => this.deleteVideoMeeting(meetingProviderId, videoMeetingId));
         }
         if (!wasCancelled && this.metadataProvider.Applications?.length) {
             runAfterCommit(this.ProviderToUse, `cancel calendar event for deleted meeting ${meetingId}`, async () => {
@@ -296,7 +301,7 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
         return this.Fields.some((f) => watched.has(f.CodeName) && f.Dirty);
     }
 
-    private videoInputSnapshot(): VideoMeetingInput {
+    private videoInputSnapshot(): PlatformMeetingInput {
         return {
             Title: this.Name,
             StartsAt: this.StartsAt,
@@ -426,15 +431,17 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
         (row as mjBizAppsTasksMeetingAttendeeEntity & { MaintainedByMeetingServer?: boolean }).MaintainedByMeetingServer = true;
     }
 
-    /** After the commit: provisions a new video meeting and stamps `VideoJoinURL`, `VideoMeetingID`, and `DialInDetails`. */
-    private async provisionVideoMeeting(meetingId: string, videoProviderId: string): Promise<void> {
-        const ready = await this.loadConfiguredDriver(videoProviderId, `provision for meeting ${meetingId}`);
+    /** After the commit: provisions a new platform meeting via MJ Core BaseMeetingProvider and stamps `VideoJoinURL`, `VideoMeetingID`, and `DialInDetails`. */
+    private async provisionVideoMeeting(meetingId: string, meetingProviderId: string): Promise<void> {
+        const ready = await this.loadConfiguredDriver(meetingProviderId);
         if (!ready) return;
         const user = this.ContextCurrentUser;
+        if (!user) return;
         const meeting = await this.metadataProvider.GetEntityObject<mjBizAppsTasksMeetingEntity>(MEETING_ENTITY, user);
         if (!(await meeting.Load(meetingId))) return;
         if (meeting.VideoMeetingID || meeting.Status === 'Cancelled') return;
         const created = await ready.driver.CreateMeeting(
+            ready.provider,
             {
                 Title: meeting.Name,
                 StartsAt: meeting.StartsAt,
@@ -458,34 +465,30 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
     }
 
     /** After the commit: updates the provider's copy when a meeting moves or is renamed. */
-    private async updateVideoMeeting(videoProviderId: string, videoMeetingId: string, input: VideoMeetingInput): Promise<void> {
-        const ready = await this.loadConfiguredDriver(videoProviderId, `update video meeting ${videoMeetingId}`);
-        if (!ready) return;
-        await ready.driver.UpdateMeeting(videoMeetingId, input, this.ContextCurrentUser);
+    private async updateVideoMeeting(meetingProviderId: string, videoMeetingId: string, input: PlatformMeetingInput): Promise<void> {
+        const ready = await this.loadConfiguredDriver(meetingProviderId);
+        const user = this.ContextCurrentUser;
+        if (!ready || !user) return;
+        await ready.driver.UpdateMeeting(ready.provider, videoMeetingId, input, user);
     }
 
     /** After the commit: the provider's copy of a cancelled meeting goes. Best effort, logged. */
-    private async deleteVideoMeeting(videoProviderId: string, videoMeetingId: string): Promise<void> {
-        const ready = await this.loadConfiguredDriver(videoProviderId, `delete video meeting ${videoMeetingId}`);
-        if (!ready) return;
-        await ready.driver.DeleteMeeting(videoMeetingId, this.ContextCurrentUser);
+    private async deleteVideoMeeting(meetingProviderId: string, videoMeetingId: string): Promise<void> {
+        const ready = await this.loadConfiguredDriver(meetingProviderId);
+        const user = this.ContextCurrentUser;
+        if (!ready || !user) return;
+        await ready.driver.DeleteMeeting(ready.provider, videoMeetingId, user);
     }
 
     private async loadConfiguredDriver(
-        videoProviderId: string,
-        actionLabel: string,
-    ): Promise<{ provider: mjBizAppsTasksVideoProviderEntity; driver: VideoProviderBase } | null> {
+        meetingProviderId: string,
+    ): Promise<{ provider: MJMeetingProviderEntity; driver: BaseMeetingProvider } | null> {
         const user = this.ContextCurrentUser;
-        const provider = await this.metadataProvider.GetEntityObject<mjBizAppsTasksVideoProviderEntity>(VIDEO_PROVIDER_ENTITY, user);
-        if (!(await provider.Load(videoProviderId))) return null;
-        if (!provider.DriverClass) return null;
-        const driver = resolveVideoProviderDriver(provider.DriverClass);
+        const provider = await this.metadataProvider.GetEntityObject<MJMeetingProviderEntity>(CORE_MEETING_PROVIDER_ENTITY, user);
+        if (!(await provider.Load(meetingProviderId))) return null;
+        if (!provider.IsActive || !provider.MeetingDriverClass?.trim()) return null;
+        const driver = ResolveMeetingProviderDriver(provider.MeetingDriverClass);
         if (!driver) return null;
-        await driver.Initialize({ ProviderID: provider.ID, CredentialID: provider.CredentialID, Configuration: provider.Configuration }, user);
-        if (!driver.IsConfigured) {
-            LogError(`Video provider '${provider.Name}' is not configured; could not ${actionLabel}.`);
-            return null;
-        }
         return { provider, driver };
     }
 }

@@ -600,29 +600,6 @@
   },
   {
     "primaryKey": {
-      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Video Providers"
-    },
-    "fields": {
-      "Name": "MJ_BizApps_Tasks: Video Providers"
-    },
-    "relatedEntities": {
-      "MJ: Entity Permissions": [
-        {
-          "primaryKey": {
-            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Video Providers&RoleID=@lookup:MJ: Roles.Name=UI"
-          },
-          "fields": {
-            "CanRead": 1,
-            "CanCreate": 0,
-            "CanUpdate": 0,
-            "CanDelete": 0
-          }
-        }
-      ]
-    }
-  },
-  {
-    "primaryKey": {
       "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Work Reports"
     },
     "fields": {

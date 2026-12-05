@@ -44,7 +44,6 @@ import type {
   mjBizAppsTasksTimesheetLinkEntityType,
   mjBizAppsTasksTimesheetScheduleEntityType,
   mjBizAppsTasksTimesheetEntityType,
-  mjBizAppsTasksVideoProviderEntityType,
   mjBizAppsTasksWorkReportItemEntityType,
   mjBizAppsTasksWorkReportEntityType
 } from '../schemas/__mj_BizAppsTasks.js';
@@ -77,38 +76,6 @@ export class mjBizAppsTasksMeetingAgendaItemTypeEntity extends BaseEntity<mjBizA
         const compositeKey: CompositeKey = new CompositeKey();
         compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
         return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
-    }
-
-    /**
-    * Validate() method override for MJ_BizApps_Tasks: Meeting Agenda Item Types entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * DefaultDurationMinutes: Default duration minutes must be greater than zero if a value is provided.
-    * @public
-    * @method
-    * @override
-    */
-    public override Validate(): ValidationResult {
-        const result = super.Validate();
-        this.ValidateDefaultDurationMinutesGreaterThanZero(result);
-        result.Success = result.Success && (result.Errors.length === 0);
-
-        return result;
-    }
-
-    /**
-    * Default duration minutes must be greater than zero if a value is provided.
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateDefaultDurationMinutesGreaterThanZero(result: ValidationResult) {
-    	if (this.DefaultDurationMinutes != null && this.DefaultDurationMinutes <= 0) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"DefaultDurationMinutes",
-    			"Default duration minutes must be greater than zero when specified.",
-    			this.DefaultDurationMinutes,
-    			ValidationErrorType.Failure
-    		));
-    	}
     }
 
     /**
@@ -268,38 +235,6 @@ export class mjBizAppsTasksMeetingAgendaItemEntity extends BaseEntity<mjBizAppsT
         const compositeKey: CompositeKey = new CompositeKey();
         compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
         return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
-    }
-
-    /**
-    * Validate() method override for MJ_BizApps_Tasks: Meeting Agenda Items entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * DurationMinutes: Meeting duration in minutes cannot be negative.
-    * @public
-    * @method
-    * @override
-    */
-    public override Validate(): ValidationResult {
-        const result = super.Validate();
-        this.ValidateDurationMinutesNonNegative(result);
-        result.Success = result.Success && (result.Errors.length === 0);
-
-        return result;
-    }
-
-    /**
-    * Meeting duration in minutes cannot be negative.
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateDurationMinutesNonNegative(result: ValidationResult) {
-    	if (this.DurationMinutes != null && this.DurationMinutes < 0) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"DurationMinutes",
-    			"Duration in minutes cannot be negative.",
-    			this.DurationMinutes,
-    			ValidationErrorType.Failure
-    		));
-    	}
     }
 
     /**
@@ -566,7 +501,7 @@ export class mjBizAppsTasksMeetingAgendaItemEntity extends BaseEntity<mjBizAppsT
 
     /**
     * * Field Name: RootParentID
-    * * Display Name: Root Parent
+    * * Display Name: Root Parent ID
     * * SQL Data Type: uniqueidentifier
     */
     get RootParentID(): string | null {
@@ -575,7 +510,7 @@ export class mjBizAppsTasksMeetingAgendaItemEntity extends BaseEntity<mjBizAppsT
 
     /**
     * * Field Name: ParentIDDepth
-    * * Display Name: Depth
+    * * Display Name: Parent ID Depth
     * * SQL Data Type: int
     */
     get ParentIDDepth(): number | null {
@@ -584,7 +519,7 @@ export class mjBizAppsTasksMeetingAgendaItemEntity extends BaseEntity<mjBizAppsT
 
     /**
     * * Field Name: ParentIDPath
-    * * Display Name: Path
+    * * Display Name: Parent ID Path
     * * SQL Data Type: nvarchar(MAX)
     */
     get ParentIDPath(): string | null {
@@ -593,7 +528,7 @@ export class mjBizAppsTasksMeetingAgendaItemEntity extends BaseEntity<mjBizAppsT
 
     /**
     * * Field Name: ParentIDIsLeaf
-    * * Display Name: Is Leaf
+    * * Display Name: Parent ID Is Leaf
     * * SQL Data Type: bit
     */
     get ParentIDIsLeaf(): boolean | null {
@@ -602,7 +537,7 @@ export class mjBizAppsTasksMeetingAgendaItemEntity extends BaseEntity<mjBizAppsT
 
     /**
     * * Field Name: ParentIDChildCount
-    * * Display Name: Child Count
+    * * Display Name: Parent ID Child Count
     * * SQL Data Type: int
     */
     get ParentIDChildCount(): number | null {
@@ -639,38 +574,6 @@ export class mjBizAppsTasksMeetingAttendeeEntity extends BaseEntity<mjBizAppsTas
         const compositeKey: CompositeKey = new CompositeKey();
         compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
         return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
-    }
-
-    /**
-    * Validate() method override for MJ_BizApps_Tasks: Meeting Attendees entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * Table-Level: Each participant record must have either a Person or an Email address specified.
-    * @public
-    * @method
-    * @override
-    */
-    public override Validate(): ValidationResult {
-        const result = super.Validate();
-        this.ValidatePersonIDOrEmailRequired(result);
-        result.Success = result.Success && (result.Errors.length === 0);
-
-        return result;
-    }
-
-    /**
-    * Each participant record must have either a Person or an Email address specified.
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidatePersonIDOrEmailRequired(result: ValidationResult) {
-    	if (this.PersonID == null && (this.Email == null || this.Email.trim().length === 0)) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"PersonID",
-    			"At least one identifier (Person or Email) must be provided.",
-    			this.PersonID,
-    			ValidationErrorType.Failure
-    		));
-    	}
     }
 
     /**
@@ -1093,7 +996,7 @@ export class mjBizAppsTasksMeetingDecisionEntity extends BaseEntity<mjBizAppsTas
     * * Possible Values 
     *   * Private
     *   * Shared
-    * * Description: Visibility scope of this decision: Private (default, visible only to OwnerUserID) or Shared (visible to meeting attendees).
+    * * Description: Visibility scope of this decision: Private (default for attendee-owned drafts) or Shared (visible to meeting attendees; RLS enforcement ships with the private-notes runtime).
     */
     get Scope(): 'Private' | 'Shared' {
         return this.Get('Scope');
@@ -1243,41 +1146,6 @@ export class mjBizAppsTasksMeetingLinkEntity extends BaseEntity<mjBizAppsTasksMe
         const compositeKey: CompositeKey = new CompositeKey();
         compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
         return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
-    }
-
-    /**
-    * Validate() method override for MJ_BizApps_Tasks: Meeting Links entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * Table-Level: Each record must be linked to either a meeting or a series, but cannot be linked to both or neither.
-    * @public
-    * @method
-    * @override
-    */
-    public override Validate(): ValidationResult {
-        const result = super.Validate();
-        this.ValidateMeetingIDOrSeriesIDRequired(result);
-        result.Success = result.Success && (result.Errors.length === 0);
-
-        return result;
-    }
-
-    /**
-    * Each record must be linked to either a meeting or a series, but cannot be linked to both or neither.
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateMeetingIDOrSeriesIDRequired(result: ValidationResult) {
-    	const hasMeeting = this.MeetingID != null;
-    	const hasSeries = this.SeriesID != null;
-    
-    	if ((hasMeeting && hasSeries) || (!hasMeeting && !hasSeries)) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"MeetingID",
-    			"Exactly one of Meeting or Series must be specified.",
-    			this.MeetingID,
-    			ValidationErrorType.Failure
-    		));
-    	}
     }
 
     /**
@@ -1648,7 +1516,7 @@ export class mjBizAppsTasksMeetingNoteEntity extends BaseEntity<mjBizAppsTasksMe
     * * Possible Values 
     *   * Private
     *   * Shared
-    * * Description: Visibility scope of this meeting note: Private (default, owned by an individual attendee) or Shared (published for all meeting attendees).
+    * * Description: Visibility scope of this meeting note: Private (default for new attendee-owned drafts) or Shared (visible to meeting attendees; RLS enforcement ships with the private-notes runtime).
     */
     get Scope(): 'Private' | 'Shared' {
         return this.Get('Scope');
@@ -1817,38 +1685,6 @@ export class mjBizAppsTasksMeetingSeriesEntity extends BaseEntity<mjBizAppsTasks
     }
 
     /**
-    * Validate() method override for MJ_BizApps_Tasks: Meeting Series entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * DurationMinutes: Duration in minutes must be greater than zero.
-    * @public
-    * @method
-    * @override
-    */
-    public override Validate(): ValidationResult {
-        const result = super.Validate();
-        this.ValidateDurationMinutesGreaterThanZero(result);
-        result.Success = result.Success && (result.Errors.length === 0);
-
-        return result;
-    }
-
-    /**
-    * Duration in minutes must be greater than zero.
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateDurationMinutesGreaterThanZero(result: ValidationResult): void {
-    	if (this.DurationMinutes != null && this.DurationMinutes <= 0) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"DurationMinutes",
-    			"Duration minutes must be greater than zero.",
-    			this.DurationMinutes,
-    			ValidationErrorType.Failure
-    		));
-    	}
-    }
-
-    /**
     * * Field Name: ID
     * * Display Name: ID
     * * SQL Data Type: uniqueidentifier
@@ -2002,20 +1838,6 @@ export class mjBizAppsTasksMeetingSeriesEntity extends BaseEntity<mjBizAppsTasks
     }
 
     /**
-    * * Field Name: VideoProviderID
-    * * Display Name: Video Provider ID
-    * * SQL Data Type: uniqueidentifier
-    * * Related Entity/Foreign Key: MJ_BizApps_Tasks: Video Providers (vwVideoProviders.ID)
-    * * Description: The video provider each new virtual occurrence is hosted on.
-    */
-    get VideoProviderID(): string | null {
-        return this.Get('VideoProviderID');
-    }
-    set VideoProviderID(value: string | null) {
-        this.Set('VideoProviderID', value);
-    }
-
-    /**
     * * Field Name: Visibility
     * * Display Name: Visibility
     * * SQL Data Type: nvarchar(20)
@@ -2100,6 +1922,20 @@ export class mjBizAppsTasksMeetingSeriesEntity extends BaseEntity<mjBizAppsTasks
     }
 
     /**
+    * * Field Name: MeetingProviderID
+    * * Display Name: Meeting Provider ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Meeting Providers (vwMeetingProviders.ID)
+    * * Description: Optional MJ Core MeetingProvider used by occurrences generated from this series.
+    */
+    get MeetingProviderID(): string | null {
+        return this.Get('MeetingProviderID');
+    }
+    set MeetingProviderID(value: string | null) {
+        this.Set('MeetingProviderID', value);
+    }
+
+    /**
     * * Field Name: Type
     * * Display Name: Type
     * * SQL Data Type: nvarchar(100)
@@ -2118,21 +1954,21 @@ export class mjBizAppsTasksMeetingSeriesEntity extends BaseEntity<mjBizAppsTasks
     }
 
     /**
-    * * Field Name: VideoProvider
-    * * Display Name: Video Provider
-    * * SQL Data Type: nvarchar(100)
-    */
-    get VideoProvider(): string | null {
-        return this.Get('VideoProvider');
-    }
-
-    /**
     * * Field Name: CreatedByPerson
     * * Display Name: Created By Person
     * * SQL Data Type: nvarchar(250)
     */
     get CreatedByPerson(): string | null {
         return this.Get('CreatedByPerson');
+    }
+
+    /**
+    * * Field Name: MeetingProvider
+    * * Display Name: Meeting Provider
+    * * SQL Data Type: nvarchar(100)
+    */
+    get MeetingProvider(): string | null {
+        return this.Get('MeetingProvider');
     }
 }
 
@@ -2165,38 +2001,6 @@ export class mjBizAppsTasksMeetingSeriesAttendeeEntity extends BaseEntity<mjBizA
         const compositeKey: CompositeKey = new CompositeKey();
         compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
         return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
-    }
-
-    /**
-    * Validate() method override for MJ_BizApps_Tasks: Meeting Series Attendees entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * Table-Level: Either a Person or an Email address must be provided.
-    * @public
-    * @method
-    * @override
-    */
-    public override Validate(): ValidationResult {
-        const result = super.Validate();
-        this.ValidatePersonIDOrEmailRequired(result);
-        result.Success = result.Success && (result.Errors.length === 0);
-
-        return result;
-    }
-
-    /**
-    * Either a Person or an Email address must be provided.
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidatePersonIDOrEmailRequired(result: ValidationResult) {
-    	if (this.PersonID == null && (this.Email == null || this.Email.trim() === '')) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"PersonID",
-    			"Either Person or Email must be provided.",
-    			this.PersonID,
-    			ValidationErrorType.Failure
-    		));
-    	}
     }
 
     /**
@@ -2565,38 +2369,6 @@ export class mjBizAppsTasksMeetingTypeEntity extends BaseEntity<mjBizAppsTasksMe
     }
 
     /**
-    * Validate() method override for MJ_BizApps_Tasks: Meeting Types entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * DefaultDurationMinutes: Default duration minutes must be greater than zero when provided.
-    * @public
-    * @method
-    * @override
-    */
-    public override Validate(): ValidationResult {
-        const result = super.Validate();
-        this.ValidateDefaultDurationMinutesGreaterThanZero(result);
-        result.Success = result.Success && (result.Errors.length === 0);
-
-        return result;
-    }
-
-    /**
-    * Default duration minutes must be greater than zero when provided.
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateDefaultDurationMinutesGreaterThanZero(result: ValidationResult) {
-    	if (this.DefaultDurationMinutes != null && this.DefaultDurationMinutes <= 0) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"DefaultDurationMinutes",
-    			"Default duration minutes must be greater than 0.",
-    			this.DefaultDurationMinutes,
-    			ValidationErrorType.Failure
-    		));
-    	}
-    }
-
-    /**
     * * Field Name: ID
     * * Display Name: ID
     * * SQL Data Type: uniqueidentifier
@@ -2695,20 +2467,6 @@ export class mjBizAppsTasksMeetingTypeEntity extends BaseEntity<mjBizAppsTasksMe
     }
 
     /**
-    * * Field Name: DefaultVideoProviderID
-    * * Display Name: Default Video Provider ID
-    * * SQL Data Type: uniqueidentifier
-    * * Related Entity/Foreign Key: MJ_BizApps_Tasks: Video Providers (vwVideoProviders.ID)
-    * * Description: The video provider a new virtual meeting of this type is hosted on.
-    */
-    get DefaultVideoProviderID(): string | null {
-        return this.Get('DefaultVideoProviderID');
-    }
-    set DefaultVideoProviderID(value: string | null) {
-        this.Set('DefaultVideoProviderID', value);
-    }
-
-    /**
     * * Field Name: DefaultVisibility
     * * Display Name: Default Visibility
     * * SQL Data Type: nvarchar(20)
@@ -2801,12 +2559,17 @@ export class mjBizAppsTasksMeetingTypeEntity extends BaseEntity<mjBizAppsTasksMe
     }
 
     /**
-    * * Field Name: DefaultVideoProvider
-    * * Display Name: Default Video Provider
-    * * SQL Data Type: nvarchar(100)
+    * * Field Name: DefaultMeetingProviderID
+    * * Display Name: Default Meeting Provider ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Meeting Providers (vwMeetingProviders.ID)
+    * * Description: Default MJ Core MeetingProvider pre-selected when creating meetings of this type.
     */
-    get DefaultVideoProvider(): string | null {
-        return this.Get('DefaultVideoProvider');
+    get DefaultMeetingProviderID(): string | null {
+        return this.Get('DefaultMeetingProviderID');
+    }
+    set DefaultMeetingProviderID(value: string | null) {
+        this.Set('DefaultMeetingProviderID', value);
     }
 
     /**
@@ -2816,6 +2579,15 @@ export class mjBizAppsTasksMeetingTypeEntity extends BaseEntity<mjBizAppsTasksMe
     */
     get NotesPrompt(): string | null {
         return this.Get('NotesPrompt');
+    }
+
+    /**
+    * * Field Name: DefaultMeetingProvider
+    * * Display Name: Default Meeting Provider
+    * * SQL Data Type: nvarchar(100)
+    */
+    get DefaultMeetingProvider(): string | null {
+        return this.Get('DefaultMeetingProvider');
     }
 }
 
@@ -2848,56 +2620,6 @@ export class mjBizAppsTasksMeetingEntity extends BaseEntity<mjBizAppsTasksMeetin
         const compositeKey: CompositeKey = new CompositeKey();
         compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
         return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
-    }
-
-    public override Validate(): ValidationResult {
-        const result = super.Validate();
-        this.ValidateEndsAtAfterStartsAt(result);
-        this.ValidateSeriesIDAndOccurrenceStartsAt(result);
-        result.Success = result.Success && (result.Errors.length === 0);
-
-        return result;
-    }
-
-    /**
-    * End date and time must occur after the start date and time.
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateEndsAtAfterStartsAt(result: ValidationResult) {
-    	if (this.StartsAt != null && this.EndsAt != null) {
-    		const startTime = new Date(this.StartsAt).getTime();
-    		const endTime = new Date(this.EndsAt).getTime();
-    		if (endTime <= startTime) {
-    			result.Errors.push(new ValidationErrorInfo(
-    				"EndsAt",
-    				"End time must be after the start time.",
-    				this.EndsAt,
-    				ValidationErrorType.Failure
-    			));
-    		}
-    	}
-    }
-
-    /**
-    * Series ID and occurrence start time must either both be set or both be empty, ensuring recurring meeting occurrences always link to their series schedule.
-    * @param result - the ValidationResult object to add any errors or warnings to
-    * @public
-    * @method
-    */
-    public ValidateSeriesIDAndOccurrenceStartsAt(result: ValidationResult) {
-    	const hasSeriesID = this.SeriesID != null;
-    	const hasOccurrenceStartsAt = this.OccurrenceStartsAt != null;
-    
-    	if (hasSeriesID !== hasOccurrenceStartsAt) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"SeriesID",
-    			"Series ID and Occurrence Starts At must both be provided together, or both left blank.",
-    			this.SeriesID,
-    			ValidationErrorType.Failure
-    		));
-    	}
     }
 
     /**
@@ -3073,20 +2795,6 @@ export class mjBizAppsTasksMeetingEntity extends BaseEntity<mjBizAppsTasksMeetin
     }
     set Location(value: string | null) {
         this.Set('Location', value);
-    }
-
-    /**
-    * * Field Name: VideoProviderID
-    * * Display Name: Video Provider ID
-    * * SQL Data Type: uniqueidentifier
-    * * Related Entity/Foreign Key: MJ_BizApps_Tasks: Video Providers (vwVideoProviders.ID)
-    * * Description: The video provider the meeting is hosted on, for a virtual or hybrid meeting.
-    */
-    get VideoProviderID(): string | null {
-        return this.Get('VideoProviderID');
-    }
-    set VideoProviderID(value: string | null) {
-        this.Set('VideoProviderID', value);
     }
 
     /**
@@ -3349,6 +3057,20 @@ export class mjBizAppsTasksMeetingEntity extends BaseEntity<mjBizAppsTasksMeetin
     }
 
     /**
+    * * Field Name: MeetingProviderID
+    * * Display Name: Meeting Provider ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Meeting Providers (vwMeetingProviders.ID)
+    * * Description: Optional MJ Core MeetingProvider (Zoom, Teams, Google Meet) that provisions and maintains this meeting's platform join link.
+    */
+    get MeetingProviderID(): string | null {
+        return this.Get('MeetingProviderID');
+    }
+    set MeetingProviderID(value: string | null) {
+        this.Set('MeetingProviderID', value);
+    }
+
+    /**
     * * Field Name: Type
     * * Display Name: Type
     * * SQL Data Type: nvarchar(100)
@@ -3364,15 +3086,6 @@ export class mjBizAppsTasksMeetingEntity extends BaseEntity<mjBizAppsTasksMeetin
     */
     get Series(): string | null {
         return this.Get('Series');
-    }
-
-    /**
-    * * Field Name: VideoProvider
-    * * Display Name: Video Provider
-    * * SQL Data Type: nvarchar(100)
-    */
-    get VideoProvider(): string | null {
-        return this.Get('VideoProvider');
     }
 
     /**
@@ -3400,6 +3113,15 @@ export class mjBizAppsTasksMeetingEntity extends BaseEntity<mjBizAppsTasksMeetin
     */
     get NotetakerSession(): string | null {
         return this.Get('NotetakerSession');
+    }
+
+    /**
+    * * Field Name: MeetingProvider
+    * * Display Name: Meeting Provider
+    * * SQL Data Type: nvarchar(100)
+    */
+    get MeetingProvider(): string | null {
+        return this.Get('MeetingProvider');
     }
 }
 
@@ -3704,7 +3426,7 @@ export class mjBizAppsTasksTaskAgentRunEntity extends BaseEntity<mjBizAppsTasksT
     * * Display Name: Task
     * * SQL Data Type: nvarchar(255)
     */
-    get Task(): string {
+    get Task(): string | null {
         return this.Get('Task');
     }
 
@@ -5616,42 +5338,12 @@ export class mjBizAppsTasksTaskRiskAssessmentEntity extends BaseEntity<mjBizApps
     }
 
     /**
-    * Validate() method override for MJ_BizApps_Tasks: Task Risk Assessments entity.
-    * @public
-    * @method
-    * @override
+    * * Field Name: ID
+    * * Display Name: ID
+    * * SQL Data Type: uniqueidentifier
+    * * Default Value: newsequentialid()
+    * * Description: Primary key for the task risk assessment.
     */
-    public override Validate(): ValidationResult {
-        const result = super.Validate();
-        this.ValidateForecastConfidenceRange(result);
-        this.ValidateMLBreachProbabilityRange(result);
-        result.Success = result.Success && (result.Errors.length === 0);
-
-        return result;
-    }
-
-    public ValidateForecastConfidenceRange(result: ValidationResult): void {
-        if (this.ForecastConfidence != null && (this.ForecastConfidence < 0 || this.ForecastConfidence > 100)) {
-            result.Errors.push(new ValidationErrorInfo(
-                'ForecastConfidence',
-                'Forecast confidence must be between 0 and 100.',
-                this.ForecastConfidence,
-                ValidationErrorType.Failure
-            ));
-        }
-    }
-
-    public ValidateMLBreachProbabilityRange(result: ValidationResult): void {
-        if (this.MLBreachProbability != null && (this.MLBreachProbability < 0 || this.MLBreachProbability > 1)) {
-            result.Errors.push(new ValidationErrorInfo(
-                'MLBreachProbability',
-                'ML breach probability must be between 0 and 1.',
-                this.MLBreachProbability,
-                ValidationErrorType.Failure
-            ));
-        }
-    }
-
     get ID(): string {
         return this.Get('ID');
     }
@@ -5659,6 +5351,13 @@ export class mjBizAppsTasksTaskRiskAssessmentEntity extends BaseEntity<mjBizApps
         this.Set('ID', value);
     }
 
+    /**
+    * * Field Name: TaskID
+    * * Display Name: Task
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ_BizApps_Tasks: Tasks (vwTasks.ID)
+    * * Description: The project root task (or tracked task) evaluated by this risk assessment.
+    */
     get TaskID(): string {
         return this.Get('TaskID');
     }
@@ -5666,6 +5365,13 @@ export class mjBizAppsTasksTaskRiskAssessmentEntity extends BaseEntity<mjBizApps
         this.Set('TaskID', value);
     }
 
+    /**
+    * * Field Name: AssessedAt
+    * * Display Name: Assessed At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: sysdatetimeoffset()
+    * * Description: Timestamp when this risk assessment was produced.
+    */
     get AssessedAt(): Date {
         return this.Get('AssessedAt');
     }
@@ -5673,6 +5379,12 @@ export class mjBizAppsTasksTaskRiskAssessmentEntity extends BaseEntity<mjBizApps
         this.Set('AssessedAt', value);
     }
 
+    /**
+    * * Field Name: ForecastCompletionDate
+    * * Display Name: Forecast Completion Date
+    * * SQL Data Type: datetimeoffset
+    * * Description: Forecasted completion timestamp estimated by the Project Risk Analyst.
+    */
     get ForecastCompletionDate(): Date | null {
         return this.Get('ForecastCompletionDate');
     }
@@ -5680,6 +5392,12 @@ export class mjBizAppsTasksTaskRiskAssessmentEntity extends BaseEntity<mjBizApps
         this.Set('ForecastCompletionDate', value);
     }
 
+    /**
+    * * Field Name: ForecastConfidence
+    * * Display Name: Forecast Confidence
+    * * SQL Data Type: int
+    * * Description: Confidence score (0-100) in the forecasted completion date and health status, synced onto Task.ConfidenceScore.
+    */
     get ForecastConfidence(): number | null {
         return this.Get('ForecastConfidence');
     }
@@ -5687,6 +5405,20 @@ export class mjBizAppsTasksTaskRiskAssessmentEntity extends BaseEntity<mjBizApps
         this.Set('ForecastConfidence', value);
     }
 
+    /**
+    * * Field Name: HealthStatus
+    * * Display Name: Health Status
+    * * SQL Data Type: nvarchar(20)
+    * * Default Value: OnTrack
+    * * Value List Type: List
+    * * Possible Values 
+    *   * AtRisk
+    *   * Completed
+    *   * OffTrack
+    *   * OnTrack
+    *   * Paused
+    * * Description: Assessed project health status: OnTrack, AtRisk, OffTrack, Completed, or Paused.
+    */
     get HealthStatus(): 'AtRisk' | 'Completed' | 'OffTrack' | 'OnTrack' | 'Paused' {
         return this.Get('HealthStatus');
     }
@@ -5694,6 +5426,12 @@ export class mjBizAppsTasksTaskRiskAssessmentEntity extends BaseEntity<mjBizApps
         this.Set('HealthStatus', value);
     }
 
+    /**
+    * * Field Name: MLBreachProbability
+    * * Display Name: ML Breach Probability
+    * * SQL Data Type: decimal(5, 4)
+    * * Description: ML model breach probability (0.0000 - 1.0000) consumed as one input to the risk assessment.
+    */
     get MLBreachProbability(): number | null {
         return this.Get('MLBreachProbability');
     }
@@ -5701,6 +5439,13 @@ export class mjBizAppsTasksTaskRiskAssessmentEntity extends BaseEntity<mjBizApps
         this.Set('MLBreachProbability', value);
     }
 
+    /**
+    * * Field Name: Risks
+    * * Display Name: Risks
+    * * SQL Data Type: nvarchar(MAX)
+    * * Default Value: []
+    * * Description: JSON array of structured risk items ({ kind, severity, evidenceLinks, suggestedMitigation }).
+    */
     get Risks(): string {
         return this.Get('Risks');
     }
@@ -5708,6 +5453,13 @@ export class mjBizAppsTasksTaskRiskAssessmentEntity extends BaseEntity<mjBizApps
         this.Set('Risks', value);
     }
 
+    /**
+    * * Field Name: AgentRunID
+    * * Display Name: Agent Run
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: AI Agent Runs (vwAIAgentRuns.ID)
+    * * Description: Optional MemberJunction AI Agent Run that generated this assessment.
+    */
     get AgentRunID(): string | null {
         return this.Get('AgentRunID');
     }
@@ -5715,6 +5467,12 @@ export class mjBizAppsTasksTaskRiskAssessmentEntity extends BaseEntity<mjBizApps
         this.Set('AgentRunID', value);
     }
 
+    /**
+    * * Field Name: PromptTokens
+    * * Display Name: Prompt Tokens
+    * * SQL Data Type: int
+    * * Description: Input prompt token count consumed while generating this risk assessment.
+    */
     get PromptTokens(): number | null {
         return this.Get('PromptTokens');
     }
@@ -5722,6 +5480,12 @@ export class mjBizAppsTasksTaskRiskAssessmentEntity extends BaseEntity<mjBizApps
         this.Set('PromptTokens', value);
     }
 
+    /**
+    * * Field Name: CompletionTokens
+    * * Display Name: Completion Tokens
+    * * SQL Data Type: int
+    * * Description: Output completion token count generated for this risk assessment.
+    */
     get CompletionTokens(): number | null {
         return this.Get('CompletionTokens');
     }
@@ -5729,6 +5493,12 @@ export class mjBizAppsTasksTaskRiskAssessmentEntity extends BaseEntity<mjBizApps
         this.Set('CompletionTokens', value);
     }
 
+    /**
+    * * Field Name: TotalCostUSD
+    * * Display Name: Total Cost USD
+    * * SQL Data Type: decimal(19, 8)
+    * * Description: Total LLM inference cost in USD attributed to this risk assessment.
+    */
     get TotalCostUSD(): number | null {
         return this.Get('TotalCostUSD');
     }
@@ -5736,22 +5506,48 @@ export class mjBizAppsTasksTaskRiskAssessmentEntity extends BaseEntity<mjBizApps
         this.Set('TotalCostUSD', value);
     }
 
+    /**
+    * * Field Name: __mj_CreatedAt
+    * * Display Name: Created At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    * * Description: Record creation timestamp in UTC.
+    */
     get __mj_CreatedAt(): Date {
         return this.Get('__mj_CreatedAt');
     }
 
+    /**
+    * * Field Name: __mj_UpdatedAt
+    * * Display Name: Updated At
+    * * SQL Data Type: datetimeoffset
+    * * Default Value: getutcdate()
+    * * Description: Record last-updated timestamp in UTC.
+    */
     get __mj_UpdatedAt(): Date {
         return this.Get('__mj_UpdatedAt');
     }
 
+    /**
+    * * Field Name: Task
+    * * Display Name: Task Name
+    * * SQL Data Type: nvarchar(255)
+    */
     get Task(): string | null {
         return this.Get('Task');
     }
 
+    /**
+    * * Field Name: AgentRun
+    * * Display Name: Agent Run Name
+    * * SQL Data Type: nvarchar(255)
+    */
     get AgentRun(): string | null {
         return this.Get('AgentRun');
     }
 }
+
+
 /**
  * MJ_BizApps_Tasks: Task Roles - strongly typed entity sub-class
  * * Schema: __mj_BizAppsTasks
@@ -7048,7 +6844,7 @@ export class mjBizAppsTasksTaskTimeEntryEntity extends BaseEntity<mjBizAppsTasks
     * * Display Name: Task
     * * SQL Data Type: nvarchar(255)
     */
-    get Task(): string {
+    get Task(): string | null {
         return this.Get('Task');
     }
 
@@ -7057,7 +6853,7 @@ export class mjBizAppsTasksTaskTimeEntryEntity extends BaseEntity<mjBizAppsTasks
     * * Display Name: Person
     * * SQL Data Type: nvarchar(250)
     */
-    get Person(): string {
+    get Person(): string | null {
         return this.Get('Person');
     }
 }
@@ -7194,7 +6990,7 @@ export class mjBizAppsTasksTaskTimeEntryLinkEntity extends BaseEntity<mjBizAppsT
     * * Display Name: Entity
     * * SQL Data Type: nvarchar(255)
     */
-    get Entity(): string {
+    get Entity(): string | null {
         return this.Get('Entity');
     }
 }
@@ -7338,7 +7134,7 @@ export class mjBizAppsTasksTaskTimerEntity extends BaseEntity<mjBizAppsTasksTask
     * * Display Name: Task
     * * SQL Data Type: nvarchar(255)
     */
-    get Task(): string {
+    get Task(): string | null {
         return this.Get('Task');
     }
 
@@ -7347,7 +7143,7 @@ export class mjBizAppsTasksTaskTimerEntity extends BaseEntity<mjBizAppsTasksTask
     * * Display Name: Person
     * * SQL Data Type: nvarchar(250)
     */
-    get Person(): string {
+    get Person(): string | null {
         return this.Get('Person');
     }
 }
@@ -8866,7 +8662,7 @@ export class mjBizAppsTasksTaskEntity extends BaseEntity<mjBizAppsTasksTaskEntit
     * * Display Name: Type
     * * SQL Data Type: nvarchar(100)
     */
-    get Type(): string {
+    get Type(): string | null {
         return this.Get('Type');
     }
 
@@ -9285,7 +9081,7 @@ export class mjBizAppsTasksTimeApproverEntity extends BaseEntity<mjBizAppsTasksT
     * * Display Name: Approver Person
     * * SQL Data Type: nvarchar(250)
     */
-    get ApproverPerson(): string {
+    get ApproverPerson(): string | null {
         return this.Get('ApproverPerson');
     }
 
@@ -9642,7 +9438,7 @@ export class mjBizAppsTasksTimesheetApprovalEntity extends BaseEntity<mjBizAppsT
     * * Display Name: Approval Task
     * * SQL Data Type: nvarchar(255)
     */
-    get ApprovalTask(): string {
+    get ApprovalTask(): string | null {
         return this.Get('ApprovalTask');
     }
 
@@ -9787,7 +9583,7 @@ export class mjBizAppsTasksTimesheetLinkEntity extends BaseEntity<mjBizAppsTasks
     * * Display Name: Entity
     * * SQL Data Type: nvarchar(255)
     */
-    get Entity(): string {
+    get Entity(): string | null {
         return this.Get('Entity');
     }
 }
@@ -10348,7 +10144,7 @@ export class mjBizAppsTasksTimesheetEntity extends BaseEntity<mjBizAppsTasksTime
     * * Display Name: Person
     * * SQL Data Type: nvarchar(250)
     */
-    get Person(): string {
+    get Person(): string | null {
         return this.Get('Person');
     }
 
@@ -10359,215 +10155,6 @@ export class mjBizAppsTasksTimesheetEntity extends BaseEntity<mjBizAppsTasksTime
     */
     get SubmittedByUser(): string | null {
         return this.Get('SubmittedByUser');
-    }
-}
-
-
-/**
- * MJ_BizApps_Tasks: Video Providers - strongly typed entity sub-class
- * * Schema: __mj_BizAppsTasks
- * * Base Table: VideoProvider
- * * Base View: vwVideoProviders
- * * @description A video-conferencing provider a meeting can be hosted on: Zoom, Teams or Google Meet. Its secrets live in MemberJunction's credential store; the row holds only the driver and non-secret settings. Ships inactive until a host configures it.
- * * Primary Key: ID
- * @extends {BaseEntity}
- * @class
- * @public
- */
-@RegisterClass(BaseEntity, 'MJ_BizApps_Tasks: Video Providers')
-export class mjBizAppsTasksVideoProviderEntity extends BaseEntity<mjBizAppsTasksVideoProviderEntityType> {
-    /**
-    * Loads the MJ_BizApps_Tasks: Video Providers record from the database
-    * @param ID: string - primary key value to load the MJ_BizApps_Tasks: Video Providers record.
-    * @param EntityRelationshipsToLoad - (optional) the relationships to load
-    * @returns {Promise<boolean>} - true if successful, false otherwise
-    * @public
-    * @async
-    * @memberof mjBizAppsTasksVideoProviderEntity
-    * @method
-    * @override
-    */
-    public async Load(ID: string, EntityRelationshipsToLoad?: string[]) : Promise<boolean> {
-        const compositeKey: CompositeKey = new CompositeKey();
-        compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
-        return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
-    }
-
-    /**
-    * * Field Name: ID
-    * * Display Name: ID
-    * * SQL Data Type: uniqueidentifier
-    * * Default Value: newsequentialid()
-    * * Description: Primary key.
-    */
-    get ID(): string {
-        return this.Get('ID');
-    }
-    set ID(value: string) {
-        this.Set('ID', value);
-    }
-
-    /**
-    * * Field Name: Name
-    * * Display Name: Name
-    * * SQL Data Type: nvarchar(100)
-    * * Description: The provider's display name. Unique.
-    */
-    get Name(): string {
-        return this.Get('Name');
-    }
-    set Name(value: string) {
-        this.Set('Name', value);
-    }
-
-    /**
-    * * Field Name: Code
-    * * Display Name: Code
-    * * SQL Data Type: nvarchar(50)
-    * * Description: A stable code apps refer to: ZOOM, TEAMS or GOOGLE_MEET. Unique.
-    */
-    get Code(): string {
-        return this.Get('Code');
-    }
-    set Code(value: string) {
-        this.Set('Code', value);
-    }
-
-    /**
-    * * Field Name: DriverClass
-    * * Display Name: Driver Class
-    * * SQL Data Type: nvarchar(255)
-    * * Description: The class the driver registers with MemberJunction's class factory under VideoProviderBase.
-    */
-    get DriverClass(): string {
-        return this.Get('DriverClass');
-    }
-    set DriverClass(value: string) {
-        this.Set('DriverClass', value);
-    }
-
-    /**
-    * * Field Name: Description
-    * * Display Name: Description
-    * * SQL Data Type: nvarchar(MAX)
-    * * Description: What this provider is and when to use it.
-    */
-    get Description(): string | null {
-        return this.Get('Description');
-    }
-    set Description(value: string | null) {
-        this.Set('Description', value);
-    }
-
-    /**
-    * * Field Name: IconClass
-    * * Display Name: Icon Class
-    * * SQL Data Type: nvarchar(100)
-    * * Description: Font Awesome icon class shown beside the provider.
-    */
-    get IconClass(): string | null {
-        return this.Get('IconClass');
-    }
-    set IconClass(value: string | null) {
-        this.Set('IconClass', value);
-    }
-
-    /**
-    * * Field Name: CredentialID
-    * * Display Name: Credential ID
-    * * SQL Data Type: uniqueidentifier
-    * * Related Entity/Foreign Key: MJ: Credentials (vwCredentials.ID)
-    * * Description: The MJ: Credentials record holding the provider's secrets, decrypted through CredentialEngine. Never stored here.
-    */
-    get CredentialID(): string | null {
-        return this.Get('CredentialID');
-    }
-    set CredentialID(value: string | null) {
-        this.Set('CredentialID', value);
-    }
-
-    /**
-    * * Field Name: Configuration
-    * * Display Name: Configuration
-    * * SQL Data Type: nvarchar(MAX)
-    * * Description: JSON: settings that are not secret, such as the organizer account or default meeting options.
-    */
-    get Configuration(): string | null {
-        return this.Get('Configuration');
-    }
-    set Configuration(value: string | null) {
-        this.Set('Configuration', value);
-    }
-
-    /**
-    * * Field Name: SupportsTranscripts
-    * * Display Name: Supports Transcripts
-    * * SQL Data Type: bit
-    * * Default Value: 0
-    * * Description: When true, the driver can fetch a transcript of a recorded meeting.
-    */
-    get SupportsTranscripts(): boolean {
-        return this.Get('SupportsTranscripts');
-    }
-    set SupportsTranscripts(value: boolean) {
-        this.Set('SupportsTranscripts', value);
-    }
-
-    /**
-    * * Field Name: IsDefault
-    * * Display Name: Is Default
-    * * SQL Data Type: bit
-    * * Default Value: 0
-    * * Description: When true, this is the provider a new virtual meeting uses unless its type says otherwise. One provider at most.
-    */
-    get IsDefault(): boolean {
-        return this.Get('IsDefault');
-    }
-    set IsDefault(value: boolean) {
-        this.Set('IsDefault', value);
-    }
-
-    /**
-    * * Field Name: IsActive
-    * * Display Name: Is Active
-    * * SQL Data Type: bit
-    * * Default Value: 0
-    * * Description: When true, the provider is configured and offered. Ships as 0.
-    */
-    get IsActive(): boolean {
-        return this.Get('IsActive');
-    }
-    set IsActive(value: boolean) {
-        this.Set('IsActive', value);
-    }
-
-    /**
-    * * Field Name: __mj_CreatedAt
-    * * Display Name: Created At
-    * * SQL Data Type: datetimeoffset
-    * * Default Value: getutcdate()
-    */
-    get __mj_CreatedAt(): Date {
-        return this.Get('__mj_CreatedAt');
-    }
-
-    /**
-    * * Field Name: __mj_UpdatedAt
-    * * Display Name: Updated At
-    * * SQL Data Type: datetimeoffset
-    * * Default Value: getutcdate()
-    */
-    get __mj_UpdatedAt(): Date {
-        return this.Get('__mj_UpdatedAt');
-    }
-
-    /**
-    * * Field Name: Credential
-    * * Display Name: Credential
-    * * SQL Data Type: nvarchar(200)
-    */
-    get Credential(): string | null {
-        return this.Get('Credential');
     }
 }
 
@@ -10712,6 +10299,15 @@ export class mjBizAppsTasksWorkReportItemEntity extends BaseEntity<mjBizAppsTask
     }
 
     /**
+    * * Field Name: WorkReport
+    * * Display Name: Work Report
+    * * SQL Data Type: nvarchar(255)
+    */
+    get WorkReport(): string | null {
+        return this.Get('WorkReport');
+    }
+
+    /**
     * * Field Name: Task
     * * Display Name: Task Description
     * * SQL Data Type: nvarchar(255)
@@ -10727,7 +10323,7 @@ export class mjBizAppsTasksWorkReportItemEntity extends BaseEntity<mjBizAppsTask
  * * Schema: __mj_BizAppsTasks
  * * Base Table: WorkReport
  * * Base View: vwWorkReports
- * * @description Daily or periodic work reports summarizing what got done, what is next, blockers, and at-risk objectives for a person, drafted by their Chief of Staff and reviewed with supervisor feedback.
+ * * @description Daily or periodic weekly check-in work reports summarizing what got done, what is next, blockers, and at-risk objectives for a person, drafted by their Chief of Staff and reviewed with supervisor feedback.
  * * Primary Key: ID
  * @extends {BaseEntity}
  * @class
@@ -10861,7 +10457,7 @@ export class mjBizAppsTasksWorkReportEntity extends BaseEntity<mjBizAppsTasksWor
     * * Field Name: Title
     * * Display Name: Title
     * * SQL Data Type: nvarchar(255)
-    * * Description: Optional concise headline for the report (e.g., Daily Work Report — 2026-11-09).
+    * * Description: Optional concise headline for the report (e.g., Daily weekly check-in — 2026-11-09).
     */
     get Title(): string | null {
         return this.Get('Title');
@@ -11026,5 +10622,3 @@ export class mjBizAppsTasksWorkReportEntity extends BaseEntity<mjBizAppsTasksWor
         return this.Get('Artifact');
     }
 }
-
-

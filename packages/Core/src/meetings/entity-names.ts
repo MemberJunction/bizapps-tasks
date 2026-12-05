@@ -10,7 +10,7 @@ export const MEETING_DECISION_ENTITY = 'MJ_BizApps_Tasks: Meeting Decisions';
 export const MEETING_TRANSCRIPT_ENTITY = 'MJ_BizApps_Tasks: Meeting Transcripts';
 export const MEETING_LINK_ENTITY = 'MJ_BizApps_Tasks: Meeting Links';
 export const MEETING_TYPE_ENTITY = 'MJ_BizApps_Tasks: Meeting Types';
-export const VIDEO_PROVIDER_ENTITY = 'MJ_BizApps_Tasks: Video Providers';
+export const CORE_MEETING_PROVIDER_ENTITY = 'MJ: Meeting Providers';
 export const CORE_TRANSCRIPT_ENTITY = 'MJ: Transcripts';
 export const CORE_TRANSCRIPT_SEGMENT_ENTITY = 'MJ: Transcript Segments';
 

@@ -41,6 +41,7 @@ vi.mock('@memberjunction/core', async (importOriginal) => ({ ...(await importOri
     ValidationResult: class {},
 }));
 vi.mock('@memberjunction/actions', () => ({
+    BaseAction: class {},
     ActionEngineServer: {
         Instance: {
             Config: vi.fn().mockResolvedValue(undefined),
@@ -48,6 +49,10 @@ vi.mock('@memberjunction/actions', () => ({
             RunAction: vi.fn().mockResolvedValue({ Success: true }),
         },
     },
+}));
+vi.mock('@memberjunction/core-actions', () => ({
+    BaseMeetingProvider: class {},
+    ResolveMeetingProviderDriver: () => null,
 }));
 vi.mock('@mj-biz-apps/tasks-entities', () => ({
     TaskEntity: class {},
@@ -84,7 +89,6 @@ vi.mock('@mj-biz-apps/tasks-entities', () => ({
     mjBizAppsTasksMeetingNoteEntity: class {},
     mjBizAppsTasksMeetingDecisionEntity: class {},
     mjBizAppsTasksMeetingTranscriptEntity: class {},
-    mjBizAppsTasksVideoProviderEntity: class {},
 }));
 // The real tasks-core: the Meetings subclasses read its constants and pure rules at import time.
 // Only the pieces that reach for the runtime are replaced.

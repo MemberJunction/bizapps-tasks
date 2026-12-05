@@ -81,7 +81,7 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
 vi.mock('@mj-biz-apps/tasks-entities', async () => {
     const core = await import('@memberjunction/core');
     const Base = core.BaseEntity as unknown as new () => Record<string, unknown>;
-    const fields = ['ID', 'Name', 'Status', 'StartsAt', 'EndsAt', 'TimeZone', 'SeriesID', 'OccurrenceStartsAt', 'OrganizerPersonID', 'VideoProviderID', 'VideoMeetingID', 'VideoJoinURL', 'DialInDetails', 'ActualStartedAt', 'ActualEndedAt', 'CancelledAt', 'CancellationReason', 'Visibility', 'LocationType'];
+    const fields = ['ID', 'Name', 'Status', 'StartsAt', 'EndsAt', 'TimeZone', 'SeriesID', 'OccurrenceStartsAt', 'OrganizerPersonID', 'MeetingProviderID', 'VideoMeetingID', 'VideoJoinURL', 'DialInDetails', 'ActualStartedAt', 'ActualEndedAt', 'CancelledAt', 'CancellationReason', 'Visibility', 'LocationType'];
     class mjBizAppsTasksMeetingEntity extends Base {}
     for (const field of fields) {
         Object.defineProperty(mjBizAppsTasksMeetingEntity.prototype, field, {
@@ -93,7 +93,7 @@ vi.mock('@mj-biz-apps/tasks-entities', async () => {
             },
         });
     }
-    return { mjBizAppsTasksMeetingEntity, mjBizAppsTasksMeetingAttendeeEntity: class {}, mjBizAppsTasksMeetingSeriesEntity: class {}, mjBizAppsTasksVideoProviderEntity: class {} };
+    return { mjBizAppsTasksMeetingEntity, mjBizAppsTasksMeetingAttendeeEntity: class {}, mjBizAppsTasksMeetingSeriesEntity: class {} };
 });
 
 vi.mock('@mj-biz-apps/common-entities', () => ({
@@ -115,7 +115,7 @@ const scheduled = (): Seedable =>
         SeriesID: null,
         OccurrenceStartsAt: null,
         OrganizerPersonID: 'P-ADA',
-        VideoProviderID: null,
+        MeetingProviderID: null,
         VideoMeetingID: null,
     }) as Seedable;
 
@@ -243,7 +243,7 @@ describe('a meeting\'s status', () => {
 
     it('stamps the cancellation and tells the video provider after the commit', async () => {
         const meeting = scheduled();
-        meeting.seed({ VideoProviderID: 'VP1', VideoMeetingID: 'zoom-123' });
+        meeting.seed({ MeetingProviderID: 'VP1', VideoMeetingID: 'zoom-123' });
         meeting.ContextCurrentUser = { ID: 'U-ADA', UserRoles: [], LinkedEntityID: null, LinkedEntityRecordID: null };
         meeting.Status = 'Cancelled';
         expect(await meeting.Save()).toBe(true);
@@ -252,9 +252,9 @@ describe('a meeting\'s status', () => {
         expect(runAfterCommitMock.mock.calls[0][1]).toBe('cancel video meeting zoom-123');
     });
 
-    it('provisions a video meeting after the commit when VideoProviderID is set and VideoMeetingID is empty', async () => {
+    it('provisions a video meeting after the commit when MeetingProviderID is set and VideoMeetingID is empty', async () => {
         const meeting = scheduled();
-        meeting.seed({ VideoProviderID: 'VP1', VideoMeetingID: null });
+        meeting.seed({ MeetingProviderID: 'VP1', VideoMeetingID: null });
         meeting.Name = 'Scheduled with Zoom';
         expect(await meeting.Save()).toBe(true);
         expect(runAfterCommitMock).toHaveBeenCalledTimes(1);
@@ -263,7 +263,7 @@ describe('a meeting\'s status', () => {
 
     it('updates the video meeting after the commit when a meeting with VideoMeetingID is rescheduled or renamed', async () => {
         const meeting = scheduled();
-        meeting.seed({ VideoProviderID: 'VP1', VideoMeetingID: 'zoom-123' });
+        meeting.seed({ MeetingProviderID: 'VP1', VideoMeetingID: 'zoom-123' });
         meeting.Name = 'Rescheduled Board Prep';
         expect(await meeting.Save()).toBe(true);
         expect(runAfterCommitMock).toHaveBeenCalledTimes(1);
@@ -282,7 +282,7 @@ describe('a meeting\'s status', () => {
 
     it('deletes the video meeting after the commit when a non-cancelled meeting is deleted', async () => {
         const meeting = scheduled();
-        meeting.seed({ VideoProviderID: 'VP1', VideoMeetingID: 'zoom-456' });
+        meeting.seed({ MeetingProviderID: 'VP1', VideoMeetingID: 'zoom-456' });
         expect(await meeting.Delete()).toBe(true);
         expect(runAfterCommitMock).toHaveBeenCalledTimes(1);
         expect(runAfterCommitMock.mock.calls[0][1]).toBe('delete video meeting zoom-456');
@@ -377,7 +377,7 @@ describe('a new meeting', () => {
         expect(nico.Save).toHaveBeenCalled();
     });
 
-    it('refuses direct API writes to VideoMeetingID, DialInDetails, or provider-managed VideoJoinURL, while allowing a custom VideoJoinURL when VideoProviderID is null', async () => {
+    it('refuses direct API writes to VideoMeetingID, DialInDetails, or provider-managed VideoJoinURL, while allowing a custom VideoJoinURL when MeetingProviderID is null', async () => {
         const meeting = scheduled();
         meeting.VideoMeetingID = 'spoofed-zoom-999';
         const r1 = await meeting.ValidateAsync();
@@ -390,7 +390,7 @@ describe('a new meeting', () => {
         expect(r2.Success).toBe(false);
         expect(r2.Errors[0].Source).toBe('DialInDetails');
 
-        const meeting3 = scheduled().seed({ VideoProviderID: 'VP-ZOOM' });
+        const meeting3 = scheduled().seed({ MeetingProviderID: 'VP-ZOOM' });
         meeting3.VideoJoinURL = 'https://evil.example/join';
         const r3 = await meeting3.ValidateAsync();
         expect(r3.Success).toBe(false);
@@ -402,15 +402,15 @@ describe('a new meeting', () => {
         expect((await meeting4.ValidateAsync()).Success).toBe(true);
     });
 
-    it('handles VideoProviderID replacement by clearing old provider fields, preserving user-typed custom URLs when switching to null, and scheduling replace after commit', async () => {
+    it('handles MeetingProviderID replacement by clearing old provider fields, preserving user-typed custom URLs when switching to null, and scheduling replace after commit', async () => {
         // Switching from VP-1 (with zoom-111) to VP-2 clears VideoMeetingID, DialInDetails, and VideoJoinURL, and schedules replace
         const meeting = scheduled().seed({
-            VideoProviderID: 'VP-1',
+            MeetingProviderID: 'VP-1',
             VideoMeetingID: 'zoom-111',
             VideoJoinURL: 'https://zoom.us/j/111',
             DialInDetails: '+1 555-1111',
         });
-        meeting.VideoProviderID = 'VP-2';
+        meeting.MeetingProviderID = 'VP-2';
         expect(await meeting.Save()).toBe(true);
         expect(meeting.VideoMeetingID).toBeNull();
         expect(meeting.DialInDetails).toBeNull();
@@ -421,12 +421,12 @@ describe('a new meeting', () => {
         // Switching from VP-1 to null ("A link I type") while typing a custom VideoJoinURL keeps the typed URL
         runAfterCommitMock.mockReset();
         const meetingCustom = scheduled().seed({
-            VideoProviderID: 'VP-1',
+            MeetingProviderID: 'VP-1',
             VideoMeetingID: 'zoom-222',
             VideoJoinURL: 'https://zoom.us/j/222',
             DialInDetails: '+1 555-2222',
         });
-        meetingCustom.VideoProviderID = null;
+        meetingCustom.MeetingProviderID = null;
         meetingCustom.VideoJoinURL = 'https://my-custom-link.example/meet';
         expect(await meetingCustom.Save()).toBe(true);
         expect(meetingCustom.VideoMeetingID).toBeNull();

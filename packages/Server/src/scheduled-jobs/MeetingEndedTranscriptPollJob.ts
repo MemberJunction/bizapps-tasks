@@ -4,7 +4,7 @@
  * Responsibilities:
  * 1. Marks meetings whose `EndsAt <= now` and `Status IN ('Scheduled', 'InProgress')` as `'Completed'`
  *    (which also triggers `MeetingEntityServer`'s after-commit transcript wake).
- * 2. Polls recently completed video meetings (`VideoJoinURL`, `VideoMeetingID`, or `VideoProviderID`
+ * 2. Polls recently completed video meetings (`VideoJoinURL`, `VideoMeetingID`, or `MeetingProviderID`
  *    present; in-person meetings without a video source are skipped without notifying participants)
  *    that do not yet have a linked `MJ_BizApps_Tasks: Meeting Transcripts` row.
  * 3. Persists retry state (`TranscriptFetchAttempts`, `TranscriptLastAttemptAt`, `TranscriptNextRetryAt`,
@@ -51,7 +51,7 @@ interface RawEndedMeetingRow {
     EndsAt: Date | string;
     VideoJoinURL?: string | null;
     VideoMeetingID?: string | null;
-    VideoProviderID?: string | null;
+    MeetingProviderID?: string | null;
     OrganizerPersonID: string;
     TranscriptFetchStatus?: mjBizAppsTasksMeetingEntity['TranscriptFetchStatus'] | null;
     TranscriptFetchAttempts?: number | null;
@@ -164,7 +164,7 @@ export class MeetingEndedTranscriptPollJob extends BaseScheduledJob {
                         'EndsAt',
                         'VideoJoinURL',
                         'VideoMeetingID',
-                        'VideoProviderID',
+                        'MeetingProviderID',
                         'OrganizerPersonID',
                         'TranscriptFetchStatus',
                         'TranscriptFetchAttempts',
@@ -213,7 +213,7 @@ export class MeetingEndedTranscriptPollJob extends BaseScheduledJob {
 
                 // Skip in-person / non-video meetings completely (never notify participants about missing platform transcripts)
                 const hasVideoSource = Boolean(
-                    row.VideoJoinURL?.trim() || row.VideoMeetingID?.trim() || row.VideoProviderID?.trim(),
+                    row.VideoJoinURL?.trim() || row.VideoMeetingID?.trim() || row.MeetingProviderID?.trim(),
                 );
                 if (!hasVideoSource) {
                     details.skippedBackoffOrInPerson += 1;
