@@ -40,6 +40,7 @@ vi.mock('@memberjunction/ai-core-plus', () => ({
 vi.mock('@memberjunction/ai-agents', () => ({
     AgentRunner: class {},
     AgentWakeTriggerService: { Instance: { TriggerWakeForWorkstream: vi.fn() } },
+    BaseNotetaker: class {},
 }));
 vi.mock('@memberjunction/aiengine', () => ({
     AIEngine: { Instance: { Config: vi.fn(), Agents: [] } },
@@ -65,6 +66,8 @@ describe('@mj-biz-apps/tasks-actions', () => {
         const mod = await import('../index.js');
         expect(mod).toBeDefined();
         expect(mod.PostTaskAssignmentToTeamsAction).toBeDefined();
+        expect(mod.TaskMeetingNotetaker).toBeDefined();
+        expect(mod.MJNotetakerTranscriptSource).toBeDefined();
         expect(mod.LinkAgentRunToTaskAction).toBeDefined();
         // Work Report actions (6)
         expect(mod.GetWorkReportAction).toBeDefined();

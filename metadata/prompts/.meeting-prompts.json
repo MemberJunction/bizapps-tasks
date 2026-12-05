@@ -24,5 +24,18 @@
     "primaryKey": {
       "ID": "E1A00001-0000-4000-8000-000000000002"
     }
+  },
+  {
+    "fields": {
+      "Name": "Tasks: Enhance Notetaker Meeting Notes",
+      "Description": "Enhances a BizApps Tasks meeting notetaker session into structured Markdown notes anchored to the owner's live scratchpad, meeting agenda, and linked tasks.",
+      "TypeID": "@lookup:MJ: AI Prompt Types.Name=Chat",
+      "TemplateText": "@file:templates/tasks-enhance-notetaker-notes.template.md",
+      "ResponseFormat": "Markdown",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "E1A00001-0000-4000-8000-000000000003"
+    }
   }
 ]
