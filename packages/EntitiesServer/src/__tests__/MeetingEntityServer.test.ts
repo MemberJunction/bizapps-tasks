@@ -5,6 +5,12 @@ const runViewMock = vi.fn();
 const getEntityObjectMock = vi.fn();
 const runAfterCommitMock = vi.fn();
 const configMock = vi.fn();
+const resolveMeetingProviderDriverMock = vi.fn();
+const getSystemUserMock = vi.fn();
+
+vi.mock('@memberjunction/core-actions', () => ({
+    ResolveMeetingProviderDriver: (...args: unknown[]) => resolveMeetingProviderDriverMock(...args),
+}));
 
 vi.mock('@memberjunction/global', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@memberjunction/global')>();
@@ -75,6 +81,12 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
         LogStatus: vi.fn(),
         Metadata: class {},
         RunView: { FromMetadataProvider: () => ({ RunView: (...args: unknown[]) => runViewMock(...args) }) },
+        WellKnownUserSource: {
+            Instance: {
+                IsSystemUser: (u: unknown) => actual.WellKnownUserSource.Instance.IsSystemUser(u as Parameters<typeof actual.WellKnownUserSource.Instance.IsSystemUser>[0]),
+                GetSystemUser: (...args: unknown[]) => getSystemUserMock(...args),
+            },
+        },
     };
 });
 
@@ -128,12 +140,21 @@ beforeEach(() => {
     getEntityObjectMock.mockReset();
     runAfterCommitMock.mockReset();
     configMock.mockReset();
+    resolveMeetingProviderDriverMock.mockReset();
+    getSystemUserMock.mockReset();
     callerPerson = 'P-ADA';
     // The organizer's attendee row is already there, unless a test says otherwise
     attendeeRows = [{ PersonID: 'P-ADA', Role: 'Organizer', Save: vi.fn(async () => true) }];
-    runViewMock.mockImplementation(async (params: { EntityName: string }) =>
+    runViewMock.mockImplementation(async (params: { EntityName: string; ExtraFilter?: string }) =>
         params.EntityName === 'MJ_BizApps_Common: People'
-            ? { Success: true, Results: callerPerson ? [{ ID: callerPerson }] : [] }
+            ? {
+                  Success: true,
+                  Results: params.ExtraFilter?.includes("ID = 'P-ADA'")
+                      ? [{ ID: 'P-ADA', Email: 'ada@example.com' }]
+                      : callerPerson
+                        ? [{ ID: callerPerson, Email: `${callerPerson.toLowerCase()}@example.com` }]
+                        : [],
+              }
             : { Success: true, Results: attendeeRows },
     );
 });
@@ -396,7 +417,7 @@ describe('a new meeting', () => {
         expect(r3.Success).toBe(false);
         expect(r3.Errors[0].Source).toBe('VideoJoinURL');
 
-        // Custom join URL is allowed when VideoProviderID is null ("A link I type")
+        // Custom join URL is allowed when MeetingProviderID is null ("A link I type")
         const meeting4 = scheduled();
         meeting4.VideoJoinURL = 'https://custom.example/room';
         expect((await meeting4.ValidateAsync()).Success).toBe(true);
@@ -440,5 +461,65 @@ describe('a new meeting', () => {
             throw new Error('Zoom API 503');
         };
         await expect(runAfterCommitMock.mock.calls[0][0]()).resolves.toBeUndefined();
+    });
+
+    it('ADV-2: forwards organizer HostEmail on provision and delegates non-organizer admin update/cancel under the system Owner user', async () => {
+        const fakeDriver = {
+            CreateMeeting: vi.fn(async () => ({
+                JoinURL: 'https://zoom.us/j/777',
+                ProviderMeetingID: 'zoom-777',
+                DialInDetails: null,
+                MeetingProviderID: 'MP-ZOOM',
+                CredentialMode: 'OrgCredential',
+            })),
+            UpdateMeeting: vi.fn(async () => undefined),
+            DeleteMeeting: vi.fn(async () => undefined),
+        };
+        resolveMeetingProviderDriverMock.mockReturnValue(fakeDriver);
+        const sysOwner = { ID: 'U-OWNER', Name: 'System', Email: 'owner@example.com', Type: 'Owner', UserRoles: [] };
+        getSystemUserMock.mockResolvedValue(sysOwner);
+
+        // 1. Organizer schedules a meeting -> HostEmail is organizer's email and caller is passed directly
+        const orgMeeting = scheduled().seed({ MeetingProviderID: 'MP-ZOOM', VideoMeetingID: null });
+        orgMeeting.ContextCurrentUser = { ID: 'U-ADA', Email: 'ada@example.com', UserRoles: [], LinkedEntityID: null, LinkedEntityRecordID: null };
+        orgMeeting.Name = 'Organizer sync';
+        expect(await orgMeeting.Save()).toBe(true);
+        const reloadedMeeting = scheduled().seed({ ID: 'M1', Name: 'Organizer sync', OrganizerPersonID: 'P-ADA', MeetingProviderID: 'MP-ZOOM', VideoMeetingID: null });
+        (reloadedMeeting as unknown as { Load: () => Promise<boolean> }).Load = vi.fn(async () => true);
+        const latestMeeting = scheduled().seed({ ID: 'M1', Name: 'Organizer sync', OrganizerPersonID: 'P-ADA', MeetingProviderID: 'MP-ZOOM', VideoMeetingID: null });
+        (latestMeeting as unknown as { Load: () => Promise<boolean> }).Load = vi.fn(async () => true);
+        const providerRow = { ID: 'MP-ZOOM', Name: 'Zoom', IsActive: true, MeetingDriverClass: 'ZoomMeetingProvider', Load: vi.fn(async () => true) };
+        getEntityObjectMock.mockResolvedValueOnce(providerRow).mockResolvedValueOnce(reloadedMeeting).mockResolvedValueOnce(latestMeeting);
+        await runAfterCommitMock.mock.calls[0][0]();
+        expect(fakeDriver.CreateMeeting).toHaveBeenCalledTimes(1);
+        expect(fakeDriver.CreateMeeting.mock.calls[0][1]).toMatchObject({ Title: 'Organizer sync', HostEmail: 'ada@example.com' });
+        expect(fakeDriver.CreateMeeting.mock.calls[0][2]).toMatchObject({ ID: 'U-ADA' });
+
+        // 2. Non-organizer meeting administrator reschedules and cancels -> forwards organizer HostEmail and runs under system Owner user
+        runAfterCommitMock.mockReset();
+        callerPerson = 'P-ADMIN';
+        const adminMeeting = scheduled().seed({ MeetingProviderID: 'MP-ZOOM', VideoMeetingID: 'zoom-777' });
+        const adminHost = adminMeeting as unknown as { ProviderToUse: { Entities: unknown[]; Roles: unknown[] }; ContextCurrentUser: unknown };
+        adminHost.ProviderToUse.Entities = [{ Name: 'MJ_BizApps_Tasks: Meetings', Permissions: [{ RoleID: 'R-DEV', CanUpdate: true }] }];
+        adminHost.ProviderToUse.Roles = [{ ID: 'R-UI', Name: 'UI' }, { ID: 'R-DEV', Name: 'Developer' }];
+        adminHost.ContextCurrentUser = { ID: 'U-ADMIN', Email: 'admin@example.com', UserRoles: [{ RoleID: 'R-DEV' }], LinkedEntityID: null, LinkedEntityRecordID: null };
+
+        adminMeeting.Name = 'Admin rescheduled sync';
+        expect(await adminMeeting.Save()).toBe(true);
+        getEntityObjectMock.mockResolvedValueOnce(providerRow);
+        await runAfterCommitMock.mock.calls[0][0]();
+        expect(fakeDriver.UpdateMeeting).toHaveBeenCalledTimes(1);
+        expect(fakeDriver.UpdateMeeting.mock.calls[0][1]).toBe('zoom-777');
+        expect(fakeDriver.UpdateMeeting.mock.calls[0][2]).toMatchObject({ Title: 'Admin rescheduled sync', HostEmail: 'ada@example.com' });
+        expect(fakeDriver.UpdateMeeting.mock.calls[0][3]).toEqual(sysOwner);
+
+        runAfterCommitMock.mockReset();
+        adminMeeting.Status = 'Cancelled';
+        expect(await adminMeeting.Save()).toBe(true);
+        getEntityObjectMock.mockResolvedValueOnce(providerRow);
+        await runAfterCommitMock.mock.calls[0][0]();
+        expect(fakeDriver.DeleteMeeting).toHaveBeenCalledTimes(1);
+        expect(fakeDriver.DeleteMeeting.mock.calls[0][1]).toBe('zoom-777');
+        expect(fakeDriver.DeleteMeeting.mock.calls[0][2]).toEqual(sysOwner);
     });
 });

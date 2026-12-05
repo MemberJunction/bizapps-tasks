@@ -60,7 +60,6 @@ const LEGACY_JSON_ERROR_PARSER_FILES = new Set([
     'packages/Core/src/meetings/ai-prompt-execution.ts',
     'packages/Core/src/meetings/person-user.ts',
     'packages/Core/src/services/TaskTemplateService.ts',
-    'packages/EntitiesServer/src/video/ZoomVideoProvider.ts',
     'packages/EntitiesServer/src/meeting-caller.ts',
     'packages/EntitiesServer/src/ai/meeting-ai-runtime.ts',
     'packages/Server/src/scheduled-jobs/MeetingSeriesMaterializationJob.ts',

@@ -1,4 +1,4 @@
-import { BaseEntity, LogError, RunView, ValidationErrorInfo, ValidationErrorType, type EntityDeleteOptions, type EntitySaveOptions, type IMetadataProvider, type ValidationResult } from '@memberjunction/core';
+import { BaseEntity, LogError, RunView, ValidationErrorInfo, ValidationErrorType, WellKnownUserSource, type EntityDeleteOptions, type EntitySaveOptions, type IMetadataProvider, type UserInfo, type ValidationResult } from '@memberjunction/core';
 import type { MJMeetingProviderEntity } from '@memberjunction/core-entities';
 import {
     ResolveMeetingProviderDriver,
@@ -13,6 +13,7 @@ import {
     MEETING_ENTITY,
     MEETING_SERIES_ENTITY,
     MEETING_TYPE_ENTITY,
+    PEOPLE_ENTITY,
     TasksLimitsResolver,
     TasksSettings,
     callerAdministersMeetings,
@@ -169,6 +170,7 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
         const cancelling = this.Status === 'Cancelled' && before !== 'Cancelled';
         const videoMeetingId = this.VideoMeetingID;
         const meetingProviderId = this.MeetingProviderID;
+        const organizerPersonIdForVideo = this.OrganizerPersonID;
 
         try {
             await this.ensureOrganizerAttendee();
@@ -198,7 +200,7 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
             runAfterCommit(this.ProviderToUse, `cancel video meeting ${targetMeetingId}`, async () => {
                 await MeetingCalendarSyncService.enqueueSync(meetingId, async () => {
                     await runVideoStepSafely(`cancel video meeting ${targetMeetingId}`, () =>
-                        this.deleteVideoMeeting(targetProviderId, targetMeetingId),
+                        this.deleteVideoMeeting(targetProviderId, targetMeetingId, organizerPersonIdForVideo),
                     );
                     await runCalendarSyncIfConfigured();
                 });
@@ -208,7 +210,7 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
                 await MeetingCalendarSyncService.enqueueSync(meetingId, async () => {
                     if (meetingProviderIdBefore && videoMeetingIdBefore) {
                         await runVideoStepSafely(`delete prior video meeting ${videoMeetingIdBefore}`, () =>
-                            this.deleteVideoMeeting(meetingProviderIdBefore, videoMeetingIdBefore),
+                            this.deleteVideoMeeting(meetingProviderIdBefore, videoMeetingIdBefore, organizerPersonIdForVideo),
                         );
                     }
                     if (meetingProviderId && this.Status !== 'Draft') {
@@ -233,7 +235,7 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
             runAfterCommit(this.ProviderToUse, `update video meeting ${videoMeetingId}`, async () => {
                 await MeetingCalendarSyncService.enqueueSync(meetingId, async () => {
                     await runVideoStepSafely(`update video meeting ${videoMeetingId}`, () =>
-                        this.updateVideoMeeting(meetingProviderId, videoMeetingId, snapshot),
+                        this.updateVideoMeeting(meetingProviderId, videoMeetingId, snapshot, organizerPersonIdForVideo),
                     );
                     await runCalendarSyncIfConfigured();
                 });
@@ -278,11 +280,12 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
         const meetingId = this.ID;
         const meetingProviderId = this.MeetingProviderID;
         const videoMeetingId = this.VideoMeetingID;
+        const organizerPersonId = this.OrganizerPersonID;
         const wasCancelled = this.Status === 'Cancelled';
         if (!(await super.Delete(options))) return false;
 
         if (!wasCancelled && meetingProviderId && videoMeetingId) {
-            runAfterCommit(this.ProviderToUse, `delete video meeting ${videoMeetingId}`, () => this.deleteVideoMeeting(meetingProviderId, videoMeetingId));
+            runAfterCommit(this.ProviderToUse, `delete video meeting ${videoMeetingId}`, () => this.deleteVideoMeeting(meetingProviderId, videoMeetingId, organizerPersonId));
         }
         if (!wasCancelled && this.metadataProvider.Applications?.length) {
             runAfterCommit(this.ProviderToUse, `cancel calendar event for deleted meeting ${meetingId}`, async () => {
@@ -433,13 +436,15 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
 
     /** After the commit: provisions a new platform meeting via MJ Core BaseMeetingProvider and stamps `VideoJoinURL`, `VideoMeetingID`, and `DialInDetails`. */
     private async provisionVideoMeeting(meetingId: string, meetingProviderId: string): Promise<void> {
-        const ready = await this.loadConfiguredDriver(meetingProviderId);
+        const ready = await this.loadConfiguredDriver(meetingProviderId, `provision for meeting ${meetingId}`);
         if (!ready) return;
-        const user = this.ContextCurrentUser;
-        if (!user) return;
-        const meeting = await this.metadataProvider.GetEntityObject<mjBizAppsTasksMeetingEntity>(MEETING_ENTITY, user);
+        const caller = this.ContextCurrentUser;
+        if (!caller) return;
+        const meeting = await this.metadataProvider.GetEntityObject<mjBizAppsTasksMeetingEntity>(MEETING_ENTITY, caller);
         if (!(await meeting.Load(meetingId))) return;
         if (meeting.VideoMeetingID || meeting.Status === 'Cancelled') return;
+        const hostEmail = await this.resolveOrganizerHostEmail(meeting.OrganizerPersonID, caller);
+        const platformUser = await this.resolvePlatformCallUser(meeting.OrganizerPersonID, caller);
         const created = await ready.driver.CreateMeeting(
             ready.provider,
             {
@@ -448,10 +453,11 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
                 EndsAt: meeting.EndsAt,
                 TimeZone: meeting.TimeZone || 'UTC',
                 Description: meeting.Description,
+                HostEmail: hostEmail,
             },
-            user,
+            platformUser,
         );
-        const latest = await this.metadataProvider.GetEntityObject<mjBizAppsTasksMeetingEntity>(MEETING_ENTITY, user);
+        const latest = await this.metadataProvider.GetEntityObject<mjBizAppsTasksMeetingEntity>(MEETING_ENTITY, caller);
         if (!(await latest.Load(meetingId)) || latest.VideoMeetingID || latest.Status === 'Cancelled') return;
         (latest as mjBizAppsTasksMeetingEntity & { MaintainedByVideoSync?: boolean }).MaintainedByVideoSync = true;
         latest.VideoJoinURL = created.JoinURL;
@@ -465,30 +471,95 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
     }
 
     /** After the commit: updates the provider's copy when a meeting moves or is renamed. */
-    private async updateVideoMeeting(meetingProviderId: string, videoMeetingId: string, input: PlatformMeetingInput): Promise<void> {
-        const ready = await this.loadConfiguredDriver(meetingProviderId);
-        const user = this.ContextCurrentUser;
-        if (!ready || !user) return;
-        await ready.driver.UpdateMeeting(ready.provider, videoMeetingId, input, user);
+    private async updateVideoMeeting(
+        meetingProviderId: string,
+        videoMeetingId: string,
+        input: PlatformMeetingInput,
+        organizerPersonId: string,
+    ): Promise<void> {
+        const ready = await this.loadConfiguredDriver(meetingProviderId, `update video meeting ${videoMeetingId}`);
+        const caller = this.ContextCurrentUser;
+        if (!ready || !caller) return;
+        const hostEmail = await this.resolveOrganizerHostEmail(organizerPersonId, caller);
+        const platformUser = await this.resolvePlatformCallUser(organizerPersonId, caller);
+        await ready.driver.UpdateMeeting(ready.provider, videoMeetingId, { ...input, HostEmail: hostEmail }, platformUser);
     }
 
     /** After the commit: the provider's copy of a cancelled meeting goes. Best effort, logged. */
-    private async deleteVideoMeeting(meetingProviderId: string, videoMeetingId: string): Promise<void> {
-        const ready = await this.loadConfiguredDriver(meetingProviderId);
-        const user = this.ContextCurrentUser;
-        if (!ready || !user) return;
-        await ready.driver.DeleteMeeting(ready.provider, videoMeetingId, user);
+    private async deleteVideoMeeting(
+        meetingProviderId: string,
+        videoMeetingId: string,
+        organizerPersonId: string,
+    ): Promise<void> {
+        const ready = await this.loadConfiguredDriver(meetingProviderId, `delete video meeting ${videoMeetingId}`);
+        const caller = this.ContextCurrentUser;
+        if (!ready || !caller) return;
+        const platformUser = await this.resolvePlatformCallUser(organizerPersonId, caller);
+        await ready.driver.DeleteMeeting(ready.provider, videoMeetingId, platformUser);
+    }
+
+    private async resolveOrganizerHostEmail(organizerPersonId: string, contextUser: UserInfo): Promise<string | null> {
+        if (!organizerPersonId?.trim()) return null;
+        try {
+            const res = await RunView.FromMetadataProvider(this.metadataProvider).RunView<{ Email?: string | null }>(
+                {
+                    EntityName: PEOPLE_ENTITY,
+                    ExtraFilter: `ID = '${organizerPersonId.replace(/'/g, "''")}'`,
+                    Fields: ['Email'],
+                    ResultType: 'simple',
+                    MaxRows: TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow,
+                },
+                contextUser,
+            );
+            const email = res.Success ? res.Results[0]?.Email?.trim() : null;
+            return email || null;
+        } catch (error) {
+            LogError(`MeetingEntityServer: failed to look up organizer email for person '${organizerPersonId}': ${error instanceof Error ? error.message : String(error)}`);
+            return null;
+        }
+    }
+
+    /**
+     * Resolves the UserInfo passed to MJ Core's `BaseMeetingProvider`.
+     * When the caller is the organizer, returns the caller directly so their own per-user OAuth
+     * connection (if connected) is used first. When an authorized meeting administrator (already
+     * vetted by `ValidateAsync`) creates, reschedules, or cancels another person's meeting,
+     * delegates under the system `Owner` user so `BaseMeetingProvider`'s `OrgCredential` host check
+     * does not reject legitimate admin-delegated edits/cancellations.
+     */
+    private async resolvePlatformCallUser(organizerPersonId: string, caller: UserInfo): Promise<UserInfo> {
+        const callerPersonId = await personIdForUser(this.metadataProvider, caller);
+        if (callerIsOrganizer(callerPersonId, organizerPersonId)) {
+            return caller;
+        }
+        if (callerAdministersMeetings(this.metadataProvider, caller)) {
+            const sysUser = await WellKnownUserSource.Instance.GetSystemUser(this.metadataProvider);
+            if (sysUser) {
+                return sysUser;
+            }
+        }
+        return caller;
     }
 
     private async loadConfiguredDriver(
         meetingProviderId: string,
+        actionLabel: string,
     ): Promise<{ provider: MJMeetingProviderEntity; driver: BaseMeetingProvider } | null> {
         const user = this.ContextCurrentUser;
         const provider = await this.metadataProvider.GetEntityObject<MJMeetingProviderEntity>(CORE_MEETING_PROVIDER_ENTITY, user);
-        if (!(await provider.Load(meetingProviderId))) return null;
-        if (!provider.IsActive || !provider.MeetingDriverClass?.trim()) return null;
+        if (!(await provider.Load(meetingProviderId))) {
+            LogError(`MeetingEntityServer: meeting provider '${meetingProviderId}' not found; could not ${actionLabel}.`);
+            return null;
+        }
+        if (!provider.IsActive || !provider.MeetingDriverClass?.trim()) {
+            LogError(`MeetingEntityServer: meeting provider '${provider.Name}' is inactive or has no MeetingDriverClass; could not ${actionLabel}.`);
+            return null;
+        }
         const driver = ResolveMeetingProviderDriver(provider.MeetingDriverClass);
-        if (!driver) return null;
+        if (!driver) {
+            LogError(`MeetingEntityServer: meeting provider driver '${provider.MeetingDriverClass}' is not registered; could not ${actionLabel}.`);
+            return null;
+        }
         return { provider, driver };
     }
 }

@@ -1,17 +1,21 @@
 /**
  * A meeting provider driver stub for the integration harness, loaded into MJAPI with
  * `--import <this package>/dist/video-stub.js`: it extends MJ Core's `BaseMeetingProvider`
- * and records each update/delete call as a note on the meeting so checks can verify over the
- * wire that `MeetingEntityServer` invoked the core meeting provider after the commit.
+ * and exercises the full base-class normalization, host-ownership, and retry pipeline via
+ * an in-memory stub credential resolver, recording each update/delete call as a note on the
+ * meeting so checks can verify over the wire that `MeetingEntityServer` invoked the core
+ * meeting provider after the commit.
  */
 import { Metadata, RunView, type UserInfo } from '@memberjunction/core';
 import type { MJMeetingProviderEntity } from '@memberjunction/core-entities';
 import {
     BaseMeetingProvider,
+    type IMeetingCredentialResolver,
     type NormalizedPlatformMeetingInput,
     type PlatformMeetingInput,
     type PlatformMeetingOperationOptions,
     type PlatformMeetingResult,
+    type ProviderCreateMeetingOutput,
     type ResolvedMeetingCredential,
 } from '@memberjunction/core-actions';
 import { RegisterClass } from '@memberjunction/global';
@@ -20,8 +24,18 @@ import { MEETING_ENTITY, MEETING_NOTE_ENTITY } from '@mj-biz-apps/tasks-core';
 
 export const FAKE_VIDEO_DRIVER_CLASS = 'FakeVideoProvider';
 
+const FAKE_CREDENTIAL_RESOLVER: IMeetingCredentialResolver = {
+    ResolveForProvider: async (provider: MJMeetingProviderEntity): Promise<ResolvedMeetingCredential> => ({
+        Mode: 'OrgCredential',
+        Provider: provider,
+        OrgCredentialValues: { stub: 'true' },
+    }),
+};
+
 @RegisterClass(BaseMeetingProvider, FAKE_VIDEO_DRIVER_CLASS)
 export class FakeVideoProvider extends BaseMeetingProvider {
+    private readonly _meetingOwners = new Map<string, string | null>();
+
     public get DriverKey(): string {
         return FAKE_VIDEO_DRIVER_CLASS;
     }
@@ -37,53 +51,57 @@ export class FakeVideoProvider extends BaseMeetingProvider {
         return true;
     }
 
-    public override async CreateMeeting(
+    public override CreateMeeting(
         provider: MJMeetingProviderEntity,
         input: PlatformMeetingInput,
-        _contextUser: UserInfo,
-        _options?: PlatformMeetingOperationOptions
+        contextUser: UserInfo,
+        options?: PlatformMeetingOperationOptions
     ): Promise<PlatformMeetingResult> {
-        return {
-            JoinURL: `https://fake.video/${encodeURIComponent(input.Title)}`,
-            ProviderMeetingID: `fake-${Date.now()}`,
-            DialInDetails: null,
-            MeetingProviderID: provider.ID,
-            CredentialMode: 'OrgCredential',
-        };
+        return super.CreateMeeting(provider, input, contextUser, {
+            ...options,
+            CredentialResolver: options?.CredentialResolver ?? FAKE_CREDENTIAL_RESOLVER,
+        });
     }
 
-    public override async UpdateMeeting(
-        _provider: MJMeetingProviderEntity,
+    public override UpdateMeeting(
+        provider: MJMeetingProviderEntity,
         providerMeetingId: string,
-        _input: PlatformMeetingInput,
+        input: PlatformMeetingInput,
         contextUser: UserInfo,
-        _options?: PlatformMeetingOperationOptions
+        options?: PlatformMeetingOperationOptions
     ): Promise<void> {
-        await this.note(providerMeetingId, `FakeVideoProvider updated video meeting ${providerMeetingId}`, contextUser);
+        return super.UpdateMeeting(provider, providerMeetingId, input, contextUser, {
+            ...options,
+            CredentialResolver: options?.CredentialResolver ?? FAKE_CREDENTIAL_RESOLVER,
+        });
     }
 
-    public override async DeleteMeeting(
-        _provider: MJMeetingProviderEntity,
+    public override DeleteMeeting(
+        provider: MJMeetingProviderEntity,
         providerMeetingId: string,
         contextUser: UserInfo,
-        _options?: PlatformMeetingOperationOptions
+        options?: PlatformMeetingOperationOptions
     ): Promise<void> {
-        await this.note(providerMeetingId, `FakeVideoProvider deleted video meeting ${providerMeetingId}`, contextUser);
+        return super.DeleteMeeting(provider, providerMeetingId, contextUser, {
+            ...options,
+            CredentialResolver: options?.CredentialResolver ?? FAKE_CREDENTIAL_RESOLVER,
+        });
     }
 
     protected async DoCreateMeeting(
-        provider: MJMeetingProviderEntity,
+        _provider: MJMeetingProviderEntity,
         input: NormalizedPlatformMeetingInput,
-        credential: ResolvedMeetingCredential,
-        _hostEmail: string | null,
+        _credential: ResolvedMeetingCredential,
+        hostEmail: string | null,
         _contextUser: UserInfo
-    ): Promise<PlatformMeetingResult> {
+    ): Promise<ProviderCreateMeetingOutput> {
+        const providerMeetingId = `fake-${Date.now()}`;
+        this._meetingOwners.set(providerMeetingId, hostEmail);
         return {
             JoinURL: `https://fake.video/${encodeURIComponent(input.Title)}`,
-            ProviderMeetingID: `fake-${Date.now()}`,
+            ProviderMeetingID: providerMeetingId,
             DialInDetails: null,
-            MeetingProviderID: provider.ID,
-            CredentialMode: credential.Mode,
+            HostEmail: hostEmail,
         };
     }
 
@@ -108,11 +126,12 @@ export class FakeVideoProvider extends BaseMeetingProvider {
 
     protected async DoGetMeetingOwner(
         _provider: MJMeetingProviderEntity,
-        _providerMeetingId: string,
+        providerMeetingId: string,
         _credential: ResolvedMeetingCredential,
         contextUser: UserInfo
     ): Promise<{ Found: boolean; HostEmail: string | null }> {
-        return { Found: true, HostEmail: contextUser.Email ?? null };
+        const recorded = this._meetingOwners.get(providerMeetingId);
+        return { Found: true, HostEmail: recorded ?? contextUser.Email ?? null };
     }
 
     /** The call, written as a note on the meeting that carries the provider's meeting id. */
