@@ -11731,9 +11731,6 @@ REVOKE EXECUTE ON [${flyway:defaultSchema}].[spDeleteWorkReportItem] FROM [cdp_D
 REVOKE EXECUTE ON [${flyway:defaultSchema}].[spDeleteWorkReportItem] FROM [cdp_Integration]
 GRANT EXECUTE ON [${flyway:defaultSchema}].[spDeleteWorkReportItem] TO [cdp_UI], [cdp_Developer], [cdp_Integration];
 
-/* SQL text to delete unneeded entity fields */
-EXEC [${mjSchema}].[spDeleteUnneededEntityFields] @ExcludedSchemaNames='', @IncludedSchemaNames='${flyway:defaultSchema}';
-
 /* SQL text to insert 18 new entity field(s) */
 
       IF NOT EXISTS (SELECT 1 FROM [${mjSchema}].[EntityField] WHERE ID = '145e2a17-776a-4bb4-badb-0233f885a012' OR (EntityID = '9C171F1D-86F9-4630-8548-1DC6163272CA' AND Name = 'RootParentID')) BEGIN

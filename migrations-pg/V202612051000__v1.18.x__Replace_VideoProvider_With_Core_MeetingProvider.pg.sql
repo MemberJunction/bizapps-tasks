@@ -1,3 +1,4 @@
+-- @mj-pg-provenance: split-bake v1 source=V202612051000__v1.18.x__Replace_VideoProvider_With_Core_MeetingProvider.sql source-sha256=f2d10b09fbee172890bda2799e686f9ee12c950400435c73a57fe6e158bade1e mode=baked
 -- ============================================================================
 -- MemberJunction PostgreSQL Migration
 -- Converted from SQL Server using TypeScript conversion pipeline
