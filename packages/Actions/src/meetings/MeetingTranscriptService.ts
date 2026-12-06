@@ -1,4 +1,4 @@
-import { Metadata, RunView, type IMetadataProvider, type UserInfo } from '@memberjunction/core';
+import { LogError, Metadata, RunView, type IMetadataProvider, type UserInfo } from '@memberjunction/core';
 import {
     ExtractDecisionsFromText,
     NormalizeTranscriptText,
@@ -41,6 +41,10 @@ import {
     TASKS_ENTITY,
     toIsoOrNull,
 } from '../custom/action-helpers.js';
+import {
+    MJ_NOTETAKER_TRANSCRIPT_SOURCE_KEY,
+    MJNotetakerTranscriptSource,
+} from './MJNotetakerTranscriptSource.js';
 
 export type TranscriptProcessingStatus = 'PROCESSED' | 'TRANSCRIPT_NOT_READY' | 'NO_SOURCE';
 
@@ -234,6 +238,7 @@ export class MeetingTranscriptService {
             plainText = normalized.PlainText;
             speakers = normalized.Speakers;
         } else {
+            const wantsNotetakerSource = input.SourceDriver?.trim() === MJ_NOTETAKER_TRANSCRIPT_SOURCE_KEY;
             const hasExplicitOverride = Boolean(input.FileID?.trim() || input.SourceDriver?.trim());
             if (!hasExplicitOverride) {
                 const existingPrimary = await readPrimaryMeetingTranscriptText(this.provider, meeting.ID, contextUser);
@@ -245,7 +250,29 @@ export class MeetingTranscriptService {
                 }
             }
 
-            if (!plainText) {
+            if (!plainText && wantsNotetakerSource) {
+                const notetakerSource = new MJNotetakerTranscriptSource(this.provider);
+                const ntRes = await notetakerSource.ReadForMeeting(meeting.ID, contextUser);
+                if (ntRes.Status === 'Ready' && ntRes.PlainText?.trim()) {
+                    plainText = ntRes.PlainText;
+                    transcriptId = ntRes.TranscriptID;
+                    sourceKey = ntRes.SourceKey;
+                    speakers = ntRes.Speakers;
+                    if (transcriptId && IsValidUUID(transcriptId)) {
+                        await this.ensureMeetingTranscriptLink(
+                            meeting.ID,
+                            transcriptId,
+                            contextUser,
+                            ntRes.NotetakerSessionID,
+                        );
+                    }
+                } else {
+                    notReadyStatus = ntRes.Status === 'NotReady' ? 'TRANSCRIPT_NOT_READY' : 'NO_SOURCE';
+                    notReadyMessage = ntRes.Message;
+                }
+            }
+
+            if (!plainText && !wantsNotetakerSource) {
                 const meetingEntity = this.provider.Entities.find(
                     (e) => e.Name.toLowerCase() === MEETINGS_ENTITY.toLowerCase(),
                 );
@@ -279,16 +306,44 @@ export class MeetingTranscriptService {
                     if (transcriptId && IsValidUUID(transcriptId)) {
                         await this.ensureMeetingTranscriptLink(meeting.ID, transcriptId, contextUser);
                     }
-                } else if (retrieved.Status === 'NotReady') {
-                    notReadyStatus = 'TRANSCRIPT_NOT_READY';
-                    notReadyMessage =
-                        retrieved.Message ||
-                        `No transcript is ready yet for meeting "${meeting.Name}". Retry on the next wake.`;
                 } else {
-                    notReadyStatus = 'NO_SOURCE';
-                    notReadyMessage =
-                        retrieved.Message ||
-                        `No configured transcript source matched meeting "${meeting.Name}" (attach a transcript file or configure a meeting provider credential).`;
+                    // Fallback: check unlinked MJ Notetaker sessions hosted directly on this meeting when no explicit override was requested
+                    if (!hasExplicitOverride) {
+                        const ntRes = await new MJNotetakerTranscriptSource(this.provider).ReadForMeeting(
+                            meeting.ID,
+                            contextUser,
+                        );
+                        if (ntRes.Status === 'Ready' && ntRes.PlainText?.trim()) {
+                            plainText = ntRes.PlainText;
+                            transcriptId = ntRes.TranscriptID;
+                            sourceKey = ntRes.SourceKey;
+                            speakers = ntRes.Speakers;
+                            if (transcriptId && IsValidUUID(transcriptId)) {
+                                await this.ensureMeetingTranscriptLink(
+                                    meeting.ID,
+                                    transcriptId,
+                                    contextUser,
+                                    ntRes.NotetakerSessionID,
+                                );
+                            }
+                        } else if (ntRes.Status === 'NotReady') {
+                            notReadyStatus = 'TRANSCRIPT_NOT_READY';
+                            notReadyMessage = ntRes.Message;
+                        }
+                    }
+                    if (!plainText && !notReadyStatus) {
+                        if (retrieved.Status === 'NotReady') {
+                            notReadyStatus = 'TRANSCRIPT_NOT_READY';
+                            notReadyMessage =
+                                retrieved.Message ||
+                                `No transcript is ready yet for meeting "${meeting.Name}". Retry on the next wake.`;
+                        } else {
+                            notReadyStatus = 'NO_SOURCE';
+                            notReadyMessage =
+                                retrieved.Message ||
+                                `No configured transcript source matched meeting "${meeting.Name}" (attach a transcript file or configure a meeting provider credential).`;
+                        }
+                    }
                 }
             }
         }
@@ -446,23 +501,46 @@ export class MeetingTranscriptService {
         meetingId: string,
         transcriptId: string,
         contextUser: UserInfo,
+        notetakerSessionId: string | null = null,
     ): Promise<void> {
         const limits = TasksLimitsResolver.Instance.GetCurrentLimits();
         const rv = RunView.FromMetadataProvider(this.provider);
         const existingRes = await rv.RunView<
-            Pick<mjBizAppsTasksMeetingTranscriptEntity, 'ID' | 'TranscriptID' | 'IsPrimary'>
+            Pick<mjBizAppsTasksMeetingTranscriptEntity, 'ID' | 'TranscriptID' | 'NotetakerSessionID' | 'IsPrimary'>
         >(
             {
                 EntityName: MEETING_TRANSCRIPTS_ENTITY,
                 ExtraFilter: `MeetingID = '${EscapeSQLString(meetingId)}'`,
-                Fields: ['ID', 'TranscriptID', 'IsPrimary'],
+                Fields: ['ID', 'TranscriptID', 'NotetakerSessionID', 'IsPrimary'],
                 MaxRows: limits.ResourceGuards.StandardListMaxRows,
                 ResultType: 'simple',
             },
             contextUser,
         );
         const rows = existingRes.Success ? (existingRes.Results ?? []) : [];
-        if (rows.some((r) => r.TranscriptID.toLowerCase() === transcriptId.toLowerCase())) {
+        const existingMatch = rows.find((r) => r.TranscriptID.toLowerCase() === transcriptId.toLowerCase());
+        if (existingMatch) {
+            // ADV-8 & ADV-11: Best-effort backfill of NotetakerSessionID when an existing link lacked it
+            if (notetakerSessionId && IsValidUUID(notetakerSessionId) && !existingMatch.NotetakerSessionID) {
+                try {
+                    const linkEntity = await this.provider.GetEntityObject<mjBizAppsTasksMeetingTranscriptEntity>(
+                        MEETING_TRANSCRIPTS_ENTITY,
+                        contextUser,
+                    );
+                    if (await linkEntity.Load(existingMatch.ID)) {
+                        linkEntity.NotetakerSessionID = notetakerSessionId;
+                        if (!(await linkEntity.Save())) {
+                            LogError(
+                                `MeetingTranscriptService: best-effort NotetakerSessionID backfill declined for link '${existingMatch.ID}': ${entityFailure(linkEntity)}`,
+                            );
+                        }
+                    }
+                } catch (err) {
+                    LogError(
+                        `MeetingTranscriptService: best-effort NotetakerSessionID backfill error for link '${existingMatch.ID}': ${err instanceof Error ? err.message : String(err)}`,
+                    );
+                }
+            }
             return;
         }
         const hasPrimary = rows.some((r) => Boolean(r.IsPrimary));
@@ -473,6 +551,9 @@ export class MeetingTranscriptService {
         link.NewRecord();
         link.MeetingID = meetingId;
         link.TranscriptID = transcriptId;
+        if (notetakerSessionId && IsValidUUID(notetakerSessionId)) {
+            link.NotetakerSessionID = notetakerSessionId;
+        }
         link.IsPrimary = !hasPrimary;
         link.LinkedByUserID = contextUser.ID;
         link.LinkedAt = new Date();
