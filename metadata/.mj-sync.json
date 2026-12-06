@@ -27,6 +27,7 @@
     "queries",
     "prompts",
     "agents",
+    "notetaker-types",
     "meeting-agenda-item-types",
     "meeting-types",
     "video-providers",
