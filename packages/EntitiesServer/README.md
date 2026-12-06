@@ -32,7 +32,7 @@ Authoritative server-side entity subclasses and approval engines for BizApps Tas
 - `MeetingNoteEntityServer`: anyone on the meeting writes a note; it is the caller's own unless the organizer or an administrator writes it for someone; the author the database holds decides who may change it (its author, the organizer, an administrator), and only the organizer changes the author.
 - A row of a meeting (an attendee, an agenda item, a note, a link) moves to another meeting or series only at the organizer's hand on both; and a cancelled series stays cancelled, so its meetings are not remade over the ones it cancelled.
 - `MeetingLinkEntityServer`: a link belongs to a meeting or a series, one of the two.
-- `VideoProviderBase` (`src/video`): the contract a video provider's driver implements and registers under `VideoProvider.DriverClass`; `resolveVideoProviderDriver` finds it. The drivers land with the Video step.
+- `MeetingEntityServer` delegates video meeting creation, update, and cancellation to MJ Core's `MJ: Meeting Providers` (`BaseMeetingProvider` and `ResolveMeetingProviderDriver` from `@memberjunction/core-actions`).
 - `runAfterCommit`: work that runs once the save's transaction committed, through the database provider's `RunAfterCommit` (MemberJunction 6.2.0-edge.0 and later: the app's floor). A provider without one is a client that loaded these subclasses beside its GraphQL provider (the integration harness does): the work is skipped there, since the server does it when it saves the same row.
 
 ## Server Services & Extension Points

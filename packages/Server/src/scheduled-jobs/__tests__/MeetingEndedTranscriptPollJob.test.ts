@@ -96,7 +96,7 @@ describe('MeetingEndedTranscriptPollJob (Phase T2)', () => {
                     EndsAt: '2026-12-05T11:00:00Z',
                     VideoJoinURL: null,
                     VideoMeetingID: null,
-                    VideoProviderID: null,
+                    MeetingProviderID: null,
                     OrganizerPersonID: 'p-1',
                     TranscriptFetchStatus: 'Not Started',
                     TranscriptFetchAttempts: 0,

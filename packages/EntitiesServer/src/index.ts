@@ -38,7 +38,6 @@ import { MeetingNoteEntityServer } from './MeetingNoteEntityServer.js';
 import { MeetingDecisionEntityServer } from './MeetingDecisionEntityServer.js';
 import { MeetingTranscriptEntityServer } from './MeetingTranscriptEntityServer.js';
 import { MeetingArtifactPermissionDelegate } from './MeetingArtifactPermissionDelegate.js';
-import { ZoomVideoProvider } from './video/ZoomVideoProvider.js';
 import { MeetingCalendarEventLinkHandler } from './calendar/MeetingCalendarEventLinkHandler.js';
 import { registerMeetingServerAIRuntime } from './ai/meeting-ai-runtime.js';
 import {
@@ -124,8 +123,6 @@ export { MeetingNoteEntityServer } from './MeetingNoteEntityServer.js';
 export { MeetingDecisionEntityServer } from './MeetingDecisionEntityServer.js';
 export { MeetingTranscriptEntityServer } from './MeetingTranscriptEntityServer.js';
 export { MeetingArtifactPermissionDelegate } from './MeetingArtifactPermissionDelegate.js';
-export * from './video/VideoProviderBase.js';
-export { ZoomVideoProvider } from './video/ZoomVideoProvider.js';
 export { MeetingCalendarSyncService, type MeetingCalendarSyncOptions } from './calendar/MeetingCalendarSyncService.js';
 export { MeetingCalendarEventLinkHandler, extractMeetingRecordId } from './calendar/MeetingCalendarEventLinkHandler.js';
 export { registerMeetingServerAIRuntime, executeServerMeetingAIPrompt } from './ai/meeting-ai-runtime.js';
@@ -179,7 +176,6 @@ export function LoadBizAppsTasksEntitiesServer(): void {
         MeetingDecisionEntityServer,
         MeetingTranscriptEntityServer,
         MeetingArtifactPermissionDelegate,
-        ZoomVideoProvider,
         MeetingCalendarEventLinkHandler,
         TasksBulkUpdateServerOperation,
         TasksGetMyDayServerOperation,

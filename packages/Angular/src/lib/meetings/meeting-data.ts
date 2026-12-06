@@ -18,6 +18,7 @@ import type {
 import {
     ArtifactDualReadResolver,
     GetResolvedArtifactContent,
+    CORE_MEETING_PROVIDER_ENTITY,
     MEETING_AGENDA_ITEM_ENTITY,
     MEETING_AGENDA_ITEM_TYPE_ENTITY,
     MEETING_ATTENDEE_ENTITY,
@@ -33,7 +34,6 @@ import {
     MeetingService,
     PUBLISH_MEETING_NOTE_AS_MJ_DOC_ACTION_ID,
     TaskAssignmentService,
-    VIDEO_PROVIDER_ENTITY,
     callerAdministersMeetings,
     entityFailure,
     parseAgendaTemplate,
@@ -59,7 +59,7 @@ import type {
     ResponseStatus,
     SeriesModel,
     TranscriptDraft,
-    VideoProviderOption,
+    MeetingProviderOption,
 } from '@mj-biz-apps/tasks-ng-widgets';
 import type { SeriesDraft } from '@mj-biz-apps/tasks-ng-widgets';
 import { ResolveCurrentPersonID, PEOPLE_ENTITY } from '../current-person';
@@ -201,8 +201,8 @@ export class MeetingData {
         return rows.map((r) => ({ id: r.ID, name: r.Name, code: r.Code, defaultDurationMinutes: r.DefaultDurationMinutes }));
     }
 
-    async LoadVideoProviders(): Promise<VideoProviderOption[]> {
-        const rows = await this.rows<{ ID: string; Name: string; Code: string }>(VIDEO_PROVIDER_ENTITY, 'IsActive = 1', ['ID', 'Name', 'Code'], 'Name ASC');
+    async LoadMeetingProviders(): Promise<MeetingProviderOption[]> {
+        const rows = await this.rows<{ ID: string; Name: string; Code: string }>(CORE_MEETING_PROVIDER_ENTITY, 'IsActive = 1', ['ID', 'Name', 'Code'], 'Name ASC');
         return rows.map((r) => ({ id: r.ID, name: r.Name, code: r.Code }));
     }
 
@@ -460,12 +460,12 @@ export class MeetingData {
             const meeting = await service.createMeeting(
                 {
                     name: draft.name, typeId: draft.typeId, organizerPersonId: personId, startsAt: draft.startsAt, endsAt: new Date(draft.startsAt.getTime() + draft.durationMinutes * 60000), timeZone: draft.timeZone,
-                    locationType: draft.locationType, location: draft.location || null, videoProviderId: draft.videoProviderId, visibility: draft.visibility, description: draft.description || null, applyTemplate: draft.applyTemplate, createdByPersonId: personId,
+                    locationType: draft.locationType, location: draft.location || null, meetingProviderId: draft.meetingProviderId, visibility: draft.visibility, description: draft.description || null, applyTemplate: draft.applyTemplate, createdByPersonId: personId,
                     attendees: [...draft.attendeePersonIds.map((id) => ({ personId: id })), ...draft.guestEmails.map((email) => ({ email }))],
                 },
                 this.user,
             );
-            if (draft.joinUrl && !draft.videoProviderId) {
+            if (draft.joinUrl && !draft.meetingProviderId) {
                 meeting.VideoJoinURL = draft.joinUrl;
                 if (!(await meeting.Save())) throw new Error(entityFailure(meeting));
             }
@@ -857,7 +857,7 @@ export class MeetingData {
             series.DurationMinutes = draft.durationMinutes;
             series.LocationType = draft.locationType;
             series.Location = draft.location || null;
-            series.VideoProviderID = draft.videoProviderId;
+            series.MeetingProviderID = draft.meetingProviderId;
             series.Visibility = draft.visibility;
             if (!(await series.Save())) throw new Error(entityFailure(series));
             return series;
