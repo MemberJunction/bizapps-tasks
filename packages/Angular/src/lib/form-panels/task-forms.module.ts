@@ -19,6 +19,7 @@ import { TaskKanbanComponent } from '../components/task-kanban/task-kanban.compo
 import { TaskListComponent } from '../components/task-list/task-list.component';
 import { TaskOverviewComponent } from '../components/task-overview/task-overview.component';
 import { TaskTimeEffortComponent } from '../components/task-time-effort/task-time-effort.component';
+import { TaskAssignedToPanel } from './task-assigned-to.panel';
 import { TaskCategoryHierarchyPanel } from './task-category-hierarchy.panel';
 import { TaskHeaderPanel } from './task-header.panel';
 import { TaskOverviewPanel } from './task-overview.panel';
@@ -50,6 +51,7 @@ const MODULE_PANELS = [TaskHeaderPanel, TaskSubtasksPanel, TaskOverviewPanel, Ta
         TaskKanbanComponent,
         TaskOverviewComponent,
         TaskTimeEffortComponent,
+        TaskAssignedToPanel,
         TaskCategoryHierarchyPanel,
         TaskTemplateItemHierarchyPanel,
         TaskRiskAssessmentRisksPanel,
@@ -58,6 +60,7 @@ const MODULE_PANELS = [TaskHeaderPanel, TaskSubtasksPanel, TaskOverviewPanel, Ta
     ],
     exports: [
         ...MODULE_PANELS,
+        TaskAssignedToPanel,
         TaskCategoryHierarchyPanel,
         TaskTemplateItemHierarchyPanel,
         TaskRiskAssessmentRisksPanel,

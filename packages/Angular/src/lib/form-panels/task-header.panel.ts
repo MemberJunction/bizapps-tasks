@@ -1,6 +1,6 @@
-import { Component, OnInit, OnChanges, SimpleChanges, ChangeDetectorRef, inject } from '@angular/core';
+import { Component, OnInit, OnChanges, OnDestroy, SimpleChanges, ChangeDetectorRef, inject } from '@angular/core';
 import { CompositeKey, Metadata } from '@memberjunction/core';
-import { RegisterClassEx } from '@memberjunction/global';
+import { RegisterClassEx, UUIDsEqual } from '@memberjunction/global';
 import { BaseFormPanel } from '@memberjunction/ng-base-forms';
 import { UserInfoEngine } from '@memberjunction/core-entities';
 import { FormatTaskStatusLabel, TasksEngineBase } from '@mj-biz-apps/tasks-core';
@@ -8,6 +8,11 @@ import type { mjBizAppsTasksTaskEntity } from '@mj-biz-apps/tasks-entities';
 import type { TaskStatusValue, TaskWidgetLinkedRecord, TaskWidgetTypeStatus } from '@mj-biz-apps/tasks-ng-widgets';
 import { LoadTaskRecordLinks, type TaskRecordLink } from '../task-record-links';
 import { EnsureTasksEngineLoaded, MapTaskTypeStatusesToWidget } from '../tasks-engine.helper';
+import {
+    LoadTaskAssigneesForForm,
+    OnTaskAssignmentsChanged,
+    type TaskFormAssigneeItem,
+} from './task-assignees.helper';
 import {
     FormatTaskDate,
     TaskPriorityBadgeTone,
@@ -43,15 +48,17 @@ import {
     templateUrl: './task-header.panel.html',
     styleUrls: ['./task-form.css'],
 })
-export class TaskHeaderPanel extends BaseFormPanel<mjBizAppsTasksTaskEntity> implements OnInit, OnChanges {
+export class TaskHeaderPanel extends BaseFormPanel<mjBizAppsTasksTaskEntity> implements OnInit, OnChanges, OnDestroy {
     private cdr = inject(ChangeDetectorRef);
 
     public IsCollapsed = false;
     public TypeStatuses: TaskWidgetTypeStatus[] = [];
     public LinkedRecords: TaskWidgetLinkedRecord[] = [];
+    public Assignees: TaskFormAssigneeItem[] = [];
     public Busy = false;
 
     private loadedTaskId: string | null = null;
+    private unsubscribeAssignments: (() => void) | null = null;
 
     private get StorageKey(): string {
         const id = this.Record?.ID ? String(this.Record.ID).toLowerCase() : 'new';
@@ -67,6 +74,11 @@ export class TaskHeaderPanel extends BaseFormPanel<mjBizAppsTasksTaskEntity> imp
                 this.IsCollapsed = false;
             }
         }
+        this.unsubscribeAssignments = OnTaskAssignmentsChanged((changedTaskId) => {
+            if (this.Record?.ID && UUIDsEqual(this.Record.ID, changedTaskId)) {
+                void this.refreshAssignees();
+            }
+        });
         void this.loadHeaderContext();
     }
 
@@ -76,19 +88,42 @@ export class TaskHeaderPanel extends BaseFormPanel<mjBizAppsTasksTaskEntity> imp
         }
     }
 
+    public ngOnDestroy(): void {
+        this.unsubscribeAssignments?.();
+        this.unsubscribeAssignments = null;
+    }
+
+    private async refreshAssignees(): Promise<void> {
+        if (!this.Record?.IsSaved || !this.Record.ID) {
+            this.Assignees = [];
+            this.cdr.markForCheck();
+            return;
+        }
+        try {
+            this.Assignees = await LoadTaskAssigneesForForm(this.Record.ID, Metadata.Provider);
+        } catch {
+            // Keep existing assignees on transient refresh errors
+        } finally {
+            this.cdr.markForCheck();
+        }
+    }
+
     private async loadHeaderContext(): Promise<void> {
         if (!this.Record?.IsSaved || !this.Record.ID) {
             this.TypeStatuses = [];
             this.LinkedRecords = [];
+            this.Assignees = [];
             return;
         }
         this.loadedTaskId = this.Record.ID;
         try {
-            const [engine, linksMap] = await Promise.all([
+            const [engine, linksMap, assignees] = await Promise.all([
                 this.Record.TypeID ? EnsureTasksEngineLoaded(Metadata.Provider) : Promise.resolve(TasksEngineBase.Instance),
                 LoadTaskRecordLinks([this.Record.ID]).catch(() => new Map<string, TaskRecordLink[]>()),
+                LoadTaskAssigneesForForm(this.Record.ID, Metadata.Provider).catch(() => [] as TaskFormAssigneeItem[]),
             ]);
 
+            this.Assignees = assignees;
             this.TypeStatuses = this.Record.TypeID
                 ? MapTaskTypeStatusesToWidget(engine.StatusesForType(this.Record.TypeID, true))
                 : [];

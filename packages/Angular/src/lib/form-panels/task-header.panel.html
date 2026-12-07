@@ -80,6 +80,27 @@
                         }
                     </div>
                     <div class="mjt-hero__meta">
+                        <span class="mjt-hero__assigned" data-field="assigned-to">
+                            Assigned To:
+                            @if (Assignees.length > 0) {
+                                @for (assignee of Assignees; track assignee.AssignmentID; let last = $last) {
+                                    <strong
+                                        class="mjt-hero__assignee-link"
+                                        [mjRecordLink]="Record"
+                                        FieldName="ID"
+                                        [EntityName]="assignee.AssigneeEntityName"
+                                        [RecordID]="assignee.AssigneeRecordID"
+                                        [DisplayName]="assignee.DisplayName"
+                                        (Navigate)="FormComponent.OnFormNavigate($event)">
+                                        <i class="fa-solid" [class.fa-users]="assignee.IsRole" [class.fa-user]="!assignee.IsRole" aria-hidden="true"></i>
+                                        {{ assignee.DisplayName }}
+                                    </strong>@if (!last) {<span>, </span>}
+                                }
+                            } @else {
+                                <span class="mjt-hero__unassigned">Unassigned</span>
+                            }
+                        </span>
+                        <span>&bull;</span>
                         @if (Record.OrganizationID && Record.Organization) {
                             <span>Organization: <strong
                                 [mjRecordLink]="Record"
