@@ -316,7 +316,8 @@ export interface TaskDetailTopExtensionContext {
                                             mjRecordLink
                                             [EntityName]="a.AssigneeEntityName"
                                             [RecordID]="a.AssigneeRecordID"
-                                            [DisplayName]="a.DisplayName">
+                                            [DisplayName]="a.DisplayName"
+                                            [Provider]="ProviderToUse">
                                             {{ a.DisplayName }}
                                         </span>
                                         @if (a.RoleName) {
@@ -1186,7 +1187,7 @@ export class TaskDetailPanelComponent implements OnChanges {
                     AssigneeRecordID: a.AssigneeRecordID,
                     DisplayName:
                         personMap.get(a.AssigneeRecordID.toLowerCase()) ??
-                        RoleAssigneeName(a.AssigneeEntityID, a.AssigneeRecordID) ??
+                        RoleAssigneeName(a.AssigneeEntityID, a.AssigneeRecordID, p) ??
                         a.AssigneeRecordID,
                     RoleName: a.RoleID ? (engine.TaskRoleById(a.RoleID)?.Name ?? '') : '',
                     Status: a.Status ?? 'Pending',

@@ -15,7 +15,8 @@
                     [EntityName]="'MJ_BizApps_Tasks: Tasks'"
                     [RecordID]="Record.ParentID"
                     [DisplayName]="Record.Parent || 'Parent Task'"
-                    (Navigate)="FormComponent.OnFormNavigate($event)">
+                    [Provider]="ProviderToUse"
+                    (Navigate)="OnNavigate($event)">
                     <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
                     {{ Record.Parent || 'Parent Task' }}
                 </span>
@@ -74,7 +75,8 @@
                                 [EntityName]="'MJ_BizApps_Tasks: Task Types'"
                                 [RecordID]="Record.TypeID"
                                 [DisplayName]="Record.Type"
-                                (Navigate)="FormComponent.OnFormNavigate($event)">
+                                [Provider]="ProviderToUse"
+                                (Navigate)="OnNavigate($event)">
                                 {{ TypeName }}
                             </mj-badge>
                         }
@@ -86,12 +88,12 @@
                                 @for (assignee of Assignees; track assignee.AssignmentID; let last = $last) {
                                     <strong
                                         class="mjt-hero__assignee-link"
-                                        [mjRecordLink]="Record"
-                                        FieldName="ID"
+                                        mjRecordLink
                                         [EntityName]="assignee.AssigneeEntityName"
                                         [RecordID]="assignee.AssigneeRecordID"
                                         [DisplayName]="assignee.DisplayName"
-                                        (Navigate)="FormComponent.OnFormNavigate($event)">
+                                        [Provider]="ProviderToUse"
+                                        (Navigate)="OnNavigate($event)">
                                         <i class="fa-solid" [class.fa-users]="assignee.IsRole" [class.fa-user]="!assignee.IsRole" aria-hidden="true"></i>
                                         {{ assignee.DisplayName }}
                                     </strong>@if (!last) {<span>, </span>}
@@ -108,7 +110,8 @@
                                 [EntityName]="'MJ_BizApps_Common: Organizations'"
                                 [RecordID]="Record.OrganizationID"
                                 [DisplayName]="Record.Organization"
-                                (Navigate)="FormComponent.OnFormNavigate($event)">
+                                [Provider]="ProviderToUse"
+                                (Navigate)="OnNavigate($event)">
                                 <i class="fa-solid fa-building" aria-hidden="true"></i>
                                 {{ Record.Organization }}
                             </strong></span>
@@ -121,7 +124,8 @@
                                 [EntityName]="'MJ_BizApps_Tasks: Task Categories'"
                                 [RecordID]="Record.CategoryID"
                                 [DisplayName]="Record.Category"
-                                (Navigate)="FormComponent.OnFormNavigate($event)">{{ CategoryName }}</strong></span>
+                                [Provider]="ProviderToUse"
+                                (Navigate)="OnNavigate($event)">{{ CategoryName }}</strong></span>
                             <span>&bull;</span>
                         }
                         <span>Schedule: <strong>{{ Schedule }}</strong></span>

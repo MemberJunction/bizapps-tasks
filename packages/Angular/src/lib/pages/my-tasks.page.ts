@@ -491,6 +491,7 @@ interface MyWorkTaskRow {
             }
             @if (PanelMode === 'edit') {
                 <bizapps-task-edit-panel
+                    [Provider]="Provider"
                     [TaskID]="SelectedTaskID"
                     (Saved)="ClosePanel(); LoadMyWork(true)"
                     (Cancel)="ClosePanel()">

@@ -15,6 +15,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { IMetadataProvider } from '@memberjunction/core';
 import { MJGlobal } from '@memberjunction/global';
 import { UserInfoEngine } from '@memberjunction/core-entities';
 import { BaseFormComponent, BaseFormPanel, type FormNavigationEvent } from '@memberjunction/ng-base-forms';
@@ -36,11 +37,12 @@ const HERE = dirname(fileURLToPath(import.meta.url));
     selector: '[mjRecordLink]',
 })
 class StubRecordLinkDirective {
-    @Input() public mjRecordLink: mjBizAppsTasksTaskEntity | null = null;
+    @Input() public mjRecordLink: mjBizAppsTasksTaskEntity | '' | null = null;
     @Input() public FieldName = '';
     @Input() public EntityName = '';
     @Input() public RecordID: string | null | undefined = null;
     @Input() public DisplayName: string | null | undefined = null;
+    @Input() public Provider: IMetadataProvider | null = null;
     @Output() public Navigate = new EventEmitter<FormNavigationEvent>();
 }
 

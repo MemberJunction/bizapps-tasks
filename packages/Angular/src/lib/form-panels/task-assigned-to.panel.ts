@@ -2,6 +2,7 @@ import {
     ChangeDetectionStrategy,
     ChangeDetectorRef,
     Component,
+    Input,
     OnChanges,
     OnDestroy,
     OnInit,
@@ -9,9 +10,10 @@ import {
     inject,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { CompositeKey, Metadata } from '@memberjunction/core';
+import { Subscription } from 'rxjs';
+import { CompositeKey, LogError, type IMetadataProvider } from '@memberjunction/core';
 import { NormalizeUUID, RegisterClassEx, UUIDsEqual } from '@memberjunction/global';
-import { BaseFormPanel, BaseFormsModule } from '@memberjunction/ng-base-forms';
+import { BaseFormPanel, BaseFormsModule, type FormNavigationEvent } from '@memberjunction/ng-base-forms';
 import { MJButtonDirective } from '@memberjunction/ng-ui-components';
 import { FormatTaskStatusLabel, TasksEngineBase, type TasksDirectoryPerson } from '@mj-biz-apps/tasks-core';
 import type {
@@ -27,6 +29,7 @@ import {
     LoadTaskAssigneesForForm,
     NotifyTaskAssignmentsChanged,
     OnTaskAssignmentsChanged,
+    ResolveTaskFormProvider,
     type TaskFormAssigneeItem,
 } from './task-assignees.helper';
 
@@ -61,17 +64,19 @@ interface RoleOption {
         <div class="mjt-assigned-field" data-field="assigned-to">
             <div class="mjt-assigned-field__header">
                 <span class="mjt-assigned-field__label">Assigned To</span>
-                @if (EditMode && !Adding && !Busy) {
+                @if (EditMode && !Adding && !Busy && CanCreateAssignments && (CanReadPeople || AvailableRoles.length > 0)) {
                     <div class="mjt-assigned-field__add-btns">
-                        <button
-                            type="button"
-                            mjButton
-                            variant="flat"
-                            size="sm"
-                            (click)="OpenAddPicker('person')">
-                            <i class="fa-solid fa-user-plus" aria-hidden="true"></i>
-                            <span>Person</span>
-                        </button>
+                        @if (CanReadPeople) {
+                            <button
+                                type="button"
+                                mjButton
+                                variant="flat"
+                                size="sm"
+                                (click)="OpenAddPicker('person')">
+                                <i class="fa-solid fa-user-plus" aria-hidden="true"></i>
+                                <span>Person</span>
+                            </button>
+                        }
                         @if (AvailableRoles.length > 0) {
                             <button
                                 type="button"
@@ -103,19 +108,19 @@ interface RoleOption {
                                     aria-hidden="true"></i>
                                 <span
                                     class="mjt-assigned-chip__name"
-                                    [mjRecordLink]="Record"
-                                    FieldName="ID"
+                                    mjRecordLink
                                     [EntityName]="a.AssigneeEntityName"
                                     [RecordID]="a.AssigneeRecordID"
                                     [DisplayName]="a.DisplayName"
-                                    (Navigate)="FormComponent.OnFormNavigate($event)">
+                                    [Provider]="ProviderToUse"
+                                    (Navigate)="OnNavigate($event)">
                                     {{ a.DisplayName }}
                                 </span>
                                 @if (a.RoleName) {
                                     <span class="mjt-assigned-chip__role">{{ a.RoleName }}</span>
                                 }
                                 <span class="mjt-assigned-chip__status">{{ FormatStatus(a.Status) }}</span>
-                                @if (EditMode) {
+                                @if (EditMode && CanDeleteAssignments) {
                                     <button
                                         type="button"
                                         class="mjt-assigned-chip__remove"
@@ -130,7 +135,7 @@ interface RoleOption {
                     </div>
                 }
 
-                @if (EditMode && Adding) {
+                @if (EditMode && Adding && CanCreateAssignments) {
                     <div class="mjt-assigned-picker">
                         @if (AddKind === 'role') {
                             <select
@@ -322,6 +327,9 @@ interface RoleOption {
 export class TaskAssignedToPanel extends BaseFormPanel<mjBizAppsTasksTaskEntity> implements OnInit, OnChanges, OnDestroy {
     private readonly cdr = inject(ChangeDetectorRef);
 
+    /** Optional metadata/data provider override for multi-provider and impersonation hosts. */
+    @Input() public Provider: IMetadataProvider | null = null;
+
     public Assignees: TaskFormAssigneeItem[] = [];
     public AvailablePeople: TasksDirectoryPerson[] = [];
     public AvailableRoles: RoleOption[] = [];
@@ -334,54 +342,134 @@ export class TaskAssignedToPanel extends BaseFormPanel<mjBizAppsTasksTaskEntity>
     public SelectedTaskRoleID = '';
     public ErrorMessage = '';
 
+    private initialized = false;
     private loadedTaskId: string | null = null;
     private lookupsLoaded = false;
+    private loadSeq = 0;
     private unsubscribeChanges: (() => void) | null = null;
+    private recordSavedSub: Subscription | null = null;
+
+    public get ProviderToUse(): IMetadataProvider {
+        return ResolveTaskFormProvider(
+            this.Provider,
+            this.FormComponent?.ProviderToUse,
+            this.Record?.ProviderToUse,
+        );
+    }
+
+    public get CanCreateAssignments(): boolean {
+        return this.hasEntityPermission(TASK_ASSIGNMENTS_ENTITY, 'CanCreate');
+    }
+
+    public get CanDeleteAssignments(): boolean {
+        return this.hasEntityPermission(TASK_ASSIGNMENTS_ENTITY, 'CanDelete');
+    }
+
+    public get CanReadPeople(): boolean {
+        return this.hasEntityPermission(PEOPLE_ENTITY, 'CanRead');
+    }
 
     public ngOnInit(): void {
+        this.initialized = true;
         this.unsubscribeChanges = OnTaskAssignmentsChanged((changedTaskId) => {
             if (this.Record?.ID && UUIDsEqual(this.Record.ID, changedTaskId)) {
                 void this.ReloadAssignees();
             }
         });
-        this.AvailableRoles = (Metadata.Provider?.Roles ?? []).map((r) => ({ ID: r.ID, Name: r.Name }));
+        this.bindRecordSaved();
+        this.syncAvailableRoles();
         void this.ReloadAssignees();
     }
 
     public ngOnChanges(changes: SimpleChanges): void {
+        if (!this.initialized) return;
+        if (changes['FormComponent']) {
+            this.bindRecordSaved();
+        }
+        if (changes['Provider'] || changes['FormComponent']) {
+            this.lookupsLoaded = false;
+            this.syncAvailableRoles();
+        }
         if (changes['Record'] && this.Record?.ID !== this.loadedTaskId) {
             this.Adding = false;
             this.ErrorMessage = '';
             void this.ReloadAssignees();
+        } else if (changes['Provider']) {
+            void this.ReloadAssignees();
         }
+    }
+
+    public override OnRecordRefreshed(_record: mjBizAppsTasksTaskEntity): void {
+        this.Adding = false;
+        this.ErrorMessage = '';
+        void this.ReloadAssignees();
     }
 
     public ngOnDestroy(): void {
         this.unsubscribeChanges?.();
         this.unsubscribeChanges = null;
+        this.recordSavedSub?.unsubscribe();
+        this.recordSavedSub = null;
     }
 
     public async ReloadAssignees(): Promise<void> {
+        const seq = ++this.loadSeq;
         if (!this.Record?.IsSaved || !this.Record.ID) {
             this.loadedTaskId = null;
+            this.ErrorMessage = '';
+            const stagedCount = this.Record?.Assignments?.Items?.length ?? 0;
+            if (stagedCount > 0 && !this.lookupsLoaded) {
+                this.Loading = true;
+                this.cdr.markForCheck();
+                try {
+                    await this.loadEditorLookups();
+                    if (seq !== this.loadSeq) return;
+                } catch (err) {
+                    if (seq !== this.loadSeq) return;
+                    LogError(err);
+                    this.ErrorMessage = err instanceof Error ? err.message : 'Failed to load assignee directory.';
+                } finally {
+                    if (seq === this.loadSeq) {
+                        this.Loading = false;
+                    }
+                }
+            }
+            if (seq !== this.loadSeq) return;
             this.Assignees = this.projectUnsavedAssignments();
             this.cdr.markForCheck();
             return;
         }
 
-        this.loadedTaskId = this.Record.ID;
+        const taskId = this.Record.ID;
+        this.loadedTaskId = taskId;
         this.Loading = true;
         this.ErrorMessage = '';
         this.cdr.markForCheck();
         try {
-            this.Assignees = await LoadTaskAssigneesForForm(this.Record.ID, Metadata.Provider);
+            const res = await LoadTaskAssigneesForForm(taskId, this.ProviderToUse);
+            if (seq !== this.loadSeq) return;
+            if (!res.Success) {
+                this.Assignees = [];
+                this.ErrorMessage = res.ErrorMessage || 'Failed to load task assignees.';
+                return;
+            }
+            this.Assignees = res.Assignees;
+        } catch (err) {
+            if (seq !== this.loadSeq) return;
+            LogError(err);
+            this.Assignees = [];
+            this.ErrorMessage = err instanceof Error ? err.message : 'Failed to load task assignees.';
         } finally {
-            this.Loading = false;
-            this.cdr.markForCheck();
+            if (seq === this.loadSeq) {
+                this.Loading = false;
+                this.cdr.markForCheck();
+            }
         }
     }
 
     public async OpenAddPicker(kind: 'person' | 'role'): Promise<void> {
+        if (!this.CanCreateAssignments) return;
+        if (kind === 'person' && !this.CanReadPeople) return;
         this.AddKind = kind;
         this.SelectedAssigneeID = '';
         this.ErrorMessage = '';
@@ -389,7 +477,12 @@ export class TaskAssignedToPanel extends BaseFormPanel<mjBizAppsTasksTaskEntity>
         this.cdr.markForCheck();
 
         if (!this.lookupsLoaded) {
-            await this.loadEditorLookups();
+            try {
+                await this.loadEditorLookups();
+            } catch (err) {
+                LogError(err);
+                this.ErrorMessage = err instanceof Error ? err.message : 'Failed to load assignee options.';
+            }
         }
         if (!this.SelectedTaskRoleID && this.TaskRoles.length > 0) {
             this.SelectedTaskRoleID = this.TaskRoles[0].ID;
@@ -405,8 +498,8 @@ export class TaskAssignedToPanel extends BaseFormPanel<mjBizAppsTasksTaskEntity>
     }
 
     public async ConfirmAddAssignee(): Promise<void> {
-        if (!this.SelectedAssigneeID || this.Busy) return;
-        const provider = Metadata.Provider;
+        if (!this.SelectedAssigneeID || this.Busy || !this.CanCreateAssignments) return;
+        const provider = this.ProviderToUse;
         const targetEntityName = this.AddKind === 'role' ? ROLES_ENTITY : PEOPLE_ENTITY;
         const targetEntityID = provider?.EntityByName?.(targetEntityName)?.ID;
         if (!targetEntityID) {
@@ -461,6 +554,9 @@ export class TaskAssignedToPanel extends BaseFormPanel<mjBizAppsTasksTaskEntity>
                 this.SelectedAssigneeID = '';
                 this.Assignees = this.projectUnsavedAssignments();
             }
+        } catch (err) {
+            LogError(err);
+            this.ErrorMessage = err instanceof Error ? err.message : 'Failed to add assignee.';
         } finally {
             this.Busy = false;
             this.cdr.markForCheck();
@@ -468,13 +564,13 @@ export class TaskAssignedToPanel extends BaseFormPanel<mjBizAppsTasksTaskEntity>
     }
 
     public async RemoveAssignee(item: TaskFormAssigneeItem): Promise<void> {
-        if (this.Busy) return;
+        if (this.Busy || !this.CanDeleteAssignments) return;
         this.Busy = true;
         this.ErrorMessage = '';
         this.cdr.markForCheck();
         try {
             if (this.Record?.IsSaved && this.Record.ID) {
-                const assignment = await Metadata.Provider.GetEntityObject<mjBizAppsTasksTaskAssignmentEntity>(
+                const assignment = await this.ProviderToUse.GetEntityObject<mjBizAppsTasksTaskAssignmentEntity>(
                     TASK_ASSIGNMENTS_ENTITY,
                 );
                 const loaded = await assignment.InnerLoad(CompositeKey.FromID(item.AssignmentID));
@@ -501,6 +597,9 @@ export class TaskAssignedToPanel extends BaseFormPanel<mjBizAppsTasksTaskEntity>
                 }
                 this.Assignees = this.projectUnsavedAssignments();
             }
+        } catch (err) {
+            LogError(err);
+            this.ErrorMessage = err instanceof Error ? err.message : 'Failed to remove assignee.';
         } finally {
             this.Busy = false;
             this.cdr.markForCheck();
@@ -511,26 +610,59 @@ export class TaskAssignedToPanel extends BaseFormPanel<mjBizAppsTasksTaskEntity>
         return FormatTaskStatusLabel(status);
     }
 
+    public OnNavigate(event: FormNavigationEvent): void {
+        this.FormComponent?.OnFormNavigate(event);
+    }
+
     public PersonDisplayName(person: TasksDirectoryPerson): string {
         return person.FullName || `${person.FirstName ?? ''} ${person.LastName ?? ''}`.trim() || person.ID;
     }
 
+    private bindRecordSaved(): void {
+        this.recordSavedSub?.unsubscribe();
+        this.recordSavedSub = null;
+        const emitter = this.FormComponent?.RecordSaved;
+        if (emitter && typeof emitter.subscribe === 'function') {
+            this.recordSavedSub = emitter.subscribe(() => {
+                void this.ReloadAssignees();
+            });
+        }
+    }
+
+    private syncAvailableRoles(): void {
+        this.AvailableRoles = (this.ProviderToUse?.Roles ?? []).map((r) => ({ ID: r.ID, Name: r.Name }));
+    }
+
+    private hasEntityPermission(
+        entityName: string,
+        flag: 'CanRead' | 'CanCreate' | 'CanDelete',
+    ): boolean {
+        const provider = this.ProviderToUse;
+        const user = provider?.CurrentUser;
+        if (!user) return true;
+        const entity = provider?.EntityByName?.(entityName);
+        if (!entity) return false;
+        return Boolean(entity.GetUserPermisions?.(user)?.[flag]);
+    }
+
     private async loadEditorLookups(): Promise<void> {
-        const provider = Metadata.Provider;
+        const provider = this.ProviderToUse;
         const [engine, people] = await Promise.all([
             EnsureTasksEngineLoaded(provider),
-            TasksEngineBase.Instance.GetOrLoadAllPeople(provider).catch(() => []),
+            this.CanReadPeople
+                ? TasksEngineBase.Instance.GetOrLoadAllPeople(provider)
+                : Promise.resolve([] as TasksDirectoryPerson[]),
         ]);
         this.AvailablePeople = [...people];
         this.TaskRoles = [...engine.TaskRoles];
-        this.AvailableRoles = (provider?.Roles ?? []).map((r) => ({ ID: r.ID, Name: r.Name }));
+        this.syncAvailableRoles();
         this.lookupsLoaded = true;
     }
 
     private projectUnsavedAssignments(): TaskFormAssigneeItem[] {
         const items = this.Record?.Assignments?.Items ?? [];
         if (items.length === 0) return [];
-        const provider = Metadata.Provider;
+        const provider = this.ProviderToUse;
         const rolesEntityID = provider?.EntityByName?.(ROLES_ENTITY)?.ID ?? null;
         const peopleById = new Map<string, TasksDirectoryPerson>(
             this.AvailablePeople.map((p) => [NormalizeUUID(p.ID), p]),
