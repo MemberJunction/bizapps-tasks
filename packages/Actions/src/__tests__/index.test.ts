@@ -4,6 +4,11 @@ import { describe, it, expect, vi } from 'vitest';
 // Each custom action has focused tests alongside this smoke test.
 vi.mock('@memberjunction/actions-base', () => ({}));
 vi.mock('@memberjunction/actions', () => ({ BaseAction: class {}, ActionEngineServer: class {} }));
+vi.mock('@memberjunction/core-actions', () => ({
+    ExtractDecisionsFromText: vi.fn(() => []),
+    NormalizeTranscriptText: vi.fn((text: string) => ({ Format: 'text', PlainText: text, Speakers: [], Segments: [] })),
+    RetrieveMeetingTranscript: vi.fn(),
+}));
 vi.mock('@memberjunction/global', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@memberjunction/global')>();
     return {
@@ -35,6 +40,7 @@ vi.mock('@memberjunction/ai-core-plus', () => ({
 vi.mock('@memberjunction/ai-agents', () => ({
     AgentRunner: class {},
     AgentWakeTriggerService: { Instance: { TriggerWakeForWorkstream: vi.fn() } },
+    BaseNotetaker: class {},
 }));
 vi.mock('@memberjunction/aiengine', () => ({
     AIEngine: { Instance: { Config: vi.fn(), Agents: [] } },
@@ -60,13 +66,16 @@ describe('@mj-biz-apps/tasks-actions', () => {
         const mod = await import('../index.js');
         expect(mod).toBeDefined();
         expect(mod.PostTaskAssignmentToTeamsAction).toBeDefined();
+        expect(mod.TaskMeetingNotetaker).toBeDefined();
+        expect(mod.MJNotetakerTranscriptSource).toBeDefined();
         expect(mod.LinkAgentRunToTaskAction).toBeDefined();
-        // Work Report actions (5)
+        // Work Report actions (6)
         expect(mod.GetWorkReportAction).toBeDefined();
         expect(mod.ListWorkReportsAction).toBeDefined();
         expect(mod.DraftWorkReportAction).toBeDefined();
         expect(mod.SubmitWorkReportAction).toBeDefined();
         expect(mod.ReviewWorkReportAction).toBeDefined();
+        expect(mod.GetMyWorkReportsBriefingAction).toBeDefined();
         // Typed Task actions (9)
         expect(mod.FindTasksAction).toBeDefined();
         expect(mod.GetTaskAction).toBeDefined();
@@ -77,17 +86,21 @@ describe('@mj-biz-apps/tasks-actions', () => {
         expect(mod.AddTaskUpdateAction).toBeDefined();
         expect(mod.FindSimilarTasksAction).toBeDefined();
         expect(mod.GetMyTasksBriefingAction).toBeDefined();
-        // Typed Meetings actions (5) & Transcript plugins/service
+        // Typed Meetings actions (6) & Transcript plugins/service
         expect(mod.GetMyUpcomingMeetingsAction).toBeDefined();
         expect(mod.PrepareMeetingBriefAction).toBeDefined();
         expect(mod.ProcessMeetingTranscriptAction).toBeDefined();
         expect(mod.AcceptMeetingCommitmentsAction).toBeDefined();
         expect(mod.GetMeetingNotesAction).toBeDefined();
-        expect(mod.ZoomTranscriptSource).toBeDefined();
-        expect(mod.AttachedFileTranscriptSource).toBeDefined();
+        expect(mod.GetMyMeetingsBriefingAction).toBeDefined();
+        expect(mod.PublishMeetingNoteAsMJDocAction).toBeDefined();
+        expect(mod.PublishMeetingNoteAsMJDoc).toBeDefined();
         expect(mod.MeetingTranscriptService).toBeDefined();
-        // Agent Task OnAssign hook & Recurring Playbooks
+        // Agent Task OnAssign hook, Recurring Playbooks, Project Risk & CoS wake dispatcher
         expect(mod.ExecuteAssignedAgentAction).toBeDefined();
         expect(mod.RunRecurringPlaybooksAction).toBeDefined();
+        expect(mod.GetProjectRiskAction).toBeDefined();
+        expect(mod.RequestProjectRiskReviewAction).toBeDefined();
+        expect(mod.registerChiefOfStaffWakeDispatcher).toBeDefined();
     });
 });

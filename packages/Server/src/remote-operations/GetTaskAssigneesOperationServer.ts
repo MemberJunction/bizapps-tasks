@@ -10,7 +10,7 @@ import {
 } from '@memberjunction/core';
 import { IsValidUUID, RegisterClass, UUIDSet, UUIDsEqual } from '@memberjunction/global';
 import { IsPeopleEntity, ResolvePersonIDForUser } from '@mj-biz-apps/common-entities';
-import { TaskAssigneePrivacy, type AssigneePrivacyRow } from '@mj-biz-apps/tasks-core';
+import { TaskAssigneePrivacy, TasksLimitsResolver, type AssigneePrivacyRow } from '@mj-biz-apps/tasks-core';
 import {
     BizAppsTasksGetTaskAssigneesOperation,
     type GetTaskAssigneesInput,
@@ -67,7 +67,10 @@ export class GetTaskAssigneesOperationServer extends BizAppsTasksGetTaskAssignee
     }
 
     private async requireReadableTask(view: RunView, taskID: string, user: UserInfo): Promise<void> {
-        const result = await view.RunView<IDRow>({ EntityName: TASKS_ENTITY, ExtraFilter: `ID = '${taskID}'`, Fields: ['ID'], MaxRows: 1, ResultType: 'simple' }, user);
+        const result = await view.RunView<IDRow>(
+            { EntityName: TASKS_ENTITY, ExtraFilter: `ID = '${taskID}'`, Fields: ['ID'], MaxRows: TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow, ResultType: 'simple' },
+            user,
+        );
         if (!result.Success || (result.Results ?? []).length === 0) {
             throw new RemoteOperationError('NOT_FOUND', 'Record not found.');
         }

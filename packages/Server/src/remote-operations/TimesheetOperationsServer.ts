@@ -2,6 +2,7 @@ import {
     BaseRemotableOperation,
     IMetadataProvider,
     IRunViewProvider,
+    LogError,
     RemoteOpServerContext,
     RunInEntityTransaction,
     RunView,
@@ -47,6 +48,7 @@ import {
     PeriodFor,
     ResolveScheduleForDate,
     TaskHierarchyNode,
+    TasksLimitsResolver,
     TasksSettings,
     TimeApproverRuleFact,
     TimesheetEntryFact,
@@ -58,6 +60,9 @@ import {
     BaseTimeApproverResolver,
     PEOPLE_ENTITY,
     PeopleForUser,
+    SanctionApprovalAssignment,
+    SanctionApprovalWithdrawal,
+    SanctionOnBehalfCreator,
     TIMESHEET_APPROVAL_TASK_TYPE_CODE,
 } from '@mj-biz-apps/tasks-entities-server';
 import {
@@ -96,6 +101,20 @@ function formatPersonName(row: PersonNameRow | undefined, fallbackId: string): s
 }
 
 /**
+ * Saves an approval task this operation just set to `Cancelled` because its timesheet was resubmitted
+ * or withdrawn. The server withdraws the request, so it vouches for the cancel: whoever is submitting
+ * (the owner, or a manager for them) need hold nothing on the task. A cancel that does not save is
+ * logged and the operation carries on, as it always has: the part is already closed, so a decision
+ * on the leftover task changes nothing.
+ */
+async function saveWithdrawnApprovalTask(task: mjBizAppsTasksTaskEntity): Promise<void> {
+    SanctionApprovalWithdrawal(task);
+    if (!(await task.Save())) {
+        LogError(`TimesheetOperations: approval task ${task.ID} was not cancelled: ${task.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+    }
+}
+
+/**
  * Resolves the `TIMESHEET_APPROVAL` task type ID, falling back to any active approval task type
  * or any active task type when the seed row is absent in minimal test fixtures.
  */
@@ -103,12 +122,13 @@ async function resolveTimesheetApprovalTaskTypeID(
     rv: RunView,
     user: UserInfo,
 ): Promise<string | null> {
+    const singleRowMax = TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow;
     const codeRes = await rv.RunView<mjBizAppsTasksTaskTypeEntity>(
         {
             EntityName: 'MJ_BizApps_Tasks: Task Types',
             ExtraFilter: `Code='${TIMESHEET_APPROVAL_TASK_TYPE_CODE}' AND IsActive=1`,
             Fields: ['ID'],
-            MaxRows: 1,
+            MaxRows: singleRowMax,
             ResultType: 'simple',
         },
         user,
@@ -122,7 +142,7 @@ async function resolveTimesheetApprovalTaskTypeID(
             EntityName: 'MJ_BizApps_Tasks: Task Types',
             ExtraFilter: `IsApproval=1 AND IsActive=1`,
             Fields: ['ID'],
-            MaxRows: 1,
+            MaxRows: singleRowMax,
             ResultType: 'simple',
         },
         user,
@@ -136,7 +156,7 @@ async function resolveTimesheetApprovalTaskTypeID(
             EntityName: 'MJ_BizApps_Tasks: Task Types',
             ExtraFilter: `IsActive=1`,
             Fields: ['ID'],
-            MaxRows: 1,
+            MaxRows: singleRowMax,
             ResultType: 'simple',
         },
         user,
@@ -227,7 +247,7 @@ async function loadTaskHierarchyForEntries(
                 EntityName: 'MJ_BizApps_Tasks: Tasks',
                 ExtraFilter: `RootParentID IN (${rootInList}) OR ID IN (${rootInList})`,
                 Fields: ['ID', 'Name', 'ParentID', 'RootParentID'],
-                MaxRows: 5000,
+                MaxRows: TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.SubtreeEffortMaxRows,
                 ResultType: 'simple',
                 BypassCache: true,
             },
@@ -513,12 +533,13 @@ export class SubmitTimesheetOperationServer extends TasksSubmitTimesheetOperatio
             };
         }
 
+        const singleRowMax = TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow;
         // Check for a running timer on targetPersonID
         const timerRes = await rv.RunView<mjBizAppsTasksTaskTimerEntity>(
             {
                 EntityName: 'MJ_BizApps_Tasks: Task Timers',
                 ExtraFilter: `PersonID='${targetPersonID}'`,
-                MaxRows: 1,
+                MaxRows: singleRowMax,
                 ResultType: 'entity_object',
                 BypassCache: true,
             },
@@ -573,7 +594,7 @@ export class SubmitTimesheetOperationServer extends TasksSubmitTimesheetOperatio
                     EntityName: PEOPLE_ENTITY,
                     ExtraFilter: `ID='${targetPersonID}'`,
                     Fields: ['ID', 'DisplayName', 'FirstName', 'LastName'],
-                    MaxRows: 1,
+                    MaxRows: singleRowMax,
                     ResultType: 'simple',
                     BypassCache: true,
                 },
@@ -754,7 +775,7 @@ export class SubmitTimesheetOperationServer extends TasksSubmitTimesheetOperatio
                             if (await oldTask.Load(oldPart.ApprovalTaskID)) {
                                 if (oldTask.Status !== 'Completed' && oldTask.Status !== 'Cancelled') {
                                     oldTask.Status = 'Cancelled';
-                                    await oldTask.Save();
+                                    await saveWithdrawnApprovalTask(oldTask);
                                 }
                             }
                         }
@@ -837,7 +858,9 @@ export class SubmitTimesheetOperationServer extends TasksSubmitTimesheetOperatio
                     approvalTask.TypeID = approvalTaskTypeID!;
                     approvalTask.Status = 'Open';
                     approvalTask.Priority = 'Medium';
+                    // The timesheet's owner asks for the approval, also when a manager submits it for them.
                     approvalTask.CreatedByPersonID = targetPersonID!;
+                    SanctionOnBehalfCreator(approvalTask);
                     if (part.ScopeTaskID) {
                         approvalTask.ParentID = part.ScopeTaskID;
                     }
@@ -864,6 +887,9 @@ export class SubmitTimesheetOperationServer extends TasksSubmitTimesheetOperatio
                             assignment.AssigneeRecordID = approverPersonID;
                             assignment.Status = 'Pending';
                             assignment.AssignedByPersonID = targetPersonID!;
+                            // The approver resolver chose this person, not the user submitting: a manager
+                            // submitting a report's timesheet is often its approver.
+                            SanctionApprovalAssignment(assignment);
                             const asgnSaved = await assignment.Save();
                             if (!asgnSaved) {
                                 const msg =
@@ -1060,7 +1086,7 @@ export class WithdrawTimesheetOperationServer extends TasksWithdrawTimesheetOper
                         if (await approvalTask.Load(part.ApprovalTaskID)) {
                             if (approvalTask.Status !== 'Completed' && approvalTask.Status !== 'Cancelled') {
                                 approvalTask.Status = 'Cancelled';
-                                await approvalTask.Save();
+                                await saveWithdrawnApprovalTask(approvalTask);
                             }
                         }
                     }

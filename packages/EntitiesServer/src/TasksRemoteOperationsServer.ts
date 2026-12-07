@@ -2,7 +2,11 @@ import {
     BaseRemotableOperation,
     CompositeKey,
     IMetadataProvider,
+    type IRunViewProvider,
+    RemoteOperationError,
     RunView,
+    type RunViewParams,
+    type RunViewResult,
     UserInfo,
 } from '@memberjunction/core';
 import {
@@ -12,24 +16,38 @@ import {
     type AgentPolicyVerdict,
     type TypedActionPolicyResultCode,
 } from '@memberjunction/ai-core-plus';
-import { RegisterClass, UUIDsEqual } from '@memberjunction/global';
+import { EscapeSQLString, IsValidUUID, NormalizeUUID, RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import {
+    BuildLikeClause,
+    GuidLiteral,
+    IsTaskSlaAtRisk,
+    ResolveBriefingContributorBounds,
     TASKS_BULK_UPDATE_OP_KEY,
+    TASKS_GET_MY_DAY_OP_KEY,
     TASKS_INSTANTIATE_TEMPLATE_OP_KEY,
     TASKS_RUN_RECURRING_PLAYBOOKS_OP_KEY,
     TasksBulkUpdateFailure,
     TasksBulkUpdateInput,
     TasksBulkUpdateOperation,
     TasksBulkUpdateOutput,
+    type TasksGetMyDayInput,
+    TasksGetMyDayOperation,
+    type TasksGetMyDayOrganization,
+    type TasksGetMyDayOutput,
+    type TasksGetMyDayTaskItem,
     TasksInstantiateTemplateInput,
     TasksInstantiateTemplateOperation,
     TasksInstantiateTemplateOutput,
+    TasksLimitsResolver,
     TasksRunRecurringPlaybooksInput,
     TasksRunRecurringPlaybooksOperation,
     TasksRunRecurringPlaybooksOutput,
     type RecurringPlaybookOrgResult,
 } from '@mj-biz-apps/tasks-core';
 import {
+    IsGenericCreatableTaskType,
+    IsLegacyOkrTaskType,
+    IsPlanningOwnedTaskType,
     mjBizAppsTasksTaskAssignmentEntity,
     mjBizAppsTasksTaskDependencyEntity,
     mjBizAppsTasksTaskEntity,
@@ -37,11 +55,12 @@ import {
     mjBizAppsTasksTaskTemplateEntity,
     mjBizAppsTasksTaskTemplateItemDependencyEntity,
     mjBizAppsTasksTaskTemplateItemEntity,
+    type TaskTypeClassificationInput,
 } from '@mj-biz-apps/tasks-entities';
+import { IsPeopleEntity, PEOPLE_ENTITY } from './UserPeople.js';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-const MAX_BULK_TASKS = 500;
 const MS_PER_DAY = 24 * 60 * 60 * 1000;
 const TASKS_ENTITY_NAME = 'MJ_BizApps_Tasks: Tasks';
 
@@ -202,7 +221,8 @@ function topologicalSortTemplateItems(items: TemplateItemRow[]): TemplateItemRow
     }
 
     // Subsequent passes: place items once their parent is placed
-    let guard = remaining.length + 1;
+    const sortCap = TasksLimitsResolver.Instance.GetCurrentLimits().RunawayGuards.MaxTemplateSortIterations;
+    let guard = Math.min(remaining.length + 1, sortCap);
     while (remaining.length > 0 && guard-- > 0) {
         let progressed = false;
         for (let i = 0; i < remaining.length; ) {
@@ -273,8 +293,10 @@ export class TasksBulkUpdateServerOperation extends TasksBulkUpdateOperation {
                 uniqueIds.push(id);
             }
         }
-        if (uniqueIds.length > MAX_BULK_TASKS) {
-            throw new Error(`Bulk update supports at most ${MAX_BULK_TASKS} tasks per call (received ${uniqueIds.length}).`);
+        const limits = TasksLimitsResolver.Instance.GetCurrentLimits();
+        const maxBulkTasks = limits.RunawayGuards.MaxBulkTasks;
+        if (uniqueIds.length > maxBulkTasks) {
+            throw new Error(`Bulk update supports at most ${maxBulkTasks} tasks per call (received ${uniqueIds.length}).`);
         }
 
         const dueDateMode = input.DueDateMode ?? 'unchanged';
@@ -329,6 +351,33 @@ export class TasksBulkUpdateServerOperation extends TasksBulkUpdateOperation {
         let assigneeRoleID: string | null = null;
 
         const rv = RunView.FromMetadataProvider(provider);
+
+        if (targetTypeID) {
+            if (IsLegacyOkrTaskType({ ID: targetTypeID })) {
+                throw new Error('Cannot bulk-assign tasks to an inactive legacy OKR task type.');
+            }
+            const typeRes = await rv.RunView<TaskTypeClassificationInput & { ID: string; Name?: string | null }>({
+                EntityName: 'MJ_BizApps_Tasks: Task Types',
+                ExtraFilter: `ID = '${targetTypeID}'`,
+                Fields: ['ID', 'Name', 'Code', 'ExtensionEntity', 'IsActive'],
+                MaxRows: limits.ResourceGuards.DefaultLookupSingleRow,
+                ResultType: 'simple',
+            }, user);
+            if (!typeRes.Success) {
+                throw new Error(
+                    `Failed to load TaskType '${targetTypeID}': ${typeRes.ErrorMessage || 'Unknown error'}`,
+                );
+            }
+            if (!typeRes.Results || typeRes.Results.length === 0) {
+                throw new Error(`TaskType '${targetTypeID}' was not found.`);
+            }
+            const targetType = typeRes.Results[0];
+            if (!IsGenericCreatableTaskType(targetType)) {
+                throw new Error(
+                    `TaskType '${targetType.Name ?? targetTypeID}' is inactive or managed outside generic task creation and cannot be assigned via bulk update.`,
+                );
+            }
+        }
 
         if (assigneeMode === 'replace' || assigneeMode === 'add') {
             const entityName = input.AssigneeEntityName?.trim();
@@ -539,7 +588,7 @@ export class TasksBulkUpdateServerOperation extends TasksBulkUpdateOperation {
                         EntityName: 'MJ_BizApps_Tasks: Task Tag Links',
                         ExtraFilter: `TaskID = '${taskID}' AND TagID = '${targetAddTagID}'`,
                         Fields: ['ID'],
-                        MaxRows: 1,
+                        MaxRows: limits.ResourceGuards.DefaultLookupSingleRow,
                         ResultType: 'simple',
                     }, user);
                     if (existingTagRes.Success && (existingTagRes.Results?.length ?? 0) === 0) {
@@ -689,6 +738,11 @@ export class TasksInstantiateTemplateServerOperation extends TasksInstantiateTem
             }
         }
 
+        const recurrenceTemplateID = input.RecurrenceTemplateID
+            ? assertUuid(input.RecurrenceTemplateID, 'RecurrenceTemplateID')
+            : null;
+        const recurrencePeriodKey = input.RecurrencePeriodKey?.trim() || null;
+
         const sortedItems = topologicalSortTemplateItems(items);
         const itemToTaskID = new Map<string, string>();
         const createdTaskIDs: string[] = [];
@@ -709,6 +763,11 @@ export class TasksInstantiateTemplateServerOperation extends TasksInstantiateTem
             if (effectiveCategoryID) task.CategoryID = effectiveCategoryID;
             if (effectiveOrganizationID) task.OrganizationID = effectiveOrganizationID;
 
+            if (createdTaskIDs.length === 0 && recurrenceTemplateID && recurrencePeriodKey) {
+                task.RecurrenceTemplateID = recurrenceTemplateID;
+                task.RecurrencePeriodKey = recurrencePeriodKey;
+            }
+
             if (item.DaysFromStart != null) {
                 task.DueAt = shiftDateByDays(startDate, item.DaysFromStart);
             }
@@ -720,10 +779,32 @@ export class TasksInstantiateTemplateServerOperation extends TasksInstantiateTem
                 }
             }
 
-            const saved = await task.Save();
+            let saved = false;
+            try {
+                saved = await task.Save();
+            } catch (saveErr) {
+                const typedErr: RecurringUniqueErrorInput =
+                    saveErr instanceof Error || typeof saveErr === 'string'
+                        ? saveErr
+                        : saveErr && typeof saveErr === 'object'
+                          ? (saveErr as SqlErrorLike)
+                          : null;
+                if (isRecurringUniqueViolation(typedErr)) {
+                    throw new RecurringPlaybookUniqueConflictError(
+                        `Recurring playbook conflict on UX_Task_RecurringPlaybook_Org_Period (${recurrenceTemplateID}, ${effectiveOrganizationID}, ${recurrencePeriodKey})`,
+                    );
+                }
+                throw saveErr;
+            }
             if (!saved) {
+                const msg = task.LatestResult?.CompleteMessage ?? 'unknown error';
+                if (isRecurringUniqueViolation(msg) || isRecurringUniqueViolation(task.LatestResult)) {
+                    throw new RecurringPlaybookUniqueConflictError(
+                        `Recurring playbook conflict on UX_Task_RecurringPlaybook_Org_Period: ${msg}`,
+                    );
+                }
                 throw new Error(
-                    `Failed creating task '${item.Name}' from template: ${task.LatestResult?.CompleteMessage ?? 'unknown error'}`,
+                    `Failed creating task '${item.Name}' from template: ${msg}`,
                 );
             }
 
@@ -776,8 +857,63 @@ export class TasksInstantiateTemplateServerOperation extends TasksInstantiateTem
 
 const PERIOD_KEY_PATTERN = /^[A-Za-z0-9._-]{1,40}$/;
 
-function buildPeriodMarker(periodKey: string, templateID: string): string {
-    return `[Period:${periodKey}][Template:${templateID.toLowerCase()}]`;
+/** Error marker thrown when the DB filtered unique index rejects a concurrent duplicate launch. */
+class RecurringPlaybookUniqueConflictError extends Error {
+    public constructor(message: string) {
+        super(message);
+        this.name = 'RecurringPlaybookUniqueConflictError';
+    }
+}
+
+export interface SqlErrorLike {
+    code?: string | number;
+    number?: number;
+    message?: string;
+    CompleteMessage?: string;
+    cause?: SqlErrorLike;
+    originalError?: SqlErrorLike;
+}
+
+export type RecurringUniqueErrorInput = Error | SqlErrorLike | string | null | undefined;
+
+/**
+ * Recognizes database unique-constraint / unique-index conflicts across both SQL Server
+ * (`2601`, `2627`, `Cannot insert duplicate key`) and PostgreSQL (`23505`,
+ * `duplicate key value violates unique constraint`), as well as `UX_Task_RecurringPlaybook_Org_Period`.
+ */
+export function isRecurringUniqueViolation(errOrMessage: RecurringUniqueErrorInput): boolean {
+    if (errOrMessage instanceof RecurringPlaybookUniqueConflictError) {
+        return true;
+    }
+    const queue: SqlErrorLike[] = [];
+    if (typeof errOrMessage === 'string') {
+        queue.push({ message: errOrMessage });
+    } else if (errOrMessage instanceof Error) {
+        queue.push(errOrMessage as SqlErrorLike);
+    } else if (errOrMessage && typeof errOrMessage === 'object') {
+        queue.push(errOrMessage as SqlErrorLike);
+    }
+
+    while (queue.length > 0) {
+        const current = queue.shift()!;
+        const codeStr = current.code != null ? String(current.code) : '';
+        if (codeStr === '23505' || current.number === 2601 || current.number === 2627) {
+            return true;
+        }
+        const text = `${current.message ?? ''} ${current.CompleteMessage ?? ''}`;
+        if (
+            /UX_Task_RecurringPlaybook_Org_Period/i.test(text) ||
+            /Cannot insert duplicate key/i.test(text) ||
+            /Violation of UNIQUE KEY constraint/i.test(text) ||
+            /duplicate key value violates unique constraint/i.test(text) ||
+            /\b(2601|2627|23505)\b/.test(text)
+        ) {
+            return true;
+        }
+        if (current.cause) queue.push(current.cause);
+        if (current.originalError) queue.push(current.originalError);
+    }
+    return false;
 }
 
 /**
@@ -863,8 +999,6 @@ export class TasksRunRecurringPlaybooksServerOperation extends TasksRunRecurring
             }
         }
 
-        const marker = buildPeriodMarker(periodKey, templateID);
-        const escapedMarker = marker.replace(/'/g, "''");
         const results: RecurringPlaybookOrgResult[] = [];
         let launchedCount = 0;
         let skippedCount = 0;
@@ -872,14 +1006,20 @@ export class TasksRunRecurringPlaybooksServerOperation extends TasksRunRecurring
         let totalTasksCreated = 0;
 
         const instantiateRunner = new TasksInstantiateTemplateServerOperation();
+        const escapedPeriodKey = EscapeSQLString(periodKey);
+        const templateGuidLiteral = GuidLiteral(templateID, 'TemplateID');
 
         for (const org of targetOrgs) {
             try {
+                const orgGuidLiteral = GuidLiteral(org.ID, 'OrganizationID');
                 const existingRes = await rv.RunView<{ ID: string }>({
                     EntityName: 'MJ_BizApps_Tasks: Tasks',
-                    ExtraFilter: `OrganizationID='${org.ID}' AND Description LIKE '%${escapedMarker}%'`,
+                    ExtraFilter:
+                        `OrganizationID = ${orgGuidLiteral} ` +
+                        `AND RecurrenceTemplateID = ${templateGuidLiteral} ` +
+                        `AND RecurrencePeriodKey = '${escapedPeriodKey}'`,
                     Fields: ['ID'],
-                    MaxRows: 1,
+                    MaxRows: TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow,
                     ResultType: 'simple',
                 }, user);
 
@@ -914,25 +1054,13 @@ export class TasksRunRecurringPlaybooksServerOperation extends TasksRunRecurring
                         StartDate: input.AnchorDate,
                         CategoryID: input.CategoryID ?? null,
                         OrganizationID: org.ID,
+                        RecurrenceTemplateID: templateID,
+                        RecurrencePeriodKey: periodKey,
                         RoleAssignments: input.RoleAssignments ?? [],
                     },
                     provider,
                     user,
                 );
-
-                // Stamp the idempotency marker on the first created root task so re-runs skip cleanly
-                if (instRes.CreatedTaskIDs.length > 0) {
-                    const rootTask = await provider.GetEntityObject<mjBizAppsTasksTaskEntity>(
-                        'MJ_BizApps_Tasks: Tasks',
-                        user,
-                    );
-                    const loaded = await rootTask.InnerLoad(CompositeKey.FromID(instRes.CreatedTaskIDs[0]));
-                    if (loaded) {
-                        const existingDesc = (rootTask.Description ?? '').trim();
-                        rootTask.Description = existingDesc ? `${existingDesc}\n\n${marker}` : marker;
-                        await rootTask.Save();
-                    }
-                }
 
                 launchedCount++;
                 totalTasksCreated += instRes.CreatedCount;
@@ -944,6 +1072,24 @@ export class TasksRunRecurringPlaybooksServerOperation extends TasksRunRecurring
                     CreatedTaskIDs: instRes.CreatedTaskIDs,
                 });
             } catch (err) {
+                const typedErr: RecurringUniqueErrorInput =
+                    err instanceof Error || typeof err === 'string'
+                        ? err
+                        : err && typeof err === 'object'
+                          ? (err as SqlErrorLike)
+                          : null;
+                if (isRecurringUniqueViolation(typedErr)) {
+                    skippedCount++;
+                    results.push({
+                        OrganizationID: org.ID,
+                        OrganizationName: org.Name,
+                        Status: 'skipped',
+                        CreatedCount: 0,
+                        CreatedTaskIDs: [],
+                        Reason: `Already instantiated for period '${periodKey}' (enforced by UX_Task_RecurringPlaybook_Org_Period).`,
+                    });
+                    continue;
+                }
                 failedCount++;
                 results.push({
                     OrganizationID: org.ID,
@@ -967,6 +1113,621 @@ export class TasksRunRecurringPlaybooksServerOperation extends TasksRunRecurring
             FailedCount: failedCount,
             TotalTasksCreated: totalTasksCreated,
             Results: results,
+        };
+    }
+}
+
+const TASK_ASSIGNMENTS_ENTITY = 'MJ_BizApps_Tasks: Task Assignments';
+const TASK_TYPES_ENTITY = 'MJ_BizApps_Tasks: Task Types';
+const ORGANIZATIONS_ENTITY = 'MJ_BizApps_Common: Organizations';
+const ROLES_ENTITY = 'MJ: Roles';
+
+const GET_MY_DAY_PLANNING_CODES = new Set<string>([
+    'PRIORITY_OBJECTIVE',
+    'KEY_RESULT',
+    'PRIORITY',
+]);
+
+const GET_MY_DAY_PLANNING_NAMES = new Set<string>([
+    'priority objective',
+    'key result',
+    'priority',
+]);
+
+interface GetMyDayPersonRow {
+    ID: string;
+    LinkedUserID?: string | null;
+}
+
+interface GetMyDayOrgRow {
+    ID: string;
+    Name: string;
+}
+
+interface GetMyDayTaskTypeRow {
+    ID: string;
+    Name: string;
+    Code: string;
+    IsApproval?: boolean;
+    IsActive?: boolean | null;
+    ExtensionEntity?: string | null;
+}
+
+interface GetMyDayTaskRow {
+    ID: string;
+    Name: string;
+    Status: mjBizAppsTasksTaskEntity['Status'];
+    Priority: mjBizAppsTasksTaskEntity['Priority'];
+    Visibility?: mjBizAppsTasksTaskEntity['Visibility'] | null;
+    DueAt: string | Date | null;
+    PercentComplete: number | null;
+    TypeID: string;
+    Type: string | null;
+    Category: string | null;
+    OrganizationID: string | null;
+    Organization: string | null;
+    ParentID: string | null;
+    BlockedReason: string | null;
+    HealthStatus: mjBizAppsTasksTaskEntity['HealthStatus'];
+    PredictedSLARiskBand?: mjBizAppsTasksTaskEntity['PredictedSLARiskBand'];
+    PredictedSLABreachProbability?: number | null;
+    CreatedByPersonID?: string | null;
+}
+
+/**
+ * Executes multiple `RunViewParams` in a single `rv.RunViews(...)` batch when supported by the
+ * provider (or overridden on the `RunView` instance), falling back to parallel `RunView` calls
+ * for lightweight unit-test doubles.
+ */
+async function runViewsBatched(
+    rv: RunView,
+    provider: IMetadataProvider,
+    paramsList: RunViewParams[],
+    user: UserInfo,
+): Promise<RunViewResult[]> {
+    if (paramsList.length === 0) return [];
+    if (paramsList.length === 1) {
+        const single = await rv.RunView(paramsList[0], user);
+        return single ? [single] : [];
+    }
+    const hasProviderRunViews = typeof (provider as Partial<IRunViewProvider>).RunViews === 'function';
+    const hasInstanceRunViews = Object.prototype.hasOwnProperty.call(rv, 'RunViews');
+    if (hasProviderRunViews || hasInstanceRunViews) {
+        return rv.RunViews(paramsList, user);
+    }
+    return Promise.all(paramsList.map((p) => rv.RunView(p, user)));
+}
+
+function chunkIds<T>(items: readonly T[], chunkSize: number): T[][] {
+    const size = Math.max(1, Math.floor(chunkSize));
+    const chunks: T[][] = [];
+    for (let i = 0; i < items.length; i += size) {
+        chunks.push(items.slice(i, i + size));
+    }
+    return chunks;
+}
+
+function isPlanningTaskTypeRow(typeRow: {
+    ID?: string | null;
+    Code?: string | null;
+    Name?: string | null;
+    ExtensionEntity?: string | null;
+}): boolean {
+    if (IsPlanningOwnedTaskType(typeRow)) {
+        return true;
+    }
+    const code = (typeRow.Code ?? '').trim().toUpperCase();
+    const name = (typeRow.Name ?? '').trim().toLowerCase();
+    return GET_MY_DAY_PLANNING_CODES.has(code) || GET_MY_DAY_PLANNING_NAMES.has(name);
+}
+
+function toIsoStringOrNull(raw: string | Date | null | undefined): string | null {
+    if (!raw) return null;
+    const d = raw instanceof Date ? raw : new Date(raw);
+    return Number.isNaN(d.getTime()) ? null : d.toISOString();
+}
+
+function toGetMyDayTaskItem(
+    row: GetMyDayTaskRow,
+    approvalTypeIds: ReadonlySet<string>,
+): TasksGetMyDayTaskItem {
+    return {
+        ID: row.ID,
+        Name: row.Name,
+        Status: row.Status,
+        Priority: row.Priority,
+        Visibility: row.Visibility ?? 'Team',
+        DueAt: toIsoStringOrNull(row.DueAt),
+        PercentComplete: row.PercentComplete ?? 0,
+        TypeID: row.TypeID,
+        Type: row.Type ?? '',
+        Category: row.Category ?? null,
+        OrganizationID: row.OrganizationID ?? null,
+        Organization: row.Organization ?? null,
+        ParentID: row.ParentID ?? null,
+        BlockedReason: row.BlockedReason ?? null,
+        HealthStatus: row.HealthStatus ?? null,
+        PredictedSLARiskBand: row.PredictedSLARiskBand ?? null,
+        IsApproval: approvalTypeIds.has(NormalizeUUID(row.TypeID)),
+        DeepLink: `/resource/record/MJ_BizApps_Tasks%3A%20Tasks/${encodeURIComponent(row.ID)}`,
+    };
+}
+
+/**
+ * Resolves the active `MJ_BizApps_Common: People.ID` for `user` via `RunView.FromMetadataProvider`,
+ * checking `User.LinkedEntityRecordID`, `Person.LinkedUserID`, and unlinked/matching `Person.Email`.
+ */
+async function resolveCallerPersonIDForGetMyDay(
+    rv: RunView,
+    provider: IMetadataProvider,
+    user: UserInfo,
+    limits: ReturnType<typeof TasksLimitsResolver.Instance.GetCurrentLimits>,
+): Promise<string | null> {
+    if (!user) return null;
+
+    const linkedEntityID = user.LinkedEntityID != null ? String(user.LinkedEntityID) : '';
+    const linkedRecordID = user.LinkedEntityRecordID != null ? String(user.LinkedEntityRecordID) : '';
+    if (
+        IsValidUUID(linkedEntityID) &&
+        IsValidUUID(linkedRecordID) &&
+        IsPeopleEntity(provider, linkedEntityID)
+    ) {
+        const byLink = await rv.RunView<GetMyDayPersonRow>(
+            {
+                EntityName: PEOPLE_ENTITY,
+                ExtraFilter: `ID = ${GuidLiteral(linkedRecordID, 'LinkedEntityRecordID')} AND Status = 'Active'`,
+                Fields: ['ID', 'LinkedUserID'],
+                MaxRows: limits.ResourceGuards.DefaultLookupSingleRow,
+                ResultType: 'simple',
+            },
+            user,
+        );
+        if (!byLink.Success) {
+            throw new Error(`Failed to resolve linked Person record: ${byLink.ErrorMessage || 'RunView failed'}`);
+        }
+        const linkedRow = byLink.Results?.[0];
+        if (linkedRow?.ID) {
+            return linkedRow.ID;
+        }
+    }
+
+    if (user.ID && IsValidUUID(user.ID)) {
+        const byUser = await rv.RunView<GetMyDayPersonRow>(
+            {
+                EntityName: PEOPLE_ENTITY,
+                ExtraFilter: `LinkedUserID = ${GuidLiteral(user.ID, 'UserID')} AND Status = 'Active'`,
+                Fields: ['ID', 'LinkedUserID'],
+                OrderBy: 'ID ASC',
+                MaxRows: limits.ResourceGuards.DefaultLookupSingleRow,
+                ResultType: 'simple',
+            },
+            user,
+        );
+        if (!byUser.Success) {
+            throw new Error(`Failed to resolve Person by LinkedUserID: ${byUser.ErrorMessage || 'RunView failed'}`);
+        }
+        const userRow = byUser.Results?.[0];
+        if (userRow?.ID) {
+            return userRow.ID;
+        }
+    }
+
+    const email = user.Email?.trim();
+    if (email) {
+        const byEmail = await rv.RunView<GetMyDayPersonRow>(
+            {
+                EntityName: PEOPLE_ENTITY,
+                ExtraFilter: `LOWER(Email) = LOWER('${EscapeSQLString(email)}') AND Status = 'Active'`,
+                Fields: ['ID', 'LinkedUserID'],
+                ResultType: 'simple',
+            },
+            user,
+        );
+        if (!byEmail.Success) {
+            throw new Error(`Failed to resolve Person by Email: ${byEmail.ErrorMessage || 'RunView failed'}`);
+        }
+        const candidates = byEmail.Results ?? [];
+        const matched =
+            candidates.find((row) => row.LinkedUserID && user.ID && UUIDsEqual(row.LinkedUserID, user.ID)) ??
+            candidates.find((row) => !row.LinkedUserID);
+        if (matched?.ID) {
+            return matched.ID;
+        }
+    }
+
+    return null;
+}
+
+function resolveOrganizationFromQueryResult(
+    orgRes: RunViewResult<GetMyDayOrgRow>,
+    rawOrgID: string | null,
+    rawOrgName: string | null,
+): TasksGetMyDayOrganization | null {
+    if (!rawOrgID && !rawOrgName) {
+        return null;
+    }
+    if (!orgRes.Success) {
+        throw new Error(`Failed to resolve Organization: ${orgRes.ErrorMessage || 'RunView failed'}`);
+    }
+    const rows = orgRes.Results ?? [];
+    if (rawOrgID) {
+        if (rows.length === 0) {
+            throw new RemoteOperationError('NOT_FOUND', `No active Organization matched '${rawOrgID}'.`);
+        }
+        return { ID: rows[0].ID, Name: rows[0].Name };
+    }
+
+    const needle = rawOrgName!;
+    if (rows.length === 0) {
+        throw new RemoteOperationError('NOT_FOUND', `No active Organization matched '${needle}'.`);
+    }
+    if (rows.length === 1) {
+        return { ID: rows[0].ID, Name: rows[0].Name };
+    }
+
+    const lowerNeedle = needle.toLowerCase();
+    const exactMatches = rows.filter((r) => r.Name.trim().toLowerCase() === lowerNeedle);
+    if (exactMatches.length === 1) {
+        return { ID: exactMatches[0].ID, Name: exactMatches[0].Name };
+    }
+
+    const prefixMatches = rows.filter((r) => r.Name.trim().toLowerCase().startsWith(lowerNeedle));
+    if (prefixMatches.length === 1) {
+        return { ID: prefixMatches[0].ID, Name: prefixMatches[0].Name };
+    }
+
+    throw new RemoteOperationError(
+        'AMBIGUOUS',
+        `Multiple active Organizations matched '${needle}'. Please clarify by OrganizationID.`,
+    );
+}
+
+/**
+ * Server-side implementation of `BizAppsTasks.GetMyDay`.
+ *
+ * Enforces agent read policy on `MJ_BizApps_Tasks: Tasks`, resolves the caller's active
+ * `MJ_BizApps_Common: People` identity and optional Organization filter, clamps
+ * `HorizonDays` / `MaxItems` via `ResolveBriefingContributorBounds`, and classifies active
+ * tasks via batched `RunView` (`ResultType: 'simple'`) queries.
+ */
+@RegisterClass(BaseRemotableOperation, TASKS_GET_MY_DAY_OP_KEY)
+export class TasksGetMyDayServerOperation extends TasksGetMyDayOperation {
+    protected override async InternalExecute(
+        input: TasksGetMyDayInput,
+        provider: IMetadataProvider,
+        user: UserInfo,
+    ): Promise<TasksGetMyDayOutput> {
+        await enforceAgentPolicyForTasksRemoteOp({
+            operationKey: TASKS_GET_MY_DAY_OP_KEY,
+            entityOperation: 'Read',
+            destructive: false,
+            provider,
+            user,
+        });
+
+        const rawOrgID = input?.OrganizationID?.trim() || null;
+        const rawOrgName = input?.OrganizationName?.trim() || null;
+        if (rawOrgID && !IsValidUUID(rawOrgID)) {
+            throw new RemoteOperationError('VALIDATION_ERROR', 'OrganizationID must be a valid UUID.');
+        }
+
+        const safeHorizon =
+            typeof input?.HorizonDays === 'number' && Number.isFinite(input.HorizonDays)
+                ? input.HorizonDays
+                : null;
+        const safeMaxItems =
+            typeof input?.MaxItems === 'number' && Number.isFinite(input.MaxItems)
+                ? input.MaxItems
+                : null;
+        const bounds = ResolveBriefingContributorBounds({
+            HorizonDays: safeHorizon,
+            MaxItems: safeMaxItems,
+        });
+
+        const limits = TasksLimitsResolver.Instance.GetCurrentLimits();
+        const rv = RunView.FromMetadataProvider(provider);
+
+        const callerPersonID = await resolveCallerPersonIDForGetMyDay(
+            rv,
+            provider,
+            user,
+            limits,
+        );
+        if (!callerPersonID) {
+            throw new RemoteOperationError(
+                'NO_PERSON_RECORD',
+                'No active MJ_BizApps_Common: People record is linked to your user account.',
+            );
+        }
+
+        const assignmentClauses: string[] = [];
+        const peopleEntity = provider.EntityByName?.(PEOPLE_ENTITY);
+        assignmentClauses.push(
+            peopleEntity
+                ? `(AssigneeEntityID = ${GuidLiteral(peopleEntity.ID, 'PeopleEntityID')} AND AssigneeRecordID = ${GuidLiteral(callerPersonID, 'CallerPersonID')})`
+                : `AssigneeRecordID = ${GuidLiteral(callerPersonID, 'CallerPersonID')}`,
+        );
+        const rolesEntity = provider.EntityByName?.(ROLES_ENTITY);
+        const userRoleIDs = (user.UserRoles ?? [])
+            .map((ur) => ur.RoleID)
+            .filter((id): id is string => Boolean(id && IsValidUUID(id)));
+        if (rolesEntity && userRoleIDs.length > 0) {
+            const inRoles = userRoleIDs.map((id) => GuidLiteral(id, 'RoleID')).join(', ');
+            assignmentClauses.push(
+                `(AssigneeEntityID = ${GuidLiteral(rolesEntity.ID, 'RolesEntityID')} AND AssigneeRecordID IN (${inRoles}))`,
+            );
+        }
+
+        const batch1Params: RunViewParams[] = [
+            {
+                EntityName: TASK_ASSIGNMENTS_ENTITY,
+                ExtraFilter: assignmentClauses.join(' OR '),
+                Fields: ['TaskID'],
+                ResultType: 'simple',
+            },
+            {
+                EntityName: TASK_TYPES_ENTITY,
+                Fields: ['ID', 'Name', 'Code', 'IsApproval', 'IsActive', 'ExtensionEntity'],
+                ResultType: 'simple',
+            },
+        ];
+
+        if (rawOrgID) {
+            batch1Params.push({
+                EntityName: ORGANIZATIONS_ENTITY,
+                ExtraFilter: `ID = ${GuidLiteral(rawOrgID, 'OrganizationID')} AND (Status IS NULL OR Status = 'Active')`,
+                Fields: ['ID', 'Name'],
+                MaxRows: limits.ResourceGuards.DefaultLookupSingleRow,
+                ResultType: 'simple',
+            });
+        } else if (rawOrgName) {
+            const escapedExact = EscapeSQLString(rawOrgName);
+            const startsWithClause = BuildLikeClause('Name', rawOrgName, {
+                matchMode: 'startsWith',
+                caseInsensitive: true,
+                provider,
+            });
+            batch1Params.push({
+                EntityName: ORGANIZATIONS_ENTITY,
+                ExtraFilter: `(Status IS NULL OR Status = 'Active') AND (LOWER(Name) = LOWER('${escapedExact}') OR ${startsWithClause})`,
+                Fields: ['ID', 'Name'],
+                OrderBy: 'Name ASC',
+                ResultType: 'simple',
+            });
+        }
+
+        const batch1Results = await runViewsBatched(rv, provider, batch1Params, user);
+        const assignmentsRes = batch1Results[0] as RunViewResult<{ TaskID: string }> | undefined;
+        const typesRes = batch1Results[1] as RunViewResult<GetMyDayTaskTypeRow> | undefined;
+        const orgRes = batch1Params.length > 2
+            ? (batch1Results[2] as RunViewResult<GetMyDayOrgRow> | undefined)
+            : undefined;
+
+        const resolvedOrganization = orgRes
+            ? resolveOrganizationFromQueryResult(orgRes, rawOrgID, rawOrgName)
+            : null;
+
+        if (assignmentsRes && !assignmentsRes.Success) {
+            throw new Error(`Failed loading caller task assignments: ${assignmentsRes.ErrorMessage || 'RunView failed'}`);
+        }
+        if (typesRes && !typesRes.Success) {
+            throw new Error(`Failed loading task types: ${typesRes.ErrorMessage || 'RunView failed'}`);
+        }
+
+        const assignedIds = Array.from(
+            new Set(
+                (assignmentsRes?.Success ? (assignmentsRes.Results ?? []) : [])
+                    .map((r) => r.TaskID)
+                    .filter((id): id is string => Boolean(id && IsValidUUID(id))),
+            ),
+        );
+        const allTypes = typesRes?.Success ? (typesRes.Results ?? []) : [];
+        const approvalTypeIds = new Set(
+            allTypes.filter((t) => Boolean(t.IsApproval)).map((t) => NormalizeUUID(t.ID)),
+        );
+        const planningTypeIds = new Set(
+            allTypes.filter(isPlanningTaskTypeRow).map((t) => NormalizeUUID(t.ID)),
+        );
+
+        const orgClause = resolvedOrganization
+            ? ` AND OrganizationID = ${GuidLiteral(resolvedOrganization.ID, 'OrganizationID')}`
+            : '';
+        const taskFields: string[] = [
+            'ID',
+            'Name',
+            'Status',
+            'Priority',
+            'Visibility',
+            'DueAt',
+            'PercentComplete',
+            'TypeID',
+            'Type',
+            'Category',
+            'OrganizationID',
+            'Organization',
+            'ParentID',
+            'BlockedReason',
+            'HealthStatus',
+            'PredictedSLARiskBand',
+            'PredictedSLABreachProbability',
+            'CreatedByPersonID',
+        ];
+        const callerPersonLiteral = GuidLiteral(callerPersonID, 'CallerPersonID');
+        const chunkSize = limits.ResourceGuards.SqlInClauseChunkSize;
+
+        let rawTasks: GetMyDayTaskRow[] = [];
+        if (assignedIds.length <= chunkSize) {
+            const scopeClauses: string[] = [`CreatedByPersonID = ${callerPersonLiteral}`];
+            if (assignedIds.length > 0) {
+                const inAssigned = assignedIds.map((id) => GuidLiteral(id, 'TaskID')).join(', ');
+                scopeClauses.push(`ID IN (${inAssigned})`);
+            }
+            const tasksRes = await rv.RunView<GetMyDayTaskRow>(
+                {
+                    EntityName: TASKS_ENTITY_NAME,
+                    ExtraFilter: `(${scopeClauses.join(' OR ')}) AND Status NOT IN ('Completed', 'Cancelled')${orgClause}`,
+                    Fields: taskFields,
+                    OrderBy: 'DueAt ASC',
+                    ResultType: 'simple',
+                },
+                user,
+            );
+            if (!tasksRes.Success) {
+                throw new Error(tasksRes.ErrorMessage || 'Failed to load briefing tasks.');
+            }
+            rawTasks = tasksRes.Results ?? [];
+        } else {
+            const taskQueries: RunViewParams[] = [
+                {
+                    EntityName: TASKS_ENTITY_NAME,
+                    ExtraFilter: `CreatedByPersonID = ${callerPersonLiteral} AND Status NOT IN ('Completed', 'Cancelled')${orgClause}`,
+                    Fields: taskFields,
+                    OrderBy: 'DueAt ASC',
+                    ResultType: 'simple',
+                },
+                ...chunkIds(assignedIds, chunkSize).map((chunk) => ({
+                    EntityName: TASKS_ENTITY_NAME,
+                    ExtraFilter: `ID IN (${chunk.map((id) => GuidLiteral(id, 'TaskID')).join(', ')}) AND Status NOT IN ('Completed', 'Cancelled')${orgClause}`,
+                    Fields: taskFields,
+                    OrderBy: 'DueAt ASC',
+                    ResultType: 'simple' as const,
+                })),
+            ];
+            const chunkResults = await runViewsBatched(rv, provider, taskQueries, user);
+            const deduped = new Map<string, GetMyDayTaskRow>();
+            for (const res of chunkResults) {
+                if (!res.Success) {
+                    throw new Error(res.ErrorMessage || 'Failed to load briefing tasks.');
+                }
+                for (const row of (res.Results ?? []) as GetMyDayTaskRow[]) {
+                    const key = NormalizeUUID(row.ID);
+                    if (!deduped.has(key)) {
+                        deduped.set(key, row);
+                    }
+                }
+            }
+            rawTasks = Array.from(deduped.values()).sort((a, b) => {
+                const ta = a.DueAt ? new Date(a.DueAt).getTime() : Number.POSITIVE_INFINITY;
+                const tb = b.DueAt ? new Date(b.DueAt).getTime() : Number.POSITIVE_INFINITY;
+                const normA = Number.isNaN(ta) ? Number.POSITIVE_INFINITY : ta;
+                const normB = Number.isNaN(tb) ? Number.POSITIVE_INFINITY : tb;
+                if (normA !== normB) return normA - normB;
+                return a.ID < b.ID ? -1 : a.ID > b.ID ? 1 : 0;
+            });
+        }
+
+        const activeTasks = rawTasks.filter(
+            (t) => !planningTypeIds.has(NormalizeUUID(t.TypeID)),
+        );
+        const assignedSet = new Set(assignedIds.map((id) => NormalizeUUID(id)));
+
+        const createdOnlyIds = activeTasks
+            .filter(
+                (t) =>
+                    t.CreatedByPersonID &&
+                    UUIDsEqual(t.CreatedByPersonID, callerPersonID) &&
+                    !assignedSet.has(NormalizeUUID(t.ID)),
+            )
+            .map((t) => t.ID);
+
+        const delegatedTaskIds = new Set<string>();
+        if (createdOnlyIds.length > 0) {
+            const delQueries: RunViewParams[] = chunkIds(createdOnlyIds, chunkSize).map((chunk) => ({
+                EntityName: TASK_ASSIGNMENTS_ENTITY,
+                ExtraFilter: `TaskID IN (${chunk.map((id) => GuidLiteral(id, 'TaskID')).join(', ')})`,
+                Fields: ['TaskID'],
+                ResultType: 'simple',
+            }));
+            const delResults = await runViewsBatched(rv, provider, delQueries, user);
+            for (const res of delResults) {
+                if (!res.Success) continue;
+                for (const row of (res.Results ?? []) as Array<{ TaskID: string }>) {
+                    if (row.TaskID) {
+                        delegatedTaskIds.add(NormalizeUUID(row.TaskID));
+                    }
+                }
+            }
+        }
+
+        const now = new Date();
+        const startOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0));
+        const endOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999));
+        const horizonEnd = new Date(endOfToday.getTime() + bounds.HorizonDays * MS_PER_DAY);
+
+        const approvalsWaitingOnMe: TasksGetMyDayTaskItem[] = [];
+        const overdue: TasksGetMyDayTaskItem[] = [];
+        const dueToday: TasksGetMyDayTaskItem[] = [];
+        const upcoming: TasksGetMyDayTaskItem[] = [];
+        const waitingOnOthers: TasksGetMyDayTaskItem[] = [];
+        let blockedCount = 0;
+        let slaAtRiskCount = 0;
+
+        for (const task of activeTasks) {
+            const item = toGetMyDayTaskItem(task, approvalTypeIds);
+            const normId = NormalizeUUID(task.ID);
+            const isAssignedToMe = assignedSet.has(normId);
+            const isDelegated = delegatedTaskIds.has(normId);
+            const isMine = isAssignedToMe || !isDelegated;
+
+            if (isDelegated) {
+                waitingOnOthers.push(item);
+            }
+
+            if (isAssignedToMe && item.IsApproval) {
+                approvalsWaitingOnMe.push(item);
+            }
+
+            if (!isMine) {
+                continue;
+            }
+
+            if (task.Status === 'Blocked') {
+                blockedCount++;
+            }
+
+            if (
+                IsTaskSlaAtRisk({
+                    Status: task.Status,
+                    PredictedSLARiskBand: task.PredictedSLARiskBand ?? null,
+                    PredictedSLABreachProbability: task.PredictedSLABreachProbability ?? null,
+                })
+            ) {
+                slaAtRiskCount++;
+            }
+
+            if (task.DueAt) {
+                const dueDate = task.DueAt instanceof Date ? task.DueAt : new Date(task.DueAt);
+                if (!Number.isNaN(dueDate.getTime())) {
+                    if (dueDate.getTime() < startOfToday.getTime()) {
+                        overdue.push(item);
+                    } else if (dueDate.getTime() <= endOfToday.getTime()) {
+                        dueToday.push(item);
+                    } else if (dueDate.getTime() <= horizonEnd.getTime()) {
+                        upcoming.push(item);
+                    }
+                }
+            }
+        }
+
+        const cap = bounds.MaxItems;
+        return {
+            ApprovalsWaitingOnMe: approvalsWaitingOnMe.slice(0, cap),
+            DueToday: dueToday.slice(0, cap),
+            Overdue: overdue.slice(0, cap),
+            Upcoming: upcoming.slice(0, cap),
+            WaitingOnOthers: waitingOnOthers.slice(0, cap),
+            UrgencyCounts: {
+                Overdue: overdue.length,
+                DueToday: dueToday.length,
+                Upcoming: upcoming.length,
+                Blocked: blockedCount,
+                WaitingOnOthers: waitingOnOthers.length,
+                PendingApprovals: approvalsWaitingOnMe.length,
+                SlaAtRisk: slaAtRiskCount,
+            },
+            CallerPersonID: callerPersonID,
+            ResolvedOrganization: resolvedOrganization,
+            AsOfIso: now.toISOString(),
         };
     }
 }

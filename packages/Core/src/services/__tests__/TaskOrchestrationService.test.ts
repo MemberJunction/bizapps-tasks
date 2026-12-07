@@ -1,35 +1,43 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { UserInfo } from '@memberjunction/core';
 
+type MockArg = string | number | boolean | object | null | undefined;
+
 const runViewMock = vi.fn();
 const getEntityObjectMock = vi.fn();
-const runViewProviders: unknown[] = [];
+const runViewProviders: Array<object | undefined> = [];
 
-vi.mock('@memberjunction/core', () => {
-  return {
+vi.mock('@memberjunction/core', async (importOriginal) => {
+  return { ...(await importOriginal<typeof import('@memberjunction/core')>()),
     RunView: class {
-      constructor(provider?: unknown) {
+      constructor(provider?: object) {
         runViewProviders.push(provider);
       }
-      RunView(...args: unknown[]) {
+      RunView(...args: MockArg[]) {
         return runViewMock(...args);
       }
     },
     Metadata: Object.assign(
       class {
-        GetEntityObject(...args: unknown[]) {
+        GetEntityObject(...args: MockArg[]) {
           return getEntityObjectMock(...args);
         }
       },
-      { Provider: { GetEntityObject: (...args: unknown[]) => getEntityObjectMock(...args) } },
+      { Provider: { GetEntityObject: (...args: MockArg[]) => getEntityObjectMock(...args) } },
     ),
     CompositeKey: class {
-      constructor(public KeyValuePairs: unknown[]) {}
+      constructor(public KeyValuePairs: Array<{ FieldName: string; Value: MockArg }>) {}
     },
     LogError: vi.fn(),
+    TelemetryManager: {
+      Instance: {
+        RecordEvent: vi.fn(),
+      },
+    },
   };
 });
 
+import { ApprovalAuthorizationError } from '../ApprovalErrors.js';
 import { TaskOrchestrationService } from '../TaskOrchestrationService.js';
 
 interface FakeCollection {
@@ -37,7 +45,30 @@ interface FakeCollection {
   Create: ReturnType<typeof vi.fn>;
 }
 
-interface FakeEntity extends Record<string, unknown> {
+interface FakeEntity {
+  ID?: string;
+  Name?: string;
+  TypeID?: string;
+  Status?: string;
+  Priority?: string;
+  Description?: string;
+  DueAt?: Date | null;
+  CreatedByPersonID?: string;
+  OutcomeID?: string;
+  DecidedByPersonID?: string;
+  DecisionNotes?: string;
+  TaskAssignmentID?: string;
+  ActivityType?: string;
+  PersonID?: string;
+  NewValue?: string;
+  EntityID?: string;
+  RecordID?: string;
+  AssigneeEntityID?: string;
+  AssigneeRecordID?: string;
+  RoleID?: string;
+  AssignedByPersonID?: string;
+  __mj_CreatedAt?: Date;
+  DecidedAt?: Date;
   NewRecord: ReturnType<typeof vi.fn>;
   InnerLoad: ReturnType<typeof vi.fn>;
   Save: ReturnType<typeof vi.fn>;
@@ -60,7 +91,7 @@ function makeFakeCollection(): FakeCollection {
   };
 }
 
-function makeFakeEntity(initial: Record<string, unknown> = {}): FakeEntity {
+function makeFakeEntity(initial: Partial<FakeEntity> = {}): FakeEntity {
   const entity: FakeEntity = {
     ...initial,
     NewRecord: vi.fn(),
@@ -240,6 +271,54 @@ describe('TaskOrchestrationService.RecordDecision', () => {
   });
 });
 
+describe('TaskOrchestrationService BeforeSave (server code vouching for a write)', () => {
+  it('CreateTask hands the unsaved task to BeforeSave, then saves it', async () => {
+    const task = makeFakeEntity();
+    getEntityObjectMock.mockResolvedValueOnce(task);
+    const seen: Array<{ creator: string | null | undefined; saved: number }> = [];
+
+    await new TaskOrchestrationService().CreateTask({
+      Name: 'Raised for someone else',
+      TypeID: 'type-1',
+      CreatedByPersonID: 'person-owner',
+      BeforeSave: (t) => { seen.push({ creator: t.CreatedByPersonID, saved: task.Save.mock.calls.length }); },
+    }, user);
+
+    expect(seen).toEqual([{ creator: 'person-owner', saved: 0 }]);
+    expect(task.Save).toHaveBeenCalledOnce();
+  });
+
+  it('CreateApprovalRequest hands BeforeSave the task with its assignments already attached', async () => {
+    const task = makeFakeEntity();
+    getEntityObjectMock.mockResolvedValueOnce(task);
+    const vouchedFor: Array<string | null | undefined> = [];
+
+    await new TaskOrchestrationService().CreateApprovalRequest({
+      Name: 'Approve batch',
+      TypeID: 'type-approval',
+      ApproverPersonEntityID: 'ent-person',
+      ApproverPersonRecordIDs: ['person-1', 'person-2'],
+      BeforeSave: async (t) => {
+        expect(task.Save).not.toHaveBeenCalled();
+        for (const assignment of t.Assignments.Items) vouchedFor.push(assignment.AssigneeRecordID);
+      },
+    }, user);
+
+    expect(vouchedFor).toEqual(['person-1', 'person-2']);
+    expect(task.Save).toHaveBeenCalledOnce();
+  });
+
+  it('does not save when BeforeSave throws', async () => {
+    const task = makeFakeEntity();
+    getEntityObjectMock.mockResolvedValueOnce(task);
+
+    await expect(
+      new TaskOrchestrationService().CreateTask({ Name: 'x', TypeID: 'type-1', BeforeSave: () => { throw new Error('not on this host'); } }, user),
+    ).rejects.toThrow('not on this host');
+    expect(task.Save).not.toHaveBeenCalled();
+  });
+});
+
 describe('TaskOrchestrationService provider threading & atomic graph creation', () => {
   it('CreateApprovalRequest composes task + Links + Assignments on the supplied provider in ONE atomic task.Save()', async () => {
     const task = makeFakeEntity({ ID: 'task-tx-1' });
@@ -278,5 +357,61 @@ describe('TaskOrchestrationService provider threading & atomic graph creation', 
     expect(task.Assignments.Items[0].Save).not.toHaveBeenCalled();
 
     expect(task.Save).toHaveBeenCalledOnce();
+  });
+
+  it('throws typed ApprovalAuthorizationError on cross-org refusal, self-approval refusal, and empty TaskID', async () => {
+    const svc = new TaskOrchestrationService();
+
+    await expect(
+      svc.RecordDecision({ TaskID: '   ', OutcomeCode: 'Approved' }, user),
+    ).rejects.toMatchObject({
+      name: 'ApprovalAuthorizationError',
+      Code: 'INVALID_TASK_ID',
+    });
+
+    runViewMock.mockResolvedValueOnce({
+      Success: true,
+      Results: [{ ID: 'outcome-approved', Name: 'Approved', Code: 'Approved', IsTerminal: true }],
+    });
+    const crossOrgTask = makeFakeEntity({ ID: 'task-xorg', Status: 'Open' });
+    crossOrgTask.Save.mockResolvedValueOnce(false);
+    crossOrgTask.LatestResult = {
+      CompleteMessage: 'This approval belongs to another organization, so you cannot record a decision on it.',
+    };
+    getEntityObjectMock.mockResolvedValueOnce(crossOrgTask);
+
+    try {
+      await svc.RecordDecision({ TaskID: 'task-xorg', OutcomeCode: 'Approved' }, user);
+      expect.unreachable('Expected ApprovalAuthorizationError');
+    } catch (err) {
+      expect(err).toBeInstanceOf(ApprovalAuthorizationError);
+      const authErr = err as ApprovalAuthorizationError;
+      expect(authErr.Code).toBe('CROSS_ORGANIZATION_DENIED');
+      expect(authErr.Operation).toBe('RecordDecision');
+    }
+  });
+
+  it('does not misclassify a generic organization error message as CROSS_ORGANIZATION_DENIED', async () => {
+    const svc = new TaskOrchestrationService();
+
+    runViewMock.mockResolvedValueOnce({
+      Success: true,
+      Results: [{ ID: 'outcome-approved', Name: 'Approved', Code: 'Approved', IsTerminal: true }],
+    });
+    const genericTask = makeFakeEntity({ ID: 'task-org-generic', Status: 'Open' });
+    genericTask.Save.mockResolvedValueOnce(false);
+    genericTask.LatestResult = {
+      CompleteMessage: 'You are not assigned to this organization approval task.',
+    };
+    getEntityObjectMock.mockResolvedValueOnce(genericTask);
+
+    try {
+      await svc.RecordDecision({ TaskID: 'task-org-generic', OutcomeCode: 'Approved' }, user);
+      expect.unreachable('Expected ApprovalAuthorizationError');
+    } catch (err) {
+      expect(err).toBeInstanceOf(ApprovalAuthorizationError);
+      const authErr = err as ApprovalAuthorizationError;
+      expect(authErr.Code).toBe('UNAUTHORIZED_ACTOR');
+    }
   });
 });

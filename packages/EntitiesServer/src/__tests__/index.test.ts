@@ -15,7 +15,7 @@ vi.mock('@memberjunction/global', async (importOriginal) => {
         },
     };
 });
-vi.mock('@memberjunction/core', () => ({
+vi.mock('@memberjunction/core', async (importOriginal) => ({ ...(await importOriginal<typeof import('@memberjunction/core')>()),
     BaseEntity: class {},
     BaseEntityResult: class {
         public ValidationErrors: object[] = [];
@@ -25,8 +25,9 @@ vi.mock('@memberjunction/core', () => ({
             return {};
         }
     },
+    RegisterForStartup: () => () => {},
     BaseRemotableOperation: class {},
-    CompositeKey: class { constructor(public KeyValuePairs: unknown[]) {} },
+    CompositeKey: class { constructor(public KeyValuePairs: Array<{ FieldName: string; Value: string | number | boolean | null }>) {} },
     EntityPermissionType: { Read: 'Read' },
     LogError: () => {},
     LogStatus: () => {},
@@ -40,6 +41,7 @@ vi.mock('@memberjunction/core', () => ({
     ValidationResult: class {},
 }));
 vi.mock('@memberjunction/actions', () => ({
+    BaseAction: class {},
     ActionEngineServer: {
         Instance: {
             Config: vi.fn().mockResolvedValue(undefined),
@@ -48,8 +50,14 @@ vi.mock('@memberjunction/actions', () => ({
         },
     },
 }));
+vi.mock('@memberjunction/core-actions', () => ({
+    BaseMeetingProvider: class {},
+    ResolveMeetingProviderDriver: () => null,
+}));
 vi.mock('@mj-biz-apps/tasks-entities', () => ({
     TaskEntity: class {},
+    TASK_RISK_ASSESSMENT_ENTITY: 'MJ_BizApps_Tasks: Task Risk Assessments',
+    TaskRiskAssessmentEntity: class {},
     mjBizAppsTasksTaskActivityEntity: class {},
     mjBizAppsTasksTaskAgentRunEntity: class {},
     mjBizAppsTasksTaskAssignmentEntity: class {},
@@ -58,6 +66,8 @@ vi.mock('@mj-biz-apps/tasks-entities', () => ({
     mjBizAppsTasksTaskDecisionEntity: class {},
     mjBizAppsTasksTaskEntity: class {},
     mjBizAppsTasksTaskLinkEntity: class {},
+    mjBizAppsTasksTaskNotificationConfigEntity: class {},
+    mjBizAppsTasksTaskRiskAssessmentEntity: class {},
     mjBizAppsTasksTaskTimeEntryEntity: class {},
     mjBizAppsTasksTaskTimeEntryLinkEntity: class {},
     mjBizAppsTasksTaskTimerEntity: class {},
@@ -77,7 +87,8 @@ vi.mock('@mj-biz-apps/tasks-entities', () => ({
     mjBizAppsTasksMeetingAgendaItemEntity: class {},
     mjBizAppsTasksMeetingLinkEntity: class {},
     mjBizAppsTasksMeetingNoteEntity: class {},
-    mjBizAppsTasksVideoProviderEntity: class {},
+    mjBizAppsTasksMeetingDecisionEntity: class {},
+    mjBizAppsTasksMeetingTranscriptEntity: class {},
 }));
 // The real tasks-core: the Meetings subclasses read its constants and pure rules at import time.
 // Only the pieces that reach for the runtime are replaced.
@@ -108,6 +119,7 @@ vi.mock('@memberjunction/communication-engine', () => ({
 }));
 vi.mock('@memberjunction/core-entities', () => ({
     ApplicationSettingEngine: { Instance: {} },
+    BaseArtifactPermissionDelegate: class {},
     MJAIAgentRunEntity: class {},
 }));
 vi.mock('@memberjunction/ai-core-plus', () => ({
@@ -149,7 +161,10 @@ describe('@mj-biz-apps/tasks-entities-server', () => {
         expect(mod.ApplyTimesheetApprovalOutcomeForTask).toBeTypeOf('function');
         expect(mod.MeetingEntityServer).toBeDefined();
         expect(mod.MeetingSeriesEntityServer).toBeDefined();
-    });
+        expect(mod.MeetingDecisionEntityServer).toBeDefined();
+        expect(mod.MeetingArtifactPermissionDelegate).toBeDefined();
+        expect(mod.TasksGetMyDayServerOperation).toBeDefined();
+    }, 15_000);
 
     it('does not re-export TasksSettings from @mj-biz-apps/tasks-core (Rule 5)', async () => {
         const mod = await import('../index.js');

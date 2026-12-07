@@ -13,6 +13,7 @@
  */
 import { TaskEntityServer } from './TaskEntityServer.js';
 import { TaskCheckInEntityServer } from './TaskCheckInEntityServer.js';
+import { TaskRiskAssessmentEntityServer } from './TaskRiskAssessmentEntityServer.js';
 import { TaskDecisionEntityServer } from './TaskDecisionEntityServer.js';
 import { TaskAssignmentEntityServer } from './TaskAssignmentEntityServer.js';
 import { TaskLinkEntityServer } from './TaskLinkEntityServer.js';
@@ -35,11 +36,14 @@ import { MeetingSeriesEntityServer } from './MeetingSeriesEntityServer.js';
 import { MeetingAttendeeEntityServer, MeetingSeriesAttendeeEntityServer } from './MeetingAttendeeEntityServer.js';
 import { MeetingAgendaItemEntityServer, MeetingLinkEntityServer } from './MeetingAgendaItemEntityServer.js';
 import { MeetingNoteEntityServer } from './MeetingNoteEntityServer.js';
-import { ZoomVideoProvider } from './video/ZoomVideoProvider.js';
+import { MeetingDecisionEntityServer } from './MeetingDecisionEntityServer.js';
+import { MeetingTranscriptEntityServer } from './MeetingTranscriptEntityServer.js';
+import { MeetingArtifactPermissionDelegate } from './MeetingArtifactPermissionDelegate.js';
 import { MeetingCalendarEventLinkHandler } from './calendar/MeetingCalendarEventLinkHandler.js';
 import { registerMeetingServerAIRuntime } from './ai/meeting-ai-runtime.js';
 import {
     TasksBulkUpdateServerOperation,
+    TasksGetMyDayServerOperation,
     TasksInstantiateTemplateServerOperation,
     TasksRunRecurringPlaybooksServerOperation,
 } from './TasksRemoteOperationsServer.js';
@@ -48,16 +52,30 @@ registerMeetingServerAIRuntime();
 
 export { TaskEntityServer, REJECTED_STAGE_CODE, type TaskActionHookType, type TaskLifecycleContext, type TaskActionHookResult } from './TaskEntityServer.js';
 export { TaskCheckInEntityServer } from './TaskCheckInEntityServer.js';
+export { TaskRiskAssessmentEntityServer } from './TaskRiskAssessmentEntityServer.js';
 export { TaskDecisionEntityServer, TASK_DECISION_ENTITY } from './TaskDecisionEntityServer.js';
 export { TaskAssignmentEntityServer, TASK_ASSIGNMENT_ENTITY } from './TaskAssignmentEntityServer.js';
 export { TaskActivityEntityServer, TASK_ACTIVITY_ENTITY, ACTIVITY_AUTHOR_REFUSAL } from './TaskActivityEntityServer.js';
 export { TaskLinkEntityServer, TASK_LINK_ENTITY, WORKFLOW_STEP_ENTITY, AGENT_REQUEST_ENTITY } from './TaskLinkEntityServer.js';
 export {
     TasksBulkUpdateServerOperation,
+    TasksGetMyDayServerOperation,
     TasksInstantiateTemplateServerOperation,
     TasksRunRecurringPlaybooksServerOperation,
 } from './TasksRemoteOperationsServer.js';
 export { TaskDecisionRefusal, DeciderAssignments, type TaskDecisionFacts, type DecisionAssignmentFact } from './TaskDecisionAuthority.js';
+export {
+    ApprovalAssignmentAddRefusal,
+    ApprovalStatusChangeRefusal,
+    ApprovalTypeChangeRefusal,
+    TaskCreatorRefusal,
+    type ApprovalAssignmentAddFacts,
+    type ApprovalClosingStatus,
+    type ApprovalStatusChangeFacts,
+    type ApprovalTypeChangeFacts,
+    type TaskCreatorFacts,
+} from './ApprovalTaskAuthority.js';
+export { SanctionApprovalAssignment, SanctionApprovalWithdrawal, SanctionOnBehalfCreator } from './ApprovalSanctions.js';
 export { TaskTimeEntryEntityServer, TASK_TIME_ENTRY_ENTITY } from './TaskTimeEntryEntityServer.js';
 export { TaskTimerEntityServer, TASK_TIMER_ENTITY } from './TaskTimerEntityServer.js';
 export { TaskAgentRunEntityServer, TASK_AGENT_RUN_ENTITY } from './TaskAgentRunEntityServer.js';
@@ -104,12 +122,20 @@ export { MeetingSeriesEntityServer } from './MeetingSeriesEntityServer.js';
 export { MeetingAttendeeEntityServer, MeetingSeriesAttendeeEntityServer } from './MeetingAttendeeEntityServer.js';
 export { MeetingAgendaItemEntityServer, MeetingLinkEntityServer } from './MeetingAgendaItemEntityServer.js';
 export { MeetingNoteEntityServer } from './MeetingNoteEntityServer.js';
-export * from './video/VideoProviderBase.js';
-export { ZoomVideoProvider } from './video/ZoomVideoProvider.js';
+export { MeetingDecisionEntityServer } from './MeetingDecisionEntityServer.js';
+export { MeetingTranscriptEntityServer } from './MeetingTranscriptEntityServer.js';
+export { MeetingArtifactPermissionDelegate } from './MeetingArtifactPermissionDelegate.js';
 export { MeetingCalendarSyncService, type MeetingCalendarSyncOptions } from './calendar/MeetingCalendarSyncService.js';
 export { MeetingCalendarEventLinkHandler, extractMeetingRecordId } from './calendar/MeetingCalendarEventLinkHandler.js';
-export { registerMeetingServerAIRuntime, executeServerMeetingAIPrompt, readServerMeetingTranscriptFile } from './ai/meeting-ai-runtime.js';
-export { runAfterCommit } from './after-commit.js';
+export { registerMeetingServerAIRuntime, executeServerMeetingAIPrompt } from './ai/meeting-ai-runtime.js';
+export { capturePostCommitToken, runAfterCommit } from './after-commit.js';
+export {
+    resolveAssigneeUserIDsForTarget,
+    resolveTaskAssigneeUserIDsByTask,
+    wakeAssigneesForTaskAssignment,
+    wakeAssigneesForTaskUnblock,
+    wakeMeetingParticipantsForTranscript,
+} from './cos-wake-helpers.js';
 
 /**
  * Bootstrap / anti-tree-shaking anchor. Call once from MJAPI bootstrap.
@@ -125,6 +151,7 @@ export function LoadBizAppsTasksEntitiesServer(): void {
     const anchor = [
         TaskEntityServer,
         TaskCheckInEntityServer,
+        TaskRiskAssessmentEntityServer,
         TaskDecisionEntityServer,
         TaskAssignmentEntityServer,
         TaskLinkEntityServer,
@@ -149,9 +176,12 @@ export function LoadBizAppsTasksEntitiesServer(): void {
         MeetingAgendaItemEntityServer,
         MeetingLinkEntityServer,
         MeetingNoteEntityServer,
-        ZoomVideoProvider,
+        MeetingDecisionEntityServer,
+        MeetingTranscriptEntityServer,
+        MeetingArtifactPermissionDelegate,
         MeetingCalendarEventLinkHandler,
         TasksBulkUpdateServerOperation,
+        TasksGetMyDayServerOperation,
         TasksInstantiateTemplateServerOperation,
         TasksRunRecurringPlaybooksServerOperation,
     ];

@@ -25,10 +25,12 @@ vi.mock('@memberjunction/global', async (importOriginal) => {
 vi.mock('@mj-biz-apps/common-entities', () => ({ BusinessTimeZoneEngine: { Instance: {} } }));
 vi.mock('@memberjunction/core-entities', () => ({ ApplicationSettingEngine: { Instance: { Config: vi.fn(async () => undefined), GetSetting: () => undefined } } }));
 
-vi.mock('@memberjunction/core', () => {
+vi.mock('@memberjunction/core', async (importOriginal) => {
     class BaseEntityResult { Success = true; Type = ''; Message = ''; EndedAt: Date | null = null; }
     const provider = { EntityByID: () => null };
     return {
+        // The real module for everything this file does not fake (decorators such as RegisterForStartup).
+        ...(await importOriginal<typeof import('@memberjunction/core')>()),
         BaseEntity: class {},
         BaseEngine: class { public static getInstance() { return {}; } },
         BaseRemotableOperation: class {},

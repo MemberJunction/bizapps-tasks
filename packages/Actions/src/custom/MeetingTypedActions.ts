@@ -1,18 +1,28 @@
 import { Metadata, RunView, type UserInfo } from '@memberjunction/core';
 import type { ActionResultSimple, RunActionParams } from '@memberjunction/actions-base';
 import { BaseAction } from '@memberjunction/actions';
+import { ExtractDecisionsFromText } from '@memberjunction/core-actions';
 import { TypedActionPolicyGuard } from '@memberjunction/ai-core-plus';
 import { EscapeSQLString, IsValidUUID, NormalizeUUID, RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import {
-    extractDecisionsFromText,
+    callerAdministersMeetings,
+    callerIsOrganizer,
+    COS_TASKS_INBOX_WORKSTREAM_KEY,
+    entityFailure,
     markProposedTaskAccepted,
     MeetingNotesService,
     parseProposedTasks,
+    personIdForUser,
+    ResolveBriefingContributorBounds,
+    RunWithBriefingContributorTimeout,
+    SerializeBriefingPayloadWithLimit,
     serializeProposedTasks,
+    TasksLimitsResolver,
 } from '@mj-biz-apps/tasks-core';
 import type {
     mjBizAppsTasksMeetingAgendaItemEntity,
     mjBizAppsTasksMeetingAttendeeEntity,
+    mjBizAppsTasksMeetingDecisionEntity,
     mjBizAppsTasksMeetingEntity,
     mjBizAppsTasksMeetingNoteEntity,
     mjBizAppsTasksTaskEntity,
@@ -31,15 +41,19 @@ import {
     getStringParam,
     MEETING_AGENDA_ITEMS_ENTITY,
     MEETING_ATTENDEES_ENTITY,
+    MEETING_DECISIONS_ENTITY,
     MEETING_NOTES_ENTITY,
+    MEETING_TRANSCRIPTS_ENTITY,
     MEETINGS_ENTITY,
     resolveCallerPerson,
+    resolveUserIDForPersonRecord,
     setOutputParam,
     successResult,
     TASK_ASSIGNMENTS_ENTITY,
     TASK_LINKS_ENTITY,
     TASKS_ENTITY,
     toIsoOrNull,
+    wakeChiefOfStaffBestEffort,
 } from './action-helpers.js';
 
 interface RawMeetingRow {
@@ -58,7 +72,6 @@ interface RawMeetingRow {
     OrganizerPersonID: string;
     OrganizerPerson?: string | null;
     Visibility: mjBizAppsTasksMeetingEntity['Visibility'];
-    TranscriptFileID?: string | null;
     Type?: string | null;
 }
 
@@ -106,6 +119,81 @@ interface LinkExistingMatchInput {
     ExistingTaskID: string;
 }
 
+interface AttendeeCommitmentRef {
+    AssigneePersonID: string | null;
+    Title: string;
+    TaskID?: string | null;
+    ProposalID?: string | null;
+}
+
+/**
+ * Routes meeting commitments owned by attendees other than the caller to each attendee's
+ * Chief of Staff via ONE coalesced per-user `tasks-inbox` wake.
+ */
+async function routeOtherAttendeeCommitments(
+    commitments: ReadonlyArray<AttendeeCommitmentRef>,
+    meetingID: string,
+    meetingName: string | null,
+    noteID: string | null,
+    actingUser: UserInfo,
+): Promise<string[]> {
+    const callerPerson = await resolveCallerPerson(actingUser);
+    const byPerson = new Map<string, AttendeeCommitmentRef[]>();
+    for (const c of commitments) {
+        if (!c.AssigneePersonID || !IsValidUUID(c.AssigneePersonID)) continue;
+        if (callerPerson?.ID && UUIDsEqual(c.AssigneePersonID, callerPerson.ID)) continue;
+        const key = NormalizeUUID(c.AssigneePersonID);
+        const list = byPerson.get(key) ?? [];
+        list.push(c);
+        byPerson.set(key, list);
+    }
+    if (byPerson.size === 0) return [];
+
+    const wokenUserIDs: string[] = [];
+    const seenUsers = new Set<string>();
+    const meetingLabel = meetingName ? `"${meetingName}"` : `meeting ${meetingID}`;
+
+    for (const items of byPerson.values()) {
+        const personID = items[0].AssigneePersonID;
+        if (!personID) continue;
+        const targetUserID = await resolveUserIDForPersonRecord(personID, actingUser);
+        if (!targetUserID || !IsValidUUID(targetUserID)) continue;
+        if (UUIDsEqual(targetUserID, actingUser.ID)) continue;
+        const normUser = NormalizeUUID(targetUserID);
+        if (seenUsers.has(normUser)) continue;
+        seenUsers.add(normUser);
+
+        const titles = items.map((i) => i.Title).filter(Boolean);
+        const wakeReason =
+            items.length === 1
+                ? `Meeting commitment from ${meetingLabel} assigned to you: "${titles[0]}".`
+                : `${items.length} meeting commitments from ${meetingLabel} were assigned to you.`;
+
+        const taskIDs = items.map((i) => i.TaskID).filter((id): id is string => Boolean(id));
+        const proposalIDs = items.map((i) => i.ProposalID).filter((id): id is string => Boolean(id));
+
+        await wakeChiefOfStaffBestEffort({
+            targetUserID,
+            workstreamKey: COS_TASKS_INBOX_WORKSTREAM_KEY,
+            wakeReason,
+            resumeState: {
+                eventType: 'MeetingCommitmentRouted',
+                meetingID,
+                meetingName,
+                meetingNoteID: noteID,
+                assigneePersonID: personID,
+                commitmentCount: items.length,
+                taskIDs: taskIDs.length > 0 ? taskIDs.join(',') : null,
+                proposalIDs: proposalIDs.length > 0 ? proposalIDs.join(',') : null,
+            },
+            actingUser,
+        });
+        wokenUserIDs.push(targetUserID);
+    }
+
+    return wokenUserIDs;
+}
+
 function parseLinkExistingMatches(raw: string | null): LinkExistingMatchInput[] {
     if (!raw) return [];
     try {
@@ -142,7 +230,7 @@ async function ensureMeetingTaskLink(
                 `AND EntityID = '${EscapeSQLString(meetingEntityID)}' ` +
                 `AND RecordID = '${EscapeSQLString(meetingID)}'`,
             Fields: ['ID'],
-            MaxRows: 1,
+            MaxRows: TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow,
             ResultType: 'simple',
         },
         user,
@@ -181,12 +269,13 @@ export class GetMyUpcomingMeetingsAction extends BaseAction {
         if (!guard.Allowed) return guard.Failure;
 
         try {
-            const daysAheadRaw = getNumberParam(params, 'DaysAhead') ?? 7;
-            const daysAhead = Math.max(1, Math.min(30, Math.round(daysAheadRaw)));
+            const limits = TasksLimitsResolver.Instance.GetCurrentLimits();
+            const daysAheadRaw = getNumberParam(params, 'DaysAhead') ?? limits.Tuning.FindMeetingsDefaultDaysAhead;
+            const daysAhead = Math.max(1, Math.min(limits.RunawayGuards.FindMeetingsMaxHorizonDays, Math.round(daysAheadRaw)));
             const includePastHoursRaw = getNumberParam(params, 'IncludePastHours') ?? 0;
-            const includePastHours = Math.max(0, Math.min(72, includePastHoursRaw));
-            const limitRaw = getNumberParam(params, 'Limit', 'MaxRows') ?? 20;
-            const limit = Math.max(1, Math.min(50, Math.round(limitRaw)));
+            const includePastHours = Math.max(0, Math.min(limits.RunawayGuards.FindMeetingsMaxPastHours, includePastHoursRaw));
+            const limitRaw = getNumberParam(params, 'Limit', 'MaxRows') ?? limits.Tuning.FindMeetingsDefaultLimit;
+            const limit = Math.max(1, Math.min(limits.RunawayGuards.FindMeetingsMaxLimit, Math.round(limitRaw)));
 
             const callerPerson = await resolveCallerPerson(user);
             const rv = new RunView();
@@ -206,7 +295,7 @@ export class GetMyUpcomingMeetingsAction extends BaseAction {
                         EntityName: MEETING_ATTENDEES_ENTITY,
                         ExtraFilter: attendeeClauses.join(' OR '),
                         Fields: ['MeetingID'],
-                        MaxRows: 500,
+                        MaxRows: limits.ResourceGuards.BroadEntityQueryMaxRows,
                         ResultType: 'simple',
                     },
                     user,
@@ -262,7 +351,6 @@ export class GetMyUpcomingMeetingsAction extends BaseAction {
                         'OrganizerPersonID',
                         'OrganizerPerson',
                         'Visibility',
-                        'TranscriptFileID',
                         'Type',
                     ],
                     OrderBy: 'StartsAt ASC',
@@ -282,10 +370,11 @@ export class GetMyUpcomingMeetingsAction extends BaseAction {
             const agendaCountByMeeting = new Map<string, number>();
             const attendeeCountByMeeting = new Map<string, number>();
             const notesCountByMeeting = new Map<string, number>();
+            const meetingsWithTranscript = new Set<string>();
 
             if (meetingIDs.length > 0) {
                 const inList = meetingIDs.map((id) => `'${EscapeSQLString(id)}'`).join(', ');
-                const [agendaRes, attCountRes, notesRes] = await Promise.all([
+                const [agendaRes, attCountRes, notesRes, transcriptLinksRes] = await Promise.all([
                     rv.RunView<{ MeetingID: string }>(
                         { EntityName: MEETING_AGENDA_ITEMS_ENTITY, ExtraFilter: `MeetingID IN (${inList})`, Fields: ['MeetingID'], ResultType: 'simple' },
                         user,
@@ -296,6 +385,10 @@ export class GetMyUpcomingMeetingsAction extends BaseAction {
                     ),
                     rv.RunView<{ MeetingID: string }>(
                         { EntityName: MEETING_NOTES_ENTITY, ExtraFilter: `MeetingID IN (${inList})`, Fields: ['MeetingID'], ResultType: 'simple' },
+                        user,
+                    ),
+                    rv.RunView<{ MeetingID: string }>(
+                        { EntityName: MEETING_TRANSCRIPTS_ENTITY, ExtraFilter: `MeetingID IN (${inList})`, Fields: ['MeetingID'], ResultType: 'simple' },
                         user,
                     ),
                 ]);
@@ -311,6 +404,9 @@ export class GetMyUpcomingMeetingsAction extends BaseAction {
                 for (const r of notesRes.Success ? (notesRes.Results ?? []) : []) {
                     const k = NormalizeUUID(r.MeetingID);
                     notesCountByMeeting.set(k, (notesCountByMeeting.get(k) ?? 0) + 1);
+                }
+                for (const r of transcriptLinksRes.Success ? (transcriptLinksRes.Results ?? []) : []) {
+                    meetingsWithTranscript.add(NormalizeUUID(r.MeetingID));
                 }
             }
 
@@ -335,7 +431,7 @@ export class GetMyUpcomingMeetingsAction extends BaseAction {
                     AgendaItemCount: agendaCount,
                     HasAgenda: agendaCount > 0,
                     HasNotes: notesCount > 0,
-                    HasTranscript: Boolean(m.TranscriptFileID),
+                    HasTranscript: meetingsWithTranscript.has(k),
                     DeepLink: buildMeetingDeepLink(m.ID),
                 };
             });
@@ -384,6 +480,8 @@ export class PrepareMeetingBriefAction extends BaseAction {
         if (!tasksGuard.Allowed) return tasksGuard.Failure;
 
         try {
+            const limits = TasksLimitsResolver.Instance.GetCurrentLimits();
+            const noteExcerptMaxChars = limits.Briefing.MeetingNoteExcerptMaxChars;
             const rv = new RunView();
             const escapedMeetingID = EscapeSQLString(meetingID);
             const [meetingRes, attendeesRes, agendaRes, currentNotesRes] = await Promise.all([
@@ -391,7 +489,7 @@ export class PrepareMeetingBriefAction extends BaseAction {
                     {
                         EntityName: MEETINGS_ENTITY,
                         ExtraFilter: `ID = '${escapedMeetingID}'`,
-                        MaxRows: 1,
+                        MaxRows: limits.ResourceGuards.DefaultLookupSingleRow,
                         ResultType: 'simple',
                     },
                     user,
@@ -401,7 +499,7 @@ export class PrepareMeetingBriefAction extends BaseAction {
                         EntityName: MEETING_ATTENDEES_ENTITY,
                         ExtraFilter: `MeetingID = '${escapedMeetingID}'`,
                         Fields: ['ID', 'MeetingID', 'PersonID', 'Person', 'UserID', 'Email', 'DisplayName', 'Role', 'ResponseStatus', 'AttendanceStatus'],
-                        MaxRows: 100,
+                        MaxRows: limits.ResourceGuards.StandardBatchMaxRows,
                         ResultType: 'simple',
                     },
                     user,
@@ -412,7 +510,7 @@ export class PrepareMeetingBriefAction extends BaseAction {
                         ExtraFilter: `MeetingID = '${escapedMeetingID}'`,
                         Fields: ['ID', 'MeetingID', 'Sequence', 'Name', 'Description', 'Status', 'Outcome', 'DurationMinutes', 'PresenterPerson'],
                         OrderBy: 'Sequence ASC',
-                        MaxRows: 100,
+                        MaxRows: limits.ResourceGuards.StandardBatchMaxRows,
                         ResultType: 'simple',
                     },
                     user,
@@ -423,7 +521,7 @@ export class PrepareMeetingBriefAction extends BaseAction {
                         ExtraFilter: `MeetingID = '${escapedMeetingID}'`,
                         Fields: ['ID', 'MeetingID', 'Kind', 'Title', 'Body', 'Status', 'Source', '__mj_CreatedAt'],
                         OrderBy: '__mj_CreatedAt DESC',
-                        MaxRows: 5,
+                        MaxRows: limits.ResourceGuards.RecentContextMaxRows,
                         ResultType: 'simple',
                     },
                     user,
@@ -457,7 +555,7 @@ export class PrepareMeetingBriefAction extends BaseAction {
                             `AND StartsAt < '${EscapeSQLString(toIsoOrNull(meeting.StartsAt) ?? new Date().toISOString())}'`,
                         Fields: ['ID', 'Name', 'StartsAt'],
                         OrderBy: 'StartsAt DESC',
-                        MaxRows: 3,
+                        MaxRows: limits.ResourceGuards.RecentLinksMaxRows,
                         ResultType: 'simple',
                     },
                     user,
@@ -470,7 +568,7 @@ export class PrepareMeetingBriefAction extends BaseAction {
                             ExtraFilter: `MeetingID IN (${priorIds.map((id) => `'${EscapeSQLString(id)}'`).join(', ')})`,
                             Fields: ['ID', 'MeetingID', 'Kind', 'Title', 'Body', 'Status', '__mj_CreatedAt'],
                             OrderBy: '__mj_CreatedAt DESC',
-                            MaxRows: 5,
+                            MaxRows: limits.ResourceGuards.RecentContextMaxRows,
                             ResultType: 'simple',
                         },
                         user,
@@ -480,7 +578,7 @@ export class PrepareMeetingBriefAction extends BaseAction {
                         MeetingID: n.MeetingID,
                         Kind: n.Kind,
                         Title: n.Title ?? null,
-                        Excerpt: (n.Body ?? '').slice(0, 600),
+                        Excerpt: (n.Body ?? '').slice(0, noteExcerptMaxChars),
                         CreatedAt: toIsoOrNull(n.__mj_CreatedAt),
                     }));
                 }
@@ -495,7 +593,7 @@ export class PrepareMeetingBriefAction extends BaseAction {
                         EntityName: TASK_LINKS_ENTITY,
                         ExtraFilter: `EntityID = '${EscapeSQLString(meetingEntityID)}' AND RecordID = '${escapedMeetingID}'`,
                         Fields: ['TaskID'],
-                        MaxRows: 50,
+                        MaxRows: limits.ResourceGuards.StandardListMaxRows,
                         ResultType: 'simple',
                     },
                     user,
@@ -510,7 +608,7 @@ export class PrepareMeetingBriefAction extends BaseAction {
                         EntityName: TASK_ASSIGNMENTS_ENTITY,
                         ExtraFilter: `AssigneeRecordID IN (${attendeePersonIDs.map((id) => `'${EscapeSQLString(id)}'`).join(', ')})`,
                         Fields: ['TaskID'],
-                        MaxRows: 150,
+                        MaxRows: limits.ResourceGuards.ExtendedSearchMaxRows,
                         ResultType: 'simple',
                     },
                     user,
@@ -523,7 +621,7 @@ export class PrepareMeetingBriefAction extends BaseAction {
             let relatedOpenTasks: Array<Record<string, string | number | boolean | null | undefined>> = [];
             if (taskIds.size > 0) {
                 const inTasks = Array.from(taskIds)
-                    .slice(0, 100)
+                    .slice(0, limits.ResourceGuards.StandardBatchMaxRows)
                     .map((id) => `'${EscapeSQLString(id)}'`)
                     .join(', ');
                 const tRes = await rv.RunView<
@@ -534,7 +632,7 @@ export class PrepareMeetingBriefAction extends BaseAction {
                         ExtraFilter: `ID IN (${inTasks}) AND Status NOT IN ('Completed', 'Cancelled')`,
                         Fields: ['ID', 'Name', 'Status', 'Priority', 'DueAt', 'PercentComplete', 'BlockedReason'],
                         OrderBy: 'DueAt ASC',
-                        MaxRows: 25,
+                        MaxRows: limits.ResourceGuards.RelatedSearchMaxRows,
                         ResultType: 'simple',
                     },
                     user,
@@ -601,7 +699,7 @@ export class PrepareMeetingBriefAction extends BaseAction {
                     ID: n.ID,
                     Kind: n.Kind,
                     Title: n.Title ?? null,
-                    Excerpt: (n.Body ?? '').slice(0, 600),
+                    Excerpt: (n.Body ?? '').slice(0, noteExcerptMaxChars),
                 })),
                 PriorMeetingNotes: priorSeriesNotes,
                 RelatedOpenTasks: relatedOpenTasks,
@@ -666,15 +764,26 @@ export class ProcessMeetingTranscriptAction extends BaseAction {
 
         try {
             const transcriptText = getStringParam(params, 'TranscriptText');
+            const fileID = getStringParam(params, 'FileID');
             const sourceDriver = getStringParam(params, 'SourceDriver');
-            const windowDays = getNumberParam(params, 'WindowDays') ?? 30;
+            const rawScope = getStringParam(params, 'Scope');
+            if (rawScope && rawScope !== 'Private' && rawScope !== 'Shared') {
+                return failResult('VALIDATION_ERROR', "Scope must be 'Private' or 'Shared'.", params);
+            }
+            const requestedScope: mjBizAppsTasksMeetingNoteEntity['Scope'] =
+                rawScope === 'Shared' ? 'Shared' : 'Private';
+            const windowDays =
+                getNumberParam(params, 'WindowDays') ??
+                TasksLimitsResolver.Instance.GetCurrentLimits().Tuning.FindSimilarDefaultWindowDays;
 
             const service = new MeetingTranscriptService(Metadata.Provider);
             const result = await service.ProcessMeetingTranscript(
                 {
                     MeetingID: meetingID,
                     TranscriptText: transcriptText,
+                    FileID: fileID,
                     SourceDriver: sourceDriver,
+                    Scope: requestedScope,
                     WindowDays: windowDays,
                 },
                 user,
@@ -682,6 +791,7 @@ export class ProcessMeetingTranscriptAction extends BaseAction {
 
             const autoCreatedTaskIDs: string[] = [];
             const autoLinkedTaskIDs: string[] = [];
+            const createdTaskIdByProposal = new Map<string, string>();
 
             if (autoCreate && result.Status === 'PROCESSED' && result.NoteID) {
                 const notesService = new MeetingNotesService(Metadata.Provider);
@@ -692,6 +802,7 @@ export class ProcessMeetingTranscriptAction extends BaseAction {
                         user,
                     );
                     autoCreatedTaskIDs.push(accepted.task.ID);
+                    createdTaskIdByProposal.set(proposal.ProposalID.toLowerCase(), accepted.task.ID);
                 }
                 for (const matched of result.MatchedExistingTasks) {
                     const linked = await ensureMeetingTaskLink(
@@ -700,10 +811,39 @@ export class ProcessMeetingTranscriptAction extends BaseAction {
                         `Matched commitment from meeting transcript: ${matched.ProposalTitle}`,
                         user,
                     );
-                    if (linked) {
-                        autoLinkedTaskIDs.push(matched.MatchedTask.TaskID);
+                    if (!linked) {
+                        throw new Error(
+                            `Failed to link existing task '${matched.MatchedTask.TaskID}' to meeting '${meetingID}'.`,
+                        );
                     }
+                    autoLinkedTaskIDs.push(matched.MatchedTask.TaskID);
                 }
+            }
+
+            // Route other attendees' commitments only when the note is Shared or tasks were actually created/linked.
+            let routedAttendeeUserIDs: string[] = [];
+            if (result.Status === 'PROCESSED' && (requestedScope === 'Shared' || autoCreate)) {
+                const commitmentRefs: AttendeeCommitmentRef[] = [
+                    ...result.ProposedNewCommitments.map((p) => ({
+                        AssigneePersonID: p.AssigneePersonID ?? null,
+                        Title: p.Title,
+                        TaskID: createdTaskIdByProposal.get(p.ProposalID.toLowerCase()) ?? null,
+                        ProposalID: p.ProposalID,
+                    })),
+                    ...result.MatchedExistingTasks.map((m) => ({
+                        AssigneePersonID: m.AssigneePersonID ?? null,
+                        Title: m.ProposalTitle,
+                        TaskID: m.MatchedTask.TaskID,
+                        ProposalID: m.ProposalID,
+                    })),
+                ];
+                routedAttendeeUserIDs = await routeOtherAttendeeCommitments(
+                    commitmentRefs,
+                    meetingID,
+                    result.MeetingName,
+                    result.NoteID,
+                    user,
+                );
             }
 
             const payload = {
@@ -711,6 +851,7 @@ export class ProcessMeetingTranscriptAction extends BaseAction {
                 AutoCreateCommitments: autoCreate,
                 AutoCreatedTaskIDs: autoCreatedTaskIDs,
                 AutoLinkedTaskIDs: autoLinkedTaskIDs,
+                RoutedAttendeeUserIDs: routedAttendeeUserIDs,
             };
 
             setOutputParam(params, 'Status', result.Status);
@@ -721,7 +862,9 @@ export class ProcessMeetingTranscriptAction extends BaseAction {
         } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
             if (/not found/i.test(msg)) return failResult('NOT_FOUND', msg, params);
-            if (/Only the meeting organizer/i.test(msg)) return failResult('PERMISSION_DENIED', msg, params);
+            if (/Only a meeting attendee|Only the meeting organizer|Only the owner/i.test(msg)) {
+                return failResult('PERMISSION_DENIED', msg, params);
+            }
             return failResult('ERROR', msg, params);
         }
     }
@@ -767,12 +910,76 @@ export class AcceptMeetingCommitmentsAction extends BaseAction {
                 return failResult('NOT_FOUND', `Meeting note '${noteID}' was not found or is not accessible.`, params);
             }
 
+            // Front-load EVERY authorization check BEFORE linking any existing task or mutating note state (Phase T1 Gap #4).
+            const isMeetingsAdmin = callerAdministersMeetings(Metadata.Provider, user);
+            const callerPersonId = await personIdForUser(Metadata.Provider, user);
+            if (!isMeetingsAdmin) {
+                if (note.Scope === 'Private') {
+                    if (!note.OwnerUserID || !UUIDsEqual(note.OwnerUserID, user.ID)) {
+                        return failResult(
+                            'PERMISSION_DENIED',
+                            'Only the owner of a private meeting note or a meetings administrator can accept its proposed tasks.',
+                            params,
+                        );
+                    }
+                } else {
+                    const isAuthor = Boolean(callerPersonId && note.AuthorPersonID && UUIDsEqual(callerPersonId, note.AuthorPersonID));
+                    let isOrganizer = false;
+                    if (!isAuthor && note.MeetingID) {
+                        const meeting = await md.GetEntityObject<mjBizAppsTasksMeetingEntity>(MEETINGS_ENTITY, user);
+                        if (await meeting.Load(note.MeetingID)) {
+                            isOrganizer = callerIsOrganizer(callerPersonId, meeting.OrganizerPersonID);
+                        }
+                    }
+                    if (!isAuthor && !isOrganizer) {
+                        return failResult(
+                            'PERMISSION_DENIED',
+                            'Only the meeting organizer, the note author, or a meetings administrator can accept proposed tasks.',
+                            params,
+                        );
+                    }
+                }
+            }
+
             const existingProposals = parseProposedTasks(note.ProposedTasks);
             const requestedProposalIDs = getStringListParam(params, 'ProposalIDs');
             const linkMatches = parseLinkExistingMatches(getStringParam(params, 'LinkExistingMatches'));
             const linkByProposal = new Map<string, string>(
                 linkMatches.map((m) => [m.ProposalID.toLowerCase(), m.ExistingTaskID]),
             );
+
+            // Verify caller can READ every ExistingTaskID before creating ANY TaskLink or saving ANY change (Phase T1).
+            if (linkMatches.length > 0) {
+                const uniqueTaskIds = Array.from(new Set(linkMatches.map((m) => m.ExistingTaskID)));
+                const rvCheck = new RunView();
+                const readableRes = await rvCheck.RunView<{ ID: string }>(
+                    {
+                        EntityName: TASKS_ENTITY,
+                        ExtraFilter: `ID IN (${uniqueTaskIds.map((id) => `'${EscapeSQLString(id)}'`).join(', ')})`,
+                        Fields: ['ID'],
+                        MaxRows: uniqueTaskIds.length,
+                        ResultType: 'simple',
+                    },
+                    user,
+                );
+                if (!readableRes.Success) {
+                    return failResult(
+                        'PERMISSION_DENIED',
+                        readableRes.ErrorMessage || 'Could not verify read access on target tasks.',
+                        params,
+                    );
+                }
+                const readableIds = new Set((readableRes.Results ?? []).map((r) => NormalizeUUID(r.ID)));
+                for (const targetTaskId of uniqueTaskIds) {
+                    if (!readableIds.has(NormalizeUUID(targetTaskId))) {
+                        return failResult(
+                            'PERMISSION_DENIED',
+                            `Existing task '${targetTaskId}' was not found or is not accessible to the calling user.`,
+                            params,
+                        );
+                    }
+                }
+            }
 
             const targetProposalIDs =
                 requestedProposalIDs.length > 0
@@ -789,8 +996,9 @@ export class AcceptMeetingCommitmentsAction extends BaseAction {
 
             const acceptedTasks: Array<{ ProposalID: string; TaskID: string; Title: string; DeepLink: string }> = [];
             const linkedTasks: Array<{ ProposalID: string; ExistingTaskID: string; DeepLink: string }> = [];
+            const routedCommitmentRefs: AttendeeCommitmentRef[] = [];
 
-            // 1. Link proposals matched to existing tasks (prevents duplicates!)
+            // 1. Link proposals matched to existing tasks (prevents duplicates!) — checking every Save result!
             let updatedProposals = existingProposals;
             let proposalsModified = false;
             for (const match of linkMatches) {
@@ -798,12 +1006,19 @@ export class AcceptMeetingCommitmentsAction extends BaseAction {
                     (p) => p.id.toLowerCase() === match.ProposalID.toLowerCase(),
                 );
                 if (!target) continue;
-                await ensureMeetingTaskLink(
+                const linked = await ensureMeetingTaskLink(
                     match.ExistingTaskID,
                     note.MeetingID,
                     `Linked existing task to meeting commitment: ${target.title}`,
                     user,
                 );
+                if (!linked) {
+                    return failResult(
+                        'ERROR',
+                        `Failed to link existing task '${match.ExistingTaskID}' to meeting '${note.MeetingID}'.`,
+                        params,
+                    );
+                }
                 updatedProposals = markProposedTaskAccepted(updatedProposals, target.id, match.ExistingTaskID);
                 proposalsModified = true;
                 linkedTasks.push({
@@ -811,11 +1026,23 @@ export class AcceptMeetingCommitmentsAction extends BaseAction {
                     ExistingTaskID: match.ExistingTaskID,
                     DeepLink: buildTaskDeepLink(match.ExistingTaskID),
                 });
+                routedCommitmentRefs.push({
+                    AssigneePersonID: target.assigneePersonId,
+                    Title: target.title,
+                    TaskID: match.ExistingTaskID,
+                    ProposalID: target.id,
+                });
             }
 
             if (proposalsModified) {
                 note.ProposedTasks = serializeProposedTasks(updatedProposals);
-                await note.Save();
+                if (!(await note.Save())) {
+                    return failResult(
+                        'ERROR',
+                        `Failed to save updated meeting note proposals: ${entityFailure(note)}`,
+                        params,
+                    );
+                }
             }
 
             // 2. Accept remaining requested proposals via idempotent MeetingNotesService.acceptProposedTask
@@ -829,7 +1056,22 @@ export class AcceptMeetingCommitmentsAction extends BaseAction {
                     Title: res.task.Name || res.proposal.title,
                     DeepLink: buildTaskDeepLink(res.task.ID),
                 });
+                routedCommitmentRefs.push({
+                    AssigneePersonID: res.proposal.assigneePersonId,
+                    Title: res.task.Name || res.proposal.title,
+                    TaskID: res.task.ID,
+                    ProposalID: res.proposal.id,
+                });
             }
+
+            // 3. Route commitments assigned to other attendees to their Chief of Staff via coalesced 'tasks-inbox' wake
+            await routeOtherAttendeeCommitments(
+                routedCommitmentRefs,
+                note.MeetingID,
+                note.Meeting ?? null,
+                noteID,
+                user,
+            );
 
             const summary = `Accepted ${acceptedTasks.length} new commitment task(s) and linked ${linkedTasks.length} existing task(s).`;
             setOutputParam(params, 'AcceptedTasks', JSON.stringify(acceptedTasks));
@@ -879,17 +1121,18 @@ export class GetMeetingNotesAction extends BaseAction {
         if (!notesGuard.Allowed) return notesGuard.Failure;
 
         try {
+            const limits = TasksLimitsResolver.Instance.GetCurrentLimits();
             const includeProposed = getBooleanParam(params, 'IncludeProposedTasks', true);
             const rv = new RunView();
             const escapedMeetingID = EscapeSQLString(meetingID);
 
-            const [meetingRes, notesRes, agendaRes] = await Promise.all([
+            const [meetingRes, notesRes, agendaRes, transcriptRes, decisionsRes] = await Promise.all([
                 rv.RunView<RawMeetingRow>(
                     {
                         EntityName: MEETINGS_ENTITY,
                         ExtraFilter: `ID = '${escapedMeetingID}'`,
-                        Fields: ['ID', 'Name', 'Status', 'StartsAt', 'EndsAt', 'OrganizerPerson', 'Visibility', 'TranscriptFileID'],
-                        MaxRows: 1,
+                        Fields: ['ID', 'Name', 'Status', 'StartsAt', 'EndsAt', 'OrganizerPerson', 'Visibility'],
+                        MaxRows: limits.ResourceGuards.DefaultLookupSingleRow,
                         ResultType: 'simple',
                     },
                     user,
@@ -900,7 +1143,7 @@ export class GetMeetingNotesAction extends BaseAction {
                         ExtraFilter: `MeetingID = '${escapedMeetingID}'`,
                         Fields: ['ID', 'MeetingID', 'AgendaItemID', 'Kind', 'Title', 'Body', 'Source', 'Status', 'AuthorPerson', 'ProposedTasks', '__mj_CreatedAt'],
                         OrderBy: '__mj_CreatedAt DESC',
-                        MaxRows: 50,
+                        MaxRows: limits.ResourceGuards.StandardListMaxRows,
                         ResultType: 'simple',
                     },
                     user,
@@ -911,7 +1154,33 @@ export class GetMeetingNotesAction extends BaseAction {
                         ExtraFilter: `MeetingID = '${escapedMeetingID}'`,
                         Fields: ['ID', 'Sequence', 'Name', 'Status', 'Outcome'],
                         OrderBy: 'Sequence ASC',
-                        MaxRows: 100,
+                        MaxRows: limits.ResourceGuards.StandardBatchMaxRows,
+                        ResultType: 'simple',
+                    },
+                    user,
+                ),
+                rv.RunView<{ ID: string }>(
+                    {
+                        EntityName: MEETING_TRANSCRIPTS_ENTITY,
+                        ExtraFilter: `MeetingID = '${escapedMeetingID}'`,
+                        Fields: ['ID'],
+                        MaxRows: limits.ResourceGuards.DefaultLookupSingleRow,
+                        ResultType: 'simple',
+                    },
+                    user,
+                ),
+                rv.RunView<
+                    Pick<
+                        mjBizAppsTasksMeetingDecisionEntity,
+                        'ID' | 'Title' | 'DecisionText' | 'Status' | 'Scope' | 'TranscriptSegmentID' | 'PassageRef' | 'DecidedAt'
+                    >
+                >(
+                    {
+                        EntityName: MEETING_DECISIONS_ENTITY,
+                        ExtraFilter: `MeetingID = '${escapedMeetingID}'`,
+                        Fields: ['ID', 'Title', 'DecisionText', 'Status', 'Scope', 'TranscriptSegmentID', 'PassageRef', 'DecidedAt'],
+                        OrderBy: '__mj_CreatedAt DESC',
+                        MaxRows: limits.ResourceGuards.StandardListMaxRows,
                         ResultType: 'simple',
                     },
                     user,
@@ -935,7 +1204,7 @@ export class GetMeetingNotesAction extends BaseAction {
                         EntityName: TASK_LINKS_ENTITY,
                         ExtraFilter: `EntityID = '${EscapeSQLString(meetingEntityID)}' AND RecordID = '${escapedMeetingID}'`,
                         Fields: ['TaskID'],
-                        MaxRows: 50,
+                        MaxRows: limits.ResourceGuards.StandardListMaxRows,
                         ResultType: 'simple',
                     },
                     user,
@@ -963,12 +1232,18 @@ export class GetMeetingNotesAction extends BaseAction {
                 }
             }
 
+            const persistedDecisions = decisionsRes.Success ? (decisionsRes.Results ?? []) : [];
             const decisions: string[] = [];
+            for (const d of persistedDecisions) {
+                if (d.DecisionText?.trim()) {
+                    decisions.push(d.DecisionText.trim());
+                }
+            }
             for (const n of notes) {
                 if (n.Kind === 'Decision' && n.Body.trim()) {
                     decisions.push(n.Body.trim());
                 } else {
-                    decisions.push(...extractDecisionsFromText(n.Body));
+                    decisions.push(...ExtractDecisionsFromText(n.Body));
                 }
             }
             for (const item of agenda) {
@@ -1008,13 +1283,23 @@ export class GetMeetingNotesAction extends BaseAction {
                         StartsAt: toIsoOrNull(meeting.StartsAt),
                         EndsAt: toIsoOrNull(meeting.EndsAt),
                         Organizer: meeting.OrganizerPerson ?? null,
-                        HasTranscript: Boolean(meeting.TranscriptFileID),
+                        HasTranscript: transcriptRes.Success && (transcriptRes.Results?.length ?? 0) > 0,
                         DeepLink: buildMeetingDeepLink(meeting.ID),
                     },
                     meetingGuard.DeniedFieldPatterns,
                 ),
                 Notes: formattedNotes,
                 Decisions: Array.from(new Set(decisions)),
+                StructuredDecisions: persistedDecisions.map((d) => ({
+                    ID: d.ID,
+                    Title: d.Title,
+                    DecisionText: d.DecisionText,
+                    Status: d.Status,
+                    Scope: d.Scope,
+                    TranscriptSegmentID: d.TranscriptSegmentID ?? null,
+                    PassageRef: d.PassageRef ?? null,
+                    DecidedAt: toIsoOrNull(d.DecidedAt),
+                })),
                 LinkedTasks: linkedTasks,
             };
 
@@ -1022,6 +1307,418 @@ export class GetMeetingNotesAction extends BaseAction {
             setOutputParam(params, 'MeetingNotes', JSON.stringify(payload));
             setOutputParam(params, 'Summary', summary);
             return successResult(summary, params);
+        } catch (err) {
+            return failResult('ERROR', err instanceof Error ? err.message : String(err), params);
+        }
+    }
+}
+
+// =============================================================================
+// 6. Get My Meetings Briefing (Role = 'Briefing', ExposeToModel = false)
+// =============================================================================
+
+@RegisterClass(BaseAction, 'GetMyMeetingsBriefingAction')
+export class GetMyMeetingsBriefingAction extends BaseAction {
+    public static override readonly AuthorizesCaller = true;
+
+    protected override async InternalRunAction(params: RunActionParams): Promise<ActionResultSimple> {
+        const user = params.ContextUser;
+        if (!user) return failResult('PERMISSION_DENIED', 'ContextUser is required.', params);
+
+        const meetingGuard = await checkTypedPolicyGuard({
+            params,
+            entityName: MEETINGS_ENTITY,
+            operation: 'Read',
+        });
+        if (!meetingGuard.Allowed) return meetingGuard.Failure;
+
+        const notesGuard = await checkTypedPolicyGuard({
+            params,
+            entityName: MEETING_NOTES_ENTITY,
+            operation: 'Read',
+        });
+        if (!notesGuard.Allowed) return notesGuard.Failure;
+
+        try {
+            const limits = TasksLimitsResolver.Instance.GetCurrentLimits();
+            const bounds = ResolveBriefingContributorBounds({
+                HorizonDays: getNumberParam(params, 'HorizonDays'),
+                LookbackDays: getNumberParam(params, 'LookbackDays'),
+                MaxItems: getNumberParam(params, 'MaxItems'),
+                LookbackKind: 'meetings',
+            });
+            const horizonDays = bounds.HorizonDays;
+            const lookbackDays = bounds.LookbackDays;
+            const maxItems = bounds.MaxItems;
+
+            return await RunWithBriefingContributorTimeout(
+                async () => {
+                    const callerPerson = await resolveCallerPerson(user);
+            const rv = new RunView();
+
+            const attendeeClauses: string[] = [];
+            if (IsValidUUID(user.ID)) {
+                attendeeClauses.push(`UserID = '${EscapeSQLString(user.ID)}'`);
+            }
+            if (callerPerson?.ID) {
+                attendeeClauses.push(`PersonID = '${EscapeSQLString(callerPerson.ID)}'`);
+            }
+
+            let attendeeMeetingIDs: string[] = [];
+            if (attendeeClauses.length > 0) {
+                const attRes = await rv.RunView<{ MeetingID: string }>(
+                    {
+                        EntityName: MEETING_ATTENDEES_ENTITY,
+                        ExtraFilter: attendeeClauses.join(' OR '),
+                        Fields: ['MeetingID'],
+                        MaxRows: limits.ResourceGuards.BroadEntityQueryMaxRows,
+                        ResultType: 'simple',
+                    },
+                    user,
+                );
+                if (attRes.Success) {
+                    attendeeMeetingIDs = Array.from(
+                        new Set((attRes.Results ?? []).map((r) => r.MeetingID).filter((id) => IsValidUUID(id))),
+                    );
+                }
+            }
+
+            const scopeClauses: string[] = [];
+            if (attendeeMeetingIDs.length > 0) {
+                scopeClauses.push(
+                    `ID IN (${attendeeMeetingIDs.map((id) => `'${EscapeSQLString(id)}'`).join(', ')})`,
+                );
+            }
+            if (callerPerson?.ID) {
+                scopeClauses.push(`OrganizerPersonID = '${EscapeSQLString(callerPerson.ID)}'`);
+            }
+
+            if (scopeClauses.length === 0) {
+                return failResult(
+                    'NO_PERSON_RECORD',
+                    'No active Person record or meeting attendance could be resolved for ContextUser.',
+                    params,
+                );
+            }
+
+            const now = new Date();
+            const nowMs = now.getTime();
+            const lookbackStart = new Date(nowMs - lookbackDays * 24 * 60 * 60 * 1000).toISOString();
+            const horizonEnd = new Date(nowMs + horizonDays * 24 * 60 * 60 * 1000).toISOString();
+
+            const meetingsRes = await rv.RunView<RawMeetingRow>(
+                {
+                    EntityName: MEETINGS_ENTITY,
+                    ExtraFilter:
+                        `(${scopeClauses.join(' OR ')}) ` +
+                        `AND Status NOT IN ('Cancelled') ` +
+                        `AND EndsAt >= '${EscapeSQLString(lookbackStart)}' ` +
+                        `AND StartsAt <= '${EscapeSQLString(horizonEnd)}'`,
+                    Fields: [
+                        'ID',
+                        'Name',
+                        'Status',
+                        'StartsAt',
+                        'EndsAt',
+                        'TimeZone',
+                        'LocationType',
+                        'Location',
+                        'VideoJoinURL',
+                        'OrganizerPersonID',
+                        'OrganizerPerson',
+                        'Visibility',
+                        'Type',
+                    ],
+                    OrderBy: 'StartsAt ASC',
+                    MaxRows: limits.ResourceGuards.StandardBatchMaxRows,
+                    ResultType: 'simple',
+                },
+                user,
+            );
+            if (!meetingsRes.Success) {
+                return failResult('ERROR', meetingsRes.ErrorMessage ?? 'Failed to load meetings briefing.', params);
+            }
+
+            const allMeetings = meetingsRes.Results ?? [];
+            const allMeetingIDs = allMeetings.map((m) => m.ID).filter((id) => IsValidUUID(id));
+            const meetingNameByNormID = new Map<string, string>(
+                allMeetings.map((m) => [NormalizeUUID(m.ID), m.Name]),
+            );
+
+            const agendaCountByMeeting = new Map<string, number>();
+            const attendeeCountByMeeting = new Map<string, number>();
+            const notesByMeeting = new Map<string, RawMeetingNoteRow[]>();
+            const meetingsWithTranscript = new Set<string>();
+
+            if (allMeetingIDs.length > 0) {
+                const inList = allMeetingIDs.map((id) => `'${EscapeSQLString(id)}'`).join(', ');
+                const [agendaRes, attCountRes, notesRes, transcriptLinksRes] = await Promise.all([
+                    rv.RunView<{ MeetingID: string }>(
+                        {
+                            EntityName: MEETING_AGENDA_ITEMS_ENTITY,
+                            ExtraFilter: `MeetingID IN (${inList})`,
+                            Fields: ['MeetingID'],
+                            ResultType: 'simple',
+                        },
+                        user,
+                    ),
+                    rv.RunView<{ MeetingID: string }>(
+                        {
+                            EntityName: MEETING_ATTENDEES_ENTITY,
+                            ExtraFilter: `MeetingID IN (${inList})`,
+                            Fields: ['MeetingID'],
+                            ResultType: 'simple',
+                        },
+                        user,
+                    ),
+                    rv.RunView<RawMeetingNoteRow>(
+                        {
+                            EntityName: MEETING_NOTES_ENTITY,
+                            ExtraFilter: `MeetingID IN (${inList})`,
+                            Fields: ['ID', 'MeetingID', 'Kind', 'Source', 'Status', 'ProposedTasks'],
+                            ResultType: 'simple',
+                        },
+                        user,
+                    ),
+                    rv.RunView<{ MeetingID: string }>(
+                        {
+                            EntityName: MEETING_TRANSCRIPTS_ENTITY,
+                            ExtraFilter: `MeetingID IN (${inList})`,
+                            Fields: ['MeetingID'],
+                            ResultType: 'simple',
+                        },
+                        user,
+                    ),
+                ]);
+
+                for (const r of agendaRes.Success ? (agendaRes.Results ?? []) : []) {
+                    const k = NormalizeUUID(r.MeetingID);
+                    agendaCountByMeeting.set(k, (agendaCountByMeeting.get(k) ?? 0) + 1);
+                }
+                for (const r of attCountRes.Success ? (attCountRes.Results ?? []) : []) {
+                    const k = NormalizeUUID(r.MeetingID);
+                    attendeeCountByMeeting.set(k, (attendeeCountByMeeting.get(k) ?? 0) + 1);
+                }
+                for (const n of notesRes.Success ? (notesRes.Results ?? []) : []) {
+                    const k = NormalizeUUID(n.MeetingID);
+                    const list = notesByMeeting.get(k) ?? [];
+                    list.push(n);
+                    notesByMeeting.set(k, list);
+                }
+                for (const r of transcriptLinksRes.Success ? (transcriptLinksRes.Results ?? []) : []) {
+                    meetingsWithTranscript.add(NormalizeUUID(r.MeetingID));
+                }
+            }
+
+            const upcomingRaw: Array<Record<string, string | number | boolean | null>> = [];
+            const recentCompletedNeedingFollowUpRaw: Array<
+                Record<string, string | number | boolean | string[] | null>
+            > = [];
+            let needingTranscriptCount = 0;
+            let needingAcceptanceCount = 0;
+
+            for (const m of allMeetings) {
+                const normID = NormalizeUUID(m.ID);
+                const endsAtMs = new Date(m.EndsAt).getTime();
+                const isPastOrCompleted =
+                    m.Status === 'Completed' || (!Number.isNaN(endsAtMs) && endsAtMs < nowMs);
+                const meetingNotes = notesByMeeting.get(normID) ?? [];
+
+                if (!isPastOrCompleted) {
+                    const agendaCount = agendaCountByMeeting.get(normID) ?? 0;
+                    upcomingRaw.push({
+                        ID: m.ID,
+                        Name: m.Name,
+                        Status: m.Status,
+                        StartsAt: toIsoOrNull(m.StartsAt),
+                        EndsAt: toIsoOrNull(m.EndsAt),
+                        TimeZone: m.TimeZone,
+                        LocationType: m.LocationType,
+                        Location: m.Location ?? null,
+                        VideoJoinURL: m.VideoJoinURL ?? null,
+                        Organizer: m.OrganizerPerson ?? null,
+                        Type: m.Type ?? null,
+                        Visibility: m.Visibility,
+                        AttendeeCount: attendeeCountByMeeting.get(normID) ?? 0,
+                        AgendaItemCount: agendaCount,
+                        HasAgenda: agendaCount > 0,
+                        HasNotes: meetingNotes.length > 0,
+                        HasTranscript: meetingsWithTranscript.has(normID),
+                        DeepLink: buildMeetingDeepLink(m.ID),
+                    });
+                } else {
+                    const hasProcessedNote = meetingNotes.some(
+                        (n) => n.Source === 'AI' || n.Kind === 'Summary',
+                    );
+                    let pendingCommitmentsCount = 0;
+                    const pendingNoteIDs: string[] = [];
+                    for (const n of meetingNotes) {
+                        if (!n.ProposedTasks) continue;
+                        try {
+                            const pending = parseProposedTasks(n.ProposedTasks).filter((p) => p.status === 'Pending');
+                            if (pending.length > 0) {
+                                pendingCommitmentsCount += pending.length;
+                                pendingNoteIDs.push(n.ID);
+                            }
+                        } catch {
+                            // Ignore malformed legacy JSON when summarizing briefing counts
+                        }
+                    }
+
+                    const needsTranscriptProcessing = !hasProcessedNote;
+                    const needsCommitmentAcceptance = pendingCommitmentsCount > 0;
+                    if (needsTranscriptProcessing) needingTranscriptCount += 1;
+                    if (needsCommitmentAcceptance) needingAcceptanceCount += 1;
+
+                    if (needsTranscriptProcessing || needsCommitmentAcceptance) {
+                        recentCompletedNeedingFollowUpRaw.push({
+                            ID: m.ID,
+                            Name: m.Name,
+                            Status: m.Status,
+                            StartsAt: toIsoOrNull(m.StartsAt),
+                            EndsAt: toIsoOrNull(m.EndsAt),
+                            Organizer: m.OrganizerPerson ?? null,
+                            Visibility: m.Visibility,
+                            HasTranscript: meetingsWithTranscript.has(normID),
+                            NeedsTranscriptProcessing: needsTranscriptProcessing,
+                            NeedsCommitmentAcceptance: needsCommitmentAcceptance,
+                            PendingCommitmentsCount: pendingCommitmentsCount,
+                            PendingNoteIDs: pendingNoteIDs,
+                            DeepLink: buildMeetingDeepLink(m.ID),
+                        });
+                    }
+                }
+            }
+
+            // Most recent completed meetings first
+            recentCompletedNeedingFollowUpRaw.reverse();
+
+            // Load open follow-up tasks linked to the caller's meetings (if policy permits reading Tasks)
+            let openFollowUpTasks: Array<Record<string, string | number | boolean | null | undefined>> = [];
+            const meetingEntityID = findEntityIDByName(MEETINGS_ENTITY);
+            if (meetingEntityID && allMeetingIDs.length > 0) {
+                const tasksGuard = await checkTypedPolicyGuard({
+                    params,
+                    entityName: TASKS_ENTITY,
+                    operation: 'Read',
+                });
+                if (tasksGuard.Allowed) {
+                    const inMeetings = allMeetingIDs.map((id) => `'${EscapeSQLString(id)}'`).join(', ');
+                    const linksRes = await rv.RunView<{ TaskID: string; RecordID: string }>(
+                        {
+                            EntityName: TASK_LINKS_ENTITY,
+                            ExtraFilter: `EntityID = '${EscapeSQLString(meetingEntityID)}' AND RecordID IN (${inMeetings})`,
+                            Fields: ['TaskID', 'RecordID'],
+                            MaxRows: limits.ResourceGuards.WorkflowBatchMaxRows,
+                            ResultType: 'simple',
+                        },
+                        user,
+                    );
+                    const meetingIdByTaskNorm = new Map<string, string>();
+                    const linkedTaskIds: string[] = [];
+                    for (const link of linksRes.Success ? (linksRes.Results ?? []) : []) {
+                        if (!IsValidUUID(link.TaskID)) continue;
+                        const normTask = NormalizeUUID(link.TaskID);
+                        if (!meetingIdByTaskNorm.has(normTask)) {
+                            meetingIdByTaskNorm.set(normTask, link.RecordID);
+                            linkedTaskIds.push(link.TaskID);
+                        }
+                    }
+
+                    if (linkedTaskIds.length > 0) {
+                        const inTasks = linkedTaskIds
+                            .slice(0, limits.ResourceGuards.StandardBatchMaxRows)
+                            .map((id) => `'${EscapeSQLString(id)}'`)
+                            .join(', ');
+                        const tasksRes = await rv.RunView<
+                            Pick<
+                                mjBizAppsTasksTaskEntity,
+                                'ID' | 'Name' | 'Status' | 'Priority' | 'Visibility' | 'DueAt' | 'PercentComplete' | 'BlockedReason'
+                            >
+                        >(
+                            {
+                                EntityName: TASKS_ENTITY,
+                                ExtraFilter: `ID IN (${inTasks}) AND Status NOT IN ('Completed', 'Cancelled')`,
+                                Fields: [
+                                    'ID',
+                                    'Name',
+                                    'Status',
+                                    'Priority',
+                                    'Visibility',
+                                    'DueAt',
+                                    'PercentComplete',
+                                    'BlockedReason',
+                                ],
+                                OrderBy: 'DueAt ASC',
+                                MaxRows: maxItems,
+                                ResultType: 'simple',
+                            },
+                            user,
+                        );
+                        const rawTasks = (tasksRes.Success ? (tasksRes.Results ?? []) : []).map((t) => {
+                            const mId = meetingIdByTaskNorm.get(NormalizeUUID(t.ID)) ?? null;
+                            return {
+                                ID: t.ID,
+                                Name: t.Name,
+                                Status: t.Status,
+                                Priority: t.Priority,
+                                Visibility: t.Visibility ?? 'Team',
+                                DueAt: toIsoOrNull(t.DueAt),
+                                PercentComplete: t.PercentComplete ?? 0,
+                                BlockedReason: t.BlockedReason ?? null,
+                                MeetingID: mId,
+                                MeetingName: mId ? (meetingNameByNormID.get(NormalizeUUID(mId)) ?? null) : null,
+                                DeepLink: buildTaskDeepLink(t.ID),
+                            };
+                        });
+                        openFollowUpTasks = TypedActionPolicyGuard.MaskRows(rawTasks, tasksGuard.DeniedFieldPatterns);
+                    }
+                }
+            }
+
+            const upcomingMeetings = TypedActionPolicyGuard.MaskRows(
+                upcomingRaw.slice(0, maxItems),
+                meetingGuard.DeniedFieldPatterns,
+            );
+            const recentCompletedNeedingFollowUp = TypedActionPolicyGuard.MaskRows(
+                recentCompletedNeedingFollowUpRaw.slice(0, maxItems),
+                meetingGuard.DeniedFieldPatterns,
+            );
+
+            const briefing = {
+                GeneratedAt: now.toISOString(),
+                HorizonDays: horizonDays,
+                LookbackDays: lookbackDays,
+                Counts: {
+                    UpcomingMeetings: upcomingRaw.length,
+                    RecentCompletedNeedingFollowUp: recentCompletedNeedingFollowUpRaw.length,
+                    NeedingTranscriptProcessing: needingTranscriptCount,
+                    NeedingCommitmentAcceptance: needingAcceptanceCount,
+                    OpenMeetingFollowUpTasks: openFollowUpTasks.length,
+                },
+                UpcomingMeetings: upcomingMeetings,
+                RecentCompletedMeetingsNeedingFollowUp: recentCompletedNeedingFollowUp,
+                OpenMeetingFollowUpTasks: openFollowUpTasks,
+            };
+
+            const summary =
+                `Meetings briefing: ${upcomingRaw.length} upcoming (${horizonDays}d), ` +
+                `${recentCompletedNeedingFollowUpRaw.length} recent completed needing follow-up ` +
+                `(${needingTranscriptCount} transcript, ${needingAcceptanceCount} commitment acceptance), ` +
+                `${openFollowUpTasks.length} open meeting follow-up task(s).`;
+
+            const serialized = SerializeBriefingPayloadWithLimit(
+                briefing,
+                ['UpcomingMeetings', 'RecentCompletedMeetingsNeedingFollowUp', 'OpenMeetingFollowUpTasks'],
+                bounds.MaxContributorChars,
+            );
+                    setOutputParam(params, 'Briefing', serialized.Json);
+                    setOutputParam(params, 'Summary', summary);
+                    return successResult(summary, params);
+                },
+                bounds.ContributorTimeoutMs,
+                'GetMyMeetingsBriefingAction',
+            );
         } catch (err) {
             return failResult('ERROR', err instanceof Error ? err.message : String(err), params);
         }

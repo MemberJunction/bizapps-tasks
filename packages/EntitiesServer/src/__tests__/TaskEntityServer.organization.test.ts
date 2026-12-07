@@ -49,6 +49,10 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
                 const prior = this.fieldState.get(name);
                 this.fieldState.set(name, { Value: value, OldValue: prior ? prior.OldValue : value });
             }
+            /** As BaseEntity.Fields: the subclass's rules find a field by its CodeName. */
+            public get Fields(): Array<{ CodeName: string; Dirty: boolean; Value: unknown; OldValue: unknown }> {
+                return [...this.fieldState.entries()].map(([CodeName, f]) => ({ CodeName, Dirty: f.Value !== f.OldValue, Value: f.Value, OldValue: f.OldValue }));
+            }
             public GetFieldByName(name: string) {
                 const f = this.fieldState.get(name);
                 return f ? { Dirty: f.Value !== f.OldValue, OldValue: f.OldValue, Value: f.Value } : null;
@@ -77,7 +81,12 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
         ValidationErrorInfo,
         ValidationResult,
         ValidationErrorType: { Failure: 'Failure', Warning: 'Warning' },
-        WellKnownUserSource: { Instance: { GetSystemUser: async () => ({ ID: SYSTEM_USER_ID, UserRoles: [] }) } },
+        WellKnownUserSource: {
+            Instance: {
+                GetSystemUser: async () => ({ ID: SYSTEM_USER_ID, UserRoles: [] }),
+                IsSystemUser: (user: { ID: string } | null | undefined) => user?.ID === SYSTEM_USER_ID,
+            },
+        },
     };
 });
 

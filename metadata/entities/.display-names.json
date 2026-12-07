@@ -355,10 +355,10 @@
       "Lock DisplayName to the unprefixed entity title so CodeGen form SectionName and Explorer chrome stay human."
     ],
     "fields": {
-      "DisplayName": "Video Providers"
+      "DisplayName": "Task Risk Assessments"
     },
     "primaryKey": {
-      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Video Providers"
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Risk Assessments"
     }
   }
 ]

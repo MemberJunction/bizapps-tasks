@@ -24,7 +24,8 @@
             "CanRead": 1,
             "CanCreate": 1,
             "CanUpdate": 1,
-            "CanDelete": 0
+            "CanDelete": 0,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Visible Tasks"
           },
           "sync": {
             "lastModified": "2026-10-14T17:06:52.589Z",
@@ -51,7 +52,8 @@
             "CanRead": 1,
             "CanCreate": 1,
             "CanUpdate": 1,
-            "CanDelete": 0
+            "CanDelete": 0,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks"
           },
           "sync": {
             "lastModified": "2026-10-14T17:06:52.603Z",
@@ -78,7 +80,8 @@
             "CanRead": 1,
             "CanCreate": 1,
             "CanUpdate": 1,
-            "CanDelete": 1
+            "CanDelete": 1,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks"
           },
           "sync": {
             "lastModified": "2026-10-14T17:06:52.619Z",
@@ -213,7 +216,8 @@
             "CanRead": 1,
             "CanCreate": 1,
             "CanUpdate": 0,
-            "CanDelete": 0
+            "CanDelete": 0,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks"
           },
           "sync": {
             "lastModified": "2026-10-14T17:06:52.686Z",
@@ -242,10 +246,28 @@
             "CanUpdate": 1,
             "CanDelete": 0,
             "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Visible Meetings"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meetings&RoleID=@lookup:MJ: Roles.Name=Developer"
           },
-          "sync": {
-            "lastModified": "2026-10-14T17:06:52.706Z",
-            "checksum": "7e3fbc4f3c7189701c3dc2f7c93502c3e9cf6999443991d8b6fc342ee6080370"
+          "fields": {
+            "CanRead": 0,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meetings&RoleID=@lookup:MJ: Roles.Name=Integration"
+          },
+          "fields": {
+            "CanRead": 0,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0
           }
         }
       ]
@@ -273,10 +295,28 @@
             "CanUpdate": 1,
             "CanDelete": 0,
             "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Visible Meeting Series"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Series&RoleID=@lookup:MJ: Roles.Name=Developer"
           },
-          "sync": {
-            "lastModified": "2026-10-19T20:17:46.388Z",
-            "checksum": "8e8ee4f001ed7ce1049a8d779a55a3e22610d1c29cdcb7a928aefc566cc9c103"
+          "fields": {
+            "CanRead": 0,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Series&RoleID=@lookup:MJ: Roles.Name=Integration"
+          },
+          "fields": {
+            "CanRead": 0,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0
           }
         }
       ]
@@ -301,10 +341,28 @@
             "CanUpdate": 1,
             "CanDelete": 1,
             "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Visible Meeting Series Attendees"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Series Attendees&RoleID=@lookup:MJ: Roles.Name=Developer"
           },
-          "sync": {
-            "lastModified": "2026-10-19T20:17:46.405Z",
-            "checksum": "def241b174ddc3d50220516d80934597597a7bc51eb557b6196b5068fe63b046"
+          "fields": {
+            "CanRead": 0,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Series Attendees&RoleID=@lookup:MJ: Roles.Name=Integration"
+          },
+          "fields": {
+            "CanRead": 0,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0
           }
         }
       ]
@@ -329,10 +387,28 @@
             "CanUpdate": 1,
             "CanDelete": 1,
             "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Meetings"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Attendees&RoleID=@lookup:MJ: Roles.Name=Developer"
           },
-          "sync": {
-            "lastModified": "2026-10-14T17:06:52.752Z",
-            "checksum": "f046bdfbbec920113f73d0556c4422c501f2fc6043b4928dbcfaa7e5cbb5869a"
+          "fields": {
+            "CanRead": 0,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Attendees&RoleID=@lookup:MJ: Roles.Name=Integration"
+          },
+          "fields": {
+            "CanRead": 0,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0
           }
         }
       ]
@@ -357,10 +433,28 @@
             "CanUpdate": 1,
             "CanDelete": 1,
             "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Meetings"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Agenda Items&RoleID=@lookup:MJ: Roles.Name=Developer"
           },
-          "sync": {
-            "lastModified": "2026-10-14T17:06:52.768Z",
-            "checksum": "f046bdfbbec920113f73d0556c4422c501f2fc6043b4928dbcfaa7e5cbb5869a"
+          "fields": {
+            "CanRead": 0,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Agenda Items&RoleID=@lookup:MJ: Roles.Name=Integration"
+          },
+          "fields": {
+            "CanRead": 0,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0
           }
         }
       ]
@@ -384,11 +478,29 @@
             "CanCreate": 1,
             "CanUpdate": 1,
             "CanDelete": 1,
-            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Meetings"
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Visible Meeting Notes"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Notes&RoleID=@lookup:MJ: Roles.Name=Developer"
           },
-          "sync": {
-            "lastModified": "2026-10-14T17:06:52.783Z",
-            "checksum": "f046bdfbbec920113f73d0556c4422c501f2fc6043b4928dbcfaa7e5cbb5869a"
+          "fields": {
+            "CanRead": 0,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Notes&RoleID=@lookup:MJ: Roles.Name=Integration"
+          },
+          "fields": {
+            "CanRead": 0,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0
           }
         }
       ]
@@ -413,10 +525,28 @@
             "CanUpdate": 1,
             "CanDelete": 1,
             "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Visible Meeting Links"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Links&RoleID=@lookup:MJ: Roles.Name=Developer"
           },
-          "sync": {
-            "lastModified": "2026-10-14T17:06:52.804Z",
-            "checksum": "8f7dd208ba65daae6cb34dbdafddbeea004a5eeb80598645bbed38cbcb9c8a2b"
+          "fields": {
+            "CanRead": 0,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Links&RoleID=@lookup:MJ: Roles.Name=Integration"
+          },
+          "fields": {
+            "CanRead": 0,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0
           }
         }
       ]
@@ -457,29 +587,6 @@
         {
           "primaryKey": {
             "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Agenda Item Types&RoleID=@lookup:MJ: Roles.Name=UI"
-          },
-          "fields": {
-            "CanRead": 1,
-            "CanCreate": 0,
-            "CanUpdate": 0,
-            "CanDelete": 0
-          }
-        }
-      ]
-    }
-  },
-  {
-    "primaryKey": {
-      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Video Providers"
-    },
-    "fields": {
-      "Name": "MJ_BizApps_Tasks: Video Providers"
-    },
-    "relatedEntities": {
-      "MJ: Entity Permissions": [
-        {
-          "primaryKey": {
-            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Video Providers&RoleID=@lookup:MJ: Roles.Name=UI"
           },
           "fields": {
             "CanRead": 1,
@@ -613,7 +720,8 @@
             "CanRead": 1,
             "CanCreate": 1,
             "CanUpdate": 1,
-            "CanDelete": 1
+            "CanDelete": 1,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Visible Task Time Entries"
           }
         }
       ]
@@ -820,7 +928,32 @@
             "CanRead": 1,
             "CanCreate": 1,
             "CanUpdate": 1,
-            "CanDelete": 0
+            "CanDelete": 0,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Dependencies"
+    },
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Task Dependencies"
+    },
+    "relatedEntities": {
+      "MJ: Entity Permissions": [
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Dependencies&RoleID=@lookup:MJ: Roles.Name=UI"
+          },
+          "fields": {
+            "CanRead": 1,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Visible Task Dependencies"
           }
         }
       ]
@@ -843,7 +976,124 @@
             "CanRead": 1,
             "CanCreate": 1,
             "CanUpdate": 1,
-            "CanDelete": 1
+            "CanDelete": 1,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Risk Assessments"
+    },
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Task Risk Assessments"
+    },
+    "relatedEntities": {
+      "MJ: Entity Permissions": [
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Risk Assessments&RoleID=@lookup:MJ: Roles.Name=UI"
+          },
+          "fields": {
+            "CanRead": 1,
+            "CanCreate": 1,
+            "CanUpdate": 1,
+            "CanDelete": 0,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Transcripts"
+    },
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Meeting Transcripts"
+    },
+    "relatedEntities": {
+      "MJ: Entity Permissions": [
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Transcripts&RoleID=@lookup:MJ: Roles.Name=UI"
+          },
+          "fields": {
+            "CanRead": 1,
+            "CanCreate": 1,
+            "CanUpdate": 1,
+            "CanDelete": 1,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Visible Meeting Transcripts"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Transcripts&RoleID=@lookup:MJ: Roles.Name=Developer"
+          },
+          "fields": {
+            "CanRead": 0,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Transcripts&RoleID=@lookup:MJ: Roles.Name=Integration"
+          },
+          "fields": {
+            "CanRead": 0,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0
+          }
+        }
+      ]
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Decisions"
+    },
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Meeting Decisions"
+    },
+    "relatedEntities": {
+      "MJ: Entity Permissions": [
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Decisions&RoleID=@lookup:MJ: Roles.Name=UI"
+          },
+          "fields": {
+            "CanRead": 1,
+            "CanCreate": 1,
+            "CanUpdate": 1,
+            "CanDelete": 1,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Visible Meeting Notes"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Decisions&RoleID=@lookup:MJ: Roles.Name=Developer"
+          },
+          "fields": {
+            "CanRead": 0,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Decisions&RoleID=@lookup:MJ: Roles.Name=Integration"
+          },
+          "fields": {
+            "CanRead": 0,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0
           }
         }
       ]

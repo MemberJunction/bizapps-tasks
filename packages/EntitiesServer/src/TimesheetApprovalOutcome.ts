@@ -13,7 +13,8 @@ import {
     mjBizAppsTasksTimesheetApprovalEntity,
     mjBizAppsTasksTimesheetEntity,
 } from '@mj-biz-apps/tasks-entities';
-import { TimesheetStatusFromParts } from '@mj-biz-apps/tasks-core';
+import { TasksLimitsResolver, TimesheetStatusFromParts } from '@mj-biz-apps/tasks-core';
+import { SanctionApprovalWithdrawal } from './ApprovalSanctions.js';
 import { PrimaryPersonIDForUser } from './UserPeople.js';
 
 export const TIMESHEET_APPROVAL_TASK_TYPE_CODE = 'TIMESHEET_APPROVAL';
@@ -65,6 +66,7 @@ export async function ApplyTimesheetApprovalOutcomeForTask(
         };
     }
 
+    const singleRowMax = TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow;
     const md = mdProvider ?? Metadata.Provider;
     const rv = new RunView(rvProvider ?? null);
     const safeTaskID = taskID.replace(/'/g, "''");
@@ -72,7 +74,7 @@ export async function ApplyTimesheetApprovalOutcomeForTask(
     const partRes = await rv.RunView<mjBizAppsTasksTimesheetApprovalEntity>({
         EntityName: 'MJ_BizApps_Tasks: Timesheet Approvals',
         ExtraFilter: `ApprovalTaskID='${safeTaskID}' AND Status='Pending'`,
-        MaxRows: 1,
+        MaxRows: singleRowMax,
         ResultType: 'entity_object',
     }, contextUser);
 
@@ -95,7 +97,7 @@ export async function ApplyTimesheetApprovalOutcomeForTask(
         EntityName: 'MJ_BizApps_Tasks: Task Decisions',
         ExtraFilter: `TaskID='${safeTaskID}'`,
         OrderBy: 'DecidedAt DESC',
-        MaxRows: 1,
+        MaxRows: singleRowMax,
         ResultType: 'simple',
     }, contextUser);
     const latestDecision = decRes.Results?.[0];
@@ -203,7 +205,12 @@ async function cancelSiblingApprovalTask(
         const loaded = await siblingTask.Load(siblingTaskID);
         if (loaded && siblingTask.Status !== 'Completed' && siblingTask.Status !== 'Cancelled') {
             siblingTask.Status = 'Cancelled';
-            await siblingTask.Save();
+            // The server withdraws this request: the timesheet it asked about was returned by another
+            // part's approver, who need hold no assignment on this one.
+            SanctionApprovalWithdrawal(siblingTask);
+            if (!(await siblingTask.Save())) {
+                LogError(`TimesheetApprovalOutcome: sibling approval task ${siblingTaskID} was not cancelled: ${siblingTask.LatestResult?.CompleteMessage ?? 'unknown error'}`);
+            }
         }
 
         if (commentPersonID) {

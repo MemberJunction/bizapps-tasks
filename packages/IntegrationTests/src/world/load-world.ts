@@ -49,14 +49,14 @@ import {
     WORK_REPORT_ENTITY,
     WORK_REPORT_ITEM_ENTITY,
 } from '../entity-names.js';
-import { FindId, FindRows, Quote, RequireSave } from '../wire.js';
+import { FindId, FindRows, Quote, RequireSave, VouchForSeed } from '../wire.js';
 import { GetWorld, SetWorld, type WorldState } from './world.js';
 
 const WORLD_DOMAIN = 'task-world.test';
 export const APEX_ORG_NAME = 'Apex Cloud Systems';
 export const ACME_ORG_NAME = 'Acme Enterprise Corp';
 export const CLOSE_TEMPLATE_NAME = 'Monthly Financial Close';
-export const SEEDED_WORK_REPORT_TITLE = 'Weekly 15Five — Platform & Client Delivery';
+export const SEEDED_WORK_REPORT_TITLE = 'Weekly Work Report — Platform & Client Delivery';
 export const SEEDED_MEETING_NAME = 'Q4 Executive Alignment Sync';
 
 export async function LoadWorld(ctx: IntegrationCheckContext): Promise<WorldState> {
@@ -463,15 +463,17 @@ export async function LoadWorld(ctx: IntegrationCheckContext): Promise<WorldStat
         PercentComplete: 100,
     });
 
+    // Seeded open, not approved: an approval task closes as Completed only on its approver's
+    // decision (bizapps-tasks#209), and a seed has no approver to record one as.
     SeedTaskIDs['Municipal Zoning Variance & Building Permits'] = await upsertTask(ctx, {
         Name: 'Municipal Zoning Variance & Building Permits',
         ParentID: p2RootID,
         TypeID: approvalType.ID,
-        TaskTypeStatusID: TaskTypeStatuses['APPROVAL_REQUEST.APPROVED']?.ID,
+        TaskTypeStatusID: TaskTypeStatuses['APPROVAL_REQUEST.SUBMITTED']?.ID,
         CategoryID: Categories['Permitting & Municipal Inspections']?.ID ?? realEstateCat.ID,
-        Status: 'Completed',
+        Status: 'Open',
         Priority: 'Critical',
-        PercentComplete: 100,
+        PercentComplete: 0,
     });
 
     SeedTaskIDs['Site Excavation & Deep Foundation Concrete Pour'] = await upsertTask(ctx, {
@@ -613,7 +615,7 @@ export async function LoadWorld(ctx: IntegrationCheckContext): Promise<WorldStat
 
     // -------------------------------------------------------------------------
     // 8. Persistent CoS Sample Data: Acme Enterprise Client Tasks, Monthly Close
-    //    Playbook Template, Submitted 15Five Work Report, Completed Meeting w/ WebVTT
+    //    Playbook Template, Submitted Work Report, Completed Meeting w/ WebVTT
     // -------------------------------------------------------------------------
     const sarah = People[`sarah.connor@${WORLD_DOMAIN}`];
     const alex = People[`alex.chen@${WORLD_DOMAIN}`];
@@ -663,7 +665,7 @@ export async function LoadWorld(ctx: IntegrationCheckContext): Promise<WorldStat
         TypeID: deliverableType.ID,
     });
 
-    // 8c. Ensure Sarah -> Alex employee reporting line and seed submitted 15Five Weekly Work Report
+    // 8c. Ensure Sarah -> Alex employee reporting line and seed submitted Weekly Work Report
     await ensureEmployeeHierarchy(ctx, apexCompanyID, alex, sarah);
     const workReportID = await upsertSeededWorkReport(ctx, {
         AuthorPersonID: sarah.ID,
@@ -721,6 +723,10 @@ async function upsertCompany(
     return company.ID;
 }
 
+type OrganizationWithMirror = mjBizAppsCommonOrganizationEntity & {
+    LinkedCompanyID?: string | null;
+};
+
 async function upsertOrganization(
     ctx: IntegrationCheckContext,
     def: { Name: string; Description: string; LinkedCompanyID: string | null },
@@ -729,7 +735,7 @@ async function upsertOrganization(
         ? `Name = '${Quote(def.Name)}' OR LinkedCompanyID = '${Quote(def.LinkedCompanyID)}'`
         : `Name = '${Quote(def.Name)}'`;
     const existing = await FindId(ctx, ORGANIZATION_ENTITY, filter);
-    const org = await ctx.Provider.GetEntityObject<mjBizAppsCommonOrganizationEntity>(ORGANIZATION_ENTITY, ctx.User);
+    const org = await ctx.Provider.GetEntityObject<OrganizationWithMirror>(ORGANIZATION_ENTITY, ctx.User);
     if (existing) {
         await org.Load(existing);
     } else {
@@ -766,6 +772,7 @@ async function ensurePersonTaskAssignment(
     assign.AssigneeEntityID = peopleEntity.ID;
     assign.AssigneeRecordID = personID;
     if (roleID) assign.RoleID = roleID;
+    VouchForSeed(assign, 'AuthorizeApprovalAssignment');
     await RequireSave(assign, `assign ${personID} to task ${taskID}`);
 }
 
@@ -1136,6 +1143,7 @@ async function upsertTask(
     task.Status = fields.Status;
     task.Priority = fields.Priority;
     task.PercentComplete = fields.PercentComplete;
+    if (fields.CreatedByPersonID) VouchForSeed(task, 'AuthorizeCreatorOnBehalf');
     await RequireSave(task, `task ${fields.Name}`);
     return task.ID;
 }

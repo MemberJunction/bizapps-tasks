@@ -11,5 +11,16 @@ export * from './task-mobile-milestone-stack.component';
 export * from './task-adaptive-spotlight.component';
 export * from './task-connected-tasks.component';
 export * from './task-command-palette.component';
+export * from './task-wbs-summary-strip.component';
+export * from './task-wbs-tree.component';
+export * from './dashboard-widgets/index';
 
-export function LoadTasksWidgets(): void {}
+import { LoadTasksDashboardWidgets } from './dashboard-widgets/index';
+
+/**
+ * Tree-shaking anchor retaining all BizApps Tasks widgets and all four
+ * `@RegisterClass`-registered dashboard widgets (`TASK_DASHBOARD_WIDGET_REGISTRY`).
+ */
+export function LoadTasksWidgets(): void {
+    LoadTasksDashboardWidgets();
+}

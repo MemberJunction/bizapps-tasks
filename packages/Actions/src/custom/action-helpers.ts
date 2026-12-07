@@ -12,7 +12,10 @@ import { UserCache } from '@memberjunction/generic-database-provider';
 import { EscapeSQLString, IsValidUUID, UUIDsEqual } from '@memberjunction/global';
 import { ResolveUserIDForPerson } from '@mj-biz-apps/common-entities';
 import {
+    BuildLikeClause,
+    ChiefOfStaffWakeRegistry,
     PEOPLE_ENTITY_NAME,
+    TasksLimitsResolver,
     WorkReportService,
     type PersonIdentitySummary,
 } from '@mj-biz-apps/tasks-core';
@@ -40,7 +43,9 @@ export const MEETINGS_ENTITY = 'MJ_BizApps_Tasks: Meetings';
 export const MEETING_ATTENDEES_ENTITY = 'MJ_BizApps_Tasks: Meeting Attendees';
 export const MEETING_AGENDA_ITEMS_ENTITY = 'MJ_BizApps_Tasks: Meeting Agenda Items';
 export const MEETING_NOTES_ENTITY = 'MJ_BizApps_Tasks: Meeting Notes';
-export const VIDEO_PROVIDERS_ENTITY = 'MJ_BizApps_Tasks: Video Providers';
+export const MEETING_TRANSCRIPTS_ENTITY = 'MJ_BizApps_Tasks: Meeting Transcripts';
+export const MEETING_DECISIONS_ENTITY = 'MJ_BizApps_Tasks: Meeting Decisions';
+export const MEETING_PROVIDERS_ENTITY = 'MJ: Meeting Providers';
 
 export const PLANNING_TASK_TYPE_CODES = new Set<string>([
     'PRIORITY_OBJECTIVE',
@@ -58,6 +63,7 @@ export const CLIENT_REQUEST_KEY_PREFIX = 'client_request_key:';
 
 export type TaskStatusValue = mjBizAppsTasksTaskEntity['Status'];
 export type TaskPriorityValue = mjBizAppsTasksTaskEntity['Priority'];
+export type TaskVisibilityValue = mjBizAppsTasksTaskEntity['Visibility'];
 export type TaskHealthStatusValue = NonNullable<mjBizAppsTasksTaskEntity['HealthStatus']>;
 
 export interface ResolvedPersonCandidate {
@@ -169,7 +175,9 @@ export function setOutputParam(
     name: string,
     value: string | number | boolean | null,
 ): void {
-    const existing = params.Params.find((p) => p.Name.toLowerCase() === name.toLowerCase());
+    const existing = params.Params.find(
+        (p) => p.Name.toLowerCase() === name.toLowerCase() && p.Type !== 'Input',
+    );
     if (existing) {
         existing.Value = value;
         return;
@@ -366,6 +374,22 @@ export function normalizeTaskPriority(raw: string | null): TaskPriorityValue | n
     }
 }
 
+export function normalizeTaskVisibility(raw: string | null): TaskVisibilityValue | null {
+    if (!raw) return null;
+    const norm = raw.trim().toLowerCase();
+    switch (norm) {
+        case 'team':
+            return 'Team';
+        case 'private':
+            return 'Private';
+        case 'organization':
+        case 'org':
+            return 'Organization';
+        default:
+            return null;
+    }
+}
+
 export function normalizeHealthStatus(raw: string | null): TaskHealthStatusValue | null {
     if (!raw) return null;
     const norm = raw.trim().toLowerCase().replace(/[\s_-]+/g, '');
@@ -436,6 +460,7 @@ export async function resolvePersonByIdentifier(
     input: { personID?: string | null; email?: string | null; name?: string | null },
     contextUser: UserInfo,
 ): Promise<PersonLookupResult> {
+    const limits = TasksLimitsResolver.Instance.GetCurrentLimits();
     const rv = new RunView();
 
     if (input.personID) {
@@ -447,7 +472,7 @@ export async function resolvePersonByIdentifier(
                 EntityName: PEOPLE_ENTITY_NAME,
                 ExtraFilter: `ID = '${EscapeSQLString(input.personID)}'`,
                 Fields: ['ID', 'FirstName', 'LastName', 'PreferredName', 'Email', 'LinkedUserID'],
-                MaxRows: 1,
+                MaxRows: limits.ResourceGuards.DefaultLookupSingleRow,
                 ResultType: 'simple',
             },
             contextUser,
@@ -466,7 +491,7 @@ export async function resolvePersonByIdentifier(
                 EntityName: PEOPLE_ENTITY_NAME,
                 ExtraFilter: `LOWER(Email) = LOWER('${EscapeSQLString(cleanEmail)}') AND Status = 'Active'`,
                 Fields: ['ID', 'FirstName', 'LastName', 'PreferredName', 'Email', 'LinkedUserID'],
-                MaxRows: 10,
+                MaxRows: limits.ResourceGuards.CandidateLookupMaxRows,
                 ResultType: 'simple',
             },
             contextUser,
@@ -491,21 +516,24 @@ export async function resolvePersonByIdentifier(
         const tokens = cleanName.split(/\s+/).filter(Boolean);
         let filter: string;
         if (tokens.length >= 2) {
-            const first = EscapeSQLString(tokens[0]);
-            const last = EscapeSQLString(tokens[tokens.length - 1]);
+            const firstToken = tokens[0];
+            const lastToken = tokens[tokens.length - 1];
+            const firstClause = BuildLikeClause('FirstName', firstToken, { matchMode: 'startsWith', caseInsensitive: true, provider: Metadata.Provider });
+            const lastClause = BuildLikeClause('LastName', lastToken, { matchMode: 'startsWith', caseInsensitive: true, provider: Metadata.Provider });
+            const preferredClause = BuildLikeClause('PreferredName', firstToken, { matchMode: 'startsWith', caseInsensitive: true, provider: Metadata.Provider });
             filter =
                 `Status = 'Active' AND (` +
-                `(LOWER(FirstName) LIKE LOWER('${first}%') AND LOWER(LastName) LIKE LOWER('${last}%')) ` +
-                `OR (LOWER(PreferredName) LIKE LOWER('${first}%') AND LOWER(LastName) LIKE LOWER('${last}%'))` +
+                `(${firstClause} AND ${lastClause}) ` +
+                `OR (${preferredClause} AND ${lastClause})` +
                 `)`;
         } else {
-            const escaped = EscapeSQLString(cleanName);
+            const firstClause = BuildLikeClause('FirstName', cleanName, { matchMode: 'contains', caseInsensitive: true, provider: Metadata.Provider });
+            const lastClause = BuildLikeClause('LastName', cleanName, { matchMode: 'contains', caseInsensitive: true, provider: Metadata.Provider });
+            const preferredClause = BuildLikeClause('PreferredName', cleanName, { matchMode: 'contains', caseInsensitive: true, provider: Metadata.Provider });
+            const emailClause = BuildLikeClause('Email', cleanName, { matchMode: 'contains', caseInsensitive: true, provider: Metadata.Provider });
             filter =
                 `Status = 'Active' AND (` +
-                `LOWER(FirstName) LIKE LOWER('%${escaped}%') ` +
-                `OR LOWER(LastName) LIKE LOWER('%${escaped}%') ` +
-                `OR LOWER(PreferredName) LIKE LOWER('%${escaped}%') ` +
-                `OR LOWER(Email) LIKE LOWER('%${escaped}%')` +
+                `${firstClause} OR ${lastClause} OR ${preferredClause} OR ${emailClause}` +
                 `)`;
         }
 
@@ -514,7 +542,7 @@ export async function resolvePersonByIdentifier(
                 EntityName: PEOPLE_ENTITY_NAME,
                 ExtraFilter: filter,
                 Fields: ['ID', 'FirstName', 'LastName', 'PreferredName', 'Email', 'LinkedUserID'],
-                MaxRows: 10,
+                MaxRows: limits.ResourceGuards.CandidateLookupMaxRows,
                 ResultType: 'simple',
             },
             contextUser,
@@ -570,6 +598,7 @@ export async function wakeChiefOfStaffBestEffort(input: {
     wakeReason: string;
     resumeState: Record<string, string | number | boolean | null>;
     actingUser: UserInfo;
+    metadataProvider?: IMetadataProvider;
 }): Promise<boolean> {
     if (!IsValidUUID(input.targetUserID)) return false;
     try {
@@ -588,6 +617,7 @@ export async function wakeChiefOfStaffBestEffort(input: {
                 triggeredByUserID: input.actingUser.ID,
             },
             contextUser: wakeContextUser,
+            metadataProvider: input.metadataProvider,
         });
         return res.triggered;
     } catch (err) {
@@ -595,6 +625,21 @@ export async function wakeChiefOfStaffBestEffort(input: {
         LogError(`[BizAppsTasks] Best-effort Chief of Staff wake failed for workstream '${input.workstreamKey}': ${msg}`);
         return false;
     }
+}
+
+/**
+ * Registers the server-side Chief of Staff wake dispatcher on {@link ChiefOfStaffWakeRegistry}
+ * so entity persistence hooks (`TaskAssignmentEntityServer`, `TaskEntityServer`,
+ * `MeetingEntityServer`, `MeetingNoteEntityServer`) can trigger coalesced wakes without
+ * depending directly on `@memberjunction/ai-agents`.
+ */
+export function registerChiefOfStaffWakeDispatcher(): void {
+    ChiefOfStaffWakeRegistry.Instance.RegisterHandler(wakeChiefOfStaffBestEffort);
+}
+
+// Register immediately when `@mj-biz-apps/tasks-actions` loads if no custom handler is installed.
+if (!ChiefOfStaffWakeRegistry.Instance.HasHandler) {
+    registerChiefOfStaffWakeDispatcher();
 }
 
 /**
@@ -624,18 +669,19 @@ export async function resolveOrganizationByIdentifier(
     }
 
     const needle = orgName!;
-    const escaped = EscapeSQLString(needle);
+    const escapedExact = EscapeSQLString(needle);
+    const startsWithClause = BuildLikeClause('Name', needle, { matchMode: 'startsWith', caseInsensitive: true, provider: Metadata.Provider });
     const rv = new RunView();
     const res = await rv.RunView<ResolvedOrganizationCandidate>(
         {
             EntityName: ORGANIZATIONS_ENTITY,
             ExtraFilter:
                 `(Status IS NULL OR Status = 'Active') AND (` +
-                `LOWER(Name) = LOWER('${escaped}') OR LOWER(Name) LIKE LOWER('${escaped}%')` +
+                `LOWER(Name) = LOWER('${escapedExact}') OR ${startsWithClause}` +
                 `)`,
             Fields: ['ID', 'Name'],
             OrderBy: 'Name ASC',
-            MaxRows: 10,
+            MaxRows: TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.CandidateLookupMaxRows,
             ResultType: 'simple',
         },
         contextUser,
@@ -688,7 +734,7 @@ export async function upsertTaskOrganizationLink(
             EntityName: TASK_LINKS_ENTITY,
             ExtraFilter: `TaskID = '${EscapeSQLString(taskID)}' AND EntityID = '${EscapeSQLString(orgEntityID)}'`,
             Fields: ['ID', 'RecordID'],
-            MaxRows: 10,
+            MaxRows: TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.CandidateLookupMaxRows,
             ResultType: 'simple',
         },
         contextUser,

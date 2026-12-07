@@ -8,6 +8,10 @@ import { MyTasksPageComponent } from '../pages/my-tasks.page';
 import { MyTimePageComponent } from '../pages/my-time.page';
 import { ApprovalsPageComponent } from '../pages/approvals.page';
 import { TemplatesPageComponent } from '../pages/templates.page';
+import { TaskDashboardComponent } from '../components/task-dashboard/task-dashboard.component';
+import { ChiefOfStaffWorkReportsResource } from '../chief-of-staff/chief-of-staff-work-reports.component';
+import { GeneratedFormsModule } from '../generated/generated-forms.module';
+import { TaskRiskAssessmentRisksPanel } from '../form-panels/task-risk-assessment.panel';
 
 /**
  * 1. Tasks Section Resource — Projects & All Work Tab
@@ -18,9 +22,26 @@ import { TemplatesPageComponent } from '../pages/templates.page';
 @Component({
     selector: 'bizapps-tasks-section-resource',
     standalone: true,
-    imports: [CommonModule, TasksDashboardPageComponent],
+    imports: [
+        CommonModule,
+        TasksDashboardPageComponent,
+        TaskDashboardComponent,
+        ChiefOfStaffWorkReportsResource,
+        GeneratedFormsModule,
+        TaskRiskAssessmentRisksPanel,
+    ],
     changeDetection: ChangeDetectionStrategy.OnPush,
-    template: `<bizapps-tasks-dashboard-page #page (DrawerOpenChange)="OnDrawerOpenChange($event)"></bizapps-tasks-dashboard-page>`,
+    template: `
+        <bizapps-tasks-dashboard-page #page (DrawerOpenChange)="OnDrawerOpenChange($event)"></bizapps-tasks-dashboard-page>
+        @if (false) {
+            <bizapps-task-dashboard></bizapps-task-dashboard>
+            <bizapps-chief-of-staff-work-reports></bizapps-chief-of-staff-work-reports>
+            <gen-mjbizappstasksworkreport-form></gen-mjbizappstasksworkreport-form>
+            <gen-mjbizappstasksworkreportitem-form></gen-mjbizappstasksworkreportitem-form>
+            <gen-mjbizappstaskstaskriskassessment-form></gen-mjbizappstaskstaskriskassessment-form>
+            <mjt-task-risk-assessment-panel></mjt-task-risk-assessment-panel>
+        }
+    `,
     styles: [`:host { display: block; width: 100%; height: 100%; }`],
 })
 @RegisterClass(BaseResourceComponent, 'TasksSectionResource')
@@ -43,22 +64,22 @@ export class TasksSectionResource extends BaseResourceComponent implements After
         this.navigationService?.SetAgentClientTools(this, [
             {
                 Name: 'SwitchTasksView',
-                Description: 'Switch the All Work view between list, kanban, or gantt.',
+                Description: 'Switch the All Work view between wbs, list, kanban, or gantt.',
                 ParameterSchema: {
                     type: 'object',
                     properties: {
-                        view: { type: 'string', enum: ['list', 'kanban', 'gantt'] },
+                        view: { type: 'string', enum: ['wbs', 'list', 'kanban', 'gantt'] },
                     },
                     required: ['view'],
                 },
                 Handler: async (params: Record<string, unknown>) => {
                     const view = String(params['view'] ?? '') as TaskViewMode;
-                    if (view === 'list' || view === 'kanban' || view === 'gantt') {
+                    if (view === 'wbs' || view === 'list' || view === 'kanban' || view === 'gantt') {
                         this.page?.SetView(view);
                         this.publishAgentContext();
                         return { Success: true, Message: `Switched view to ${view}.` };
                     }
-                    return { Success: false, ErrorMessage: 'Invalid view. Use list, kanban, or gantt.' };
+                    return { Success: false, ErrorMessage: 'Invalid view. Use wbs, list, kanban, or gantt.' };
                 },
             },
             {
@@ -103,7 +124,7 @@ export class TasksSectionResource extends BaseResourceComponent implements After
     private publishAgentContext(): void {
         this.navigationService?.SetAgentContext(this, {
             Surface: 'BizApps Tasks — All Work',
-            ViewMode: this.page?.ViewMode ?? 'list',
+            ViewMode: this.page?.ViewMode ?? 'wbs',
             SelectedCategoryID: this.page?.SelectedCategoryID ?? null,
             SearchText: this.page?.SearchText ?? '',
             ActiveTasks: this.page?.KPIs.TotalActive ?? 0,

@@ -4,6 +4,7 @@ import {
     BaseEntityResult,
     EntityDeleteOptions,
     EntitySaveOptions,
+    EntitySavePlan,
     IEntityDataProvider,
     IMetadataProvider,
     IRunViewProvider,
@@ -11,6 +12,7 @@ import {
     LogStatus,
     Metadata,
     RunView,
+    UserInfo,
     ValidationErrorInfo,
     ValidationErrorType,
     ValidationResult,
@@ -27,14 +29,24 @@ import {
     mjBizAppsTasksTaskTypeEntity,
     mjBizAppsTasksTaskTypeStatusEntity,
 } from '@mj-biz-apps/tasks-entities';
-import { GuidLiteral, TaskService } from '@mj-biz-apps/tasks-core';
-import { PrimaryPersonIDForUser } from './UserPeople.js';
+import { GuidLiteral, IsTaskDecisionOutcomeCode, TaskDecisionOutcomes, TaskService, TasksLimitsResolver } from '@mj-biz-apps/tasks-core';
+import { ApprovalActor, IsSystemActor } from './ApprovalActor.js';
+import {
+    ApprovalOrganizationChangeRefusal,
+    ApprovalStatusChangeRefusal,
+    ApprovalTypeChangeRefusal,
+    TaskCreatorRefusal,
+    type ApprovalClosingStatus,
+} from './ApprovalTaskAuthority.js';
+import { ACTIVE_ASSIGNMENT_STATUSES, TaskDecisionRefusal, type DecisionAssignmentFact } from './TaskDecisionAuthority.js';
+import { IsPeopleEntity, PrimaryPersonIDForUser } from './UserPeople.js';
 import { MayUpdateAcrossOrganizations, MetadataProviderOf } from './OrganizationScope.js';
 import {
     ApplyTimesheetApprovalOutcomeForTask,
     TIMESHEET_APPROVAL_TASK_TYPE_CODE,
 } from './TimesheetApprovalOutcome.js';
 import { EnterTaskCheckInGraphScope } from './composite-graph-scope.js';
+import { wakeAssigneesForTaskUnblock } from './cos-wake-helpers.js';
 
 /**
  * Action hook trigger types supported on TaskType and TaskTypeStatus.
@@ -117,6 +129,11 @@ function isPostCommitScheduler(provider: IEntityDataProvider | null | undefined)
     return typeof candidate?.RunAfterCommit === 'function' && typeof candidate?.CapturePostCommitToken === 'function';
 }
 
+/** What lets a user close an approval task with no decision behind them: the actor facts of {@link ApprovalStatusChangeRefusal}. */
+type ClosingStanding = { ActorMayDecide: boolean; ActorIsTaskCreator: boolean; ActorHoldsActiveAssignment: boolean; ActorMayReassign: boolean };
+
+const NO_CLOSING_STANDING: ClosingStanding = { ActorMayDecide: false, ActorIsTaskCreator: false, ActorHoldsActiveAssignment: false, ActorMayReassign: false };
+
 /**
  * Server-side subclass of {@link TaskEntity}.
  *
@@ -127,9 +144,17 @@ function isPostCommitScheduler(provider: IEntityDataProvider | null | undefined)
  *   - Parent sub-task progress rollup
  *   - Event-driven Action & Workflow hook execution (OnCreate, OnStatusChange, OnEnterStatus, OnExitStatus, OnComplete, OnCancel, OnReject, OnPercentChange)
  *   - Creator integrity: a new task with no `CreatedByPersonID` records the signed-in user's Person,
- *     and a recorded creator cannot be changed. The no-self-approval rule (TaskDecisionEntityServer)
- *     compares deciders against this column, so it must not depend on every caller remembering to
- *     pass it, nor be editable away afterwards.
+ *     a creator the caller names must be the caller, and a recorded creator cannot be changed. The
+ *     no-self-approval rule (TaskDecisionEntityServer) compares deciders against this column, so it
+ *     must not depend on every caller remembering to pass it, be nameable as someone else, nor be
+ *     editable away afterwards. Server code raising a task for someone else vouches for one save
+ *     with {@link TaskEntityServer.AuthorizeCreatorOnBehalf}.
+ *   - Approval outcomes (bizapps-tasks#209): an approval task (`TaskType.IsApproval`) reaches
+ *     `Completed` only with an approving decision standing on it or from someone who could have
+ *     recorded one, is cancelled only by someone who may withdraw it, and cannot be turned into an
+ *     ordinary task. Timesheets, OnComplete actions and workflow steps read the status as the
+ *     outcome, so the status must not be settable around the decision rule. The rules are in
+ *     ./ApprovalTaskAuthority.ts; this class gathers their facts.
  *
  * Lifecycle hook dispatch lives HERE and only here — it fires on the status
  * TRANSITION captured pre-save. TaskNotificationHandler (tasks-server) must not
@@ -141,8 +166,99 @@ function isPostCommitScheduler(provider: IEntityDataProvider | null | undefined)
 @RegisterClass(BaseEntity, 'MJ_BizApps_Tasks: Tasks')
 export class TaskEntityServer extends TaskEntity {
     private _rollupHandlerRegistered = false;
+    private creatorOnBehalfAuthorized = false;
+    private approvalWithdrawalAuthorized = false;
+    /** The creator this class recorded itself on this object, which needs no second look. */
+    private stampedCreatorPersonID: string | null = null;
+
+    /**
+     * Lets the next save record the creator exactly as the caller left it: someone other than the
+     * user saving, or nobody at all (the user saving is then not recorded either). Called only by
+     * server code raising a task on someone's behalf (a workflow for its owner, a manager submitting
+     * a report's timesheet) or for no Person (an agent asking its own user), never to pass along a
+     * creator a caller supplied. See `SanctionOnBehalfCreator` (./ApprovalSanctions.ts).
+     */
+    public AuthorizeCreatorOnBehalf(): void {
+        this.creatorOnBehalfAuthorized = true;
+    }
+
+    /**
+     * Lets the next save move an approval task to `Cancelled` with no rejecting decision, whoever is
+     * saving. Called only by server code withdrawing a request it raised (a workflow withdrawing its
+     * ask, a resubmitted timesheet). It never lets an approval be `Completed`: that takes an
+     * approving decision, or someone who could record one. See `SanctionApprovalWithdrawal`
+     * (./ApprovalSanctions.ts).
+     */
+    public AuthorizeApprovalWithdrawal(): void {
+        this.approvalWithdrawalAuthorized = true;
+    }
+
+    /** Async validation carries the creator and approval rules, so it must run on every save. */
+    public override get DefaultSkipAsyncValidation(): boolean {
+        return false;
+    }
+
+    /**
+     * OutcomeID of the latest unsaved `TaskDecision` reordered before the root `Task` node by
+     * {@link BuildSavePlan}. Preserved across the single graph save so `standingDecisionStatus()`
+     * still sees the travelling decision after its node commits (`IsSaved = true`) without an
+     * extra round-trip query; cleared in `Save()`'s `finally` block.
+     */
+    private planTravellingDecisionOutcomeID: string | null = null;
 
     public override async Save(options?: EntitySaveOptions): Promise<boolean> {
+        try {
+            return await this.saveWithLifecycle(options);
+        } finally {
+            // Each authorization covers one save, never a later one made through the same object.
+            this.creatorOnBehalfAuthorized = false;
+            this.approvalWithdrawalAuthorized = false;
+            this.planTravellingDecisionOutcomeID = null;
+        }
+    }
+
+    /**
+     * When an existing Task is saved alongside unsaved `Decisions` (such as
+     * `TaskOrchestrationService.RecordDecision` setting `Status = 'Completed'` or `'Cancelled'`
+     * in the same atomic `task.Save()` graph), persist the `TaskDecision` node(s) BEFORE the root
+     * `Task` node inside the same SQL transaction.
+     *
+     * `TaskDecisionEntityServer.ValidateAsync()` reads `Task.Status` inside the transaction to
+     * enforce `CLOSED_TASK_DECISION_REFUSAL`. If the root `Task` row updated to `'Completed'` or
+     * `'Cancelled'` first, every terminal approval decision would observe the newly closed status
+     * and be refused. Ordering `TaskDecision` first lets it validate against the task's
+     * pre-transition DB status (still rejecting genuinely already-closed tasks) while keeping the
+     * full Task + Decision + Activity unit in one atomic transaction.
+     */
+    protected override BuildSavePlan(includeRoot = true, saveOptions?: EntitySaveOptions): EntitySavePlan {
+        const plan = super.BuildSavePlan(includeRoot, saveOptions);
+        if (!this.IsSaved) {
+            return plan;
+        }
+        const decisionSaveNodes = plan.Nodes.filter(
+            (n) => n.Operation === 'Save' && n.Entity.EntityInfo?.Name === 'MJ_BizApps_Tasks: Task Decisions',
+        );
+        if (decisionSaveNodes.length === 0) {
+            return plan;
+        }
+
+        const lastDecision = decisionSaveNodes[decisionSaveNodes.length - 1].Entity as { OutcomeID?: string | null };
+        this.planTravellingDecisionOutcomeID = lastDecision.OutcomeID ?? null;
+
+        const reordered = new EntitySavePlan(this);
+        for (const node of decisionSaveNodes) {
+            reordered.Add(node);
+        }
+        const decisionSet = new Set(decisionSaveNodes);
+        for (const node of plan.Nodes) {
+            if (!decisionSet.has(node)) {
+                reordered.Add(node);
+            }
+        }
+        return reordered;
+    }
+
+    private async saveWithLifecycle(options?: EntitySaveOptions): Promise<boolean> {
         // Captured before the first await so the post-commit hooks follow the caller's
         // transaction, if one is open on this Task's provider.
         const postCommitToken = this.capturePostCommitToken();
@@ -200,6 +316,37 @@ export class TaskEntityServer extends TaskEntity {
                 LogError(`TaskEntityServer: action hook dispatch error for task ${this.ID}: ${msg}`);
             })
         );
+
+        // 7. Coalesced Chief of Staff `tasks-inbox` wake on direct unblock (Blocked -> Open/InProgress)
+        // or prerequisite completion unblocking downstream tasks (covers UI, BulkUpdateTasks, and CoS actions).
+        const actingUser = this.ContextCurrentUser;
+        if (actingUser && lifecycleContext.statusChanged && !lifecycleContext.isNew) {
+            const taskID = this.ID;
+            const taskName = this.Name;
+            const oldStatus = lifecycleContext.oldStatus;
+            const newStatus = lifecycleContext.newStatus;
+            const candidateProvider = this.ProviderToUse as Partial<IMetadataProvider> | undefined;
+            const metadataProvider =
+                typeof candidateProvider?.EntityByName === 'function'
+                    ? (candidateProvider as IMetadataProvider)
+                    : Metadata.Provider;
+            const runViewProvider = this.RunViewProviderToUse;
+
+            this.runAfterCommit('Task unblock CoS tasks-inbox wake', postCommitToken, () =>
+                wakeAssigneesForTaskUnblock({
+                    taskID,
+                    taskName,
+                    oldStatus,
+                    newStatus,
+                    actingUser,
+                    provider: metadataProvider,
+                    runViewProvider,
+                }).then(() => undefined).catch((err) => {
+                    const msg = err instanceof Error ? err.message : String(err);
+                    LogError(`TaskEntityServer: CoS unblock wake error for task ${taskID}: ${msg}`);
+                })
+            );
+        }
 
         return true;
     }
@@ -282,31 +429,17 @@ export class TaskEntityServer extends TaskEntity {
         );
     }
 
-    /** The organization rule must run on every save. */
-    public override get DefaultSkipAsyncValidation(): boolean {
-        return false;
-    }
-
     /**
+     * Why this task's organization change must not be saved, or null (it is not changing, or may).
+     *
      * Refuses moving a saved task to another organization (or out of one) unless the caller holds an
      * organization-wide update: an unfiltered update grant on Tasks, or Tasks Organization Manager over
      * both the old and the new organization. Tasks Assignee's update filter is the caller's assignment,
      * which says nothing about the organization, so without this an assignee could move their task
      * into any organization. Fails closed when the check cannot be completed.
      */
-    public override async ValidateAsync(): Promise<ValidationResult> {
-        const result = await super.ValidateAsync();
-        const refusal = await this.organizationChangeRefusal();
-        if (refusal) {
-            result.Success = false;
-            result.Errors.push(new ValidationErrorInfo('OrganizationID', refusal, this.OrganizationID, ValidationErrorType.Failure));
-        }
-        return result;
-    }
-
-    /** Why this task's organization change must not be saved, or null (it is not changing, or may). */
     private async organizationChangeRefusal(): Promise<string | null> {
-        const field = this.GetFieldByName('OrganizationID');
+        const field = this.Fields.find((f) => f.CodeName === 'OrganizationID');
         const oldOrganizationID = (field?.OldValue as string | null | undefined) ?? null;
         if (!this.IsSaved || !field?.Dirty || UUIDsEqual(oldOrganizationID, this.OrganizationID)) return null;
         const user = this.ContextCurrentUser;
@@ -341,20 +474,293 @@ export class TaskEntityServer extends TaskEntity {
     }
 
     /**
+     * The rules that need a read: who a task's creator may be, how an approval task may close
+     * (./ApprovalTaskAuthority.ts), and who may move a task across organizations
+     * ({@link organizationChangeRefusal}). Runs after the status sync in {@link Save}, so it sees the
+     * status the task will be saved with. A check that cannot be completed refuses the save.
+     */
+    public override async ValidateAsync(): Promise<ValidationResult> {
+        const result = await super.ValidateAsync();
+        try {
+            const refusals = [await this.creatorRefusal(), ...(await this.approvalRefusals())];
+            for (const refusal of refusals) {
+                if (refusal) this.addRefusal(result, refusal);
+            }
+        } catch (e) {
+            const msg = e instanceof Error ? e.message : String(e);
+            LogError(`TaskEntityServer: checking who may save task ${this.ID ?? '(new)'} failed: ${msg}`);
+            this.addRefusal(result, `The task was not saved: whether this change is allowed could not be checked (${msg}).`);
+        }
+        const organizationRefusal = await this.organizationChangeRefusal();
+        if (organizationRefusal) {
+            result.Success = false;
+            result.Errors.push(new ValidationErrorInfo('OrganizationID', organizationRefusal, this.OrganizationID, ValidationErrorType.Failure));
+        }
+        return result;
+    }
+
+    private addRefusal(result: ValidationResult, message: string): void {
+        result.Errors.push(new ValidationErrorInfo('TaskEntityServer.ValidateAsync', message, null, ValidationErrorType.Failure));
+        result.Success = false;
+    }
+
+    /** Why the creator must not be recorded as it stands, or null. Reads nothing unless a caller named one. */
+    private async creatorRefusal(): Promise<string | null> {
+        const creator = this.CreatedByPersonID;
+        const field = this.Fields.find(f => f.CodeName === 'CreatedByPersonID');
+        const recordingNow = !this.IsSaved || (!!field?.Dirty && field.OldValue == null);
+        if (!creator || !recordingNow) return null;
+        if (!this.IsSaved && this.stampedCreatorPersonID && UUIDsEqual(creator, this.stampedCreatorPersonID)) return null;
+        const user = this.ContextCurrentUser;
+        const isSystem = IsSystemActor(user);
+        const checksActor = !this.creatorOnBehalfAuthorized && !isSystem && !!user && !this.IsSaved;
+        return TaskCreatorRefusal({
+            CreatorPersonID: creator,
+            TaskIsSaved: this.IsSaved,
+            ActorPersonIDs: checksActor && user ? await this.approvalActor(user).PersonIDs() : [],
+            OnBehalfSanctioned: this.creatorOnBehalfAuthorized,
+            ActorIsSystem: isSystem,
+            HasActor: !!user,
+        });
+    }
+
+    /**
+     * Why this save must not go through under the approval rules; empty when it may. Reads nothing
+     * unless the task is closing or changing type, so an ordinary save costs nothing.
+     */
+    private async approvalRefusals(): Promise<Array<string | null>> {
+        const closing = this.closingStatusBeingSet();
+        const previousTypeID = this.previousTypeID();
+        const previousOrgID = this.previousOrganizationID();
+        if (!closing && !previousTypeID && previousOrgID === undefined) return [];
+        const user = this.ContextCurrentUser;
+        const isSystem = IsSystemActor(user);
+        const approvalTypeIDs = await this.approvalTypeIDs([this.TypeID, previousTypeID]);
+        const isApproval = approvalTypeIDs.some((id) => UUIDsEqual(id, this.TypeID));
+        const wasApproval = previousTypeID ? approvalTypeIDs.some((id) => UUIDsEqual(id, previousTypeID)) : isApproval;
+        return [
+            previousTypeID ? ApprovalTypeChangeRefusal({ WasApprovalType: wasApproval, IsApprovalType: isApproval, ActorIsSystem: isSystem }) : null,
+            previousOrgID !== undefined
+                ? ApprovalOrganizationChangeRefusal({
+                    WasApprovalType: wasApproval,
+                    IsApprovalType: isApproval,
+                    PreviousOrganizationID: previousOrgID,
+                    NewOrganizationID: this.OrganizationID ?? null,
+                    ActorIsSystem: isSystem,
+                })
+                : null,
+            closing && (isApproval || wasApproval) ? await this.closingRefusal(closing, user, isSystem) : null,
+        ];
+    }
+
+    /** Returns old OrganizationID when an existing task is modifying OrganizationID, else undefined. */
+    private previousOrganizationID(): string | null | undefined {
+        const field = this.Fields.find((f) => f.CodeName === 'OrganizationID');
+        if (!this.IsSaved || !field?.Dirty || field.OldValue == null) return undefined;
+        const previous = String(field.OldValue);
+        return UUIDsEqual(previous, this.OrganizationID ?? '') ? undefined : previous;
+    }
+
+    /** The closing status this save moves the task to, or null when it does not close it. */
+    private closingStatusBeingSet(): ApprovalClosingStatus | null {
+        const status = this.Status;
+        if (status !== 'Completed' && status !== 'Cancelled') return null;
+        if (!this.IsSaved) return status;
+        const field = this.Fields.find(f => f.CodeName === 'Status');
+        return field?.Dirty && field.OldValue !== status ? status : null;
+    }
+
+    /** The type a saved task is being moved off, or null when its type is not changing. */
+    private previousTypeID(): string | null {
+        const field = this.Fields.find(f => f.CodeName === 'TypeID');
+        if (!this.IsSaved || !field?.Dirty || field.OldValue == null) return null;
+        const previous = String(field.OldValue);
+        return UUIDsEqual(previous, this.TypeID) ? null : previous;
+    }
+
+    /** Which of these task types are approval types. */
+    private async approvalTypeIDs(typeIDs: Array<string | null | undefined>): Promise<string[]> {
+        const ids = typeIDs.filter((id): id is string => !!id);
+        if (ids.length === 0) return [];
+        const rows = await this.readRuleRows<{ ID: string; IsApproval: boolean }>(
+            'MJ_BizApps_Tasks: Task Types',
+            `ID IN (${ids.map((id) => GuidLiteral(id, 'TypeID')).join(', ')})`,
+            ['ID', 'IsApproval'],
+        );
+        return rows.filter((t) => t.IsApproval === true).map((t) => t.ID);
+    }
+
+    /** Why this approval task must not move to `newStatus`, or null. */
+    private async closingRefusal(newStatus: ApprovalClosingStatus, user: UserInfo | null, isSystem: boolean): Promise<string | null> {
+        const decided = await this.standingDecisionStatus();
+        // Who is saving only matters when the status does not follow a decision.
+        const standing = decided !== newStatus && user ? await this.closingStanding(newStatus, user, isSystem) : NO_CLOSING_STANDING;
+        const needsOrgCheck =
+            decided !== newStatus &&
+            !!this.OrganizationID &&
+            !isSystem &&
+            !this.approvalWithdrawalAuthorized &&
+            !!user;
+        const actorOrgs = needsOrgCheck && user ? await this.approvalActor(user).OrganizationIDs() : undefined;
+        return ApprovalStatusChangeRefusal({
+            NewStatus: newStatus,
+            DecidedStatus: decided,
+            WithdrawalSanctioned: this.approvalWithdrawalAuthorized,
+            ActorIsSystem: isSystem,
+            HasActor: !!user,
+            TaskOrganizationID: this.OrganizationID ?? null,
+            ActorOrganizationIDs: actorOrgs,
+            ...standing,
+        });
+    }
+
+    /** What the user holds that lets them close this approval, reading only what `newStatus` turns on. */
+    private async closingStanding(newStatus: ApprovalClosingStatus, user: UserInfo, isSystem: boolean): Promise<ClosingStanding> {
+        if (newStatus === 'Completed') return { ...NO_CLOSING_STANDING, ActorMayDecide: await this.actorMayDecide(user) };
+        // A withdrawal somebody vouched for is accepted whoever saves it.
+        if (this.approvalWithdrawalAuthorized || isSystem) return NO_CLOSING_STANDING;
+        return this.withdrawalStanding(user);
+    }
+
+    /**
+     * The status the decision standing on this task leads to: the one being saved with the task
+     * (`RecordDecision` saves both as one unit, and the decision's own save checks who decided), else
+     * the latest one recorded. Null when there is none, or its outcome is not one that closes a task.
+     */
+    private async standingDecisionStatus(): Promise<ApprovalClosingStatus | null> {
+        const pending = (this.Decisions?.Items ?? []).filter((d) => !d.IsSaved);
+        const pendingOutcomeID =
+            pending.length > 0
+                ? pending[pending.length - 1].OutcomeID
+                : this.planTravellingDecisionOutcomeID;
+        const outcomeID = pendingOutcomeID ?? (this.IsSaved ? await this.latestRecordedOutcomeID() : null);
+        if (!outcomeID) return null;
+        const outcomes = await this.readRuleRows<{ Code: string | null }>(
+            'MJ_BizApps_Tasks: Task Decision Outcomes',
+            `ID = ${GuidLiteral(outcomeID, 'OutcomeID')}`,
+            ['ID', 'Code'],
+        );
+        const code = outcomes[0]?.Code ?? null;
+        return IsTaskDecisionOutcomeCode(code) ? TaskDecisionOutcomes[code].Status : null;
+    }
+
+    /** The outcome of the latest decision recorded on this task, or null when it has none. */
+    private async latestRecordedOutcomeID(): Promise<string | null> {
+        const rows = await this.readRuleRows<{ OutcomeID: string | null }>(
+            'MJ_BizApps_Tasks: Task Decisions',
+            `TaskID = ${GuidLiteral(this.ID, 'TaskID')}`,
+            ['ID', 'OutcomeID'],
+            { OrderBy: 'DecidedAt DESC, __mj_CreatedAt DESC', MaxRows: TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow },
+        );
+        return rows[0]?.OutcomeID ?? null;
+    }
+
+    /**
+     * Whether the user could record a decision on this task themselves: the decision rule, asked
+     * with the self-approval guard on whatever the `PreventSelfApproval` setting says, so a
+     * completion always comes from an active assignee who did not ask for the approval. A task
+     * that is being created has no assignee yet.
+     */
+    private async actorMayDecide(user: UserInfo): Promise<boolean> {
+        if (!this.IsSaved) return false;
+        const provider = this.ruleMetadataProvider;
+        const actor = this.approvalActor(user);
+        const creatorIsActor = await actor.IsPerson(this.CreatedByPersonID);
+        const actorOrganizationIDs = this.OrganizationID ? await actor.OrganizationIDs() : undefined;
+        const refusal = TaskDecisionRefusal({
+            PreventSelfApproval: true,
+            IsApprovalTask: true,
+            TaskOrganizationID: this.OrganizationID ?? null,
+            ActorOrganizationIDs: actorOrganizationIDs,
+            DeciderUserID: user.ID,
+            DeciderPersonIDs: await actor.PersonIDs(),
+            DecidedByPersonID: null,
+            TaskAssignmentID: null,
+            TaskCreatedByPersonID: this.CreatedByPersonID ?? null,
+            Assignments: await this.assignmentRows(),
+            IsPeopleEntityID: (entityID: string) => IsPeopleEntity(provider, entityID),
+            UsersEntityID: provider.EntityByName('MJ: Users')?.ID ?? null,
+            RolesEntityID: provider.EntityByName('MJ: Roles')?.ID ?? null,
+            DeciderRoleIDs: await actor.RoleIDs(),
+            // Only read when it matters: the user asked for this approval themselves.
+            DeciderIsExempt: creatorIsActor ? await actor.HoldsSelfApprovalExemptRole() : false,
+        });
+        return refusal === null;
+    }
+
+    /** What lets the user withdraw this approval, each read only until one of them does. */
+    private async withdrawalStanding(user: UserInfo): Promise<ClosingStanding> {
+        const actor = this.approvalActor(user);
+        // A task created already cancelled is its creator's own.
+        const isCreator = !this.IsSaved || (await actor.IsPerson(this.CreatedByPersonID));
+        const holdsAssignment = !isCreator && (await this.holdsActiveAssignment(actor));
+        const mayReassign = !isCreator && !holdsAssignment && (await actor.MayReassignApprovals());
+        return { ...NO_CLOSING_STANDING, ActorIsTaskCreator: isCreator, ActorHoldsActiveAssignment: holdsAssignment, ActorMayReassign: mayReassign };
+    }
+
+    /** Whether one of this task's Pending or InProgress assignments is the user's. */
+    private async holdsActiveAssignment(actor: ApprovalActor): Promise<boolean> {
+        const active = (await this.assignmentRows()).filter((a) => ACTIVE_ASSIGNMENT_STATUSES.includes(a.Status));
+        for (const assignment of active) {
+            if (await actor.IsAssignee(assignment.AssigneeEntityID, assignment.AssigneeRecordID)) return true;
+        }
+        return false;
+    }
+
+    /** This task's assignments, in every status. */
+    private assignmentRows(): Promise<DecisionAssignmentFact[]> {
+        return this.readRuleRows<DecisionAssignmentFact>(
+            'MJ_BizApps_Tasks: Task Assignments',
+            `TaskID = ${GuidLiteral(this.ID, 'TaskID')}`,
+            ['ID', 'AssigneeEntityID', 'AssigneeRecordID', 'Status'],
+        );
+    }
+
+    private approvalActor(user: UserInfo): ApprovalActor {
+        return new ApprovalActor(user, this.ruleMetadataProvider, this.RunViewProviderToUse);
+    }
+
+    /** The provider this task was created on when it carries metadata, else the process default. */
+    private get ruleMetadataProvider(): IMetadataProvider {
+        const candidate = this.ProviderToUse as Partial<IMetadataProvider> | undefined;
+        return typeof candidate?.EntityByName === 'function' ? (candidate as IMetadataProvider) : Metadata.Provider;
+    }
+
+    /** A fresh read for a rule, as the user saving. Throws when it fails, so the rule fails closed. */
+    private async readRuleRows<T>(
+        entityName: string,
+        filter: string,
+        fields: string[],
+        options: { OrderBy?: string; MaxRows?: number } = {},
+    ): Promise<T[]> {
+        const res = await new RunView(this.RunViewProviderToUse).RunView<T>(
+            { EntityName: entityName, ExtraFilter: filter, Fields: fields, ResultType: 'simple', BypassCache: true, ...options },
+            this.ContextCurrentUser,
+        );
+        if (!res?.Success) throw new Error(res?.ErrorMessage ?? `the ${entityName} lookup returned no result`);
+        return res.Results ?? [];
+    }
+
+    /**
      * On create, records the signed-in user's Person as the creator when the caller left it unset.
-     * A caller-supplied creator is kept: server code legitimately creates tasks on someone's behalf
-     * (accounting names the batch's builder). A user with no Person (a service account) leaves it unset.
+     * A caller-supplied creator is kept here and checked in {@link ValidateAsync}: it must be the
+     * caller, unless server code vouched for it or the system user is saving. A user with no Person
+     * (a service account) leaves it unset.
      */
     private async stampCreatorPreSave(): Promise<void> {
         const user = this.ContextCurrentUser;
-        if (this.IsSaved || this.CreatedByPersonID || !user) return;
+        // Server code that vouched for the creator decided it, an empty one included.
+        if (this.IsSaved || this.CreatedByPersonID || !user || this.creatorOnBehalfAuthorized) return;
         try {
             const metadataProvider = MetadataProviderOf(this.ProviderToUse);
             // The People read runs as the system user: a role confined to its own tasks (Tasks Organization
             // Manager, Tasks Assignee) holds no read on People, and the filter names only the caller's own People.
             const system = await WellKnownUserSource.Instance.GetSystemUser(metadataProvider);
             const personID = await PrimaryPersonIDForUser(metadataProvider, this.RunViewProviderToUse, user, system ?? undefined);
-            if (personID) this.CreatedByPersonID = personID;
+            if (personID) {
+                this.CreatedByPersonID = personID;
+                this.stampedCreatorPersonID = personID;
+            }
         } catch (e: unknown) {
             const msg = e instanceof Error ? e.message : String(e);
             LogError(`TaskEntityServer: could not record the creator of task "${this.Name}": ${msg}`);
@@ -381,7 +787,7 @@ export class TaskEntityServer extends TaskEntity {
                     EntityName: 'MJ_BizApps_Tasks: Tasks',
                     ExtraFilter: `ID = '${this.ParentID}'`,
                     Fields: ['OrganizationID'],
-                    MaxRows: 1,
+                    MaxRows: TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow,
                     ResultType: 'simple',
                 },
                 this.ContextCurrentUser,
@@ -390,7 +796,7 @@ export class TaskEntityServer extends TaskEntity {
             if (parentOrgID) {
                 this.OrganizationID = parentOrgID;
             }
-        } catch (e: unknown) {
+        } catch (e) {
             const msg = e instanceof Error ? e.message : String(e);
             LogError(`TaskEntityServer: could not inherit OrganizationID from parent ${this.ParentID}: ${msg}`);
         }
@@ -775,13 +1181,14 @@ export class TaskEntityServer extends TaskEntity {
      * check above still routes deployments using a REJECTED stage correctly.
      */
     protected async taskHasRejectedDecision(): Promise<boolean> {
+        const singleRowMax = TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow;
         const rv = new RunView(this.RunViewProviderToUse);
         const outcomeResult = await rv.RunView<{ ID: string }>({
             EntityName: 'MJ_BizApps_Tasks: Task Decision Outcomes',
             ExtraFilter: `Code = 'Rejected'`,
             Fields: ['ID'],
             ResultType: 'simple',
-            MaxRows: 1,
+            MaxRows: singleRowMax,
         }, this.ContextCurrentUser);
         if (!outcomeResult?.Success) {
             LogError(`TaskEntityServer: could not resolve the Rejected outcome for task ${this.ID}: ${outcomeResult?.ErrorMessage ?? 'unknown error'}`);
@@ -795,7 +1202,7 @@ export class TaskEntityServer extends TaskEntity {
             ExtraFilter: `TaskID = ${GuidLiteral(this.ID, 'TaskID')} AND OutcomeID = ${GuidLiteral(rejectedOutcomeID, 'OutcomeID')}`,
             Fields: ['ID'],
             ResultType: 'simple',
-            MaxRows: 1,
+            MaxRows: singleRowMax,
         }, this.ContextCurrentUser);
         if (!result?.Success) {
             LogError(`TaskEntityServer: could not load decisions for task ${this.ID}: ${result?.ErrorMessage ?? 'unknown error'}`);
@@ -894,7 +1301,7 @@ export class TaskEntityServer extends TaskEntity {
             EntityName: 'MJ_BizApps_Tasks: Task Type Status',
             ExtraFilter: `TaskTypeID=${typeLiteral} AND IsDefault=1 AND IsActive=1`,
             ResultType: 'entity_object',
-            MaxRows: 1,
+            MaxRows: TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow,
         }, this.ContextCurrentUser);
         return result?.Results?.[0] ?? null;
     }
@@ -937,14 +1344,14 @@ export class TaskEntityServer extends TaskEntity {
             // changed, which prevents the save it raises from looping back here.
             // Runs after commit on this Task's provider, like the action hooks.
             const provider = this.saveProvider;
-            this.runAfterCommit('Task parent-progress rollup', this.capturePostCommitToken(), () =>
-                new TaskService()
-                    .rollupParentProgress(parentID, this.ContextCurrentUser, provider)
-                    .catch((err: unknown) => {
-                        const msg = err instanceof Error ? err.message : String(err);
-                        LogError(`TaskEntityServer: parent-progress rollup failed for parent ${parentID}: ${msg}`);
-                    })
-            );
+            this.runAfterCommit('Task parent-progress rollup', this.capturePostCommitToken(), async () => {
+                try {
+                    await new TaskService().rollupParentProgress(parentID, this.ContextCurrentUser, provider);
+                } catch (err) {
+                    const msg = err instanceof Error ? err.message : String(err);
+                    LogError(`TaskEntityServer: parent-progress rollup failed for parent ${parentID}: ${msg}`);
+                }
+            });
         });
     }
 

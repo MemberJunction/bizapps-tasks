@@ -2,6 +2,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const PEOPLE_ID = 'A0000000-0000-0000-0000-000000000001';
 const USERS_ID = 'A0000000-0000-0000-0000-000000000002';
+const ROLES_ID = 'A0000000-0000-0000-0000-000000000003';
+const QUEUE_ROLE = 'A1000000-0000-0000-0000-000000000001';
 const APP_ID = 'A0000000-0000-0000-0000-0000000000AA';
 const TASK_ID = 'D0000000-0000-0000-0000-000000000001';
 const OTHER_TASK_ID = 'D0000000-0000-0000-0000-000000000002';
@@ -22,27 +24,42 @@ const db = {
     settings: new Map<string, string>(),
     isApproval: true,
     people: [{ ID: MY_PERSON }],
-    userRoles: [] as Array<{ ID: string; Role: string }>,
+    userRoles: [] as Array<{ ID: string; Role: string; RoleID?: string }>,
     roles: ['Finance Admin', 'Integration'],
     failTaskLookup: false,
     /** Whether the caller's update grant on Task Assignments is unfiltered (organization-wide). */
     exempt: true,
-    /** Each task's organization, keyed by task ID. */
-    taskOrgs: { [TASK_ID]: MY_ORG, [OTHER_TASK_ID]: MY_ORG } as Record<string, string | null>,
+    /**
+     * The tasks that exist, keyed by ID, with each one's organization. None by default, so the approval
+     * rules' cross-organization check stays out of the tests that are not about it.
+     */
+    taskOrgs: { [TASK_ID]: null, [OTHER_TASK_ID]: null } as Record<string, string | null>,
     /** The organizations the caller's person belongs to. */
     myOrgs: [MY_ORG] as string[],
+    /** Who asked for the approval: someone else unless a test says the signed-in user did. */
+    taskCreator: CEO_PERSON as string | null,
+    taskStatus: 'Open',
+    /** False when the signed-in user may not read the task (row-level security hides it). */
+    taskReadable: true,
+    systemUser: false,
 };
 const filtersSeen: string[] = [];
 /** The user each view ran as, keyed `entity: user ID`. */
 const readsAs: string[] = [];
 
-function viewResult(entityName: string, filter: string): { Success: boolean; Results: unknown[]; ErrorMessage?: string } {
+function viewResult(entityName: string, filter: string, userID?: string): { Success: boolean; Results: unknown[]; ErrorMessage?: string } {
     filtersSeen.push(`${entityName}: ${filter}`);
     switch (entityName) {
         case 'MJ_BizApps_Tasks: Tasks':
-            return db.failTaskLookup
-                ? { Success: false, Results: [], ErrorMessage: 'database unavailable' }
-                : { Success: true, Results: Object.keys(db.taskOrgs).filter((id) => filter.includes(id)).map((ID) => ({ ID, TypeID: TYPE_ID, OrganizationID: db.taskOrgs[ID] })) };
+            if (db.failTaskLookup) return { Success: false, Results: [], ErrorMessage: 'database unavailable' };
+            // Row-level security hides an unreadable task from the caller, never from the system user.
+            if (!db.taskReadable && userID !== SYSTEM_USER_ID) return { Success: true, Results: [] };
+            return {
+                Success: true,
+                Results: Object.keys(db.taskOrgs)
+                    .filter((id) => filter.includes(id))
+                    .map((ID) => ({ ID, TypeID: TYPE_ID, CreatedByPersonID: db.taskCreator, Status: db.taskStatus, OrganizationID: db.taskOrgs[ID] })),
+            };
         case 'MJ_BizApps_Common: Relationships': return { Success: true, Results: db.myOrgs.map((ToOrganizationID) => ({ ToOrganizationID })) };
         case 'MJ_BizApps_Tasks: Task Types': return { Success: true, Results: [{ IsApproval: db.isApproval }] };
         case 'MJ_BizApps_Common: People': return { Success: true, Results: db.people };
@@ -53,7 +70,7 @@ function viewResult(entityName: string, filter: string): { Success: boolean; Res
 }
 
 /** A user's roles, filtered as a case-sensitive collation would apply a `Role IN (...)` clause. */
-function userRolesMatching(filter: string): Array<{ ID: string; Role: string }> {
+function userRolesMatching(filter: string): Array<{ ID: string; Role: string; RoleID?: string }> {
     const inList = /Role IN \((.*)\)/.exec(filter)?.[1];
     if (!inList) return db.userRoles;
     const names = inList.split(',').map((n) => n.trim().replace(/^'|'$/g, ''));
@@ -81,7 +98,7 @@ vi.mock('@memberjunction/core-entities', () => ({
     },
 }));
 
-vi.mock('@memberjunction/core', () => {
+vi.mock('@memberjunction/core', async (importOriginal) => {
     class ValidationResult { Success = true; Errors: Array<{ Message: string }> = []; }
     class ValidationErrorInfo { constructor(public Source: string, public Message: string, public Value: unknown) {} }
     class BaseEntityResult { Success = true; Type = ''; Message = ''; EndedAt: Date | null = null; }
@@ -89,15 +106,16 @@ vi.mock('@memberjunction/core', () => {
         Applications: [{ Name: 'Tasks', ID: APP_ID }],
         Roles: [{ ID: MANAGER_ROLE_ID, Name: 'Tasks Organization Manager' }],
         EntityByID: (id: string) => (id === PEOPLE_ID ? { Name: 'MJ_BizApps_Common: People', ParentChain: [] } : id === USERS_ID ? { Name: 'MJ: Users', ParentChain: [] } : null),
-        EntityByName: (name: string) => (name === 'MJ: Users' ? { ID: USERS_ID } : null),
+        EntityByName: (name: string) => (name === 'MJ: Users' ? { ID: USERS_ID } : name === 'MJ: Roles' ? { ID: ROLES_ID } : null),
     };
-    return {
+    return { ...(await importOriginal<typeof import('@memberjunction/core')>()),
         BaseEntity: class {},
         BaseEngine: class {
             public static getInstance() {
                 return {};
             }
         },
+        RegisterForStartup: () => () => {},
         BaseRemotableOperation: class {},
         BaseEntityResult,
         CompositeKey: class { constructor(public KeyValuePairs: unknown[]) {} },
@@ -108,13 +126,18 @@ vi.mock('@memberjunction/core', () => {
         RunView: class {
             async RunView(p: { EntityName: string; ExtraFilter: string }, user?: { ID: string }) {
                 readsAs.push(`${p.EntityName}: ${user?.ID ?? '(none)'}`);
-                return viewResult(p.EntityName, p.ExtraFilter);
+                return viewResult(p.EntityName, p.ExtraFilter, user?.ID);
             }
         },
         UserInfo: class {},
-        WellKnownUserSource: { Instance: { GetSystemUser: async () => ({ ID: SYSTEM_USER_ID, UserRoles: [] }) } },
         ValidationResult,
         ValidationErrorInfo,
+        WellKnownUserSource: {
+            Instance: {
+                GetSystemUser: async () => ({ ID: SYSTEM_USER_ID, UserRoles: [] }),
+                IsSystemUser: () => db.systemUser,
+            },
+        },
     };
 });
 
@@ -126,11 +149,15 @@ vi.mock('@mj-biz-apps/tasks-entities', () => ({
         AssigneeRecordID = OTHER_PERSON;
         IsSaved = false;
         RunViewProviderToUse = {};
-        ContextCurrentUser: { ID: string; UserRoles: Array<{ RoleID: string; Role: string }> } | null = { ID: USER_ID, UserRoles: [] };
+        ContextCurrentUser: { ID: string; UserRoles?: Array<{ RoleID: string; Role?: string }> } | null = { ID: USER_ID, UserRoles: [] };
         EntityInfo = { UserExemptFromRowLevelSecurity: (_user: unknown, type: string) => type === 'Update' && db.exempt };
         old = new Map<string, string>();
         history: Array<{ Success: boolean; Message: string }> = [];
         deleted = false;
+        /** As BaseEntity.Save: validates through the subclass, and writes only a valid record. */
+        async Save() {
+            return (await this.ValidateAsync()).Success;
+        }
         GetFieldByName(name: string) {
             const current = (this as unknown as Record<string, string>)[name];
             const was = this.old.has(name) ? this.old.get(name) : current;
@@ -150,6 +177,7 @@ vi.mock('@mj-biz-apps/tasks-entities', () => ({
 }));
 
 const { TaskAssignmentEntityServer, SELF_ASSIGN_REFUSAL, REASSIGN_REFUSAL, REMOVE_REFUSAL, MOVE_REFUSAL } = await import('../TaskAssignmentEntityServer.js');
+const { ADD_ASSIGNEE_REFUSAL, ADD_ASSIGNEE_NO_USER_REFUSAL } = await import('../ApprovalTaskAuthority.js');
 type Assignment = InstanceType<typeof TaskAssignmentEntityServer> & { old: Map<string, string>; history: Array<{ Message: string }>; deleted: boolean };
 
 /** A new assignment of the approval task to `assignee`. */
@@ -181,8 +209,12 @@ describe('TaskAssignmentEntityServer', () => {
         logError.mockClear();
         db.failTaskLookup = false;
         db.exempt = true;
-        db.taskOrgs = { [TASK_ID]: MY_ORG, [OTHER_TASK_ID]: MY_ORG };
+        db.taskOrgs = { [TASK_ID]: null, [OTHER_TASK_ID]: null };
         db.myOrgs = [MY_ORG];
+        db.taskCreator = CEO_PERSON;
+        db.taskStatus = 'Open';
+        db.taskReadable = true;
+        db.systemUser = false;
         filtersSeen.length = 0;
         readsAs.length = 0;
     });
@@ -191,15 +223,143 @@ describe('TaskAssignmentEntityServer', () => {
         expect(created(OTHER_PERSON).DefaultSkipAsyncValidation).toBe(false);
     });
 
-    it('lets a workflow create an approval assignment for someone else', async () => {
-        const result = await created(CEO_PERSON).ValidateAsync();
-        expect(result.Success).toBe(true);
+    describe('adding an assignee to an approval task (bizapps-tasks#209)', () => {
+        it('refuses a user making themselves an assignee of an approval they did not ask for', async () => {
+            const asPerson = await created(MY_PERSON).ValidateAsync();
+            expect(asPerson.Success).toBe(false);
+            expect(asPerson.Errors[0].Message).toBe(SELF_ASSIGN_REFUSAL);
+
+            const asUser = await created(USER_ID, USERS_ID).ValidateAsync();
+            expect(asUser.Errors[0]?.Message).toBe(SELF_ASSIGN_REFUSAL);
+        });
+
+        it('refuses a user assigning the approval to a role queue they are in', async () => {
+            db.userRoles = [{ ID: 'ur-1', Role: 'Approvers', RoleID: QUEUE_ROLE }];
+            const result = await created(QUEUE_ROLE, ROLES_ID).ValidateAsync();
+            expect(result.Errors[0]?.Message).toBe(SELF_ASSIGN_REFUSAL);
+        });
+
+        it('counts a role the session already carries, even before the database row is read', async () => {
+            const a = created(QUEUE_ROLE, ROLES_ID);
+            a.ContextCurrentUser = { ID: USER_ID, UserRoles: [{ RoleID: QUEUE_ROLE.toLowerCase() }] };
+            expect((await a.ValidateAsync()).Errors[0]?.Message).toBe(SELF_ASSIGN_REFUSAL);
+        });
+
+        it('lets a user assign the approval to a role queue they are not in', async () => {
+            expect((await created(QUEUE_ROLE, ROLES_ID).ValidateAsync()).Success).toBe(true);
+        });
+
+        it('refuses self-assignment even for a holder of an ApprovalReassignRoles role', async () => {
+            db.settings.set('ApprovalReassignRoles', 'Finance Admin');
+            db.userRoles = [{ ID: 'ur-1', Role: 'Finance Admin' }];
+            expect((await created(MY_PERSON).ValidateAsync()).Errors[0]?.Message).toBe(SELF_ASSIGN_REFUSAL);
+        });
+
+        it('lets the requester name who they are asking, whatever ApprovalReassignRoles says', async () => {
+            db.taskCreator = MY_PERSON;
+            db.settings.set('ApprovalReassignRoles', 'Finance Admin');
+            expect((await created(CEO_PERSON).ValidateAsync()).Success).toBe(true);
+            expect(filtersSeen.some((f) => f.startsWith('MJ: User Roles'))).toBe(false);
+        });
+
+        it('lets the requester name themselves: the decision rule refuses them their own request (order review, a CFO-built batch)', async () => {
+            db.taskCreator = MY_PERSON.toLowerCase();
+            expect((await created(MY_PERSON).ValidateAsync()).Success).toBe(true);
+            expect((await created(USER_ID, USERS_ID).ValidateAsync()).Success).toBe(true);
+        });
+
+        it('stops treating the requester specially once the approval is closed', async () => {
+            db.taskCreator = MY_PERSON;
+            db.settings.set('ApprovalReassignRoles', 'Finance Admin');
+            for (const status of ['Completed', 'Cancelled']) {
+                db.taskStatus = status;
+                expect((await created(MY_PERSON).ValidateAsync()).Errors[0]?.Message).toBe(SELF_ASSIGN_REFUSAL);
+                expect((await created(OTHER_PERSON).ValidateAsync()).Errors[0]?.Message).toBe(ADD_ASSIGNEE_REFUSAL);
+            }
+        });
+
+        it('lets anyone add someone else while ApprovalReassignRoles is empty, as for a reassignment', async () => {
+            expect((await created(OTHER_PERSON).ValidateAsync()).Success).toBe(true);
+        });
+
+        it('needs the reassign right to add someone else to an approval the user did not ask for', async () => {
+            db.settings.set('ApprovalReassignRoles', 'Finance Admin');
+            const refused = await created(OTHER_PERSON).ValidateAsync();
+            expect(refused.Success).toBe(false);
+            expect(refused.Errors[0].Message).toBe(ADD_ASSIGNEE_REFUSAL);
+
+            db.userRoles = [{ ID: 'ur-1', Role: 'Finance Admin' }];
+            expect((await created(OTHER_PERSON).ValidateAsync()).Success).toBe(true);
+        });
+
+        it('lets server code that chose the assignee vouch for one save, and only one', async () => {
+            db.settings.set('ApprovalReassignRoles', 'Finance Admin');
+            const a = created(MY_PERSON);
+            a.AuthorizeApprovalAssignment();
+            expect(await a.Save()).toBe(true);
+            expect(filtersSeen).toEqual([]);
+            expect(await a.Save()).toBe(false);
+        });
+
+        it('spends the vouching even when the save it covered throws', async () => {
+            const a = created(MY_PERSON);
+            a.AuthorizeApprovalAssignment();
+            db.taskReadable = true;
+            const base = Object.getPrototypeOf(TaskAssignmentEntityServer.prototype) as { Save: () => Promise<boolean> };
+            const realSave = base.Save;
+            base.Save = async () => { throw new Error('connection lost'); };
+            try {
+                await expect(a.Save()).rejects.toThrow('connection lost');
+            } finally {
+                base.Save = realSave;
+            }
+            expect(await a.Save()).toBe(false);
+        });
+
+        it('accepts the system user without reading anything', async () => {
+            db.systemUser = true;
+            db.settings.set('ApprovalReassignRoles', 'Finance Admin');
+            expect((await created(MY_PERSON).ValidateAsync()).Success).toBe(true);
+            expect(filtersSeen).toEqual([]);
+        });
+
+        it('refuses adding an approval assignment with no signed-in user', async () => {
+            const a = created(OTHER_PERSON);
+            a.ContextCurrentUser = null;
+            const result = await a.ValidateAsync();
+            expect(result.Errors[0]?.Message).toBe(ADD_ASSIGNEE_NO_USER_REFUSAL);
+        });
+
+        it('refuses an assignment on a task the user may not read, rather than passing it as not an approval', async () => {
+            db.taskReadable = false;
+            const result = await created(OTHER_PERSON).ValidateAsync();
+            expect(result.Success).toBe(false);
+            expect(result.Errors[0].Message).toMatch(/was not saved.*its task was not found, or you may not read it/);
+        });
+
+        it('fails closed when the task cannot be looked up', async () => {
+            db.failTaskLookup = true;
+            const result = await created(OTHER_PERSON).ValidateAsync();
+            expect(result.Success).toBe(false);
+            expect(result.Errors[0].Message).toMatch(/could not be checked \(database unavailable\)/);
+        });
+
+        it('leaves an ordinary task alone: anyone may be added, the user included', async () => {
+            db.isApproval = false;
+            db.settings.set('ApprovalReassignRoles', 'Finance Admin');
+            expect((await created(MY_PERSON).ValidateAsync()).Success).toBe(true);
+            expect((await created(OTHER_PERSON).ValidateAsync()).Success).toBe(true);
+            expect(filtersSeen.some((f) => f.startsWith('MJ_BizApps_Common: People'))).toBe(false);
+        });
     });
 
-    it('leaves create unchecked, so a workflow may assign the acting user (order review)', async () => {
-        expect((await created(MY_PERSON).ValidateAsync()).Success).toBe(true);
-        expect((await created(USER_ID, USERS_ID).ValidateAsync()).Success).toBe(true);
-        expect(filtersSeen).toEqual([]);
+    it('refuses reassigning an approval to a role queue the user is in', async () => {
+        db.userRoles = [{ ID: 'ur-1', Role: 'Approvers', RoleID: QUEUE_ROLE }];
+        const a = saved();
+        a.old.set('AssigneeEntityID', PEOPLE_ID);
+        a.AssigneeEntityID = ROLES_ID;
+        a.AssigneeRecordID = QUEUE_ROLE;
+        expect((await a.ValidateAsync()).Errors[0]?.Message).toBe(SELF_ASSIGN_REFUSAL);
     });
 
     it('switches the role rule off while ApprovalReassignRoles is absent, empty or blank', async () => {
@@ -256,6 +416,15 @@ describe('TaskAssignmentEntityServer', () => {
         expect(readsAs.filter((r) => r.startsWith('MJ_BizApps_Tasks: Tasks')).every((r) => r.endsWith(SYSTEM_USER_ID))).toBe(true);
     });
 
+    it('applies the approval rules to a reassignment or delete on a task row-level security hides from the caller', async () => {
+        db.settings.set('ApprovalReassignRoles', 'Finance Admin');
+        db.taskReadable = false;
+        expect((await saved(OTHER_PERSON).ValidateAsync()).Errors[0]?.Message).toBe(REASSIGN_REFUSAL);
+        const a = saved();
+        expect(await a.Delete()).toBe(false);
+        expect(a.history[0].Message).toBe(REMOVE_REFUSAL);
+    });
+
     describe('moving an assignment onto another task', () => {
         /** A saved assignment on TASK_ID, moved to OTHER_TASK_ID, saved by a caller holding `roles`. */
         function moved(roles: string[] = []): Assignment {
@@ -269,6 +438,7 @@ describe('TaskAssignmentEntityServer', () => {
         beforeEach(() => {
             db.isApproval = false;
             db.exempt = false;
+            db.taskOrgs = { [TASK_ID]: MY_ORG, [OTHER_TASK_ID]: MY_ORG };
         });
 
         it('refuses a caller whose update grant is row-filtered to their own assignment (Tasks Assignee)', async () => {

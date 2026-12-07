@@ -5,7 +5,7 @@ import { expandOccurrences, isValidTimeZone } from '@mj-biz-apps/tasks-core';
 import { MEETING_TOKENS_CSS } from './tokens';
 import { formatDay, formatTime, fromLocalInputValue, toLocalInputValue, viewerTimeZone, zoneAbbreviation } from './format';
 import { WEEKDAYS, buildRecurrenceRule, describeRecurrenceRule, emptySeriesRule, parseRecurrenceRuleDraft } from './series-rule';
-import type { MeetingLocationType, MeetingTypeOption, MeetingVisibility, SeriesRuleDraft, VideoProviderOption } from './types';
+import type { MeetingLocationType, MeetingProviderOption, MeetingTypeOption, MeetingVisibility, SeriesRuleDraft } from './types';
 
 export interface SeriesDraft {
     id: string | null;
@@ -18,7 +18,7 @@ export interface SeriesDraft {
     durationMinutes: number;
     locationType: MeetingLocationType;
     location: string;
-    videoProviderId: string | null;
+    meetingProviderId: string | null;
     visibility: MeetingVisibility;
     recurrenceRule: string;
 }
@@ -27,7 +27,7 @@ export function emptySeriesDraft(timeZone: string, organizerPersonId: string | n
     const first = new Date();
     first.setDate(first.getDate() + 7);
     first.setMinutes(0, 0, 0);
-    return { id: null, name: '', description: '', typeId: null, organizerPersonId, timeZone, firstStartsAt: first, durationMinutes: 60, locationType: 'Virtual', location: '', videoProviderId: null, visibility: 'Standard', recurrenceRule: buildRecurrenceRule(emptySeriesRule()) };
+    return { id: null, name: '', description: '', typeId: null, organizerPersonId, timeZone, firstStartsAt: first, durationMinutes: 60, locationType: 'Virtual', location: '', meetingProviderId: null, visibility: 'Standard', recurrenceRule: buildRecurrenceRule(emptySeriesRule()) };
 }
 
 /**
@@ -97,9 +97,9 @@ export function emptySeriesDraft(timeZone: string, organizerPersonId: string | n
                 @if (draft.locationType !== 'Virtual') { <label class="mjt-grow"><span class="mjt-label">Room or address</span><input class="mjt-input" name="location" [(ngModel)]="draft.location" /></label> }
                 @if (draft.locationType === 'Virtual' || draft.locationType === 'Hybrid') {
                     <label><span class="mjt-label">Video</span>
-                        <select class="mjt-select" name="provider" [(ngModel)]="draft.videoProviderId">
+                        <select class="mjt-select" name="provider" [(ngModel)]="draft.meetingProviderId">
                             <option [ngValue]="null">A link typed on each meeting</option>
-                            @for (provider of VideoProviders; track provider.id) { <option [ngValue]="provider.id">{{ provider.name }}</option> }
+                            @for (provider of MeetingProviders; track provider.id) { <option [ngValue]="provider.id">{{ provider.name }}</option> }
                         </select>
                     </label>
                 }
@@ -140,7 +140,7 @@ export function emptySeriesDraft(timeZone: string, organizerPersonId: string | n
 export class MeetingSeriesEditorComponent implements OnChanges {
     @Input() Value: SeriesDraft = emptySeriesDraft(viewerTimeZone(), null);
     @Input() Types: MeetingTypeOption[] = [];
-    @Input() VideoProviders: VideoProviderOption[] = [];
+    @Input() MeetingProviders: MeetingProviderOption[] = [];
     @Input() Busy = false;
     @Input() ErrorMessage = '';
     @Output() SaveRequested = new EventEmitter<SeriesDraft>();

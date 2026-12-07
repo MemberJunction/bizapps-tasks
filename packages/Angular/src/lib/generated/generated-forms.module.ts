@@ -18,11 +18,13 @@ import { LinkDirectivesModule } from '@memberjunction/ng-link-directives';
 import { mjBizAppsTasksMeetingAgendaItemFormComponent } from "./Entities/mjBizAppsTasksMeetingAgendaItem/mjbizappstasksmeetingagendaitem.form.component";
 import { mjBizAppsTasksMeetingAgendaItemTypeFormComponent } from "./Entities/mjBizAppsTasksMeetingAgendaItemType/mjbizappstasksmeetingagendaitemtype.form.component";
 import { mjBizAppsTasksMeetingAttendeeFormComponent } from "./Entities/mjBizAppsTasksMeetingAttendee/mjbizappstasksmeetingattendee.form.component";
+import { mjBizAppsTasksMeetingDecisionFormComponent } from "./Entities/mjBizAppsTasksMeetingDecision/mjbizappstasksmeetingdecision.form.component";
 import { mjBizAppsTasksMeetingFormComponent } from "./Entities/mjBizAppsTasksMeeting/mjbizappstasksmeeting.form.component";
 import { mjBizAppsTasksMeetingLinkFormComponent } from "./Entities/mjBizAppsTasksMeetingLink/mjbizappstasksmeetinglink.form.component";
 import { mjBizAppsTasksMeetingNoteFormComponent } from "./Entities/mjBizAppsTasksMeetingNote/mjbizappstasksmeetingnote.form.component";
 import { mjBizAppsTasksMeetingSeriesAttendeeFormComponent } from "./Entities/mjBizAppsTasksMeetingSeriesAttendee/mjbizappstasksmeetingseriesattendee.form.component";
 import { mjBizAppsTasksMeetingSeriesFormComponent } from "./Entities/mjBizAppsTasksMeetingSeries/mjbizappstasksmeetingseries.form.component";
+import { mjBizAppsTasksMeetingTranscriptFormComponent } from "./Entities/mjBizAppsTasksMeetingTranscript/mjbizappstasksmeetingtranscript.form.component";
 import { mjBizAppsTasksMeetingTypeFormComponent } from "./Entities/mjBizAppsTasksMeetingType/mjbizappstasksmeetingtype.form.component";
 import { mjBizAppsTasksTaskActivityFormComponent } from "./Entities/mjBizAppsTasksTaskActivity/mjbizappstaskstaskactivity.form.component";
 import { mjBizAppsTasksTaskAgentRunFormComponent } from "./Entities/mjBizAppsTasksTaskAgentRun/mjbizappstaskstaskagentrun.form.component";
@@ -37,6 +39,7 @@ import { mjBizAppsTasksTaskFormComponent } from "./Entities/mjBizAppsTasksTask/m
 import { mjBizAppsTasksTaskLinkFormComponent } from "./Entities/mjBizAppsTasksTaskLink/mjbizappstaskstasklink.form.component";
 import { mjBizAppsTasksTaskNotificationConfigFormComponent } from "./Entities/mjBizAppsTasksTaskNotificationConfig/mjbizappstaskstasknotificationconfig.form.component";
 import { mjBizAppsTasksTaskNotificationLogFormComponent } from "./Entities/mjBizAppsTasksTaskNotificationLog/mjbizappstaskstasknotificationlog.form.component";
+import { mjBizAppsTasksTaskRiskAssessmentFormComponent } from "./Entities/mjBizAppsTasksTaskRiskAssessment/mjbizappstaskstaskriskassessment.form.component";
 import { mjBizAppsTasksTaskRoleFormComponent } from "./Entities/mjBizAppsTasksTaskRole/mjbizappstaskstaskrole.form.component";
 import { mjBizAppsTasksTaskTagFormComponent } from "./Entities/mjBizAppsTasksTaskTag/mjbizappstaskstasktag.form.component";
 import { mjBizAppsTasksTaskTagLinkFormComponent } from "./Entities/mjBizAppsTasksTaskTagLink/mjbizappstaskstasktaglink.form.component";
@@ -54,7 +57,6 @@ import { mjBizAppsTasksTimesheetApprovalFormComponent } from "./Entities/mjBizAp
 import { mjBizAppsTasksTimesheetFormComponent } from "./Entities/mjBizAppsTasksTimesheet/mjbizappstaskstimesheet.form.component";
 import { mjBizAppsTasksTimesheetLinkFormComponent } from "./Entities/mjBizAppsTasksTimesheetLink/mjbizappstaskstimesheetlink.form.component";
 import { mjBizAppsTasksTimesheetScheduleFormComponent } from "./Entities/mjBizAppsTasksTimesheetSchedule/mjbizappstaskstimesheetschedule.form.component";
-import { mjBizAppsTasksVideoProviderFormComponent } from "./Entities/mjBizAppsTasksVideoProvider/mjbizappstasksvideoprovider.form.component";
 import { mjBizAppsTasksWorkReportFormComponent } from "./Entities/mjBizAppsTasksWorkReport/mjbizappstasksworkreport.form.component";
 import { mjBizAppsTasksWorkReportItemFormComponent } from "./Entities/mjBizAppsTasksWorkReportItem/mjbizappstasksworkreportitem.form.component";
    
@@ -94,6 +96,7 @@ imports: [
     LinkDirectivesModule
 ],
 exports: [
+    mjBizAppsTasksWorkReportFormComponent
 ]
 })
 export class GeneratedForms_SubModule_1 { }
@@ -120,6 +123,7 @@ export class GeneratedForms_SubModule_2 { }
 
 @NgModule({
 declarations: [
+    mjBizAppsTasksMeetingDecisionFormComponent,
     mjBizAppsTasksTaskCategoryFormComponent,
     mjBizAppsTasksTaskLinkFormComponent
 ],
@@ -151,6 +155,7 @@ imports: [
     LinkDirectivesModule
 ],
 exports: [
+    mjBizAppsTasksWorkReportItemFormComponent
 ]
 })
 export class GeneratedForms_SubModule_4 { }
@@ -439,8 +444,8 @@ export class GeneratedForms_SubModule_26 { }
 @NgModule({
 declarations: [
     mjBizAppsTasksMeetingAgendaItemFormComponent,
-    mjBizAppsTasksTaskTemplateItemFormComponent,
-    mjBizAppsTasksVideoProviderFormComponent
+    mjBizAppsTasksTaskRiskAssessmentFormComponent,
+    mjBizAppsTasksTaskTemplateItemFormComponent
 ],
 imports: [
     CommonModule,
@@ -450,6 +455,7 @@ imports: [
     LinkDirectivesModule
 ],
 exports: [
+    mjBizAppsTasksTaskRiskAssessmentFormComponent
 ]
 })
 export class GeneratedForms_SubModule_28 { }
@@ -494,6 +500,24 @@ export class GeneratedForms_SubModule_30 { }
 
 @NgModule({
 declarations: [
+    mjBizAppsTasksMeetingTranscriptFormComponent
+],
+imports: [
+    CommonModule,
+    FormsModule,
+    BaseFormsModule,
+    EntityViewerModule,
+    LinkDirectivesModule
+],
+exports: [
+]
+})
+export class GeneratedForms_SubModule_31 { }
+    
+
+
+@NgModule({
+declarations: [
 ],
 imports: [
     GeneratedForms_SubModule_0,
@@ -518,10 +542,18 @@ imports: [
     GeneratedForms_SubModule_26,
     GeneratedForms_SubModule_28,
     GeneratedForms_SubModule_29,
-    GeneratedForms_SubModule_30
+    GeneratedForms_SubModule_30,
+    GeneratedForms_SubModule_31
+],
+exports: [
+    GeneratedForms_SubModule_1,
+    GeneratedForms_SubModule_4,
+    GeneratedForms_SubModule_28
 ]
 })
 export class GeneratedFormsModule { }
+
+export { mjBizAppsTasksTaskRiskAssessmentFormComponent };
     
 // Note: LoadXXXGeneratedForms() functions have been removed. Tree-shaking prevention
 // is now handled by the pre-built class registration manifest system.

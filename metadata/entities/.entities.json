@@ -10,6 +10,15 @@
     },
     "fields": {
       "SubtypeSelector": "{\"Path\": \"TypeID.ExtensionEntity\", \"AutoEnsureOnSave\": true, \"OnSubtypeChange\": \"Replace\", \"FoldIntoForm\": true}",
+      "Configuration": {
+        "Comments": {
+          "Enabled": true,
+          "AllowedCommentTypes": [
+            "COMMENT",
+            "FIELD_SUGGESTION"
+          ]
+        }
+      },
       "AllowUserSearchAPI": true,
       "AutoUpdateAllowUserSearchAPI": false
     },
@@ -40,6 +49,134 @@
           "sync": {
             "lastModified": "2026-09-17T23:07:39.088Z",
             "checksum": "882b1c4b195c7cc964188965e4b057dc2624ed5517b4ddd7b2e2fb41bd664a8c"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=HealthStatus&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Qualitative health status for measurable or tracked tasks: OnTrack, AtRisk, OffTrack, Completed, or Paused.",
+            "AutoUpdateDescription": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=ConfidenceScore&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Owner confidence score (0-100) that this task will achieve its target or deliverable on time.",
+            "AutoUpdateDescription": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=BaselineValue&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Starting baseline value for a measurable task or quantitative deliverable.",
+            "AutoUpdateDescription": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=TargetValue&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Target goal value for a measurable task or quantitative deliverable.",
+            "AutoUpdateDescription": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=CurrentValue&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Latest actual measured value for a measurable task or deliverable, updated automatically by TaskCheckIn records.",
+            "AutoUpdateDescription": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=UnitOfMeasure&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Unit of measure for BaselineValue, TargetValue, and CurrentValue on measurable tasks (e.g., %, USD, Hours, Days, Items, NPS).",
+            "AutoUpdateDescription": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=MetricDirection&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Direction of improvement for quantitative task metrics: Increase, Decrease, or Maintain.",
+            "AutoUpdateDescription": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=RollupWeight&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Relative weight (default 1.00) when rolling up child task progress, health, and confidence into a parent task.",
+            "AutoUpdateDescription": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=PlanningPeriod&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Tracking period or cycle identifier for scheduled or measurable tasks (e.g., 2026-Q4, FY2027, H1-2026).",
+            "AutoUpdateDescription": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=CheckInCadence&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Expected progress check-in frequency for this task: Daily, Weekly, BiWeekly, Monthly, Quarterly, or None.",
+            "AutoUpdateDescription": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=LastCheckInAt&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Timestamp when the most recent Task Check In progress update was recorded for this task.",
+            "AutoUpdateDescription": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=NextCheckInDueAt&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Timestamp when the next progress check-in is due based on CheckInCadence; used for scheduled check-in reminders.",
+            "AutoUpdateDescription": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=ForecastCompletionDate&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "AI-forecasted completion date synced from the latest Task Risk Assessment for project health rollups and Chief of Staff briefings.",
+            "AutoUpdateDescription": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=Visibility&EntityID=@parent:ID"
+          },
+          "fields": {
+            "DefaultValue": "Team",
+            "ValueListType": "List",
+            "Description": "Controls who may read this task and its child records (assignments, dependencies, check-ins, comments, links, activities, time entries, risk assessments). Team (default) is visible to the creator, assignees, root-task owner, and everyone up their reporting chains; Private restricts visibility to the creator and assignees; Organization makes the task visible to everyone in the task's organization.",
+            "AutoUpdateDescription": false
           }
         }
       ]
@@ -172,6 +309,15 @@
           "sync": {
             "lastModified": "2026-09-17T23:07:39.058Z",
             "checksum": "882b1c4b195c7cc964188965e4b057dc2624ed5517b4ddd7b2e2fb41bd664a8c"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=ExtensionEntity&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Optional MemberJunction Entity name (e.g. MJ_BizApps_Tasks_GitHub: Git Hub Issue Tasks, MJ_BizApps_Planning: Priority Tasks) of the disjoint IS-A child of MJ_BizApps_Tasks: Tasks provisioned for tasks of this type. Read declaratively by Task SubtypeSelector (TypeID.ExtensionEntity).",
+            "AutoUpdateDescription": false
           }
         }
       ]
@@ -383,6 +529,94 @@
     "fields": {
       "AllowUserSearchAPI": false,
       "AutoUpdateAllowUserSearchAPI": false
+    },
+    "relatedEntities": {
+      "MJ: Entity Fields": [
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=ArtifactID&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Optional foreign key to an MJ: Artifacts (MJ Doc) record backing this work report. Enables Category A MJ Doc authoring and versioning while preserving legacy Body for backward compatibility.",
+            "AutoUpdateDescription": false
+          }
+        }
+      ]
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Notes"
+    },
+    "fields": {
+      "AllowUserSearchAPI": true,
+      "AutoUpdateAllowUserSearchAPI": false
+    },
+    "relatedEntities": {
+      "MJ: Entity Fields": [
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=Title&EntityID=@parent:ID"
+          },
+          "fields": {
+            "IncludeInUserSearchAPI": true,
+            "UserSearchPredicateAPI": "Contains",
+            "AutoUpdateIncludeInUserSearchAPI": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=Body&EntityID=@parent:ID"
+          },
+          "fields": {
+            "IncludeInUserSearchAPI": true,
+            "UserSearchPredicateAPI": "Contains",
+            "AutoUpdateIncludeInUserSearchAPI": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=ArtifactID&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Optional foreign key to an MJ: Artifacts (MJ Doc) record storing published canonical meeting minutes. Enables Category B hybrid authoring while preserving live MeetingNote.Body scratchpad and ProposedTasks JSON.",
+            "AutoUpdateDescription": false
+          }
+        }
+      ]
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Decisions"
+    },
+    "fields": {
+      "AllowUserSearchAPI": true,
+      "AutoUpdateAllowUserSearchAPI": false
+    },
+    "relatedEntities": {
+      "MJ: Entity Fields": [
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=Title&EntityID=@parent:ID"
+          },
+          "fields": {
+            "IncludeInUserSearchAPI": true,
+            "UserSearchPredicateAPI": "Contains",
+            "AutoUpdateIncludeInUserSearchAPI": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=DecisionText&EntityID=@parent:ID"
+          },
+          "fields": {
+            "IncludeInUserSearchAPI": true,
+            "UserSearchPredicateAPI": "Contains",
+            "AutoUpdateIncludeInUserSearchAPI": false
+          }
+        }
+      ]
     }
   },
   {
@@ -392,6 +626,63 @@
     "fields": {
       "AllowUserSearchAPI": false,
       "AutoUpdateAllowUserSearchAPI": false
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Check Ins"
+    },
+    "fields": {
+      "Description": "Structured periodic progress check-ins for tasks and measurable deliverables, authored by users or AI agents.",
+      "AutoUpdateDescription": false,
+      "AllowUserSearchAPI": false,
+      "AutoUpdateAllowUserSearchAPI": false
+    },
+    "relatedEntities": {
+      "MJ: Entity Fields": [
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=TaskID&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "The measurable task or deliverable this check-in updates.",
+            "AutoUpdateDescription": false
+          }
+        }
+      ]
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Risk Assessments"
+    },
+    "fields": {
+      "Description": "AI-generated project risk assessments and completion date forecasts linked to a root project Task, syncing latest health, confidence, and forecast completion date onto the Task.",
+      "AutoUpdateDescription": false,
+      "AllowUserSearchAPI": false,
+      "AutoUpdateAllowUserSearchAPI": false
+    },
+    "relatedEntities": {
+      "MJ: Entity Fields": [
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=TaskID&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "The project root task (or tracked task) evaluated by this risk assessment.",
+            "AutoUpdateDescription": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=Risks&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "JSON array of structured risk items ({ kind, severity, evidenceLinks, suggestedMitigation }).",
+            "AutoUpdateDescription": false
+          }
+        }
+      ]
     }
   }
 ]

@@ -1,7 +1,13 @@
 import { RunView, type IMetadataProvider, type UserInfo } from '@memberjunction/core';
+import { EscapeSQLString } from '@memberjunction/global';
+import { TasksLimitsResolver } from '../config/TasksLimits.js';
+import {
+    CORE_TRANSCRIPT_ENTITY,
+    CORE_TRANSCRIPT_SEGMENT_ENTITY,
+    MEETING_TRANSCRIPT_ENTITY,
+} from './entity-names.js';
 
 export const AI_PROMPTS_ENTITY = 'MJ: AI Prompts';
-export const FILES_ENTITY = 'MJ: Files';
 
 export interface ExecutedMeetingPromptResult<T = unknown> {
     parsed: T;
@@ -15,23 +21,11 @@ export type MeetingAIPromptExecutor = (
     contextUser: UserInfo,
 ) => Promise<ExecutedMeetingPromptResult | null>;
 
-export type MeetingTranscriptFileReader = (
-    provider: IMetadataProvider,
-    transcriptFileId: string,
-    contextUser: UserInfo,
-) => Promise<string | null>;
-
 let registeredPromptExecutor: MeetingAIPromptExecutor | null = null;
-let registeredTranscriptFileReader: MeetingTranscriptFileReader | null = null;
 
 /** Registers a server-side AI prompt executor (used when running directly on the server without GraphQLDataProvider). */
 export function registerMeetingAIPromptExecutor(executor: MeetingAIPromptExecutor | null): void {
     registeredPromptExecutor = executor;
-}
-
-/** Registers a server-side transcript file reader for `Meeting.TranscriptFileID` (`MJ: Files`). */
-export function registerMeetingTranscriptFileReader(reader: MeetingTranscriptFileReader | null): void {
-    registeredTranscriptFileReader = reader;
 }
 
 /**
@@ -52,7 +46,7 @@ export async function resolveMeetingPromptId(
                 ExtraFilter: `Name = '${promptName.replace(/'/g, "''")}' AND Status = 'Active'`,
                 Fields: ['ID'],
                 ResultType: 'simple',
-                MaxRows: 1,
+                MaxRows: TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow,
             },
             contextUser,
         );
@@ -74,16 +68,6 @@ const RUN_AI_PROMPT_MUTATION = `
             parsedResult
             promptRunId
             error
-        }
-    }
-`;
-
-const GET_FILE_CONTENTS_QUERY = `
-    query GetFileContents($fileId: String!) {
-        GetFileContents(fileId: $fileId) {
-            Success
-            Base64
-            ErrorMessage
         }
     }
 `;
@@ -170,46 +154,88 @@ export async function executeMeetingAIPrompt<T = unknown>(
     throw new Error('No AI prompt runtime is available on the current provider.');
 }
 
-function decodeBase64Utf8(base64: string): string {
-    const binary = globalThis.atob(base64);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) {
-        bytes[i] = binary.charCodeAt(i);
-    }
-    return new TextDecoder('utf-8').decode(bytes);
+export interface PrimaryMeetingTranscriptLookup {
+    TranscriptID: string;
+    Title: string | null;
+    PlainText: string;
 }
 
 /**
- * Reads the UTF-8 text of a meeting's `TranscriptFileID` (`MJ: Files` record):
- * 1. Uses the registered server-side transcript file reader (`FileStorageEngine.GetObject`) when on the server.
- * 2. Uses the `GetFileContents` GraphQL query when `provider` is a `GraphQLDataProvider` on the client.
+ * Loads the primary core `MJ: Transcripts` text linked to a meeting via `MJ_BizApps_Tasks: Meeting Transcripts`.
+ * All reads run strictly under `contextUser` so MJ Core Native DB RLS governs transcript visibility.
  */
-export async function readMeetingTranscriptFile(
+export async function readPrimaryMeetingTranscriptText(
     provider: IMetadataProvider,
-    transcriptFileId: string | null | undefined,
+    meetingId: string | null | undefined,
     contextUser: UserInfo,
-): Promise<string | null> {
-    const cleanId = transcriptFileId?.trim();
-    if (!cleanId) return null;
+): Promise<PrimaryMeetingTranscriptLookup | null> {
+    const cleanMeetingId = meetingId?.trim();
+    if (!cleanMeetingId) return null;
 
-    if (registeredTranscriptFileReader) {
-        const content = await registeredTranscriptFileReader(provider, cleanId, contextUser);
-        if (content?.trim()) return content.trim();
+    const limits = TasksLimitsResolver.Instance.GetCurrentLimits();
+    const rv = RunView.FromMetadataProvider(provider);
+    const linkRes = await rv.RunView<{ TranscriptID: string }>(
+        {
+            EntityName: MEETING_TRANSCRIPT_ENTITY,
+            ExtraFilter: `MeetingID = '${EscapeSQLString(cleanMeetingId)}'`,
+            Fields: ['TranscriptID'],
+            OrderBy: 'IsPrimary DESC, LinkedAt DESC',
+            ResultType: 'simple',
+            MaxRows: limits.ResourceGuards.CandidateLookupMaxRows,
+        },
+        contextUser,
+    );
+    if (!linkRes.Success || !linkRes.Results?.length) {
         return null;
     }
 
-    const gqlProvider = provider as unknown as GraphQLExecutableProvider;
-    if (typeof gqlProvider.ExecuteGQL === 'function') {
-        const result = await gqlProvider.ExecuteGQL(GET_FILE_CONTENTS_QUERY, { fileId: cleanId });
-        const payload = result?.GetFileContents as
-            | {
-                  Success?: boolean;
-                  Base64?: string | null;
-              }
-            | undefined;
-        if (payload?.Success && payload.Base64) {
-            const decoded = decodeBase64Utf8(payload.Base64).trim();
-            if (decoded) return decoded;
+    for (const link of linkRes.Results) {
+        if (!link.TranscriptID) continue;
+        const trRes = await rv.RunView<{
+            ID: string;
+            Title: string | null;
+            Status: string;
+            ActiveTranscriptionRunID: string | null;
+        }>(
+            {
+                EntityName: CORE_TRANSCRIPT_ENTITY,
+                ExtraFilter: `ID = '${EscapeSQLString(link.TranscriptID)}' AND Status = 'Ready'`,
+                Fields: ['ID', 'Title', 'Status', 'ActiveTranscriptionRunID'],
+                ResultType: 'simple',
+                MaxRows: limits.ResourceGuards.DefaultLookupSingleRow,
+            },
+            contextUser,
+        );
+        const transcript = trRes.Success ? trRes.Results?.[0] : undefined;
+        if (!transcript?.ID) continue;
+
+        const segFilter = transcript.ActiveTranscriptionRunID
+            ? `TranscriptID = '${EscapeSQLString(transcript.ID)}' AND TranscriptionRunID = '${EscapeSQLString(transcript.ActiveTranscriptionRunID)}'`
+            : `TranscriptID = '${EscapeSQLString(transcript.ID)}'`;
+        const segRes = await rv.RunView<{ SpeakerLabel: string | null; Text: string }>(
+            {
+                EntityName: CORE_TRANSCRIPT_SEGMENT_ENTITY,
+                ExtraFilter: segFilter,
+                Fields: ['SpeakerLabel', 'Text'],
+                OrderBy: 'Sequence ASC',
+                ResultType: 'simple',
+                MaxRows: limits.ResourceGuards.LargeTreeQueryMaxRows,
+            },
+            contextUser,
+        );
+        if (!segRes.Success || !segRes.Results?.length) continue;
+
+        const plainText = segRes.Results.map((s) =>
+            s.SpeakerLabel?.trim() ? `${s.SpeakerLabel.trim()}: ${s.Text}` : s.Text
+        )
+            .join('\n')
+            .trim();
+        if (plainText) {
+            return {
+                TranscriptID: transcript.ID,
+                Title: transcript.Title ?? null,
+                PlainText: plainText,
+            };
         }
     }
 

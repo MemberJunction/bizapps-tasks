@@ -1,139 +1,182 @@
-<div class="mjt-hero" [class.mjt-hero--collapsed]="IsCollapsed">
-    @if (Record.ParentID) {
-        <div class="mjt-hero__crumb">
-            <span
-                class="mjt-crumb-link"
-                [mjRecordLink]="Record"
-                FieldName="ParentID"
-                [EntityName]="'MJ_BizApps_Tasks: Tasks'"
-                [RecordID]="Record.ParentID"
-                [DisplayName]="Record.Parent || 'Parent Task'"
-                (Navigate)="FormComponent.OnFormNavigate($event)">
-                <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
-                {{ Record.Parent || 'Parent Task' }}
-            </span>
-            <i class="fa-solid fa-chevron-right mjt-crumb-sep" aria-hidden="true"></i>
-            <span class="mjt-crumb-cur">{{ Title }}</span>
-        </div>
-    }
-
-    <div class="mjt-hero__main-row">
-        <div class="mjt-hero__identity">
-            @if (Record.IsSaved) {
-                <mjt-completion-ring
-                    [Status]="Record.Status || 'Open'"
-                    [TaskName]="Title"
-                    Size="lg"
-                    [Disabled]="Busy"
-                    (Toggled)="OnCompletionToggled($event)">
-                </mjt-completion-ring>
-            } @else {
-                <div class="mjt-hero__avatar">
-                    <i class="fa-solid fa-list-check" aria-hidden="true"></i>
-                </div>
-            }
-
-            <div class="mjt-hero__copy">
-                <div class="mjt-hero__title-row">
-                    <h1 class="mjt-hero__title" [class.is-done]="Record.Status === 'Completed'">{{ Title }}</h1>
-                    <span [class]="StatusClass">{{ StatusLabel }}</span>
-                    <span [class]="PriorityClass">{{ Record.Priority || 'Medium' }}</span>
-                    @if (Record.Type) {
-                        <span
-                            class="mjt-chip"
-                            [mjRecordLink]="Record"
-                            FieldName="TypeID"
-                            [EntityName]="'MJ_BizApps_Tasks: Task Types'"
-                            [RecordID]="Record.TypeID"
-                            [DisplayName]="Record.Type"
-                            (Navigate)="FormComponent.OnFormNavigate($event)">{{ TypeName }}</span>
-                    }
-                </div>
-                <div class="mjt-hero__meta">
-                    @if (Record.OrganizationID && Record.Organization) {
-                        <span>Organization: <strong
-                            [mjRecordLink]="Record"
-                            FieldName="OrganizationID"
-                            [EntityName]="'MJ_BizApps_Common: Organizations'"
-                            [RecordID]="Record.OrganizationID"
-                            [DisplayName]="Record.Organization"
-                            (Navigate)="FormComponent.OnFormNavigate($event)">
-                            <i class="fa-solid fa-building" aria-hidden="true"></i>
-                            {{ Record.Organization }}
-                        </strong></span>
-                        <span>&bull;</span>
-                    }
-                    @if (Record.Category) {
-                        <span>Category: <strong
-                            [mjRecordLink]="Record"
-                            FieldName="CategoryID"
-                            [EntityName]="'MJ_BizApps_Tasks: Task Categories'"
-                            [RecordID]="Record.CategoryID"
-                            [DisplayName]="Record.Category"
-                            (Navigate)="FormComponent.OnFormNavigate($event)">{{ CategoryName }}</strong></span>
-                        <span>&bull;</span>
-                    }
-                    <span>Schedule: <strong>{{ Schedule }}</strong></span>
-                </div>
+<mj-surface Level="bare" [Frameless]="true" Padding="none">
+    <mj-card
+        class="mjt-hero"
+        [class.mjt-hero--collapsed]="IsCollapsed"
+        Level="elevated"
+        Elevation="none"
+        Padding="md"
+        Gap="sm">
+        @if (Record.ParentID) {
+            <div class="mjt-hero__crumb">
+                <span
+                    class="mjt-crumb-link"
+                    [mjRecordLink]="Record"
+                    FieldName="ParentID"
+                    [EntityName]="'MJ_BizApps_Tasks: Tasks'"
+                    [RecordID]="Record.ParentID"
+                    [DisplayName]="Record.Parent || 'Parent Task'"
+                    (Navigate)="FormComponent.OnFormNavigate($event)">
+                    <i class="fa-solid fa-folder-open" aria-hidden="true"></i>
+                    {{ Record.Parent || 'Parent Task' }}
+                </span>
+                <i class="fa-solid fa-chevron-right mjt-crumb-sep" aria-hidden="true"></i>
+                <span class="mjt-crumb-cur">{{ Title }}</span>
             </div>
-        </div>
+        }
 
-        <button
-            class="mjt-hero__collapse-btn"
-            (click)="ToggleCollapse()"
-            [title]="IsCollapsed ? 'Expand details' : 'Collapse details'"
-            type="button">
-            <i class="fa-solid" [class.fa-chevron-up]="!IsCollapsed" [class.fa-chevron-down]="IsCollapsed" aria-hidden="true"></i>
-        </button>
-    </div>
-
-    @if (TypeStatuses.length > 0 && Record.IsSaved) {
-        <div class="mjt-hero__stepper">
-            <mjt-workflow-stepper
-                [Statuses]="TypeStatuses"
-                [ActiveStatusID]="Record.TaskTypeStatusID"
-                [ReadOnly]="Busy"
-                (StageSelected)="OnStageSelected($event)">
-            </mjt-workflow-stepper>
-        </div>
-    }
-
-    @if (LinkedRecords.length > 0) {
-        <div class="mjt-hero__links">
-            <span class="mjt-hero__links-label">Connected:</span>
-            @for (rec of LinkedRecords; track rec.EntityName + ':' + rec.RecordID) {
-                <button type="button" class="mjt-hero__link-chip" (click)="OpenLinkedRecord(rec)">
-                    <i [class]="rec.IconClass || 'fa-solid fa-link'" aria-hidden="true"></i>
-                    <span>{{ rec.DisplayName }}</span>
-                </button>
-            }
-        </div>
-    }
-
-    @if (!IsCollapsed) {
-        <div class="mjt-hero__expanded">
-            <div class="mjt-hero__stats">
-                <div class="mjt-stat">
-                    <span class="mjt-stat__label">Progress</span>
-                    <span class="mjt-stat__value mjt-stat__value--accent">{{ Progress }}</span>
-                </div>
-                <div class="mjt-stat">
-                    <span class="mjt-stat__label">Due Date</span>
-                    <span class="mjt-stat__value">{{ DueLabel }}</span>
-                </div>
-                @if (EstimatedHours > 0) {
-                    <div class="mjt-stat">
-                        <span class="mjt-stat__label">Estimated Effort</span>
-                        <span class="mjt-stat__value">{{ EstimatedHours }}h</span>
+        <div class="mjt-hero__main-row">
+            <div class="mjt-hero__identity">
+                @if (Record.IsSaved) {
+                    <mjt-completion-ring
+                        [Status]="Record.Status || 'Open'"
+                        [TaskName]="Title"
+                        Size="lg"
+                        [Disabled]="Busy"
+                        (Toggled)="OnCompletionToggled($event)">
+                    </mjt-completion-ring>
+                } @else {
+                    <div class="mjt-hero__avatar">
+                        <i class="fa-solid fa-list-check" aria-hidden="true"></i>
                     </div>
                 }
-                @if (ActualHours > 0) {
-                    <div class="mjt-stat">
-                        <span class="mjt-stat__label">Actual Logged</span>
-                        <span class="mjt-stat__value mjt-stat__value--success">{{ ActualHours }}h</span>
+
+                <div class="mjt-hero__copy">
+                    <div class="mjt-hero__title-row">
+                        <h1 class="mjt-hero__title" [class.is-done]="Record.Status === 'Completed'">{{ Title }}</h1>
+                        <mj-badge
+                            data-field="status"
+                            [Tone]="StatusTone"
+                            Variant="subtle"
+                            Size="sm"
+                            [Pill]="true"
+                            [AriaLabel]="'Status: ' + StatusLabel">
+                            {{ StatusLabel }}
+                        </mj-badge>
+                        <mj-badge
+                            data-field="priority"
+                            [Tone]="PriorityTone"
+                            Variant="subtle"
+                            Size="sm"
+                            [Pill]="true"
+                            [AriaLabel]="'Priority: ' + (Record.Priority || 'Medium')">
+                            {{ Record.Priority || 'Medium' }}
+                        </mj-badge>
+                        @if (Record.Type) {
+                            <mj-badge
+                                data-field="type"
+                                Tone="neutral"
+                                Variant="subtle"
+                                Size="sm"
+                                [Pill]="true"
+                                [Interactive]="true"
+                                [mjRecordLink]="Record"
+                                FieldName="TypeID"
+                                [EntityName]="'MJ_BizApps_Tasks: Task Types'"
+                                [RecordID]="Record.TypeID"
+                                [DisplayName]="Record.Type"
+                                (Navigate)="FormComponent.OnFormNavigate($event)">
+                                {{ TypeName }}
+                            </mj-badge>
+                        }
                     </div>
+                    <div class="mjt-hero__meta">
+                        @if (Record.OrganizationID && Record.Organization) {
+                            <span>Organization: <strong
+                                [mjRecordLink]="Record"
+                                FieldName="OrganizationID"
+                                [EntityName]="'MJ_BizApps_Common: Organizations'"
+                                [RecordID]="Record.OrganizationID"
+                                [DisplayName]="Record.Organization"
+                                (Navigate)="FormComponent.OnFormNavigate($event)">
+                                <i class="fa-solid fa-building" aria-hidden="true"></i>
+                                {{ Record.Organization }}
+                            </strong></span>
+                            <span>&bull;</span>
+                        }
+                        @if (Record.Category) {
+                            <span>Category: <strong
+                                [mjRecordLink]="Record"
+                                FieldName="CategoryID"
+                                [EntityName]="'MJ_BizApps_Tasks: Task Categories'"
+                                [RecordID]="Record.CategoryID"
+                                [DisplayName]="Record.Category"
+                                (Navigate)="FormComponent.OnFormNavigate($event)">{{ CategoryName }}</strong></span>
+                            <span>&bull;</span>
+                        }
+                        <span>Schedule: <strong>{{ Schedule }}</strong></span>
+                    </div>
+                </div>
+            </div>
+
+            <button
+                class="mjt-hero__collapse-btn"
+                (click)="ToggleCollapse()"
+                [title]="IsCollapsed ? 'Expand details' : 'Collapse details'"
+                type="button">
+                <i class="fa-solid" [class.fa-chevron-up]="!IsCollapsed" [class.fa-chevron-down]="IsCollapsed" aria-hidden="true"></i>
+            </button>
+        </div>
+
+        @if (TypeStatuses.length > 0 && Record.IsSaved) {
+            <div class="mjt-hero__stepper">
+                <mjt-workflow-stepper
+                    [Statuses]="TypeStatuses"
+                    [ActiveStatusID]="Record.TaskTypeStatusID"
+                    [ReadOnly]="Busy"
+                    (StageSelected)="OnStageSelected($event)">
+                </mjt-workflow-stepper>
+            </div>
+        }
+
+        @if (LinkedRecords.length > 0) {
+            <div class="mjt-hero__links">
+                <span class="mjt-hero__links-label">Connected:</span>
+                @for (rec of LinkedRecords; track rec.EntityName + ':' + rec.RecordID) {
+                    <button type="button" class="mjt-hero__link-chip" (click)="OpenLinkedRecord(rec)">
+                        <i [class]="rec.IconClass || 'fa-solid fa-link'" aria-hidden="true"></i>
+                        <span>{{ rec.DisplayName }}</span>
+                    </button>
                 }
             </div>
-        </div>
-    }
-</div>
+        }
+
+        @if (!IsCollapsed) {
+            <div class="mjt-hero__expanded">
+                <div class="mjt-hero__stats">
+                    <mj-metric
+                        class="mjt-stat mjt-stat--accent"
+                        Label="Progress"
+                        [Value]="Progress"
+                        Size="xs"
+                        Density="xs">
+                    </mj-metric>
+                    <mj-metric
+                        class="mjt-stat"
+                        Label="Due Date"
+                        [Value]="DueLabel"
+                        Size="xs"
+                        Density="xs">
+                    </mj-metric>
+                    @if (EstimatedHours > 0) {
+                        <mj-metric
+                            class="mjt-stat"
+                            Label="Estimated Effort"
+                            [Value]="EstimatedHours + 'h'"
+                            Size="xs"
+                            Density="xs">
+                        </mj-metric>
+                    }
+                    @if (ActualHours > 0) {
+                        <mj-metric
+                            class="mjt-stat mjt-stat--success"
+                            Label="Actual Logged"
+                            [Value]="ActualHours + 'h'"
+                            Size="xs"
+                            Density="xs">
+                        </mj-metric>
+                    }
+                </div>
+            </div>
+        }
+    </mj-card>
+</mj-surface>

@@ -70,7 +70,10 @@
       "Description": "An approval/decision workflow request routed to one or more approvers. Consumers wire OnReject/OnCancel/OnComplete actions to feed the decision back to the source record.",
       "IconClass": "fa-solid fa-stamp",
       "DefaultPriority": "High",
-      "IsApproval": true
+      "IsApproval": true,
+      "OnCompleteActionID": "@lookup:MJ: Actions.Name=Process Approval Request Outcome",
+      "OnRejectActionID": "@lookup:MJ: Actions.Name=Process Approval Request Outcome",
+      "OnCancelActionID": "@lookup:MJ: Actions.Name=Process Approval Request Outcome"
     },
     "primaryKey": {
       "ID": "5961EDE5-B996-4083-BE48-64634B4D8D1C"
@@ -84,10 +87,11 @@
     "fields": {
       "Name": "Priority Objective",
       "Code": "PRIORITY_OBJECTIVE",
-      "Description": "Strategic quarterly or annual priority objective (OKR parent) tracked by the user and their Chief of Staff agent",
+      "Description": "Legacy strategic objective task type superseded by Planning-owned Priority Tasks.",
       "IconClass": "fa-solid fa-bullseye",
       "DefaultPriority": "High",
-      "IsApproval": false
+      "IsApproval": false,
+      "IsActive": false
     },
     "primaryKey": {
       "ID": "8D42A1B9-3E71-4C5A-9F20-1B6E8D3A9C01"
@@ -101,10 +105,11 @@
     "fields": {
       "Name": "Key Result",
       "Code": "KEY_RESULT",
-      "Description": "Measurable key result with baseline, target, and actual values plus periodic check-in cadence",
+      "Description": "Legacy measurable key result task type superseded by generic measurable tasks and Planning-owned Key Results.",
       "IconClass": "fa-solid fa-chart-line",
       "DefaultPriority": "High",
-      "IsApproval": false
+      "IsApproval": false,
+      "IsActive": false
     },
     "primaryKey": {
       "ID": "8D42A1B9-3E71-4C5A-9F20-1B6E8D3A9C02"
@@ -126,6 +131,20 @@
     },
     "primaryKey": {
       "ID": "A1B2C3D4-4444-4A44-8444-444444444401"
+    }
+  },
+  {
+    "fields": {
+      "Name": "Agent Task",
+      "Code": "AGENT_TASK",
+      "Description": "A task delegated to an MJ AI Agent. Assigning an AI Agent triggers non-blocking execution via Execute Assigned Agent, linking the AIAgentRun, posting results, and waking the assigner on tasks-inbox.",
+      "IconClass": "fa-solid fa-robot",
+      "DefaultPriority": "Medium",
+      "IsApproval": false,
+      "OnAssignActionID": "@lookup:MJ: Actions.Name=Execute Assigned Agent"
+    },
+    "primaryKey": {
+      "ID": "665697FE-9B18-4691-B40C-BE849FE60216"
     }
   }
 ]
