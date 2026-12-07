@@ -49,6 +49,7 @@ import { ChiefOfStaffWorkReportsResource } from './chief-of-staff/chief-of-staff
 import { mjBizAppsTasksTaskRiskAssessmentFormComponent } from './generated/Entities/mjBizAppsTasksTaskRiskAssessment/mjbizappstaskstaskriskassessment.form.component';
 import { mjBizAppsTasksWorkReportFormComponent } from './generated/Entities/mjBizAppsTasksWorkReport/mjbizappstasksworkreport.form.component';
 import { mjBizAppsTasksMeetingNoteFormComponent } from './generated/Entities/mjBizAppsTasksMeetingNote/mjbizappstasksmeetingnote.form.component';
+import { TaskAssignedToPanel } from './form-panels/task-assigned-to.panel';
 import { TaskRiskAssessmentRisksPanel } from './form-panels/task-risk-assessment.panel';
 import { WorkReportArtifactPanel } from './form-panels/work-report-artifact.panel';
 import { MeetingNoteArtifactPanel } from './form-panels/meeting-note-artifact.panel';
@@ -163,6 +164,7 @@ export function LoadBizAppsTasksClient() {
     LoadMeetingsSectionResources();
     LoadTasksDashboardWidgetParts();
     void mjBizAppsTasksTaskRiskAssessmentFormComponent;
+    void TaskAssignedToPanel;
     void TaskRiskAssessmentRisksPanel;
     void mjBizAppsTasksWorkReportFormComponent;
     void mjBizAppsTasksMeetingNoteFormComponent;

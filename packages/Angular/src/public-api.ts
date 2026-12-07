@@ -75,6 +75,8 @@ export * from './lib/components/task-time-effort/task-time-effort.component.js';
 export * from './lib/components/time-approvers/time-approvers.component.js';
 export * from './lib/components/my-time/my-time.component.js';
 export * from './lib/components/task-overview/task-overview.component.js';
+export * from './lib/form-panels/task-assignees.helper.js';
+export * from './lib/form-panels/task-assigned-to.panel.js';
 export * from './lib/form-panels/task-overview.panel.js';
 export * from './lib/form-panels/task-time.panel.js';
 export * from './lib/form-panels/task-header.panel.js';

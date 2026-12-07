@@ -71,7 +71,7 @@ import {
 } from '@mj-biz-apps/tasks-ng-widgets';
 import { NO_PERSON_MESSAGE, PERSON_LOOKUP_FAILED_MESSAGE, ResolveCurrentPersonID } from '../current-person';
 import { OpenTaskRecord } from '../open-task-record';
-import { BuildTaskIDsInFilter, ChunkTaskIDs, CurrentUserRoleIDs, LoadAssignedTaskIDs } from '../role-assignees';
+import { BuildTaskIDsInFilter, ChunkTaskIDs, CurrentUserRoleIDs, LoadMyWorkTaskIDs } from '../role-assignees';
 import { LoadTaskRecordLinks } from '../task-record-links';
 import { RecordLinkPickerDialogComponent } from '../components/record-link-picker/record-link-picker-dialog.component';
 import { RunningTimerChipComponent } from '../components/running-timer-chip/running-timer-chip.component';
@@ -491,6 +491,7 @@ interface MyWorkTaskRow {
             }
             @if (PanelMode === 'edit') {
                 <bizapps-task-edit-panel
+                    [Provider]="Provider"
                     [TaskID]="SelectedTaskID"
                     (Saved)="ClosePanel(); LoadMyWork(true)"
                     (Cancel)="ClosePanel()">
@@ -818,7 +819,7 @@ export class MyTasksPageComponent implements OnInit {
         try {
             const effectiveProvider = this.Provider ?? Metadata.Provider;
             const roleIDs = CurrentUserRoleIDs(effectiveProvider?.CurrentUser);
-            const assignedRes = await LoadAssignedTaskIDs(this.PersonID, roleIDs, effectiveProvider, bypassCache);
+            const assignedRes = await LoadMyWorkTaskIDs(this.PersonID, roleIDs, effectiveProvider, bypassCache);
             if (!assignedRes.Success) {
                 const msg = assignedRes.ErrorMessage || 'Failed to load task assignments.';
                 LogError(msg);
