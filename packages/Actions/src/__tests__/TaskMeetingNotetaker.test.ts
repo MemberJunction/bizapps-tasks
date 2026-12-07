@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { type IMetadataProvider, UserInfo, WellKnownUserSource } from '@memberjunction/core';
+import { type EntityFieldInfo, type EntityInfo, type IMetadataProvider, UserInfo, WellKnownUserSource } from '@memberjunction/core';
 import { EncodeRecordingShard } from '@memberjunction/ai-core-plus';
 import { ChiefOfStaffWakeRegistry, COS_MEETINGS_TRANSCRIPT_WORKSTREAM_KEY } from '@mj-biz-apps/tasks-core';
 import {
@@ -91,15 +91,27 @@ function buildInMemoryProvider(tables: Map<string, FakeRow[]>): IMetadataProvide
         return h;
     };
 
+    const makeMockEntityInfo = (id: string, name: string): EntityInfo =>
+        ({
+            ID: id,
+            Name: name,
+            PrimaryKeys: [{ Name: 'ID', Type: 'uniqueidentifier', NeedsQuotes: true } as Partial<EntityFieldInfo> as EntityFieldInfo],
+            GetUserPermisions: () => ({ CanCreate: false, CanRead: true, CanUpdate: false, CanDelete: false }),
+        }) as Partial<EntityInfo> as EntityInfo;
+
     return {
         Entities: [
-            { ID: MEETING_ENTITY_ID, Name: MEETINGS_ENTITY },
-            { ID: SESSION_ENTITY_ID, Name: 'MJ: Notetaker Sessions' },
+            makeMockEntityInfo(MEETING_ENTITY_ID, MEETINGS_ENTITY),
+            makeMockEntityInfo(SESSION_ENTITY_ID, 'MJ: Notetaker Sessions'),
         ],
         GetEntityObject: vi.fn(async (entityName: string) => createHandle(entityName)),
         RunView: vi.fn(async (params: { EntityName: string; ExtraFilter?: string; ResultType?: string }) => {
             let rows = [...getTable(params.EntityName)];
             const filter = params.ExtraFilter ?? '';
+            if (params.EntityName === MEETINGS_ENTITY) {
+                const idMatch = /\bID\s*=\s*'([^']+)'/i.exec(filter);
+                if (idMatch) rows = rows.filter((r) => r.ID.toLowerCase() === idMatch[1].toLowerCase());
+            }
             if (params.EntityName === 'MJ: Notetaker Recording Shards') {
                 const ch = /AudioChannel = '([^']+)'/.exec(filter);
                 const idx = /ShardIndex = (\d+)/.exec(filter);
@@ -392,6 +404,7 @@ describe('Wave 7B: TaskMeetingNotetaker & MJNotetakerTranscriptSource', () => {
                     return { Success: true, MarkdownBody: '## Notes\nPrivate note.', AIPromptRunID: null };
                 },
             },
+            Now: () => new Date('2026-12-05T14:00:00Z'),
         });
 
         const outsider = makeUser(OUTSIDER_ID, 'Outsider');
