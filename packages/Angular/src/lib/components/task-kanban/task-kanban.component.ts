@@ -6,6 +6,7 @@ import {
     EventEmitter,
     Input,
     OnChanges,
+    OnDestroy,
     OnInit,
     Output,
     SimpleChanges,
@@ -16,7 +17,6 @@ import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { CompositeKey, Metadata, RunView, type IMetadataProvider, type IRunViewProvider } from '@memberjunction/core';
 import { EscapeSQLString, IsValidUUID, NormalizeUUID, UUIDsEqual } from '@memberjunction/global';
-import { UserInfoEngine } from '@memberjunction/core-entities';
 import type {
     KanbanCardData,
     KanbanCardMovedEvent,
@@ -47,9 +47,12 @@ import {
     type TaskPendingSuggestionsSummary,
 } from '../../task-field-suggestions.helper';
 
+import { TASKS_USER_PREF_KEYS } from '../../preferences/tasks-user-preferences';
+import { TasksUserPreferencesService } from '../../preferences/tasks-user-preferences.service';
+
 export type KanbanGroupByMode = 'status' | 'workflow' | 'priority' | 'assignee' | 'organization';
 
-const KANBAN_GROUP_SETTING = 'mj.tasks.kanbanGroupBy.v1';
+const KANBAN_GROUP_SETTING = TASKS_USER_PREF_KEYS.KanbanGroupBy;
 
 export class BeforeKanbanStatusChangeEvent {
     Cancel = false;
@@ -525,7 +528,7 @@ const PRIORITY_COLUMNS: KanbanColumnDef[] = [
         }
     `],
 })
-export class TaskKanbanComponent implements OnInit, OnChanges {
+export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
     @Input() Provider: IMetadataProvider | null = null;
     /** Optional pre-loaded controlled tasks. When non-null, zero internal RunView queries fire. */
     @Input() Tasks: readonly TaskWidgetItem[] | null = null;
@@ -603,6 +606,9 @@ export class TaskKanbanComponent implements OnInit, OnChanges {
     private assigneesByTask = new Map<string, Array<TaskAssigneeFilterRef & { DisplayName: string }>>();
     private lastCheckedTaskID: string | null = null;
     private cdr = inject(ChangeDetectorRef);
+    private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
+    private userInteractedWithPrefs = false;
+    private destroyed = false;
 
     public get CanDrag(): boolean {
         return !this.ReadOnly && this.GroupBy !== 'assignee' && this.GroupBy !== 'organization';
@@ -612,27 +618,43 @@ export class TaskKanbanComponent implements OnInit, OnChanges {
         return this.cards.length > 0 && this.cards.every((c) => this.IsSelected(c.ID));
     }
 
+    private parseGroupBy(saved: string | undefined): KanbanGroupByMode | null {
+        return saved === 'status' ||
+            saved === 'workflow' ||
+            saved === 'priority' ||
+            saved === 'assignee' ||
+            saved === 'organization'
+            ? saved
+            : null;
+    }
+
     public ngOnInit(): void {
         this.isInitialized = true;
-        try {
-            const saved = UserInfoEngine.Instance.GetSetting(KANBAN_GROUP_SETTING);
-            if (
-                saved === 'status' ||
-                saved === 'workflow' ||
-                saved === 'priority' ||
-                saved === 'assignee' ||
-                saved === 'organization'
-            ) {
-                this.GroupBy = saved;
-            }
-        } catch {
-            // UserInfoEngine may not be initialized in isolated unit tests
+        const saved = this.parseGroupBy(this.userPrefs.ReadRaw(KANBAN_GROUP_SETTING, this.Provider));
+        if (saved) {
+            this.GroupBy = saved;
+        }
+        if (!this.userPrefs.IsLoaded(this.Provider)) {
+            void this.userPrefs.EnsureReady(this.Provider).then((ready) => {
+                if (!ready || this.destroyed || this.userInteractedWithPrefs) return;
+                const hydrated = this.parseGroupBy(this.userPrefs.ReadRaw(KANBAN_GROUP_SETTING, this.Provider));
+                if (hydrated && hydrated !== this.GroupBy) {
+                    this.GroupBy = hydrated;
+                    this.rebuildBoard();
+                    this.cdr.markForCheck();
+                }
+            });
         }
         if (this.Tasks !== null) {
             this.applyControlledTasks();
         } else {
             void this.LoadTasks();
         }
+    }
+
+    public ngOnDestroy(): void {
+        this.destroyed = true;
+        this.userPrefs.FlushPending(this.Provider);
     }
 
     public ngOnChanges(changes: SimpleChanges): void {
@@ -673,12 +695,9 @@ export class TaskKanbanComponent implements OnInit, OnChanges {
     }
 
     public onGroupByChange(mode: KanbanGroupByMode): void {
+        this.userInteractedWithPrefs = true;
         this.GroupBy = mode;
-        try {
-            UserInfoEngine.Instance.SetSettingDebounced(KANBAN_GROUP_SETTING, mode);
-        } catch {
-            // Safe fallback when UserInfoEngine isn't initialized
-        }
+        this.userPrefs.WriteRawDebounced(KANBAN_GROUP_SETTING, mode, this.Provider);
         this.rebuildBoard();
     }
 

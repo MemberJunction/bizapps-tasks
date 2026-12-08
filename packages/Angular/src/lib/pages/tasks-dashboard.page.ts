@@ -5,6 +5,7 @@ import {
     EventEmitter,
     HostListener,
     Input,
+    OnDestroy,
     OnInit,
     Output,
     ViewChild,
@@ -13,7 +14,6 @@ import {
 import { FormsModule } from '@angular/forms';
 import { CompositeKey, LogError, Metadata, RunView, type IMetadataProvider, type IRunViewProvider, type RunViewParams } from '@memberjunction/core';
 import { EscapeSQLString, IsValidUUID, NormalizeUUID, UUIDsEqual } from '@memberjunction/global';
-import { UserInfoEngine } from '@memberjunction/core-entities';
 import {
     MJButtonDirective,
     MJFilterPanelComponent,
@@ -99,6 +99,14 @@ import {
     TaskFieldSuggestionsHelper,
     type TaskPendingSuggestionsSummary,
 } from '../task-field-suggestions.helper';
+import {
+    ApplyAllWorkQueryParams,
+    DefaultAllWorkPreferences,
+    TASKS_USER_PREF_KEYS,
+    type AllWorkPreferences,
+    type AllWorkStatusFilter,
+} from '../preferences/tasks-user-preferences';
+import { TasksUserPreferencesService } from '../preferences/tasks-user-preferences.service';
 
 export type { TaskViewMode };
 export type TasksDashboardPanelMode = 'none' | 'detail' | 'edit' | 'template';
@@ -284,8 +292,8 @@ export function ProjectFilteredWbsTasks(
     return out;
 }
 
-const VIEW_MODE_SETTING = 'mj.tasks.dashboardViewMode.v1';
-const RAIL_COLLAPSED_SETTING = 'mj.tasks.categoryRailCollapsed.v1';
+const VIEW_MODE_SETTING = TASKS_USER_PREF_KEYS.AllWorkLegacyViewMode;
+const RAIL_COLLAPSED_SETTING = TASKS_USER_PREF_KEYS.AllWorkLegacyRailCollapsed;
 
 /**
  * All Work Dashboard Page — official MJ Chrome Trio
@@ -545,7 +553,7 @@ const RAIL_COLLAPSED_SETTING = 'mj.tasks.categoryRailCollapsed.v1';
                                     (Submitted)="OnWbsQuickCapture($event)">
                                 </mjt-quick-capture>
 
-                                @if (WbsLoading && WbsAllTasks.length === 0) {
+                                @if ((!PrefsReady || WbsLoading) && WbsAllTasks.length === 0) {
                                     <div class="mjt-wbs-loading">Loading WBS hierarchy...</div>
                                 } @else if (WbsLoadError) {
                                     <div class="mjt-bulk-banner mjt-bulk-banner--error" role="alert">
@@ -579,7 +587,7 @@ const RAIL_COLLAPSED_SETTING = 'mj.tasks.categoryRailCollapsed.v1';
                                 }
                             </div>
                         }
-                        @if (ViewMode === 'list') {
+                        @if (PrefsReady && ViewMode === 'list') {
                             <bizapps-task-list
                                 #taskList
                                 [Provider]="Provider"
@@ -608,7 +616,7 @@ const RAIL_COLLAPSED_SETTING = 'mj.tasks.categoryRailCollapsed.v1';
                                 (CreateTask)="OpenPanel('edit', null)">
                             </bizapps-task-list>
                         }
-                        @if (ViewMode === 'kanban') {
+                        @if (PrefsReady && ViewMode === 'kanban') {
                             <bizapps-task-kanban
                                 #taskKanban
                                 [Provider]="Provider"
@@ -630,9 +638,10 @@ const RAIL_COLLAPSED_SETTING = 'mj.tasks.categoryRailCollapsed.v1';
                                 (AfterStatusChange)="LoadKPIs()">
                             </bizapps-task-kanban>
                         }
-                        @if (ViewMode === 'gantt') {
+                        @if (PrefsReady && ViewMode === 'gantt') {
                             <bizapps-task-gantt
                                 #taskGantt
+                                [Provider]="Provider"
                                 [CategoryID]="SelectedCategoryID"
                                 [ExtraFilter]="GanttExtraFilter"
                                 [SearchText]="SearchText"
@@ -919,8 +928,9 @@ const RAIL_COLLAPSED_SETTING = 'mj.tasks.categoryRailCollapsed.v1';
         }
     `],
 })
-export class TasksDashboardPageComponent implements OnInit {
+export class TasksDashboardPageComponent implements OnInit, OnDestroy {
     @Input() Provider: IMetadataProvider | null = null;
+    @Input() InitialQueryParams: Record<string, string> | null = null;
 
     private _onlyPendingSuggestions = false;
 
@@ -957,6 +967,7 @@ export class TasksDashboardPageComponent implements OnInit {
     public CurrentPersonID: string | null = null;
     public RailCollapsed = false;
     public Loading = false;
+    public PrefsReady = false;
     public SearchText = '';
     public ShowCmdK = false;
     public FieldSuggestionsAvailable = false;
@@ -1029,6 +1040,8 @@ export class TasksDashboardPageComponent implements OnInit {
     @ViewChild('taskList') public taskList?: TaskListComponent;
 
     public cdr = inject(ChangeDetectorRef);
+    private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
+    private savedPrefs: AllWorkPreferences = DefaultAllWorkPreferences();
     private categoryCounts = new Map<string, number>();
 
     @HostListener('window:keydown', ['$event'])
@@ -1186,6 +1199,8 @@ export class TasksDashboardPageComponent implements OnInit {
         if (normalized !== this._onlyPendingSuggestions) {
             this._onlyPendingSuggestions = normalized;
             this.OnlyPendingSuggestionsChange.emit(normalized);
+            this.savedPrefs = { ...this.savedPrefs, OnlyPendingSuggestions: normalized };
+            this.userPrefs.SaveAllWork(this.savedPrefs, this.Provider);
             this.recomputeWbsProjection();
             this.cdr.markForCheck();
         }
@@ -1218,21 +1233,13 @@ export class TasksDashboardPageComponent implements OnInit {
     }
 
     public async ngOnInit(): Promise<void> {
-        try {
-            const savedView = UserInfoEngine.Instance.GetSetting(VIEW_MODE_SETTING);
-            if (savedView === 'wbs' || savedView === 'list' || savedView === 'kanban' || savedView === 'gantt') {
-                this.ViewMode = savedView;
-            }
-            const savedRail = UserInfoEngine.Instance.GetSetting(RAIL_COLLAPSED_SETTING);
-            if (savedRail === 'true') {
-                this.RailCollapsed = true;
-            }
-            this.SavedViews = ParseSavedTaskFilterViews(
-                UserInfoEngine.Instance.GetSetting(SAVED_TASK_VIEWS_SETTING),
-            );
-        } catch {
-            // Safe fallback when UserInfoEngine is not bootstrapped in isolated tests
-        }
+        await this.userPrefs.EnsureReady(this.Provider);
+        this.SavedViews = ParseSavedTaskFilterViews(
+            this.userPrefs.ReadRaw(SAVED_TASK_VIEWS_SETTING, this.Provider),
+        );
+        this.savedPrefs = this.userPrefs.LoadAllWork(this.Provider);
+        const resolved = ApplyAllWorkQueryParams(this.savedPrefs, this.InitialQueryParams);
+        this.applyPreferencesState(resolved.Prefs, resolved.SearchText);
 
         const [personID] = await Promise.all([
             ResolveCurrentPersonID().catch((err) => {
@@ -1240,23 +1247,71 @@ export class TasksDashboardPageComponent implements OnInit {
                 return null;
             }),
             this.LoadCategoriesAndTypes(),
+        ]);
+        this.CurrentPersonID = personID;
+        this.pruneStaleLookupFilters();
+        this.PrefsReady = true;
+        this.buildCategoryNav();
+        this.buildFilterFields();
+        this.cdr.markForCheck();
+
+        await Promise.all([
             this.LoadKPIs(),
             this.ViewMode === 'wbs' ? this.LoadWbsTasks() : Promise.resolve(),
         ]);
-        this.CurrentPersonID = personID;
-        this.buildCategoryNav();
-        this.buildFilterFields();
         this.recomputeWbsProjection();
         this.cdr.markForCheck();
     }
 
+    public ngOnDestroy(): void {
+        this.userPrefs.FlushPending(this.Provider);
+    }
+
+    public ApplyQueryParams(params: Record<string, string>): void {
+        const prevView = this.ViewMode;
+        const prevCategory = this.SelectedCategoryID;
+        const prevSearch = this.SearchText;
+        const prevAssignee = this.AssigneeFilterValue;
+        const prevDueDate = this.DueDateFilterValue;
+        const prevOrg = this.OrganizationFilterValue;
+        const prevStatus = this.StatusFilterValue;
+        const prevPriority = this.PriorityFilterValue;
+        const prevType = this.TypeFilterValue;
+        const prevPending = this._onlyPendingSuggestions;
+
+        const resolved = ApplyAllWorkQueryParams(this.savedPrefs, params);
+        this.applyPreferencesState(resolved.Prefs, resolved.SearchText);
+
+        const viewChanged = this.ViewMode !== prevView;
+        const categoryChanged = !this.sameOptionalId(this.SelectedCategoryID, prevCategory);
+        const filterChanged =
+            this.SearchText !== prevSearch ||
+            this.AssigneeFilterValue !== prevAssignee ||
+            this.DueDateFilterValue !== prevDueDate ||
+            !this.sameOptionalId(this.OrganizationFilterValue, prevOrg) ||
+            this.StatusFilterValue !== prevStatus ||
+            this.PriorityFilterValue !== prevPriority ||
+            !this.sameOptionalId(this.TypeFilterValue, prevType) ||
+            this._onlyPendingSuggestions !== prevPending;
+
+        if (this.ViewMode === 'wbs' && viewChanged && !this.wbsLoaded) {
+            void this.LoadWbsTasks();
+        }
+        if (categoryChanged) {
+            this.OnCategoryChanged();
+        } else if (viewChanged || filterChanged) {
+            this.recomputeWbsProjection();
+            this.cdr.markForCheck();
+        } else {
+            this.cdr.markForCheck();
+        }
+    }
+
     public SetView(mode: TaskViewMode): void {
         this.ViewMode = mode;
-        try {
-            UserInfoEngine.Instance.SetSettingDebounced(VIEW_MODE_SETTING, mode);
-        } catch {
-            // Safe fallback when UserInfoEngine is not initialized
-        }
+        this.savedPrefs = { ...this.savedPrefs, ViewMode: mode };
+        this.userPrefs.WriteRawDebounced(VIEW_MODE_SETTING, mode, this.Provider);
+        this.userPrefs.SaveAllWork(this.savedPrefs, this.Provider);
         if (mode === 'wbs') {
             if (!this.wbsLoaded) {
                 void this.LoadWbsTasks();
@@ -1282,19 +1337,74 @@ export class TasksDashboardPageComponent implements OnInit {
 
     public OnRailCollapsedChange(collapsed: boolean): void {
         this.RailCollapsed = collapsed;
-        UserInfoEngine.Instance.SetSettingDebounced(RAIL_COLLAPSED_SETTING, String(collapsed));
+        this.savedPrefs = { ...this.savedPrefs, RailCollapsed: collapsed };
+        this.userPrefs.WriteRawDebounced(RAIL_COLLAPSED_SETTING, String(collapsed), this.Provider);
+        this.userPrefs.SaveAllWork(this.savedPrefs, this.Provider);
         this.cdr.markForCheck();
     }
 
     public OnCategoryNavClicked(item: MJLeftNavItem): void {
-        this.SelectedCategoryID = item.id === '__all__' ? null : item.id;
+        const nextCategory = item.id === '__all__' ? null : item.id;
+        this.SelectedCategoryID = nextCategory;
         this.ActiveSavedViewID = null;
+        this.savedPrefs = {
+            ...this.savedPrefs,
+            SelectedCategoryID: nextCategory,
+            ActiveSavedViewID: null,
+        };
+        this.userPrefs.SaveAllWork(this.savedPrefs, this.Provider);
         this.OnCategoryChanged();
     }
 
     public OnFilterValuesChange(values: Record<string, unknown>): void {
+        const prevAssignee = this.AssigneeFilterValue;
+        const prevDueDate = this.DueDateFilterValue;
+        const prevOrg = this.OrganizationFilterValue;
+        const prevStatus = this.StatusFilterValue;
+        const prevPriority = this.PriorityFilterValue;
+        const prevType = this.TypeFilterValue;
+
         this.FilterValues = { ...values };
         this.ActiveSavedViewID = null;
+
+        const nextAssignee = this.AssigneeFilterValue;
+        const nextDueDate = this.DueDateFilterValue;
+        const nextOrg = this.OrganizationFilterValue;
+        const nextStatus = this.normalizeStatusFilter(this.StatusFilterValue);
+        const nextPriority = this.normalizePriorityFilter(this.PriorityFilterValue);
+        const nextType = this.TypeFilterValue;
+
+        const nextSaved: AllWorkPreferences = { ...this.savedPrefs };
+        let prefsChanged = false;
+        if (nextAssignee !== prevAssignee) {
+            nextSaved.Assignee = nextAssignee;
+            prefsChanged = true;
+        }
+        if (nextDueDate !== prevDueDate) {
+            nextSaved.DueDate = nextDueDate;
+            prefsChanged = true;
+        }
+        if (!this.sameOptionalId(nextOrg, prevOrg)) {
+            nextSaved.OrganizationID = nextOrg;
+            prefsChanged = true;
+        }
+        if (nextStatus !== prevStatus) {
+            nextSaved.Status = nextStatus;
+            prefsChanged = true;
+        }
+        if (nextPriority !== prevPriority) {
+            nextSaved.Priority = nextPriority;
+            prefsChanged = true;
+        }
+        if (!this.sameOptionalId(nextType, prevType)) {
+            nextSaved.TypeID = nextType;
+            prefsChanged = true;
+        }
+        if (prefsChanged) {
+            nextSaved.ActiveSavedViewID = null;
+            this.savedPrefs = nextSaved;
+            this.userPrefs.SaveAllWork(this.savedPrefs, this.Provider);
+        }
         this.recomputeWbsProjection();
         this.cdr.markForCheck();
     }
@@ -1310,13 +1420,28 @@ export class TasksDashboardPageComponent implements OnInit {
         };
         this.SearchText = '';
         this.ActiveSavedViewID = null;
-        this.OnPendingSuggestionsChanged(false);
+        if (this._onlyPendingSuggestions) {
+            this._onlyPendingSuggestions = false;
+            this.OnlyPendingSuggestionsChange.emit(false);
+        }
+        this.savedPrefs = {
+            ...this.savedPrefs,
+            Assignee: null,
+            DueDate: null,
+            OrganizationID: null,
+            Status: null,
+            Priority: null,
+            TypeID: null,
+            OnlyPendingSuggestions: false,
+            ActiveSavedViewID: null,
+        };
+        this.userPrefs.SaveAllWork(this.savedPrefs, this.Provider);
         this.recomputeWbsProjection();
         this.cdr.markForCheck();
     }
 
     public OnWbsSummaryTileClicked(key: string): void {
-        let nextStatus: string | null = null;
+        let nextStatus: AllWorkStatusFilter | null = null;
         if (key === 'in-progress') {
             nextStatus = this.StatusFilterValue === 'InProgress' ? null : 'InProgress';
         } else if (key === 'blocked') {
@@ -1329,8 +1454,104 @@ export class TasksDashboardPageComponent implements OnInit {
             status: nextStatus,
         };
         this.ActiveSavedViewID = null;
+        this.savedPrefs = {
+            ...this.savedPrefs,
+            Status: nextStatus,
+            ActiveSavedViewID: null,
+        };
+        this.userPrefs.SaveAllWork(this.savedPrefs, this.Provider);
         this.recomputeWbsProjection();
         this.cdr.markForCheck();
+    }
+
+    private applyPreferencesState(prefs: AllWorkPreferences, searchText: string): void {
+        this.ViewMode = prefs.ViewMode;
+        this.RailCollapsed = prefs.RailCollapsed;
+        this.SelectedCategoryID = prefs.SelectedCategoryID;
+        this.SearchText = searchText;
+        this.FilterValues = {
+            assignee: prefs.Assignee,
+            dueDate: prefs.DueDate,
+            organizationId: prefs.OrganizationID,
+            status: prefs.Status,
+            priority: prefs.Priority,
+            typeId: prefs.TypeID,
+        };
+        this._onlyPendingSuggestions = prefs.OnlyPendingSuggestions;
+        this.ActiveSavedViewID =
+            prefs.ActiveSavedViewID && this.SavedViews.some((v) => v.ID === prefs.ActiveSavedViewID)
+                ? prefs.ActiveSavedViewID
+                : null;
+    }
+
+    private pruneStaleLookupFilters(): void {
+        let changed = false;
+        if (
+            this.SelectedCategoryID &&
+            this.Categories.length > 0 &&
+            !this.Categories.some((c) => UUIDsEqual(c.ID, this.SelectedCategoryID!))
+        ) {
+            this.SelectedCategoryID = null;
+            changed = true;
+        }
+        if (
+            this.savedPrefs.SelectedCategoryID &&
+            this.Categories.length > 0 &&
+            !this.Categories.some((c) => UUIDsEqual(c.ID, this.savedPrefs.SelectedCategoryID!))
+        ) {
+            this.savedPrefs = { ...this.savedPrefs, SelectedCategoryID: null };
+        }
+        if (
+            this.TypeFilterValue &&
+            this.TaskTypes.length > 0 &&
+            !this.TaskTypes.some((t) => UUIDsEqual(t.ID, this.TypeFilterValue!))
+        ) {
+            this.FilterValues = { ...this.FilterValues, typeId: null };
+            changed = true;
+        }
+        if (
+            this.savedPrefs.TypeID &&
+            this.TaskTypes.length > 0 &&
+            !this.TaskTypes.some((t) => UUIDsEqual(t.ID, this.savedPrefs.TypeID!))
+        ) {
+            this.savedPrefs = { ...this.savedPrefs, TypeID: null };
+        }
+        if (
+            this.OrganizationFilterValue &&
+            this.OrganizationFilterValue !== '__none__' &&
+            this.OrganizationOptions.length > 0 &&
+            !this.OrganizationOptions.some((o) => UUIDsEqual(o.ID, this.OrganizationFilterValue!))
+        ) {
+            this.FilterValues = { ...this.FilterValues, organizationId: null };
+            changed = true;
+        }
+        if (
+            this.savedPrefs.OrganizationID &&
+            this.savedPrefs.OrganizationID !== '__none__' &&
+            this.OrganizationOptions.length > 0 &&
+            !this.OrganizationOptions.some((o) => UUIDsEqual(o.ID, this.savedPrefs.OrganizationID!))
+        ) {
+            this.savedPrefs = { ...this.savedPrefs, OrganizationID: null };
+        }
+        if (changed) {
+            this.ActiveSavedViewID = null;
+        }
+    }
+
+    private sameOptionalId(a: string | null | undefined, b: string | null | undefined): boolean {
+        if (a === b) return true;
+        if (!a || !b) return false;
+        return UUIDsEqual(a, b);
+    }
+
+    private normalizeStatusFilter(raw: unknown): AllWorkStatusFilter | null {
+        return raw === 'Open' || raw === 'InProgress' || raw === 'Blocked' || raw === 'Completed'
+            ? raw
+            : null;
+    }
+
+    private normalizePriorityFilter(raw: unknown): TaskPriorityValue | null {
+        return raw === 'Critical' || raw === 'High' || raw === 'Medium' || raw === 'Low' ? raw : null;
     }
 
     public OnWbsCreateTaskRequested(event: { GroupID?: string; ParentTaskID?: string }): void {
@@ -1663,10 +1884,13 @@ export class TasksDashboardPageComponent implements OnInit {
             Filters: cleanFilters,
         });
         this.ActiveSavedViewID = this.SavedViews.find((v) => v.Name.toLowerCase() === name.toLowerCase())?.ID ?? null;
-        UserInfoEngine.Instance.SetSettingDebounced(
+        this.userPrefs.WriteRawDebounced(
             SAVED_TASK_VIEWS_SETTING,
             SerializeSavedTaskFilterViews(this.SavedViews),
+            this.Provider,
         );
+        this.savedPrefs = { ...this.savedPrefs, ActiveSavedViewID: this.ActiveSavedViewID };
+        this.userPrefs.SaveAllWork(this.savedPrefs, this.Provider);
         this.NewViewName = '';
         this.ShowSaveViewInput = false;
         this.cdr.markForCheck();
@@ -1683,10 +1907,28 @@ export class TasksDashboardPageComponent implements OnInit {
             priority: view.Filters['priority'] ?? null,
             typeId: view.Filters['typeId'] ?? null,
         };
+        const nextViewMode: TaskViewMode = view.ViewMode ?? this.ViewMode;
         if (view.ViewMode && view.ViewMode !== this.ViewMode) {
-            this.SetView(view.ViewMode);
+            this.ViewMode = view.ViewMode;
+            this.userPrefs.WriteRawDebounced(VIEW_MODE_SETTING, view.ViewMode, this.Provider);
+            if (view.ViewMode === 'wbs' && !this.wbsLoaded) {
+                void this.LoadWbsTasks();
+            }
         }
         this.ActiveSavedViewID = view.ID;
+        this.savedPrefs = {
+            ...this.savedPrefs,
+            ViewMode: nextViewMode,
+            SelectedCategoryID: this.SelectedCategoryID,
+            Assignee: this.AssigneeFilterValue,
+            DueDate: this.DueDateFilterValue,
+            OrganizationID: this.OrganizationFilterValue,
+            Status: this.normalizeStatusFilter(this.StatusFilterValue),
+            Priority: this.normalizePriorityFilter(this.PriorityFilterValue),
+            TypeID: this.TypeFilterValue,
+            ActiveSavedViewID: view.ID,
+        };
+        this.userPrefs.SaveAllWork(this.savedPrefs, this.Provider);
         this.recomputeWbsProjection();
         this.OnCategoryChanged();
     }
@@ -1696,10 +1938,15 @@ export class TasksDashboardPageComponent implements OnInit {
         if (this.ActiveSavedViewID === viewId) {
             this.ActiveSavedViewID = null;
         }
-        UserInfoEngine.Instance.SetSettingDebounced(
+        this.userPrefs.WriteRawDebounced(
             SAVED_TASK_VIEWS_SETTING,
             SerializeSavedTaskFilterViews(this.SavedViews),
+            this.Provider,
         );
+        if (this.savedPrefs.ActiveSavedViewID === viewId) {
+            this.savedPrefs = { ...this.savedPrefs, ActiveSavedViewID: null };
+            this.userPrefs.SaveAllWork(this.savedPrefs, this.Provider);
+        }
         this.cdr.markForCheck();
     }
 
