@@ -32,7 +32,7 @@ import { TaskRiskAssessmentRisksPanel } from '../form-panels/task-risk-assessmen
     ],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
-        <bizapps-tasks-dashboard-page #page (DrawerOpenChange)="OnDrawerOpenChange($event)"></bizapps-tasks-dashboard-page>
+        <bizapps-tasks-dashboard-page #page [InitialQueryParams]="InitialQueryParams" (DrawerOpenChange)="OnDrawerOpenChange($event)"></bizapps-tasks-dashboard-page>
         @if (false) {
             <bizapps-task-dashboard></bizapps-task-dashboard>
             <bizapps-chief-of-staff-work-reports></bizapps-chief-of-staff-work-reports>
@@ -47,11 +47,19 @@ import { TaskRiskAssessmentRisksPanel } from '../form-panels/task-risk-assessmen
 @RegisterClass(BaseResourceComponent, 'TasksSectionResource')
 export class TasksSectionResource extends BaseResourceComponent implements AfterViewInit, OnDestroy {
     @ViewChild('page') private page?: TasksDashboardPageComponent;
+    public InitialQueryParams: Record<string, string> = {};
     private drawerOpen = false;
 
     override ngOnInit(): void {
         super.ngOnInit();
+        this.InitialQueryParams = this.GetQueryParams();
         this.NotifyLoadComplete();
+    }
+
+    protected override OnQueryParamsChanged(params: Record<string, string>, _source: 'popstate' | 'deeplink'): void {
+        this.InitialQueryParams = { ...params };
+        this.page?.ApplyQueryParams(params);
+        this.publishAgentContext();
     }
 
     public OnDrawerOpenChange(isOpen: boolean): void {
@@ -94,8 +102,7 @@ export class TasksSectionResource extends BaseResourceComponent implements After
                 },
                 Handler: async (params: Record<string, unknown>) => {
                     if (this.page) {
-                        this.page.SearchText = String(params['query'] ?? '');
-                        this.page.cdr.markForCheck();
+                        this.page.OnSearchTextChange(String(params['query'] ?? ''));
                         this.publishAgentContext();
                     }
                     return { Success: true, Message: 'Updated search filter.' };
@@ -154,17 +161,25 @@ export class TasksSectionResource extends BaseResourceComponent implements After
     standalone: true,
     imports: [CommonModule, MyTasksPageComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
-    template: `<bizapps-my-tasks-page #page (DrawerOpenChange)="OnDrawerOpenChange($event)"></bizapps-my-tasks-page>`,
+    template: `<bizapps-my-tasks-page #page [InitialQueryParams]="InitialQueryParams" (DrawerOpenChange)="OnDrawerOpenChange($event)"></bizapps-my-tasks-page>`,
     styles: [`:host { display: block; width: 100%; height: 100%; }`],
 })
 @RegisterClass(BaseResourceComponent, 'MyTasksSectionResource')
 export class MyTasksSectionResource extends BaseResourceComponent implements AfterViewInit, OnDestroy {
     @ViewChild('page') private page?: MyTasksPageComponent;
+    public InitialQueryParams: Record<string, string> = {};
     private drawerOpen = false;
 
     override ngOnInit(): void {
         super.ngOnInit();
+        this.InitialQueryParams = this.GetQueryParams();
         this.NotifyLoadComplete();
+    }
+
+    protected override OnQueryParamsChanged(params: Record<string, string>, _source: 'popstate' | 'deeplink'): void {
+        this.InitialQueryParams = { ...params };
+        this.page?.ApplyQueryParams(params);
+        this.publishAgentContext();
     }
 
     public OnDrawerOpenChange(isOpen: boolean): void {
@@ -197,8 +212,7 @@ export class MyTasksSectionResource extends BaseResourceComponent implements Aft
                 Handler: async (params: Record<string, unknown>) => {
                     const bucket = String(params['bucket'] ?? '') as '' | 'overdue' | 'blocked' | 'approvals' | 'sla';
                     if (this.page) {
-                        this.page.UrgencyFilter = bucket;
-                        this.page.cdr.markForCheck();
+                        this.page.OnUrgencyFilterChange(bucket);
                         this.publishAgentContext();
                     }
                     return { Success: true, Message: bucket ? `Filtered to ${bucket}.` : 'Cleared urgency filter.' };
@@ -244,16 +258,23 @@ export class MyTasksSectionResource extends BaseResourceComponent implements Aft
     standalone: true,
     imports: [CommonModule, ApprovalsPageComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
-    template: `<bizapps-approvals-page #page></bizapps-approvals-page>`,
+    template: `<bizapps-approvals-page #page [InitialQueryParams]="InitialQueryParams"></bizapps-approvals-page>`,
     styles: [`:host { display: block; width: 100%; height: 100%; }`],
 })
 @RegisterClass(BaseResourceComponent, 'ApprovalsSectionResource')
 export class ApprovalsSectionResource extends BaseResourceComponent implements AfterViewInit {
     @ViewChild('page') private page?: ApprovalsPageComponent;
+    public InitialQueryParams: Record<string, string> = {};
 
     override ngOnInit(): void {
         super.ngOnInit();
+        this.InitialQueryParams = this.GetQueryParams();
         this.NotifyLoadComplete();
+    }
+
+    protected override OnQueryParamsChanged(params: Record<string, string>, _source: 'popstate' | 'deeplink'): void {
+        this.InitialQueryParams = { ...params };
+        this.page?.ApplyQueryParams(params);
     }
 
     public ngAfterViewInit(): void {
@@ -274,8 +295,7 @@ export class ApprovalsSectionResource extends BaseResourceComponent implements A
                 Handler: async (params: Record<string, unknown>) => {
                     const tab = String(params['tab'] ?? 'pending');
                     if (this.page && (tab === 'pending' || tab === 'decided')) {
-                        this.page.ActiveTab = tab;
-                        this.page.cdr.markForCheck();
+                        this.page.OnTabChange(tab);
                         return { Success: true, Message: `Switched to ${tab} approvals.` };
                     }
                     return { Success: false, ErrorMessage: 'Use pending or decided.' };
@@ -304,17 +324,24 @@ export class ApprovalsSectionResource extends BaseResourceComponent implements A
     standalone: true,
     imports: [CommonModule, TemplatesPageComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
-    template: `<bizapps-templates-page #page (DrawerOpenChange)="OnDrawerOpenChange($event)"></bizapps-templates-page>`,
+    template: `<bizapps-templates-page #page [InitialQueryParams]="InitialQueryParams" (DrawerOpenChange)="OnDrawerOpenChange($event)"></bizapps-templates-page>`,
     styles: [`:host { display: block; width: 100%; height: 100%; }`],
 })
 @RegisterClass(BaseResourceComponent, 'TemplatesSectionResource')
 export class TemplatesSectionResource extends BaseResourceComponent implements AfterViewInit, OnDestroy {
     @ViewChild('page') private page?: TemplatesPageComponent;
+    public InitialQueryParams: Record<string, string> = {};
     private drawerOpen = false;
 
     override ngOnInit(): void {
         super.ngOnInit();
+        this.InitialQueryParams = this.GetQueryParams();
         this.NotifyLoadComplete();
+    }
+
+    protected override OnQueryParamsChanged(params: Record<string, string>, _source: 'popstate' | 'deeplink'): void {
+        this.InitialQueryParams = { ...params };
+        this.page?.ApplyQueryParams(params);
     }
 
     public OnDrawerOpenChange(isOpen: boolean): void {
@@ -343,8 +370,7 @@ export class TemplatesSectionResource extends BaseResourceComponent implements A
                 },
                 Handler: async (params: Record<string, unknown>) => {
                     if (this.page) {
-                        this.page.SearchText = String(params['query'] ?? '');
-                        this.page.cdr.markForCheck();
+                        this.page.OnSearchTextChange(String(params['query'] ?? ''));
                     }
                     return { Success: true, Message: 'Filtered templates.' };
                 },
@@ -377,14 +403,23 @@ export class TemplatesSectionResource extends BaseResourceComponent implements A
     standalone: true,
     imports: [CommonModule, MyTimePageComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
-    template: `<bizapps-my-time-page></bizapps-my-time-page>`,
+    template: `<bizapps-my-time-page #page [InitialQueryParams]="InitialQueryParams"></bizapps-my-time-page>`,
     styles: [`:host { display: block; width: 100%; height: 100%; }`],
 })
 @RegisterClass(BaseResourceComponent, 'MyTimeSectionResource')
 export class MyTimeSectionResource extends BaseResourceComponent {
+    @ViewChild('page') private page?: MyTimePageComponent;
+    public InitialQueryParams: Record<string, string> = {};
+
     override ngOnInit(): void {
         super.ngOnInit();
+        this.InitialQueryParams = this.GetQueryParams();
         this.NotifyLoadComplete();
+    }
+
+    protected override OnQueryParamsChanged(params: Record<string, string>, _source: 'popstate' | 'deeplink'): void {
+        this.InitialQueryParams = { ...params };
+        this.page?.ApplyQueryParams(params);
     }
 
     async GetResourceDisplayName(_data: ResourceData): Promise<string> {

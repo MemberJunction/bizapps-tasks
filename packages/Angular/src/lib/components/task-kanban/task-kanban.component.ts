@@ -6,6 +6,7 @@ import {
     EventEmitter,
     Input,
     OnChanges,
+    OnDestroy,
     OnInit,
     Output,
     SimpleChanges,
@@ -525,7 +526,7 @@ const PRIORITY_COLUMNS: KanbanColumnDef[] = [
         }
     `],
 })
-export class TaskKanbanComponent implements OnInit, OnChanges {
+export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
     @Input() Provider: IMetadataProvider | null = null;
     /** Optional pre-loaded controlled tasks. When non-null, zero internal RunView queries fire. */
     @Input() Tasks: readonly TaskWidgetItem[] | null = null;
@@ -632,6 +633,16 @@ export class TaskKanbanComponent implements OnInit, OnChanges {
             this.applyControlledTasks();
         } else {
             void this.LoadTasks();
+        }
+    }
+
+    public ngOnDestroy(): void {
+        try {
+            if (typeof UserInfoEngine.Instance.FlushPendingSettings === 'function') {
+                void UserInfoEngine.Instance.FlushPendingSettings();
+            }
+        } catch {
+            // Safe fallback in isolated unit tests
         }
     }
 

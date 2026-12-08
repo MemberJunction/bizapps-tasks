@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { LogError, Metadata } from '@memberjunction/core';
+import { UUIDsEqual } from '@memberjunction/global';
 import { MJButtonDirective, MJDialogComponent } from '@memberjunction/ng-ui-components';
 import { BuildLikeClause } from '@mj-biz-apps/tasks-core';
 import {
@@ -18,6 +19,8 @@ import {
 } from '@mj-biz-apps/tasks-ng-widgets';
 import { MeetingData } from '../meetings/meeting-data';
 import { MEETINGS_PAGE_CSS, OpenMeetingRecord } from './meetings-shared';
+import { ApplyMeetingsQueryParams } from '../preferences/tasks-user-preferences';
+import { TasksUserPreferencesService } from '../preferences/tasks-user-preferences.service';
 
 type StatusFilter = 'open' | MeetingStatus | 'all';
 
@@ -78,7 +81,9 @@ type StatusFilter = 'open' | MeetingStatus | 'all';
     `],
 })
 export class MeetingsPageComponent implements OnInit, OnDestroy {
+    @Input() InitialQueryParams: Record<string, string> | null = null;
     private readonly cdr = inject(ChangeDetectorRef);
+    private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
     private readonly data = new MeetingData();
     protected meetings: MeetingRow[] = [];
     protected loading = true;
@@ -99,19 +104,47 @@ export class MeetingsPageComponent implements OnInit, OnDestroy {
 
     ngOnDestroy(): void {
         if (this.reloadTimer) clearTimeout(this.reloadTimer);
+        this.userPrefs.FlushPending();
     }
 
     async ngOnInit(): Promise<void> {
+        const saved = this.userPrefs.LoadMeetings();
+        const resolved = ApplyMeetingsQueryParams(saved, this.InitialQueryParams);
+        this.search = resolved.Prefs.Search;
+        this.typeId = resolved.Prefs.TypeID;
+        this.status = resolved.Prefs.Status;
+        this.when = resolved.Prefs.When;
         try {
             this.types = await this.data.LoadTypes();
             this.typesWithTemplate = this.data.TypesWithTemplate();
+            if (
+                this.typeId &&
+                this.types.length > 0 &&
+                !this.types.some((t) => UUIDsEqual(t.id, this.typeId!))
+            ) {
+                this.typeId = null;
+            }
         } catch (e) {
             LogError(`Meetings: the types could not be read: ${MeetingData.Message(e)}`);
         }
         await this.load();
     }
 
+    public ApplyQueryParams(params: Record<string, string>): void {
+        const resolved = ApplyMeetingsQueryParams(
+            { Search: this.search, TypeID: this.typeId, Status: this.status, When: this.when },
+            params,
+        );
+        if (!resolved.HasUrlOverrides) return;
+        this.search = resolved.Prefs.Search;
+        this.typeId = resolved.Prefs.TypeID;
+        this.status = resolved.Prefs.Status;
+        this.when = resolved.Prefs.When;
+        void this.load();
+    }
+
     protected reload(): void {
+        this.persistPreferences();
         if (this.reloadTimer) clearTimeout(this.reloadTimer);
         this.reloadTimer = setTimeout(() => void this.load(), 250);
     }
@@ -119,7 +152,17 @@ export class MeetingsPageComponent implements OnInit, OnDestroy {
     protected setWhen(when: 'upcoming' | 'past' | 'all'): void {
         if (this.when === when) return;
         this.when = when;
+        this.persistPreferences();
         void this.load();
+    }
+
+    private persistPreferences(): void {
+        this.userPrefs.SaveMeetings({
+            Search: this.search,
+            TypeID: this.typeId,
+            Status: this.status,
+            When: this.when,
+        });
     }
 
     protected async load(): Promise<void> {

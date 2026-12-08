@@ -1,4 +1,4 @@
-import { Component, ChangeDetectionStrategy } from '@angular/core';
+import { Component, ChangeDetectionStrategy, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RegisterClass } from '@memberjunction/global';
 import { BaseResourceComponent } from '@memberjunction/ng-shared';
@@ -13,14 +13,23 @@ import { MeetingSeriesPageComponent } from '../pages/meeting-series.page';
     standalone: true,
     imports: [CommonModule, MyMeetingsPageComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
-    template: `<bizapps-my-meetings-page></bizapps-my-meetings-page>`,
+    template: `<bizapps-my-meetings-page #page [InitialQueryParams]="InitialQueryParams"></bizapps-my-meetings-page>`,
     styles: [`:host { display: block; width: 100%; height: 100%; }`],
 })
 @RegisterClass(BaseResourceComponent, 'MyMeetingsSectionResource')
 export class MyMeetingsSectionResource extends BaseResourceComponent {
+    @ViewChild('page') private page?: MyMeetingsPageComponent;
+    public InitialQueryParams: Record<string, string> = {};
+
     override ngOnInit(): void {
         super.ngOnInit();
+        this.InitialQueryParams = this.GetQueryParams();
         this.NotifyLoadComplete();
+    }
+
+    protected override OnQueryParamsChanged(params: Record<string, string>, _source: 'popstate' | 'deeplink'): void {
+        this.InitialQueryParams = { ...params };
+        this.page?.ApplyQueryParams(params);
     }
 
     async GetResourceDisplayName(_data: ResourceData): Promise<string> {
@@ -37,14 +46,23 @@ export class MyMeetingsSectionResource extends BaseResourceComponent {
     standalone: true,
     imports: [CommonModule, MeetingsPageComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
-    template: `<bizapps-meetings-page></bizapps-meetings-page>`,
+    template: `<bizapps-meetings-page #page [InitialQueryParams]="InitialQueryParams"></bizapps-meetings-page>`,
     styles: [`:host { display: block; width: 100%; height: 100%; }`],
 })
 @RegisterClass(BaseResourceComponent, 'MeetingsSectionResource')
 export class MeetingsSectionResource extends BaseResourceComponent {
+    @ViewChild('page') private page?: MeetingsPageComponent;
+    public InitialQueryParams: Record<string, string> = {};
+
     override ngOnInit(): void {
         super.ngOnInit();
+        this.InitialQueryParams = this.GetQueryParams();
         this.NotifyLoadComplete();
+    }
+
+    protected override OnQueryParamsChanged(params: Record<string, string>, _source: 'popstate' | 'deeplink'): void {
+        this.InitialQueryParams = { ...params };
+        this.page?.ApplyQueryParams(params);
     }
 
     async GetResourceDisplayName(_data: ResourceData): Promise<string> {
@@ -61,14 +79,23 @@ export class MeetingsSectionResource extends BaseResourceComponent {
     standalone: true,
     imports: [CommonModule, MeetingSeriesPageComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
-    template: `<bizapps-meeting-series-page></bizapps-meeting-series-page>`,
+    template: `<bizapps-meeting-series-page #page [InitialQueryParams]="InitialQueryParams"></bizapps-meeting-series-page>`,
     styles: [`:host { display: block; width: 100%; height: 100%; }`],
 })
 @RegisterClass(BaseResourceComponent, 'MeetingSeriesSectionResource')
 export class MeetingSeriesSectionResource extends BaseResourceComponent {
+    @ViewChild('page') private page?: MeetingSeriesPageComponent;
+    public InitialQueryParams: Record<string, string> = {};
+
     override ngOnInit(): void {
         super.ngOnInit();
+        this.InitialQueryParams = this.GetQueryParams();
         this.NotifyLoadComplete();
+    }
+
+    protected override OnQueryParamsChanged(params: Record<string, string>, _source: 'popstate' | 'deeplink'): void {
+        this.InitialQueryParams = { ...params };
+        this.page?.ApplyQueryParams(params);
     }
 
     async GetResourceDisplayName(_data: ResourceData): Promise<string> {

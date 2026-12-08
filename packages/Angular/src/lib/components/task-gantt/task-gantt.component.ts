@@ -562,6 +562,7 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
 
     public ToggleCriticalPath(): void {
         this.HighlightCriticalPath = !this.HighlightCriticalPath;
+        this.persistPref({ highlightCriticalPath: this.HighlightCriticalPath });
         this.rebuildViewModels();
     }
 
@@ -603,6 +604,7 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
                 UserInfoEngine.Instance.GetSetting(TASKS_GANTT_ZOOM_SETTING),
             );
             this.ZoomLevel = this.Pref.zoomLevel;
+            this.HighlightCriticalPath = this.Pref.highlightCriticalPath;
         } catch {
             // UserInfoEngine may not be initialized in isolated unit tests
         }
@@ -642,14 +644,25 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
         this.stopWatchingPhone?.();
         this.barObserver?.disconnect();
         if (this.decorateTimer) clearTimeout(this.decorateTimer);
+        try {
+            if (typeof UserInfoEngine.Instance.FlushPendingSettings === 'function') {
+                void UserInfoEngine.Instance.FlushPendingSettings();
+            }
+        } catch {
+            // Safe fallback in isolated tests
+        }
     }
 
     private persistPref(partial: Partial<TasksGanttPref>): void {
         this.Pref = { ...this.Pref, ...partial };
-        UserInfoEngine.Instance.SetSettingDebounced(
-            TASKS_GANTT_PREF_SETTING,
-            SerializeTasksGanttPref(this.Pref),
-        );
+        try {
+            UserInfoEngine.Instance.SetSettingDebounced(
+                TASKS_GANTT_PREF_SETTING,
+                SerializeTasksGanttPref(this.Pref),
+            );
+        } catch {
+            // Safe fallback in isolated tests
+        }
     }
 
     public ngOnChanges(changes: SimpleChanges): void {

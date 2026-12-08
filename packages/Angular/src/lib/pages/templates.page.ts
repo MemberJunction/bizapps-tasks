@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, OnInit, Output, inject } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, Input, OnDestroy, OnInit, Output, inject } from '@angular/core';
 import { RunView } from '@memberjunction/core';
 import {
     MJButtonDirective,
@@ -17,6 +17,8 @@ import {
 import { RunningTimerChipComponent } from '../components/running-timer-chip/running-timer-chip.component';
 import { TaskDrawerShellComponent } from '../components/task-drawer-shell/task-drawer-shell.component';
 import { TaskTemplateWizardComponent } from '../components/task-template-wizard/task-template-wizard.component';
+import { ApplyTemplatesQueryParams } from '../preferences/tasks-user-preferences';
+import { TasksUserPreferencesService } from '../preferences/tasks-user-preferences.service';
 
 interface TemplateCard {
     ID: string;
@@ -84,7 +86,7 @@ interface TemplateCard {
                     <mj-page-search
                         Placeholder="Search playbooks..."
                         [Value]="SearchText"
-                        (ValueChange)="SearchText = $event; cdr.markForCheck()">
+                        (ValueChange)="OnSearchTextChange($event)">
                     </mj-page-search>
                 </div>
             </mj-page-header>
@@ -175,7 +177,8 @@ interface TemplateCard {
         }
     `],
 })
-export class TemplatesPageComponent implements OnInit {
+export class TemplatesPageComponent implements OnInit, OnDestroy {
+    @Input() InitialQueryParams: Record<string, string> | null = null;
     @Output() DrawerOpenChange = new EventEmitter<boolean>();
 
     public Templates: TemplateCard[] = [];
@@ -185,6 +188,7 @@ export class TemplatesPageComponent implements OnInit {
     public SearchText = '';
 
     public cdr = inject(ChangeDetectorRef);
+    private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
 
     public get FilteredTemplates(): TemplateCard[] {
         const q = this.SearchText.trim().toLowerCase();
@@ -198,7 +202,27 @@ export class TemplatesPageComponent implements OnInit {
     }
 
     public ngOnInit(): void {
+        const saved = this.userPrefs.LoadTemplates();
+        const resolved = ApplyTemplatesQueryParams(saved, this.InitialQueryParams);
+        this.SearchText = resolved.Prefs.SearchText;
         void this.LoadTemplates();
+    }
+
+    public ngOnDestroy(): void {
+        this.userPrefs.FlushPending();
+    }
+
+    public OnSearchTextChange(value: string): void {
+        this.SearchText = value ?? '';
+        this.userPrefs.SaveTemplates({ SearchText: this.SearchText });
+        this.cdr.markForCheck();
+    }
+
+    public ApplyQueryParams(params: Record<string, string>): void {
+        const resolved = ApplyTemplatesQueryParams({ SearchText: this.SearchText }, params);
+        if (!resolved.HasUrlOverrides) return;
+        this.SearchText = resolved.Prefs.SearchText;
+        this.cdr.markForCheck();
     }
 
     public async LoadTemplates(): Promise<void> {

@@ -4,6 +4,7 @@ import {
     Component,
     inject,
     Input,
+    OnDestroy,
     OnInit,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
@@ -30,6 +31,8 @@ import type {
     mjBizAppsTasksTimesheetScheduleEntity,
 } from '@mj-biz-apps/tasks-entities';
 import { OpenTaskRecord } from '../../open-task-record';
+import { ApplyMyTimeQueryParams } from '../../preferences/tasks-user-preferences';
+import { TasksUserPreferencesService } from '../../preferences/tasks-user-preferences.service';
 
 /**
  * Lightweight representation of a single `TaskTimeEntry` inside a My Time grid cell.
@@ -1090,9 +1093,11 @@ interface TaskLookupItem {
         }
     `],
 })
-export class MyTimeComponent implements OnInit {
+export class MyTimeComponent implements OnInit, OnDestroy {
+    @Input() InitialQueryParams: Record<string, string> | null = null;
     private _personID = '';
     private timeTracking = new TimeTrackingService();
+    private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
 
     /**
      * Person ID whose weekly/period timesheet is shown.
@@ -1300,8 +1305,26 @@ export class MyTimeComponent implements OnInit {
     }
 
     public ngOnInit(): void {
+        const saved = this.userPrefs.LoadMyTime();
+        const resolved = ApplyMyTimeQueryParams(saved, this.InitialQueryParams);
+        this.viewMode = resolved.Prefs.ViewMode;
         this.initialized = true;
         void this.Refresh();
+    }
+
+    public ngOnDestroy(): void {
+        this.userPrefs.FlushPending();
+    }
+
+    public ApplyQueryParams(params: Record<string, string>): void {
+        const resolved = ApplyMyTimeQueryParams({ ViewMode: this.viewMode }, params);
+        if (!resolved.HasUrlOverrides || resolved.Prefs.ViewMode === this.viewMode) {
+            return;
+        }
+        this.viewMode = resolved.Prefs.ViewMode;
+        if (this.initialized) {
+            void this.Refresh();
+        }
     }
 
     public setViewMode(mode: 'week' | 'period'): void {
@@ -1309,6 +1332,7 @@ export class MyTimeComponent implements OnInit {
             return;
         }
         this.viewMode = mode;
+        this.userPrefs.SaveMyTime({ ViewMode: mode });
         void this.Refresh();
     }
 

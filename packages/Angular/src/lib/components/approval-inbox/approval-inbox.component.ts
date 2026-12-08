@@ -1,20 +1,16 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, inject, Input, OnInit, Output } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, inject, Input, OnDestroy, OnInit, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { CompositeKey, RunView } from '@memberjunction/core';
-import { UserInfoEngine } from '@memberjunction/core-entities';
 import { SharedService } from '@memberjunction/ng-shared';
 import { FormatDurationClock, TaskOrchestrationService } from '@mj-biz-apps/tasks-core';
 import { ApprovalDecisionPanelComponent, DecisionRecordedEvent } from '../approval-decision-panel/approval-decision-panel.component';
 import { ApprovalTypePredicate } from './approval-type-predicate';
 import {
-    APPROVAL_INBOX_PREFS_SETTING,
     ComputeApprovalLatencyIndicator,
     DefaultApprovalInboxPreferences,
     GroupApprovalsByOrganization,
     MatchesApprovalSearchQuery,
-    ParseApprovalInboxPreferences,
-    SerializeApprovalInboxPreferences,
     SortApprovalItems,
     StripRawMarkdownForExcerpt,
     type ApprovalInboxPreferences,
@@ -24,6 +20,7 @@ import {
 } from './approval-inbox-grouping';
 import { BuildTaskIDsInFilter, CurrentUserRoleIDs, LoadAssignedTaskIDs } from '../../role-assignees';
 import { LoadTaskRecordLinks, type TaskRecordLink } from '../../task-record-links';
+import { TasksUserPreferencesService } from '../../preferences/tasks-user-preferences.service';
 
 /** A pending approval-request task shown in the inbox. */
 export interface ApprovalRow {
@@ -411,7 +408,7 @@ export interface ApprovalProjectGroup {
         .btn-approve-all:disabled { opacity: 0.5; cursor: not-allowed; }
     `]
 })
-export class ApprovalInboxComponent implements OnInit {
+export class ApprovalInboxComponent implements OnInit, OnDestroy {
     public cdr = inject(ChangeDetectorRef);
     private orchestration = new TaskOrchestrationService();
     private prefsLoaded = false;
@@ -560,8 +557,16 @@ export class ApprovalInboxComponent implements OnInit {
         return this.CollapsedOrgKeys.has(orgKey.trim().toLowerCase());
     }
 
+    private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
+    private savedActiveTab: ApprovalInboxPreferences['activeTab'] = 'pending';
+
+    public ngOnDestroy(): void {
+        this.userPrefs.FlushPending();
+    }
+
     public OnSearchChange(value: string): void {
         this.SearchText = value ?? '';
+        this.persistPreferences();
         this.rebuildGroups();
         this.cdr.markForCheck();
     }
@@ -620,12 +625,12 @@ export class ApprovalInboxComponent implements OnInit {
     private ensurePrefsLoaded(): void {
         if (this.prefsLoaded) return;
         this.prefsLoaded = true;
-        const parsed = ParseApprovalInboxPreferences(
-            UserInfoEngine.Instance.GetSetting(APPROVAL_INBOX_PREFS_SETTING),
-        );
+        const parsed = this.userPrefs.LoadApprovals();
         this.GroupByOrganization = parsed.groupByOrganization;
         this.SortBy = parsed.sortBy;
         this.CollapsedOrgKeys = new Set(parsed.collapsedOrgKeys);
+        this.SearchText = parsed.searchText ?? '';
+        this.savedActiveTab = parsed.activeTab ?? 'pending';
     }
 
     private persistPreferences(): void {
@@ -633,11 +638,10 @@ export class ApprovalInboxComponent implements OnInit {
             groupByOrganization: this.GroupByOrganization,
             collapsedOrgKeys: [...this.CollapsedOrgKeys],
             sortBy: this.SortBy,
+            activeTab: this.savedActiveTab,
+            searchText: this.SearchText,
         };
-        UserInfoEngine.Instance.SetSettingDebounced(
-            APPROVAL_INBOX_PREFS_SETTING,
-            SerializeApprovalInboxPreferences(prefs),
-        );
+        this.userPrefs.SaveApprovals(prefs);
     }
 
     /** The records a listed task is linked to. */

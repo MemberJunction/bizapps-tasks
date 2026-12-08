@@ -11,7 +11,7 @@ import { FormsModule } from '@angular/forms';
 import { Subject } from 'rxjs';
 import { debounceTime, filter, takeUntil } from 'rxjs/operators';
 import { BaseEntity, LogError, RunView, type BaseEntityEvent } from '@memberjunction/core';
-import { UserInfoEngine, type ResourceData } from '@memberjunction/core-entities';
+import { type ResourceData } from '@memberjunction/core-entities';
 import { IsValidUUID, MJEventType, MJGlobal, RegisterClass, UUIDsEqual, type MJEvent } from '@memberjunction/global';
 import { GraphQLActionClient, GraphQLDataProvider } from '@memberjunction/graphql-dataprovider';
 import { ArtifactsModule } from '@memberjunction/ng-artifacts';
@@ -51,6 +51,12 @@ import {
 } from '@mj-biz-apps/tasks-core';
 import { NO_PERSON_MESSAGE, PERSON_LOOKUP_FAILED_MESSAGE, ResolveCurrentPersonID } from '../current-person.js';
 import { OpenTaskRecord } from '../open-task-record.js';
+import {
+    ApplyWorkReportsQueryParams,
+    TASKS_USER_PREF_KEYS,
+    type WorkReportsPreferences,
+} from '../preferences/tasks-user-preferences.js';
+import { TasksUserPreferencesService } from '../preferences/tasks-user-preferences.service.js';
 
 type PageClientTool = Parameters<
     NonNullable<ChiefOfStaffWorkReportsResource['navigationService']>['SetAgentClientTools']
@@ -72,7 +78,7 @@ interface RawWorkReportRow {
     ReviewedAt: string | Date | null;
 }
 
-const COS_WORK_REPORT_VIEW_PREF_KEY = 'mj.tasks.cosWorkReports.viewMode.v1';
+const COS_WORK_REPORT_VIEW_PREF_KEY = TASKS_USER_PREF_KEYS.WorkReportsLegacyDocumentView;
 
 interface RawWorkReportItemRow {
     ID: string;
@@ -137,6 +143,7 @@ function formatDateInput(value: string | Date): string {
 @RegisterClass(BaseResourceComponent, 'BizAppsTasksChiefOfStaffWorkReports')
 export class ChiefOfStaffWorkReportsResource extends BaseResourceComponent implements OnInit, OnDestroy {
     private cdr = inject(ChangeDetectorRef);
+    private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
     protected override destroy$ = new Subject<void>();
 
     public IsLoading = true;
@@ -186,8 +193,9 @@ export class ChiefOfStaffWorkReportsResource extends BaseResourceComponent imple
 
     async ngOnInit(): Promise<void> {
         super.ngOnInit();
-        this.loadDocumentViewModePref();
-        this.applyQueryParams(this.GetQueryParams());
+        const saved = this.userPrefs.LoadWorkReports(this.ProviderToUse);
+        this.applyPreferencesState(saved);
+        this.applyQueryParams(this.GetQueryParams(), 'initial');
         this.initialParamsApplied = true;
         await this.Load();
         this.navigationService?.SetAgentClientTools(this, this.buildAgentTools());
@@ -198,26 +206,32 @@ export class ChiefOfStaffWorkReportsResource extends BaseResourceComponent imple
     public SetDocumentViewMode(mode: 'artifact' | 'body'): void {
         if (this.DocumentViewMode === mode) return;
         this.DocumentViewMode = mode;
-        try {
-            UserInfoEngine.Instance.SetSettingDebounced(COS_WORK_REPORT_VIEW_PREF_KEY, mode);
-        } catch {
-            // UserInfoEngine may not be initialized in isolated unit tests
-        }
+        this.userPrefs.WriteRawDebounced(COS_WORK_REPORT_VIEW_PREF_KEY, mode, this.ProviderToUse);
+        this.persistPreferences();
         this.cdr.markForCheck();
     }
 
-    private loadDocumentViewModePref(): void {
-        try {
-            const raw = UserInfoEngine.Instance.GetSetting(COS_WORK_REPORT_VIEW_PREF_KEY);
-            if (raw === 'artifact' || raw === 'body') {
-                this.DocumentViewMode = raw;
-            }
-        } catch {
-            // UserInfoEngine may not be initialized in isolated unit tests
-        }
+    private applyPreferencesState(prefs: WorkReportsPreferences): void {
+        this.ActiveTab = prefs.ActiveTab;
+        this.StatusFilter = prefs.StatusFilter;
+        this.SearchText = prefs.SearchText;
+        this.DocumentViewMode = prefs.DocumentViewMode;
+    }
+
+    private persistPreferences(): void {
+        this.userPrefs.SaveWorkReports(
+            {
+                ActiveTab: this.ActiveTab,
+                StatusFilter: this.StatusFilter,
+                SearchText: this.SearchText,
+                DocumentViewMode: this.DocumentViewMode,
+            },
+            this.ProviderToUse,
+        );
     }
 
     override ngOnDestroy(): void {
+        this.userPrefs.FlushPending(this.ProviderToUse);
         super.ngOnDestroy();
         this.destroy$.next();
         this.destroy$.complete();
@@ -232,7 +246,7 @@ export class ChiefOfStaffWorkReportsResource extends BaseResourceComponent imple
     }
 
     protected override OnQueryParamsChanged(params: Record<string, string>, _source: 'popstate' | 'deeplink'): void {
-        this.applyQueryParams(params);
+        this.applyQueryParams(params, 'navigate');
         this.syncEditorsToSelection();
         this.publishAgentContext();
         this.cdr.markForCheck();
@@ -287,6 +301,7 @@ export class ChiefOfStaffWorkReportsResource extends BaseResourceComponent imple
         this.ActiveTab = tab;
         this.SelectedReportID = this.FilteredReports[0]?.ID ?? null;
         this.syncEditorsToSelection();
+        this.persistPreferences();
         this.afterStateChange();
     }
 
@@ -307,11 +322,13 @@ export class ChiefOfStaffWorkReportsResource extends BaseResourceComponent imple
             this.SelectedReportID = this.FilteredReports[0]?.ID ?? null;
             this.syncEditorsToSelection();
         }
+        this.persistPreferences();
         this.afterStateChange();
     }
 
     public OnSearchChange(value: string): void {
         this.SearchText = value;
+        this.persistPreferences();
         this.afterStateChange();
     }
 
@@ -690,12 +707,23 @@ export class ChiefOfStaffWorkReportsResource extends BaseResourceComponent imple
         this.cdr.markForCheck();
     }
 
-    private applyQueryParams(params: Record<string, string>): void {
-        this.ActiveTab = params['tab'] === 'team' ? 'team' : 'mine';
-        const s = params['status'];
-        this.StatusFilter = s === 'Draft' || s === 'Submitted' || s === 'Reviewed' ? s : 'all';
-        this.SearchText = params['search'] ?? '';
-        this.SelectedReportID = params['report'] && IsValidUUID(params['report']) ? params['report'] : null;
+    private applyQueryParams(params: Record<string, string>, mode: 'initial' | 'navigate'): void {
+        const resolved = ApplyWorkReportsQueryParams(
+            {
+                ActiveTab: this.ActiveTab,
+                StatusFilter: this.StatusFilter,
+                SearchText: this.SearchText,
+                DocumentViewMode: this.DocumentViewMode,
+            },
+            params,
+            mode,
+        );
+        this.ActiveTab = resolved.Prefs.ActiveTab;
+        this.StatusFilter = resolved.Prefs.StatusFilter;
+        this.SearchText = resolved.Prefs.SearchText;
+        if (mode === 'navigate' || 'report' in params) {
+            this.SelectedReportID = params['report'] && IsValidUUID(params['report']) ? params['report'] : null;
+        }
     }
 
     private syncQueryParams(): void {

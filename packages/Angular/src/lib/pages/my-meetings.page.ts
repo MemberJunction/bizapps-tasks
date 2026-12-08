@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { LogError } from '@memberjunction/core';
 import { MJButtonDirective, MJDialogComponent } from '@memberjunction/ng-ui-components';
@@ -17,6 +17,8 @@ import {
 import { MeetingData } from '../meetings/meeting-data';
 import { MEETINGS_PAGE_CSS, OpenMeetingRecord } from './meetings-shared';
 import { NO_PERSON_MESSAGE } from '../current-person';
+import { ApplyMyMeetingsQueryParams } from '../preferences/tasks-user-preferences';
+import { TasksUserPreferencesService } from '../preferences/tasks-user-preferences.service';
 
 /**
  * My meetings (the meetings plan, § 5): what the viewer organizes or is invited to, upcoming first, with their answer on
@@ -62,8 +64,10 @@ import { NO_PERSON_MESSAGE } from '../current-person';
     `,
     styles: [MEETINGS_PAGE_CSS],
 })
-export class MyMeetingsPageComponent implements OnInit {
+export class MyMeetingsPageComponent implements OnInit, OnDestroy {
+    @Input() InitialQueryParams: Record<string, string> | null = null;
     private readonly cdr = inject(ChangeDetectorRef);
+    private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
     private readonly data = new MeetingData();
     protected meetings: MeetingRow[] = [];
     protected loading = true;
@@ -82,8 +86,22 @@ export class MyMeetingsPageComponent implements OnInit {
     protected typesWithTemplate: string[] = [];
 
     async ngOnInit(): Promise<void> {
+        const saved = this.userPrefs.LoadMyMeetings();
+        const resolved = ApplyMyMeetingsQueryParams(saved, this.InitialQueryParams);
+        this.range = resolved.Prefs.Range;
         this.NoPerson = (await this.data.CurrentPersonId()) === null;
         await this.load();
+    }
+
+    public ngOnDestroy(): void {
+        this.userPrefs.FlushPending();
+    }
+
+    public ApplyQueryParams(params: Record<string, string>): void {
+        const resolved = ApplyMyMeetingsQueryParams({ Range: this.range }, params);
+        if (!resolved.HasUrlOverrides || resolved.Prefs.Range === this.range) return;
+        this.range = resolved.Prefs.Range;
+        void this.load();
     }
 
     protected async load(): Promise<void> {
@@ -109,6 +127,7 @@ export class MyMeetingsPageComponent implements OnInit {
     protected setRange(range: 'upcoming' | 'past'): void {
         if (this.range === range) return;
         this.range = range;
+        this.userPrefs.SaveMyMeetings({ Range: range });
         void this.load();
     }
 
