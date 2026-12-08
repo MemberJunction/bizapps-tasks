@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { LogError } from '@memberjunction/core';
+import { LogError, type IMetadataProvider } from '@memberjunction/core';
 import { MJButtonDirective, MJDialogComponent, MJEmptyStateComponent } from '@memberjunction/ng-ui-components';
 import {
     MeetingSeriesEditorComponent,
@@ -19,7 +19,11 @@ import {
 } from '@mj-biz-apps/tasks-ng-widgets';
 import { MeetingData } from '../meetings/meeting-data';
 import { MEETINGS_PAGE_CSS, OpenSeriesRecord } from './meetings-shared';
-import { ApplyMeetingSeriesQueryParams } from '../preferences/tasks-user-preferences';
+import {
+    ApplyMeetingSeriesQueryParams,
+    DefaultMeetingSeriesPreferences,
+    type MeetingSeriesPreferences,
+} from '../preferences/tasks-user-preferences';
 import { TasksUserPreferencesService } from '../preferences/tasks-user-preferences.service';
 
 /** Recurring meetings: each series with its rule in words, how many occurrences exist and the next one; a new series through the editor. */
@@ -83,9 +87,11 @@ import { TasksUserPreferencesService } from '../preferences/tasks-user-preferenc
     `],
 })
 export class MeetingSeriesPageComponent implements OnInit, OnDestroy {
+    @Input() Provider: IMetadataProvider | null = null;
     @Input() InitialQueryParams: Record<string, string> | null = null;
     private readonly cdr = inject(ChangeDetectorRef);
     private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
+    private savedPrefs: MeetingSeriesPreferences = DefaultMeetingSeriesPreferences();
     private readonly data = new MeetingData();
     protected series: SeriesModel[] = [];
     protected loading = true;
@@ -100,21 +106,25 @@ export class MeetingSeriesPageComponent implements OnInit, OnDestroy {
     public readonly formatMinutes = formatMinutes;
 
     async ngOnInit(): Promise<void> {
-        const saved = this.userPrefs.LoadMeetingSeries();
-        const resolved = ApplyMeetingSeriesQueryParams(saved, this.InitialQueryParams);
+        await this.userPrefs.EnsureReady(this.Provider);
+        this.savedPrefs = this.userPrefs.LoadMeetingSeries(this.Provider);
+        const resolved = ApplyMeetingSeriesQueryParams(this.savedPrefs, this.InitialQueryParams);
         this.status = resolved.Prefs.Status;
         await this.load();
     }
 
     public ngOnDestroy(): void {
-        this.userPrefs.FlushPending();
+        this.userPrefs.FlushPending(this.Provider);
     }
 
     public ApplyQueryParams(params: Record<string, string>): void {
-        const resolved = ApplyMeetingSeriesQueryParams({ Status: this.status }, params);
-        if (!resolved.HasUrlOverrides || resolved.Prefs.Status === this.status) return;
+        const resolved = ApplyMeetingSeriesQueryParams(this.savedPrefs, params);
+        const changed = resolved.Prefs.Status !== this.status;
         this.status = resolved.Prefs.Status;
-        void this.load();
+        this.cdr.markForCheck();
+        if (changed) {
+            void this.load();
+        }
     }
 
     protected async load(): Promise<void> {
@@ -135,7 +145,8 @@ export class MeetingSeriesPageComponent implements OnInit, OnDestroy {
     protected setStatus(status: 'Active' | 'all'): void {
         if (this.status === status) return;
         this.status = status;
-        this.userPrefs.SaveMeetingSeries({ Status: status });
+        this.savedPrefs = { Status: status };
+        this.userPrefs.SaveMeetingSeries(this.savedPrefs, this.Provider);
         void this.load();
     }
 

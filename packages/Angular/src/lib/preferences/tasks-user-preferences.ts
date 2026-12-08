@@ -12,15 +12,19 @@ import type {
 } from '@mj-biz-apps/tasks-ng-widgets';
 import {
     APPROVAL_INBOX_PREFS_SETTING,
-    type ApprovalInboxPreferences,
     type ApprovalInboxSortMode,
     type ApprovalInboxTabMode,
+    type ApprovalsPagePreferences,
 } from '../components/approval-inbox/approval-inbox-grouping';
 import type { TaskViewMode } from '../components/task-panel/task-panel.component';
 
 /**
  * Canonical `UserInfoEngine` (`MJ: User Settings`) keys for BizApps Tasks & Meetings tabs.
  * Legacy keys are retained for read-backwards-compatibility and dual-write parity.
+ *
+ * NOTE: Transient free-text search queries are deliberately NOT persisted across sessions
+ * (they remain ephemeral + URL-scoped via `?search=`) so a forgotten search string never
+ * silently hides tasks or approvals on future visits.
  */
 export const TASKS_USER_PREF_KEYS = {
     MyWork: 'mj.tasks.myWork.prefs.v1',
@@ -29,13 +33,14 @@ export const TASKS_USER_PREF_KEYS = {
     AllWorkLegacyViewMode: 'mj.tasks.dashboardViewMode.v1',
     AllWorkLegacyRailCollapsed: 'mj.tasks.categoryRailCollapsed.v1',
     MyTime: 'mj.tasks.myTime.prefs.v1',
-    Approvals: APPROVAL_INBOX_PREFS_SETTING,
-    Templates: 'mj.tasks.templates.prefs.v1',
+    ApprovalsPage: 'mj.tasks.approvalsPage.prefs.v1',
+    ApprovalInbox: APPROVAL_INBOX_PREFS_SETTING,
     MyMeetings: 'mj.tasks.myMeetings.prefs.v1',
     Meetings: 'mj.tasks.meetings.prefs.v1',
     MeetingSeries: 'mj.tasks.meetingSeries.prefs.v1',
     WorkReports: 'mj.tasks.cosWorkReports.prefs.v1',
     WorkReportsLegacyDocumentView: 'mj.tasks.cosWorkReports.viewMode.v1',
+    KanbanGroupBy: 'mj.tasks.kanbanGroupBy.v1',
 } as const;
 
 export type MyWorkViewModePref = 'list' | 'wbs';
@@ -54,7 +59,6 @@ export interface MyWorkPreferences {
     Priority: TaskPriorityValue | null;
     ShowCompleted: MyWorkShowCompletedPref;
     UrgencyFilter: TaskUrgencyFilterKey;
-    SearchText: string;
     HorizonOpenState: Partial<Record<MyWorkHorizonKey, boolean>>;
 }
 
@@ -62,7 +66,6 @@ export interface AllWorkPreferences {
     ViewMode: TaskViewMode;
     RailCollapsed: boolean;
     SelectedCategoryID: string | null;
-    SearchText: string;
     Assignee: string | null;
     DueDate: TaskDueDateFilterKey | null;
     OrganizationID: string | null;
@@ -77,16 +80,11 @@ export interface MyTimePreferences {
     ViewMode: MyTimeViewModePref;
 }
 
-export interface TemplatesPreferences {
-    SearchText: string;
-}
-
 export interface MyMeetingsPreferences {
     Range: MyMeetingsRangePref;
 }
 
 export interface MeetingsPreferences {
-    Search: string;
     TypeID: string | null;
     Status: MeetingsStatusFilterPref;
     When: MeetingsWhenFilterPref;
@@ -99,13 +97,16 @@ export interface MeetingSeriesPreferences {
 export interface WorkReportsPreferences {
     ActiveTab: WorkReportTabMode;
     StatusFilter: WorkReportStatusFilter;
-    SearchText: string;
     DocumentViewMode: WorkReportsDocumentViewModePref;
 }
 
 export interface QueryParamResolution<T> {
     Prefs: T;
     HasUrlOverrides: boolean;
+}
+
+export interface SearchableQueryParamResolution<T> extends QueryParamResolution<T> {
+    SearchText: string;
 }
 
 // ============================================================================
@@ -211,7 +212,6 @@ export function DefaultMyWorkPreferences(): MyWorkPreferences {
         Priority: null,
         ShowCompleted: 'hide',
         UrgencyFilter: '',
-        SearchText: '',
         HorizonOpenState: {},
     };
 }
@@ -244,7 +244,6 @@ export function ParseMyWorkPreferences(
             typeof parsed.UrgencyFilter === 'string' && URGENCY_FILTERS.has(parsed.UrgencyFilter)
                 ? (parsed.UrgencyFilter as TaskUrgencyFilterKey)
                 : defaults.UrgencyFilter,
-        SearchText: sanitizeSearch(parsed.SearchText),
         HorizonOpenState: sanitizeHorizonOpenState(parsed.HorizonOpenState),
     };
 }
@@ -255,7 +254,6 @@ export function SerializeMyWorkPreferences(prefs: MyWorkPreferences): string {
         Priority: prefs.Priority && PRIORITIES.has(prefs.Priority) ? prefs.Priority : null,
         ShowCompleted: MY_WORK_SHOW_COMPLETED.has(prefs.ShowCompleted) ? prefs.ShowCompleted : 'hide',
         UrgencyFilter: URGENCY_FILTERS.has(prefs.UrgencyFilter) ? prefs.UrgencyFilter : '',
-        SearchText: sanitizeSearch(prefs.SearchText),
         HorizonOpenState: sanitizeHorizonOpenState(prefs.HorizonOpenState),
     };
     return JSON.stringify(normalized);
@@ -264,9 +262,10 @@ export function SerializeMyWorkPreferences(prefs: MyWorkPreferences): string {
 export function ApplyMyWorkQueryParams(
     base: MyWorkPreferences,
     params: Record<string, string> | null | undefined,
-): QueryParamResolution<MyWorkPreferences> {
-    if (!params) return { Prefs: { ...base, HorizonOpenState: { ...base.HorizonOpenState } }, HasUrlOverrides: false };
+): SearchableQueryParamResolution<MyWorkPreferences> {
     const next: MyWorkPreferences = { ...base, HorizonOpenState: { ...base.HorizonOpenState } };
+    if (!params) return { Prefs: next, SearchText: '', HasUrlOverrides: false };
+    let searchText = '';
     let overridden = false;
 
     if ('view' in params && MY_WORK_VIEW_MODES.has(params['view'])) {
@@ -301,10 +300,10 @@ export function ApplyMyWorkQueryParams(
         }
     }
     if ('search' in params) {
-        next.SearchText = sanitizeSearch(params['search']);
+        searchText = sanitizeSearch(params['search']);
         overridden = true;
     }
-    return { Prefs: next, HasUrlOverrides: overridden };
+    return { Prefs: next, SearchText: searchText, HasUrlOverrides: overridden };
 }
 
 // ============================================================================
@@ -316,7 +315,6 @@ export function DefaultAllWorkPreferences(): AllWorkPreferences {
         ViewMode: 'wbs',
         RailCollapsed: false,
         SelectedCategoryID: null,
-        SearchText: '',
         Assignee: null,
         DueDate: null,
         OrganizationID: null,
@@ -359,7 +357,6 @@ export function ParseAllWorkPreferences(
         RailCollapsed:
             typeof parsed.RailCollapsed === 'boolean' ? parsed.RailCollapsed : defaults.RailCollapsed,
         SelectedCategoryID: sanitizeUuidOrNull(parsed.SelectedCategoryID),
-        SearchText: sanitizeSearch(parsed.SearchText),
         Assignee: sanitizeAssigneeFilter(parsed.Assignee),
         DueDate:
             typeof parsed.DueDate === 'string' && DUE_DATE_FILTERS.has(parsed.DueDate)
@@ -386,7 +383,6 @@ export function SerializeAllWorkPreferences(prefs: AllWorkPreferences): string {
         ViewMode: ALL_WORK_VIEW_MODES.has(prefs.ViewMode) ? prefs.ViewMode : 'wbs',
         RailCollapsed: Boolean(prefs.RailCollapsed),
         SelectedCategoryID: sanitizeUuidOrNull(prefs.SelectedCategoryID),
-        SearchText: sanitizeSearch(prefs.SearchText),
         Assignee: sanitizeAssigneeFilter(prefs.Assignee),
         DueDate: prefs.DueDate && DUE_DATE_FILTERS.has(prefs.DueDate) ? prefs.DueDate : null,
         OrganizationID: sanitizeOrganizationFilter(prefs.OrganizationID),
@@ -405,9 +401,10 @@ export function SerializeAllWorkPreferences(prefs: AllWorkPreferences): string {
 export function ApplyAllWorkQueryParams(
     base: AllWorkPreferences,
     params: Record<string, string> | null | undefined,
-): QueryParamResolution<AllWorkPreferences> {
-    if (!params) return { Prefs: { ...base }, HasUrlOverrides: false };
+): SearchableQueryParamResolution<AllWorkPreferences> {
     const next: AllWorkPreferences = { ...base };
+    if (!params) return { Prefs: next, SearchText: '', HasUrlOverrides: false };
+    let searchText = '';
     let overridden = false;
 
     if ('view' in params && ALL_WORK_VIEW_MODES.has(params['view'])) {
@@ -425,7 +422,7 @@ export function ApplyAllWorkQueryParams(
         }
     }
     if ('search' in params) {
-        next.SearchText = sanitizeSearch(params['search']);
+        searchText = sanitizeSearch(params['search']);
         overridden = true;
     }
     if ('assignee' in params) {
@@ -494,7 +491,7 @@ export function ApplyAllWorkQueryParams(
     if (overridden) {
         next.ActiveSavedViewID = null;
     }
-    return { Prefs: next, HasUrlOverrides: overridden };
+    return { Prefs: next, SearchText: searchText, HasUrlOverrides: overridden };
 }
 
 // ============================================================================
@@ -538,18 +535,19 @@ export function ApplyMyTimeQueryParams(
 }
 
 // ============================================================================
-// 4. Approvals Query Param Overlay (extends ApprovalInboxPreferences)
+// 4. Approvals Page Query Param Overlay (isolated from ApprovalInboxComponent)
 // ============================================================================
 
 export function ApplyApprovalsQueryParams(
-    base: ApprovalInboxPreferences,
+    base: ApprovalsPagePreferences,
     params: Record<string, string> | null | undefined,
-): QueryParamResolution<ApprovalInboxPreferences> {
-    const next: ApprovalInboxPreferences = {
+): SearchableQueryParamResolution<ApprovalsPagePreferences> {
+    const next: ApprovalsPagePreferences = {
         ...base,
         collapsedOrgKeys: [...base.collapsedOrgKeys],
     };
-    if (!params) return { Prefs: next, HasUrlOverrides: false };
+    if (!params) return { Prefs: next, SearchText: '', HasUrlOverrides: false };
+    let searchText = '';
     let overridden = false;
 
     if ('tab' in params && APPROVAL_TABS.has(params['tab'])) {
@@ -568,38 +566,23 @@ export function ApplyApprovalsQueryParams(
         }
     }
     if ('search' in params) {
-        next.searchText = sanitizeSearch(params['search']);
+        searchText = sanitizeSearch(params['search']);
         overridden = true;
     }
-    return { Prefs: next, HasUrlOverrides: overridden };
+    return { Prefs: next, SearchText: searchText, HasUrlOverrides: overridden };
 }
 
 // ============================================================================
-// 5. Templates Preferences
+// 5. Templates URL Query Param Helper (search is ephemeral + URL-scoped)
 // ============================================================================
-
-export function DefaultTemplatesPreferences(): TemplatesPreferences {
-    return { SearchText: '' };
-}
-
-export function ParseTemplatesPreferences(raw: string | null | undefined): TemplatesPreferences {
-    const parsed = parseJsonObject<TemplatesPreferences>(raw);
-    if (!parsed) return DefaultTemplatesPreferences();
-    return { SearchText: sanitizeSearch(parsed.SearchText) };
-}
-
-export function SerializeTemplatesPreferences(prefs: TemplatesPreferences): string {
-    return JSON.stringify({ SearchText: sanitizeSearch(prefs.SearchText) });
-}
 
 export function ApplyTemplatesQueryParams(
-    base: TemplatesPreferences,
     params: Record<string, string> | null | undefined,
-): QueryParamResolution<TemplatesPreferences> {
+): { SearchText: string; HasUrlOverrides: boolean } {
     if (!params || !('search' in params)) {
-        return { Prefs: { ...base }, HasUrlOverrides: false };
+        return { SearchText: '', HasUrlOverrides: false };
     }
-    return { Prefs: { SearchText: sanitizeSearch(params['search']) }, HasUrlOverrides: true };
+    return { SearchText: sanitizeSearch(params['search']), HasUrlOverrides: true };
 }
 
 // ============================================================================
@@ -645,7 +628,6 @@ export function ApplyMyMeetingsQueryParams(
 
 export function DefaultMeetingsPreferences(): MeetingsPreferences {
     return {
-        Search: '',
         TypeID: null,
         Status: 'open',
         When: 'upcoming',
@@ -657,7 +639,6 @@ export function ParseMeetingsPreferences(raw: string | null | undefined): Meetin
     const parsed = parseJsonObject<MeetingsPreferences>(raw);
     if (!parsed) return defaults;
     return {
-        Search: sanitizeSearch(parsed.Search),
         TypeID: sanitizeUuidOrNull(parsed.TypeID),
         Status:
             typeof parsed.Status === 'string' && MEETINGS_STATUSES.has(parsed.Status)
@@ -672,7 +653,6 @@ export function ParseMeetingsPreferences(raw: string | null | undefined): Meetin
 
 export function SerializeMeetingsPreferences(prefs: MeetingsPreferences): string {
     return JSON.stringify({
-        Search: sanitizeSearch(prefs.Search),
         TypeID: sanitizeUuidOrNull(prefs.TypeID),
         Status: MEETINGS_STATUSES.has(prefs.Status) ? prefs.Status : 'open',
         When: MEETINGS_WHEN_VALUES.has(prefs.When) ? prefs.When : 'upcoming',
@@ -682,13 +662,14 @@ export function SerializeMeetingsPreferences(prefs: MeetingsPreferences): string
 export function ApplyMeetingsQueryParams(
     base: MeetingsPreferences,
     params: Record<string, string> | null | undefined,
-): QueryParamResolution<MeetingsPreferences> {
-    if (!params) return { Prefs: { ...base }, HasUrlOverrides: false };
+): SearchableQueryParamResolution<MeetingsPreferences> {
     const next: MeetingsPreferences = { ...base };
+    if (!params) return { Prefs: next, SearchText: '', HasUrlOverrides: false };
+    let searchText = '';
     let overridden = false;
 
     if ('search' in params) {
-        next.Search = sanitizeSearch(params['search']);
+        searchText = sanitizeSearch(params['search']);
         overridden = true;
     }
     if ('type' in params) {
@@ -709,7 +690,7 @@ export function ApplyMeetingsQueryParams(
         next.When = params['when'] as MeetingsWhenFilterPref;
         overridden = true;
     }
-    return { Prefs: next, HasUrlOverrides: overridden };
+    return { Prefs: next, SearchText: searchText, HasUrlOverrides: overridden };
 }
 
 // ============================================================================
@@ -760,7 +741,6 @@ export function DefaultWorkReportsPreferences(): WorkReportsPreferences {
     return {
         ActiveTab: 'mine',
         StatusFilter: 'all',
-        SearchText: '',
         DocumentViewMode: 'artifact',
     };
 }
@@ -785,7 +765,6 @@ export function ParseWorkReportsPreferences(
             typeof parsed.StatusFilter === 'string' && WORK_REPORT_STATUSES.has(parsed.StatusFilter)
                 ? (parsed.StatusFilter as WorkReportStatusFilter)
                 : defaults.StatusFilter,
-        SearchText: sanitizeSearch(parsed.SearchText),
         DocumentViewMode:
             typeof parsed.DocumentViewMode === 'string' && WORK_REPORT_DOC_MODES.has(parsed.DocumentViewMode)
                 ? (parsed.DocumentViewMode as WorkReportsDocumentViewModePref)
@@ -797,22 +776,17 @@ export function SerializeWorkReportsPreferences(prefs: WorkReportsPreferences): 
     return JSON.stringify({
         ActiveTab: WORK_REPORT_TABS.has(prefs.ActiveTab) ? prefs.ActiveTab : 'mine',
         StatusFilter: WORK_REPORT_STATUSES.has(prefs.StatusFilter) ? prefs.StatusFilter : 'all',
-        SearchText: sanitizeSearch(prefs.SearchText),
         DocumentViewMode: WORK_REPORT_DOC_MODES.has(prefs.DocumentViewMode) ? prefs.DocumentViewMode : 'artifact',
     });
 }
 
 export function ApplyWorkReportsQueryParams(
-    base: WorkReportsPreferences,
+    savedBase: WorkReportsPreferences,
     params: Record<string, string> | null | undefined,
-    mode: 'initial' | 'navigate',
-): QueryParamResolution<WorkReportsPreferences> {
-    if (!params) return { Prefs: { ...base }, HasUrlOverrides: false };
-    const defaults = DefaultWorkReportsPreferences();
-    const next: WorkReportsPreferences =
-        mode === 'navigate'
-            ? { ...defaults, DocumentViewMode: base.DocumentViewMode }
-            : { ...base };
+): SearchableQueryParamResolution<WorkReportsPreferences> {
+    const next: WorkReportsPreferences = { ...savedBase };
+    if (!params) return { Prefs: next, SearchText: '', HasUrlOverrides: false };
+    let searchText = '';
     let overridden = false;
 
     if ('tab' in params && WORK_REPORT_TABS.has(params['tab'])) {
@@ -824,8 +798,8 @@ export function ApplyWorkReportsQueryParams(
         overridden = true;
     }
     if ('search' in params) {
-        next.SearchText = sanitizeSearch(params['search']);
+        searchText = sanitizeSearch(params['search']);
         overridden = true;
     }
-    return { Prefs: next, HasUrlOverrides: overridden };
+    return { Prefs: next, SearchText: searchText, HasUrlOverrides: overridden };
 }

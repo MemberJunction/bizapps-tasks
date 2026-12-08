@@ -80,6 +80,7 @@ import { TaskDrawerShellComponent } from '../components/task-drawer-shell/task-d
 import { TaskEditPanelComponent } from '../components/task-edit-panel/task-edit-panel.component';
 import {
     ApplyMyWorkQueryParams,
+    DefaultMyWorkPreferences,
     TASKS_USER_PREF_KEYS,
     type MyWorkHorizonKey,
     type MyWorkPreferences,
@@ -375,9 +376,10 @@ interface MyWorkTaskRow {
                             @if (BlockedTasks.length > 0) {
                                 <details
                                     class="mjt-horizon-details"
-                                    [open]="IsHorizonOpen('blocked')"
-                                    (toggle)="OnHorizonToggle('blocked', $event)">
-                                    <summary class="mjt-horizon-summary">
+                                    [open]="IsHorizonOpen('blocked')">
+                                    <summary
+                                        class="mjt-horizon-summary"
+                                        (click)="OnHorizonSummaryClick('blocked', $event)">
                                         <span class="mjt-horizon-title mjt-horizon-title--warn">
                                             <i class="fa-solid fa-ban" aria-hidden="true"></i>
                                             Blocked &amp; Waiting
@@ -417,9 +419,10 @@ interface MyWorkTaskRow {
                             @if (ComingUpTasks.length > 0) {
                                 <details
                                     class="mjt-horizon-details"
-                                    [open]="IsHorizonOpen('coming-up')"
-                                    (toggle)="OnHorizonToggle('coming-up', $event)">
-                                    <summary class="mjt-horizon-summary">
+                                    [open]="IsHorizonOpen('coming-up')">
+                                    <summary
+                                        class="mjt-horizon-summary"
+                                        (click)="OnHorizonSummaryClick('coming-up', $event)">
                                         <span class="mjt-horizon-title">
                                             <i class="fa-regular fa-calendar" aria-hidden="true"></i>
                                             Coming Up
@@ -456,9 +459,10 @@ interface MyWorkTaskRow {
                             @if (CompletedTasks.length > 0) {
                                 <details
                                     class="mjt-horizon-details"
-                                    [open]="IsHorizonOpen('completed')"
-                                    (toggle)="OnHorizonToggle('completed', $event)">
-                                    <summary class="mjt-horizon-summary">
+                                    [open]="IsHorizonOpen('completed')">
+                                    <summary
+                                        class="mjt-horizon-summary"
+                                        (click)="OnHorizonSummaryClick('completed', $event)">
                                         <span class="mjt-horizon-title">
                                             <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
                                             Completed
@@ -686,6 +690,7 @@ export class MyTasksPageComponent implements OnInit, OnDestroy {
 
     public cdr = inject(ChangeDetectorRef);
     private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
+    private savedPrefs: MyWorkPreferences = DefaultMyWorkPreferences();
     private orchestration = new TaskOrchestrationService();
     private peopleLookup: { ID: string; FirstName: string; LastName: string }[] = [];
 
@@ -795,9 +800,10 @@ export class MyTasksPageComponent implements OnInit, OnDestroy {
     }
 
     public async ngOnInit(): Promise<void> {
-        const saved = this.userPrefs.LoadMyWork(this.Provider);
-        const resolved = ApplyMyWorkQueryParams(saved, this.InitialQueryParams);
-        this.applyPreferencesState(resolved.Prefs);
+        await this.userPrefs.EnsureReady(this.Provider);
+        this.savedPrefs = this.userPrefs.LoadMyWork(this.Provider);
+        const resolved = ApplyMyWorkQueryParams(this.savedPrefs, this.InitialQueryParams);
+        this.applyPreferencesState(resolved.Prefs, resolved.SearchText);
         try {
             this.PersonID = await ResolveCurrentPersonID();
         } catch (err) {
@@ -816,12 +822,9 @@ export class MyTasksPageComponent implements OnInit, OnDestroy {
     }
 
     public ApplyQueryParams(params: Record<string, string>): void {
-        const current = this.snapshotPreferences();
-        const resolved = ApplyMyWorkQueryParams(current, params);
-        if (resolved.HasUrlOverrides) {
-            this.applyPreferencesState(resolved.Prefs);
-            this.cdr.markForCheck();
-        }
+        const resolved = ApplyMyWorkQueryParams(this.savedPrefs, params);
+        this.applyPreferencesState(resolved.Prefs, resolved.SearchText);
+        this.cdr.markForCheck();
     }
 
     public IsHorizonOpen(section: MyWorkHorizonKey): boolean {
@@ -832,71 +835,55 @@ export class MyTasksPageComponent implements OnInit, OnDestroy {
         return false;
     }
 
-    public OnHorizonToggle(section: MyWorkHorizonKey, event: Event): void {
-        const details = event.target as HTMLDetailsElement | null;
-        if (!details) return;
-        const isOpen = Boolean(details.open);
-        if (isOpen === this.IsHorizonOpen(section)) {
-            return;
-        }
-        this.HorizonOpenState = { ...this.HorizonOpenState, [section]: isOpen };
-        this.persistPreferences();
+    public OnHorizonSummaryClick(section: MyWorkHorizonKey, event?: Event): void {
+        event?.preventDefault();
+        const nextOpen = !this.IsHorizonOpen(section);
+        this.HorizonOpenState = { ...this.HorizonOpenState, [section]: nextOpen };
+        this.savedPrefs = {
+            ...this.savedPrefs,
+            HorizonOpenState: { ...this.savedPrefs.HorizonOpenState, [section]: nextOpen },
+        };
+        this.userPrefs.SaveMyWork(this.savedPrefs, this.Provider);
         this.cdr.markForCheck();
     }
 
     public SetViewMode(mode: MyTasksViewMode): void {
         this.ViewMode = mode;
+        this.savedPrefs = { ...this.savedPrefs, ViewMode: mode };
         this.userPrefs.WriteRawDebounced(MY_TASKS_VIEW_MODE_SETTING, mode, this.Provider);
-        this.persistPreferences();
+        this.userPrefs.SaveMyWork(this.savedPrefs, this.Provider);
         this.cdr.markForCheck();
     }
 
     public OnSearchTextChange(value: string): void {
         this.SearchText = value ?? '';
-        this.persistPreferences();
         this.cdr.markForCheck();
     }
 
     public OnUrgencyFilterChange(bucket: TaskUrgencyFilterKey): void {
         this.UrgencyFilter = bucket;
-        this.persistPreferences();
+        this.savedPrefs = { ...this.savedPrefs, UrgencyFilter: bucket };
+        this.userPrefs.SaveMyWork(this.savedPrefs, this.Provider);
         this.cdr.markForCheck();
     }
 
-    private applyPreferencesState(prefs: MyWorkPreferences): void {
+    private applyPreferencesState(prefs: MyWorkPreferences, searchText: string): void {
         this.ViewMode = prefs.ViewMode;
         this.FilterValues = {
             priority: prefs.Priority,
             showCompleted: prefs.ShowCompleted,
         };
         this.UrgencyFilter = prefs.UrgencyFilter;
-        this.SearchText = prefs.SearchText;
+        this.SearchText = searchText;
         this.HorizonOpenState = { ...prefs.HorizonOpenState };
     }
 
-    private snapshotPreferences(): MyWorkPreferences {
-        const rawPriority = this.FilterValues['priority'];
-        const priority =
-            rawPriority === 'Critical' ||
-            rawPriority === 'High' ||
-            rawPriority === 'Medium' ||
-            rawPriority === 'Low'
-                ? rawPriority
-                : null;
-        const showCompleted: MyWorkShowCompletedPref =
-            this.FilterValues['showCompleted'] === 'show' ? 'show' : 'hide';
-        return {
-            ViewMode: this.ViewMode,
-            Priority: priority,
-            ShowCompleted: showCompleted,
-            UrgencyFilter: this.UrgencyFilter,
-            SearchText: this.SearchText,
-            HorizonOpenState: { ...this.HorizonOpenState },
-        };
+    private normalizePriorityFilter(raw: unknown): TaskPriorityValue | null {
+        return raw === 'Critical' || raw === 'High' || raw === 'Medium' || raw === 'Low' ? raw : null;
     }
 
-    private persistPreferences(): void {
-        this.userPrefs.SaveMyWork(this.snapshotPreferences(), this.Provider);
+    private normalizeShowCompletedFilter(raw: unknown): MyWorkShowCompletedPref {
+        return raw === 'show' ? 'show' : 'hide';
     }
 
     public OnViewToggleChange(key: string): void {
@@ -1020,8 +1007,28 @@ export class MyTasksPageComponent implements OnInit, OnDestroy {
     }
 
     public OnFilterValuesChange(values: Record<string, unknown>): void {
+        const prevPriority = this.normalizePriorityFilter(this.FilterValues['priority']);
+        const prevShowCompleted = this.normalizeShowCompletedFilter(this.FilterValues['showCompleted']);
+        const nextPriority = this.normalizePriorityFilter(values['priority']);
+        const nextShowCompleted = this.normalizeShowCompletedFilter(values['showCompleted']);
         this.FilterValues = { ...values };
-        this.persistPreferences();
+        let prefsChanged = false;
+        const nextSaved: MyWorkPreferences = {
+            ...this.savedPrefs,
+            HorizonOpenState: { ...this.savedPrefs.HorizonOpenState },
+        };
+        if (nextPriority !== prevPriority) {
+            nextSaved.Priority = nextPriority;
+            prefsChanged = true;
+        }
+        if (nextShowCompleted !== prevShowCompleted) {
+            nextSaved.ShowCompleted = nextShowCompleted;
+            prefsChanged = true;
+        }
+        if (prefsChanged) {
+            this.savedPrefs = nextSaved;
+            this.userPrefs.SaveMyWork(this.savedPrefs, this.Provider);
+        }
         this.cdr.markForCheck();
     }
 
@@ -1029,7 +1036,13 @@ export class MyTasksPageComponent implements OnInit, OnDestroy {
         this.FilterValues = { priority: null, showCompleted: 'hide' };
         this.UrgencyFilter = '';
         this.SearchText = '';
-        this.persistPreferences();
+        this.savedPrefs = {
+            ...this.savedPrefs,
+            Priority: null,
+            ShowCompleted: 'hide',
+            UrgencyFilter: '',
+        };
+        this.userPrefs.SaveMyWork(this.savedPrefs, this.Provider);
         this.cdr.markForCheck();
     }
 

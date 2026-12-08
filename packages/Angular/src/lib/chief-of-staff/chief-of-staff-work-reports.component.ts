@@ -53,6 +53,7 @@ import { NO_PERSON_MESSAGE, PERSON_LOOKUP_FAILED_MESSAGE, ResolveCurrentPersonID
 import { OpenTaskRecord } from '../open-task-record.js';
 import {
     ApplyWorkReportsQueryParams,
+    DefaultWorkReportsPreferences,
     TASKS_USER_PREF_KEYS,
     type WorkReportsPreferences,
 } from '../preferences/tasks-user-preferences.js';
@@ -173,6 +174,9 @@ export class ChiefOfStaffWorkReportsResource extends BaseResourceComponent imple
 
     private currentPersonID: string | null = null;
     private initialParamsApplied = false;
+    private prefsHydrated = false;
+    private savedPrefs: WorkReportsPreferences = DefaultWorkReportsPreferences();
+    private searchQueryTimer: ReturnType<typeof setTimeout> | null = null;
 
     public get SourceReports(): WorkReportViewModel[] {
         return this.ActiveTab === 'mine' ? this.MyReports : this.TeamReports;
@@ -193,8 +197,10 @@ export class ChiefOfStaffWorkReportsResource extends BaseResourceComponent imple
 
     async ngOnInit(): Promise<void> {
         super.ngOnInit();
-        const saved = this.userPrefs.LoadWorkReports(this.ProviderToUse);
-        this.applyPreferencesState(saved);
+        await this.userPrefs.EnsureReady(this.ProviderToUse);
+        this.savedPrefs = this.userPrefs.LoadWorkReports(this.ProviderToUse);
+        this.prefsHydrated = true;
+        this.DocumentViewMode = this.savedPrefs.DocumentViewMode;
         this.applyQueryParams(this.GetQueryParams(), 'initial');
         this.initialParamsApplied = true;
         await this.Load();
@@ -206,31 +212,17 @@ export class ChiefOfStaffWorkReportsResource extends BaseResourceComponent imple
     public SetDocumentViewMode(mode: 'artifact' | 'body'): void {
         if (this.DocumentViewMode === mode) return;
         this.DocumentViewMode = mode;
+        this.savedPrefs = { ...this.savedPrefs, DocumentViewMode: mode };
         this.userPrefs.WriteRawDebounced(COS_WORK_REPORT_VIEW_PREF_KEY, mode, this.ProviderToUse);
-        this.persistPreferences();
+        this.userPrefs.SaveWorkReports(this.savedPrefs, this.ProviderToUse);
         this.cdr.markForCheck();
     }
 
-    private applyPreferencesState(prefs: WorkReportsPreferences): void {
-        this.ActiveTab = prefs.ActiveTab;
-        this.StatusFilter = prefs.StatusFilter;
-        this.SearchText = prefs.SearchText;
-        this.DocumentViewMode = prefs.DocumentViewMode;
-    }
-
-    private persistPreferences(): void {
-        this.userPrefs.SaveWorkReports(
-            {
-                ActiveTab: this.ActiveTab,
-                StatusFilter: this.StatusFilter,
-                SearchText: this.SearchText,
-                DocumentViewMode: this.DocumentViewMode,
-            },
-            this.ProviderToUse,
-        );
-    }
-
     override ngOnDestroy(): void {
+        if (this.searchQueryTimer) {
+            clearTimeout(this.searchQueryTimer);
+            this.searchQueryTimer = null;
+        }
         this.userPrefs.FlushPending(this.ProviderToUse);
         super.ngOnDestroy();
         this.destroy$.next();
@@ -301,7 +293,8 @@ export class ChiefOfStaffWorkReportsResource extends BaseResourceComponent imple
         this.ActiveTab = tab;
         this.SelectedReportID = this.FilteredReports[0]?.ID ?? null;
         this.syncEditorsToSelection();
-        this.persistPreferences();
+        this.savedPrefs = { ...this.savedPrefs, ActiveTab: tab };
+        this.userPrefs.SaveWorkReports(this.savedPrefs, this.ProviderToUse);
         this.afterStateChange();
     }
 
@@ -322,14 +315,22 @@ export class ChiefOfStaffWorkReportsResource extends BaseResourceComponent imple
             this.SelectedReportID = this.FilteredReports[0]?.ID ?? null;
             this.syncEditorsToSelection();
         }
-        this.persistPreferences();
+        this.savedPrefs = { ...this.savedPrefs, StatusFilter: status };
+        this.userPrefs.SaveWorkReports(this.savedPrefs, this.ProviderToUse);
         this.afterStateChange();
     }
 
     public OnSearchChange(value: string): void {
         this.SearchText = value;
-        this.persistPreferences();
-        this.afterStateChange();
+        if (this.searchQueryTimer) {
+            clearTimeout(this.searchQueryTimer);
+        }
+        this.searchQueryTimer = setTimeout(() => {
+            this.searchQueryTimer = null;
+            this.syncQueryParams();
+        }, 250);
+        this.publishAgentContext();
+        this.cdr.markForCheck();
     }
 
     public SelectReport(reportID: string): void {
@@ -708,21 +709,23 @@ export class ChiefOfStaffWorkReportsResource extends BaseResourceComponent imple
     }
 
     private applyQueryParams(params: Record<string, string>, mode: 'initial' | 'navigate'): void {
-        const resolved = ApplyWorkReportsQueryParams(
-            {
-                ActiveTab: this.ActiveTab,
-                StatusFilter: this.StatusFilter,
-                SearchText: this.SearchText,
-                DocumentViewMode: this.DocumentViewMode,
-            },
-            params,
-            mode,
-        );
+        if (!this.prefsHydrated) {
+            this.savedPrefs = this.userPrefs.LoadWorkReports(this.ProviderToUse);
+            this.prefsHydrated = true;
+        }
+        const resolved = ApplyWorkReportsQueryParams(this.savedPrefs, params);
         this.ActiveTab = resolved.Prefs.ActiveTab;
         this.StatusFilter = resolved.Prefs.StatusFilter;
-        this.SearchText = resolved.Prefs.SearchText;
-        if (mode === 'navigate' || 'report' in params) {
-            this.SelectedReportID = params['report'] && IsValidUUID(params['report']) ? params['report'] : null;
+        this.SearchText = resolved.SearchText;
+        if ('report' in params) {
+            this.SelectedReportID =
+                params['report'] && IsValidUUID(params['report'])
+                    ? params['report']
+                    : mode === 'navigate'
+                        ? (this.FilteredReports[0]?.ID ?? null)
+                        : null;
+        } else if (mode === 'navigate') {
+            this.SelectedReportID = this.FilteredReports[0]?.ID ?? null;
         }
     }
 

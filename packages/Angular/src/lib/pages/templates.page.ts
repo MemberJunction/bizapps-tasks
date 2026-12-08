@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, Input, OnDestroy, OnInit, Output, inject } from '@angular/core';
-import { RunView } from '@memberjunction/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, Input, OnInit, Output, inject } from '@angular/core';
+import { RunView, type IMetadataProvider } from '@memberjunction/core';
 import {
     MJButtonDirective,
     MJCardComponent,
@@ -18,7 +18,6 @@ import { RunningTimerChipComponent } from '../components/running-timer-chip/runn
 import { TaskDrawerShellComponent } from '../components/task-drawer-shell/task-drawer-shell.component';
 import { TaskTemplateWizardComponent } from '../components/task-template-wizard/task-template-wizard.component';
 import { ApplyTemplatesQueryParams } from '../preferences/tasks-user-preferences';
-import { TasksUserPreferencesService } from '../preferences/tasks-user-preferences.service';
 
 interface TemplateCard {
     ID: string;
@@ -177,7 +176,8 @@ interface TemplateCard {
         }
     `],
 })
-export class TemplatesPageComponent implements OnInit, OnDestroy {
+export class TemplatesPageComponent implements OnInit {
+    @Input() Provider: IMetadataProvider | null = null;
     @Input() InitialQueryParams: Record<string, string> | null = null;
     @Output() DrawerOpenChange = new EventEmitter<boolean>();
 
@@ -188,7 +188,6 @@ export class TemplatesPageComponent implements OnInit, OnDestroy {
     public SearchText = '';
 
     public cdr = inject(ChangeDetectorRef);
-    private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
 
     public get FilteredTemplates(): TemplateCard[] {
         const q = this.SearchText.trim().toLowerCase();
@@ -202,26 +201,17 @@ export class TemplatesPageComponent implements OnInit, OnDestroy {
     }
 
     public ngOnInit(): void {
-        const saved = this.userPrefs.LoadTemplates();
-        const resolved = ApplyTemplatesQueryParams(saved, this.InitialQueryParams);
-        this.SearchText = resolved.Prefs.SearchText;
+        this.SearchText = ApplyTemplatesQueryParams(this.InitialQueryParams).SearchText;
         void this.LoadTemplates();
-    }
-
-    public ngOnDestroy(): void {
-        this.userPrefs.FlushPending();
     }
 
     public OnSearchTextChange(value: string): void {
         this.SearchText = value ?? '';
-        this.userPrefs.SaveTemplates({ SearchText: this.SearchText });
         this.cdr.markForCheck();
     }
 
     public ApplyQueryParams(params: Record<string, string>): void {
-        const resolved = ApplyTemplatesQueryParams({ SearchText: this.SearchText }, params);
-        if (!resolved.HasUrlOverrides) return;
-        this.SearchText = resolved.Prefs.SearchText;
+        this.SearchText = ApplyTemplatesQueryParams(params).SearchText;
         this.cdr.markForCheck();
     }
 

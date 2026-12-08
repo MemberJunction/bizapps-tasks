@@ -1,4 +1,4 @@
-import { AfterViewInit, ChangeDetectionStrategy, Component, OnDestroy, ViewChild } from '@angular/core';
+import { AfterViewInit, ChangeDetectionStrategy, ChangeDetectorRef, Component, OnDestroy, ViewChild, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { RegisterClass } from '@memberjunction/global';
 import { BaseResourceComponent } from '@memberjunction/ng-shared';
@@ -32,7 +32,7 @@ import { TaskRiskAssessmentRisksPanel } from '../form-panels/task-risk-assessmen
     ],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
-        <bizapps-tasks-dashboard-page #page [InitialQueryParams]="InitialQueryParams" (DrawerOpenChange)="OnDrawerOpenChange($event)"></bizapps-tasks-dashboard-page>
+        <bizapps-tasks-dashboard-page #page [Provider]="Provider" [InitialQueryParams]="InitialQueryParams" (DrawerOpenChange)="OnDrawerOpenChange($event)"></bizapps-tasks-dashboard-page>
         @if (false) {
             <bizapps-task-dashboard></bizapps-task-dashboard>
             <bizapps-chief-of-staff-work-reports></bizapps-chief-of-staff-work-reports>
@@ -48,6 +48,7 @@ import { TaskRiskAssessmentRisksPanel } from '../form-panels/task-risk-assessmen
 export class TasksSectionResource extends BaseResourceComponent implements AfterViewInit, OnDestroy {
     @ViewChild('page') private page?: TasksDashboardPageComponent;
     public InitialQueryParams: Record<string, string> = {};
+    private readonly cdr = inject(ChangeDetectorRef);
     private drawerOpen = false;
 
     override ngOnInit(): void {
@@ -60,6 +61,7 @@ export class TasksSectionResource extends BaseResourceComponent implements After
         this.InitialQueryParams = { ...params };
         this.page?.ApplyQueryParams(params);
         this.publishAgentContext();
+        this.cdr.markForCheck();
     }
 
     public OnDrawerOpenChange(isOpen: boolean): void {
@@ -161,13 +163,14 @@ export class TasksSectionResource extends BaseResourceComponent implements After
     standalone: true,
     imports: [CommonModule, MyTasksPageComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
-    template: `<bizapps-my-tasks-page #page [InitialQueryParams]="InitialQueryParams" (DrawerOpenChange)="OnDrawerOpenChange($event)"></bizapps-my-tasks-page>`,
+    template: `<bizapps-my-tasks-page #page [Provider]="Provider" [InitialQueryParams]="InitialQueryParams" (DrawerOpenChange)="OnDrawerOpenChange($event)"></bizapps-my-tasks-page>`,
     styles: [`:host { display: block; width: 100%; height: 100%; }`],
 })
 @RegisterClass(BaseResourceComponent, 'MyTasksSectionResource')
 export class MyTasksSectionResource extends BaseResourceComponent implements AfterViewInit, OnDestroy {
     @ViewChild('page') private page?: MyTasksPageComponent;
     public InitialQueryParams: Record<string, string> = {};
+    private readonly cdr = inject(ChangeDetectorRef);
     private drawerOpen = false;
 
     override ngOnInit(): void {
@@ -180,6 +183,7 @@ export class MyTasksSectionResource extends BaseResourceComponent implements Aft
         this.InitialQueryParams = { ...params };
         this.page?.ApplyQueryParams(params);
         this.publishAgentContext();
+        this.cdr.markForCheck();
     }
 
     public OnDrawerOpenChange(isOpen: boolean): void {
@@ -258,13 +262,14 @@ export class MyTasksSectionResource extends BaseResourceComponent implements Aft
     standalone: true,
     imports: [CommonModule, ApprovalsPageComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
-    template: `<bizapps-approvals-page #page [InitialQueryParams]="InitialQueryParams"></bizapps-approvals-page>`,
+    template: `<bizapps-approvals-page #page [Provider]="Provider" [InitialQueryParams]="InitialQueryParams"></bizapps-approvals-page>`,
     styles: [`:host { display: block; width: 100%; height: 100%; }`],
 })
 @RegisterClass(BaseResourceComponent, 'ApprovalsSectionResource')
 export class ApprovalsSectionResource extends BaseResourceComponent implements AfterViewInit {
     @ViewChild('page') private page?: ApprovalsPageComponent;
     public InitialQueryParams: Record<string, string> = {};
+    private readonly cdr = inject(ChangeDetectorRef);
 
     override ngOnInit(): void {
         super.ngOnInit();
@@ -275,6 +280,7 @@ export class ApprovalsSectionResource extends BaseResourceComponent implements A
     protected override OnQueryParamsChanged(params: Record<string, string>, _source: 'popstate' | 'deeplink'): void {
         this.InitialQueryParams = { ...params };
         this.page?.ApplyQueryParams(params);
+        this.cdr.markForCheck();
     }
 
     public ngAfterViewInit(): void {
@@ -324,13 +330,14 @@ export class ApprovalsSectionResource extends BaseResourceComponent implements A
     standalone: true,
     imports: [CommonModule, TemplatesPageComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
-    template: `<bizapps-templates-page #page [InitialQueryParams]="InitialQueryParams" (DrawerOpenChange)="OnDrawerOpenChange($event)"></bizapps-templates-page>`,
+    template: `<bizapps-templates-page #page [Provider]="Provider" [InitialQueryParams]="InitialQueryParams" (DrawerOpenChange)="OnDrawerOpenChange($event)"></bizapps-templates-page>`,
     styles: [`:host { display: block; width: 100%; height: 100%; }`],
 })
 @RegisterClass(BaseResourceComponent, 'TemplatesSectionResource')
 export class TemplatesSectionResource extends BaseResourceComponent implements AfterViewInit, OnDestroy {
     @ViewChild('page') private page?: TemplatesPageComponent;
     public InitialQueryParams: Record<string, string> = {};
+    private readonly cdr = inject(ChangeDetectorRef);
     private drawerOpen = false;
 
     override ngOnInit(): void {
@@ -342,6 +349,7 @@ export class TemplatesSectionResource extends BaseResourceComponent implements A
     protected override OnQueryParamsChanged(params: Record<string, string>, _source: 'popstate' | 'deeplink'): void {
         this.InitialQueryParams = { ...params };
         this.page?.ApplyQueryParams(params);
+        this.cdr.markForCheck();
     }
 
     public OnDrawerOpenChange(isOpen: boolean): void {
@@ -403,13 +411,14 @@ export class TemplatesSectionResource extends BaseResourceComponent implements A
     standalone: true,
     imports: [CommonModule, MyTimePageComponent],
     changeDetection: ChangeDetectionStrategy.OnPush,
-    template: `<bizapps-my-time-page #page [InitialQueryParams]="InitialQueryParams"></bizapps-my-time-page>`,
+    template: `<bizapps-my-time-page #page [Provider]="Provider" [InitialQueryParams]="InitialQueryParams"></bizapps-my-time-page>`,
     styles: [`:host { display: block; width: 100%; height: 100%; }`],
 })
 @RegisterClass(BaseResourceComponent, 'MyTimeSectionResource')
 export class MyTimeSectionResource extends BaseResourceComponent {
     @ViewChild('page') private page?: MyTimePageComponent;
     public InitialQueryParams: Record<string, string> = {};
+    private readonly cdr = inject(ChangeDetectorRef);
 
     override ngOnInit(): void {
         super.ngOnInit();
@@ -420,6 +429,7 @@ export class MyTimeSectionResource extends BaseResourceComponent {
     protected override OnQueryParamsChanged(params: Record<string, string>, _source: 'popstate' | 'deeplink'): void {
         this.InitialQueryParams = { ...params };
         this.page?.ApplyQueryParams(params);
+        this.cdr.markForCheck();
     }
 
     async GetResourceDisplayName(_data: ResourceData): Promise<string> {

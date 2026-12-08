@@ -4,11 +4,16 @@ import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { ChangeDetectorRef, Injector, runInInjectionContext } from '@angular/core';
 import { afterEach, beforeEach, describe, expect, it, vi, type MockInstance } from 'vitest';
-import type { IMetadataProvider } from '@memberjunction/core';
+import { Metadata, type IMetadataProvider, type UserInfo } from '@memberjunction/core';
 import { UserInfoEngine } from '@memberjunction/core-entities';
+import type {
+    mjBizAppsTasksTaskCategoryEntity,
+    mjBizAppsTasksTaskTypeEntity,
+} from '@mj-biz-apps/tasks-entities';
 import { TasksEngineBase } from '@mj-biz-apps/tasks-core';
 
 const {
+    logErrorMock,
     resolveCurrentPersonIdMock,
     meetingDataCurrentPersonIdMock,
     meetingDataLoadMeetingRowsMock,
@@ -19,6 +24,7 @@ const {
     setAgentContextMock,
     setAgentClientToolsMock,
 } = vi.hoisted(() => ({
+    logErrorMock: vi.fn(),
     resolveCurrentPersonIdMock: vi.fn(),
     meetingDataCurrentPersonIdMock: vi.fn(),
     meetingDataLoadMeetingRowsMock: vi.fn(),
@@ -28,6 +34,11 @@ const {
     updateQueryParamsMock: vi.fn(),
     setAgentContextMock: vi.fn(),
     setAgentClientToolsMock: vi.fn(),
+}));
+
+vi.mock('@memberjunction/core', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@memberjunction/core')>()),
+    LogError: (...args: unknown[]) => logErrorMock(...args),
 }));
 
 vi.mock('@memberjunction/ng-artifacts', () => ({
@@ -97,7 +108,6 @@ import {
     DefaultMyMeetingsPreferences,
     DefaultMyTimePreferences,
     DefaultMyWorkPreferences,
-    DefaultTemplatesPreferences,
     DefaultWorkReportsPreferences,
     ParseAllWorkPreferences,
     ParseMeetingSeriesPreferences,
@@ -105,7 +115,6 @@ import {
     ParseMyMeetingsPreferences,
     ParseMyTimePreferences,
     ParseMyWorkPreferences,
-    ParseTemplatesPreferences,
     ParseWorkReportsPreferences,
     SerializeAllWorkPreferences,
     SerializeMeetingSeriesPreferences,
@@ -113,7 +122,6 @@ import {
     SerializeMyMeetingsPreferences,
     SerializeMyTimePreferences,
     SerializeMyWorkPreferences,
-    SerializeTemplatesPreferences,
     SerializeWorkReportsPreferences,
     TASKS_USER_PREF_KEYS,
 } from '../preferences/tasks-user-preferences';
@@ -121,8 +129,11 @@ import { TasksUserPreferencesService } from '../preferences/tasks-user-preferenc
 import {
     APPROVAL_INBOX_PREFS_SETTING,
     DefaultApprovalInboxPreferences,
+    DefaultApprovalsPagePreferences,
     ParseApprovalInboxPreferences,
+    ParseApprovalsPagePreferences,
     SerializeApprovalInboxPreferences,
+    SerializeApprovalsPagePreferences,
 } from '../components/approval-inbox/approval-inbox-grouping';
 import {
     DefaultTasksGanttPref,
@@ -136,11 +147,13 @@ import { ApprovalsPageComponent } from '../pages/approvals.page';
 import { ApprovalInboxComponent } from '../components/approval-inbox/approval-inbox.component';
 import { TemplatesPageComponent } from '../pages/templates.page';
 import { MyTimeComponent } from '../components/my-time/my-time.component';
+import { MyTimePageComponent } from '../pages/my-time.page';
 import { MyMeetingsPageComponent } from '../pages/my-meetings.page';
 import { MeetingsPageComponent } from '../pages/meetings.page';
 import { MeetingSeriesPageComponent } from '../pages/meeting-series.page';
 import { ChiefOfStaffWorkReportsResource } from '../chief-of-staff/chief-of-staff-work-reports.component';
 import { TaskGanttComponent } from '../components/task-gantt/task-gantt.component';
+import { TaskKanbanComponent } from '../components/task-kanban/task-kanban.component';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SRC_LIB = resolve(HERE, '..');
@@ -160,10 +173,10 @@ function createCdr(): ChangeDetectorRef {
     };
 }
 
-function createInInjector<T>(factory: () => T): T {
+function createInInjector<T>(factory: () => T, cdr: ChangeDetectorRef = createCdr()): T {
     const injector = Injector.create({
         providers: [
-            { provide: ChangeDetectorRef, useValue: createCdr() },
+            { provide: ChangeDetectorRef, useValue: cdr },
             { provide: TasksUserPreferencesService, useValue: new TasksUserPreferencesService() },
         ],
     });
@@ -171,16 +184,16 @@ function createInInjector<T>(factory: () => T): T {
 }
 
 describe('Tasks UserInfoEngine Preferences — Pure Schema Parse / Serialize / Sanitize', () => {
-    it('round-trips and sanitizes MyWorkPreferences including legacy fallback and corrupt payloads', () => {
+    it('round-trips and sanitizes MyWorkPreferences including legacy fallback and corrupt payloads (no persisted SearchText)', () => {
         const sample = {
             ViewMode: 'wbs' as const,
             Priority: 'High' as const,
             ShowCompleted: 'show' as const,
             UrgencyFilter: 'overdue' as const,
-            SearchText: 'quarterly close',
             HorizonOpenState: { blocked: false, 'coming-up': true, completed: true },
         };
         const serialized = SerializeMyWorkPreferences(sample);
+        expect(serialized).not.toContain('SearchText');
         expect(ParseMyWorkPreferences(serialized)).toEqual(sample);
 
         // Legacy viewMode fallback when unified pref is missing
@@ -200,7 +213,6 @@ describe('Tasks UserInfoEngine Preferences — Pure Schema Parse / Serialize / S
                     Priority: 'Urgent',
                     ShowCompleted: 'maybe',
                     UrgencyFilter: 'unknown',
-                    SearchText: 123,
                     HorizonOpenState: { blocked: 'yes', 'coming-up': false, bogus: true },
                 }),
             ),
@@ -209,17 +221,15 @@ describe('Tasks UserInfoEngine Preferences — Pure Schema Parse / Serialize / S
             Priority: null,
             ShowCompleted: 'hide',
             UrgencyFilter: '',
-            SearchText: '',
             HorizonOpenState: { 'coming-up': false },
         });
     });
 
-    it('round-trips and sanitizes AllWorkPreferences including UUID validation and legacy fallbacks', () => {
+    it('round-trips and sanitizes AllWorkPreferences including UUID validation and legacy fallbacks (no persisted SearchText)', () => {
         const sample = {
             ViewMode: 'kanban' as const,
             RailCollapsed: true,
             SelectedCategoryID: VALID_UUID_1,
-            SearchText: 'audit',
             Assignee: `person:${VALID_UUID_2}`,
             DueDate: 'week' as const,
             OrganizationID: VALID_UUID_3,
@@ -229,7 +239,9 @@ describe('Tasks UserInfoEngine Preferences — Pure Schema Parse / Serialize / S
             OnlyPendingSuggestions: true,
             ActiveSavedViewID: 'view-123',
         };
-        expect(ParseAllWorkPreferences(SerializeAllWorkPreferences(sample))).toEqual(sample);
+        const serialized = SerializeAllWorkPreferences(sample);
+        expect(serialized).not.toContain('SearchText');
+        expect(ParseAllWorkPreferences(serialized)).toEqual(sample);
 
         // Legacy fallbacks when unified key is absent
         expect(ParseAllWorkPreferences(undefined, 'gantt', 'true')).toEqual({
@@ -245,7 +257,6 @@ describe('Tasks UserInfoEngine Preferences — Pure Schema Parse / Serialize / S
                     ViewMode: 'calendar',
                     RailCollapsed: 'true',
                     SelectedCategoryID: 'not-a-uuid',
-                    SearchText: null,
                     Assignee: 'person:not-a-uuid',
                     DueDate: 'next-decade',
                     OrganizationID: 'invalid-org-id',
@@ -269,34 +280,46 @@ describe('Tasks UserInfoEngine Preferences — Pure Schema Parse / Serialize / S
         expect(sentinels.OrganizationID).toBe('__none__');
     });
 
-    it('round-trips and sanitizes MyTime, Approvals, Templates, Meetings, MyMeetings, MeetingSeries, WorkReports, and Gantt prefs', () => {
+    it('round-trips and sanitizes MyTime, ApprovalsPage/ApprovalInbox, Meetings, MyMeetings, MeetingSeries, WorkReports, and Gantt prefs', () => {
         // My Time
         expect(ParseMyTimePreferences(SerializeMyTimePreferences({ ViewMode: 'period' }))).toEqual({ ViewMode: 'period' });
         expect(ParseMyTimePreferences('{bad')).toEqual(DefaultMyTimePreferences());
         expect(ParseMyTimePreferences(JSON.stringify({ ViewMode: 'month' }))).toEqual(DefaultMyTimePreferences());
 
-        // Approvals
-        const approvals = {
+        // ApprovalInbox (widget key)
+        const inbox = {
             groupByOrganization: false,
             collapsedOrgKeys: ['ORG-US', 'org-us', '  '],
             sortBy: 'priority' as const,
-            activeTab: 'decided' as const,
-            searchText: 'invoice',
         };
-        expect(ParseApprovalInboxPreferences(SerializeApprovalInboxPreferences(approvals))).toEqual({
+        expect(ParseApprovalInboxPreferences(SerializeApprovalInboxPreferences(inbox))).toEqual({
             groupByOrganization: false,
             collapsedOrgKeys: ['org-us'],
             sortBy: 'priority',
-            activeTab: 'decided',
-            searchText: 'invoice',
         });
         expect(ParseApprovalInboxPreferences('not-json')).toEqual(DefaultApprovalInboxPreferences());
 
-        // Templates
-        expect(ParseTemplatesPreferences(SerializeTemplatesPreferences({ SearchText: 'onboarding' }))).toEqual({
-            SearchText: 'onboarding',
+        // ApprovalsPage (isolated page key with fallback from ApprovalInbox)
+        const approvalsPage = {
+            groupByOrganization: false,
+            collapsedOrgKeys: ['ORG-UK'],
+            sortBy: 'latency' as const,
+            activeTab: 'decided' as const,
+        };
+        expect(ParseApprovalsPagePreferences(SerializeApprovalsPagePreferences(approvalsPage))).toEqual({
+            groupByOrganization: false,
+            collapsedOrgKeys: ['org-uk'],
+            sortBy: 'latency',
+            activeTab: 'decided',
         });
-        expect(ParseTemplatesPreferences('[]')).toEqual(DefaultTemplatesPreferences());
+        // Falls back to legacy approvalInbox key on first read when page key is absent
+        expect(ParseApprovalsPagePreferences(undefined, SerializeApprovalInboxPreferences(inbox))).toEqual({
+            groupByOrganization: false,
+            collapsedOrgKeys: ['org-us'],
+            sortBy: 'priority',
+            activeTab: 'pending',
+        });
+        expect(ParseApprovalsPagePreferences('not-json')).toEqual(DefaultApprovalsPagePreferences());
 
         // My Meetings
         expect(ParseMyMeetingsPreferences(SerializeMyMeetingsPreferences({ Range: 'past' }))).toEqual({ Range: 'past' });
@@ -304,15 +327,16 @@ describe('Tasks UserInfoEngine Preferences — Pure Schema Parse / Serialize / S
 
         // Meetings
         const meetings = {
-            Search: 'standup',
             TypeID: VALID_UUID_1,
             Status: 'Scheduled' as const,
             When: 'all' as const,
         };
-        expect(ParseMeetingsPreferences(SerializeMeetingsPreferences(meetings))).toEqual(meetings);
+        const meetingsSerialized = SerializeMeetingsPreferences(meetings);
+        expect(meetingsSerialized).not.toContain('Search');
+        expect(ParseMeetingsPreferences(meetingsSerialized)).toEqual(meetings);
         expect(
             ParseMeetingsPreferences(
-                JSON.stringify({ Search: 99, TypeID: 'bad-id', Status: 'Unknown', When: 'never' }),
+                JSON.stringify({ TypeID: 'bad-id', Status: 'Unknown', When: 'never' }),
             ),
         ).toEqual(DefaultMeetingsPreferences());
 
@@ -328,10 +352,11 @@ describe('Tasks UserInfoEngine Preferences — Pure Schema Parse / Serialize / S
         const reports = {
             ActiveTab: 'team' as const,
             StatusFilter: 'Submitted' as const,
-            SearchText: 'sprint',
             DocumentViewMode: 'body' as const,
         };
-        expect(ParseWorkReportsPreferences(SerializeWorkReportsPreferences(reports))).toEqual(reports);
+        const reportsSerialized = SerializeWorkReportsPreferences(reports);
+        expect(reportsSerialized).not.toContain('SearchText');
+        expect(ParseWorkReportsPreferences(reportsSerialized)).toEqual(reports);
         expect(ParseWorkReportsPreferences(undefined, 'body')).toEqual({
             ...DefaultWorkReportsPreferences(),
             DocumentViewMode: 'body',
@@ -347,13 +372,12 @@ describe('Tasks UserInfoEngine Preferences — Pure Schema Parse / Serialize / S
         expect(ParseTasksGanttPref('{bad').highlightCriticalPath).toBe(false);
     });
 
-    it('enforces URL query param precedence over saved preferences across all tabs', () => {
+    it('enforces URL query param precedence over saved preferences across all tabs including ephemeral ?search=', () => {
         const myWorkBase = {
             ViewMode: 'wbs' as const,
             Priority: 'High' as const,
             ShowCompleted: 'show' as const,
             UrgencyFilter: 'overdue' as const,
-            SearchText: 'saved',
             HorizonOpenState: { blocked: false },
         };
         const myWorkResolved = ApplyMyWorkQueryParams(myWorkBase, {
@@ -364,20 +388,21 @@ describe('Tasks UserInfoEngine Preferences — Pure Schema Parse / Serialize / S
             search: 'deeplink',
         });
         expect(myWorkResolved.HasUrlOverrides).toBe(true);
+        expect(myWorkResolved.SearchText).toBe('deeplink');
         expect(myWorkResolved.Prefs).toEqual({
             ViewMode: 'list',
             Priority: 'Critical',
             ShowCompleted: 'hide',
             UrgencyFilter: 'blocked',
-            SearchText: 'deeplink',
             HorizonOpenState: { blocked: false },
         });
 
         const allWorkResolved = ApplyAllWorkQueryParams(
             { ...DefaultAllWorkPreferences(), ViewMode: 'kanban', Status: 'Open', Priority: 'Low' },
-            { view: 'gantt', status: 'Blocked', priority: 'Critical', category: VALID_UUID_1, suggestions: 'true' },
+            { view: 'gantt', status: 'Blocked', priority: 'Critical', category: VALID_UUID_1, suggestions: 'true', search: 'q' },
         );
         expect(allWorkResolved.HasUrlOverrides).toBe(true);
+        expect(allWorkResolved.SearchText).toBe('q');
         expect(allWorkResolved.Prefs.ViewMode).toBe('gantt');
         expect(allWorkResolved.Prefs.Status).toBe('Blocked');
         expect(allWorkResolved.Prefs.Priority).toBe('Critical');
@@ -385,58 +410,122 @@ describe('Tasks UserInfoEngine Preferences — Pure Schema Parse / Serialize / S
         expect(allWorkResolved.Prefs.OnlyPendingSuggestions).toBe(true);
 
         expect(ApplyMyTimeQueryParams({ ViewMode: 'week' }, { view: 'period' }).Prefs.ViewMode).toBe('period');
-        expect(
-            ApplyApprovalsQueryParams(DefaultApprovalInboxPreferences(), {
-                tab: 'decided',
-                sort: 'latency',
-                groupByOrg: 'false',
-                search: 'q4',
-            }).Prefs,
-        ).toMatchObject({
+        const approvalsResolved = ApplyApprovalsQueryParams(DefaultApprovalsPagePreferences(), {
+            tab: 'decided',
+            sort: 'latency',
+            groupByOrg: 'false',
+            search: 'q4',
+        });
+        expect(approvalsResolved.SearchText).toBe('q4');
+        expect(approvalsResolved.Prefs).toMatchObject({
             activeTab: 'decided',
             sortBy: 'latency',
             groupByOrganization: false,
-            searchText: 'q4',
         });
-        expect(ApplyTemplatesQueryParams({ SearchText: 'old' }, { search: 'new' }).Prefs.SearchText).toBe('new');
+        expect(ApplyTemplatesQueryParams({ search: 'new' })).toEqual({ SearchText: 'new', HasUrlOverrides: true });
+        expect(ApplyTemplatesQueryParams({})).toEqual({ SearchText: '', HasUrlOverrides: false });
         expect(ApplyMyMeetingsQueryParams({ Range: 'upcoming' }, { range: 'past' }).Prefs.Range).toBe('past');
-        expect(
-            ApplyMeetingsQueryParams(DefaultMeetingsPreferences(), {
-                search: 'board',
-                type: VALID_UUID_2,
-                status: 'Completed',
-                when: 'past',
-            }).Prefs,
-        ).toEqual({
-            Search: 'board',
+        const meetingsResolved = ApplyMeetingsQueryParams(DefaultMeetingsPreferences(), {
+            search: 'board',
+            type: VALID_UUID_2,
+            status: 'Completed',
+            when: 'past',
+        });
+        expect(meetingsResolved.SearchText).toBe('board');
+        expect(meetingsResolved.Prefs).toEqual({
             TypeID: VALID_UUID_2,
             Status: 'Completed',
             When: 'past',
         });
         expect(ApplyMeetingSeriesQueryParams({ Status: 'Active' }, { status: 'all' }).Prefs.Status).toBe('all');
-        expect(
-            ApplyWorkReportsQueryParams(
-                { ActiveTab: 'team', StatusFilter: 'Reviewed', SearchText: 'saved', DocumentViewMode: 'body' },
-                { status: 'Draft' },
-                'initial',
-            ).Prefs,
-        ).toEqual({
+        const reportsResolved = ApplyWorkReportsQueryParams(
+            { ActiveTab: 'team', StatusFilter: 'Reviewed', DocumentViewMode: 'body' },
+            { status: 'Draft', search: 'weekly' },
+        );
+        expect(reportsResolved.SearchText).toBe('weekly');
+        expect(reportsResolved.Prefs).toEqual({
             ActiveTab: 'team',
             StatusFilter: 'Draft',
-            SearchText: 'saved',
             DocumentViewMode: 'body',
         });
     });
 });
 
-describe('Tasks Tabs — UserInfoEngine Hydration, URL Precedence, Persistence & Destroy Flush', () => {
+describe('TasksUserPreferencesService — Cold-Load Guard & FlushPending Error Handling', () => {
+    afterEach(() => {
+        vi.restoreAllMocks();
+    });
+
+    it('blocks writes when UserInfoEngine is unconfigured for a signed-in user, hydrates via EnsureReady(), and blocks writes if Config() fails', async () => {
+        const service = new TasksUserPreferencesService();
+        const engine = UserInfoEngine.Instance;
+        let loaded = false;
+        const loadedSpy = vi.spyOn(engine, 'Loaded', 'get').mockImplementation(() => loaded);
+        const setSpy = vi.spyOn(engine, 'SetSettingDebounced').mockImplementation(() => {});
+        logErrorMock.mockReset();
+        const currentUser = {
+            ID: VALID_UUID_1,
+            Email: 'alice@example.com',
+        } as Partial<UserInfo> as UserInfo;
+        const provider = {
+            CurrentUser: currentUser,
+            Entities: [],
+            Roles: [],
+        } as Partial<IMetadataProvider> as IMetadataProvider;
+
+        // 1. Before EnsureReady, Loaded === false with a live CurrentUser -> Save is blocked (no clobber!)
+        service.SaveMyWork(DefaultMyWorkPreferences(), provider);
+        expect(setSpy).not.toHaveBeenCalled();
+
+        // 2. If Config() rejects, EnsureReady() logs error, returns false, and writes remain blocked
+        const configSpy = vi.spyOn(engine, 'Config').mockRejectedValueOnce(new Error('Network offline'));
+        const failedReady = await service.EnsureReady(provider);
+        expect(failedReady).toBe(false);
+        expect(logErrorMock).toHaveBeenCalled();
+        service.SaveMyWork(DefaultMyWorkPreferences(), provider);
+        expect(setSpy).not.toHaveBeenCalled();
+
+        // 3. When Config() succeeds and marks Loaded = true, EnsureReady() returns true and writes proceed
+        configSpy.mockImplementationOnce(async () => {
+            loaded = true;
+        });
+        const ready = await service.EnsureReady(provider);
+        expect(ready).toBe(true);
+        expect(configSpy).toHaveBeenLastCalledWith(false, provider.CurrentUser, provider);
+        service.SaveMyWork({ ...DefaultMyWorkPreferences(), ViewMode: 'wbs' }, provider);
+        expect(setSpy).toHaveBeenCalledWith(
+            TASKS_USER_PREF_KEYS.MyWork,
+            expect.stringContaining('"ViewMode":"wbs"'),
+        );
+
+        loadedSpy.mockRestore();
+    });
+
+    it('catches and logs rejections from FlushPendingSettings() without producing unhandled rejections', async () => {
+        const service = new TasksUserPreferencesService();
+        logErrorMock.mockReset();
+        const flushSpy = vi
+            .spyOn(UserInfoEngine.Instance, 'FlushPendingSettings')
+            .mockRejectedValue(new Error('DB write failed'));
+
+        service.FlushPending();
+        await new Promise((r) => setTimeout(r, 0));
+
+        expect(flushSpy).toHaveBeenCalledTimes(1);
+        expect(logErrorMock).toHaveBeenCalledWith(expect.any(Error));
+    });
+});
+
+describe('Tasks Tabs — UserInfoEngine Hydration, URL Precedence, Isolation, Back/Home Revert & Ephemeral Search', () => {
     let settingsStore: Map<string, string>;
     let getSettingSpy: MockInstance;
     let setSettingSpy: MockInstance;
     let flushSpy: MockInstance;
+    let loadedSpy: MockInstance;
 
     beforeEach(() => {
         settingsStore = new Map<string, string>();
+        loadedSpy = vi.spyOn(UserInfoEngine.Instance, 'Loaded', 'get').mockReturnValue(true);
         getSettingSpy = vi
             .spyOn(UserInfoEngine.Instance, 'GetSetting')
             .mockImplementation((key: string) => settingsStore.get(key));
@@ -459,9 +548,10 @@ describe('Tasks Tabs — UserInfoEngine Hydration, URL Precedence, Persistence &
 
     afterEach(() => {
         vi.restoreAllMocks();
+        vi.useRealTimers();
     });
 
-    it('MyTasksPageComponent hydrates full prefs from UserInfoEngine, honors URL query param overrides, persists user changes, and flushes on destroy', async () => {
+    it('MyTasksPageComponent hydrates prefs, keeps SearchText ephemeral, toggles horizon via summary click without leaking URL overrides, and reverts on ApplyQueryParams({})', async () => {
         settingsStore.set(
             TASKS_USER_PREF_KEYS.MyWork,
             SerializeMyWorkPreferences({
@@ -469,7 +559,6 @@ describe('Tasks Tabs — UserInfoEngine Hydration, URL Precedence, Persistence &
                 Priority: 'High',
                 ShowCompleted: 'show',
                 UrgencyFilter: 'overdue',
-                SearchText: 'budget',
                 HorizonOpenState: { blocked: false, 'coming-up': true },
             }),
         );
@@ -481,41 +570,23 @@ describe('Tasks Tabs — UserInfoEngine Hydration, URL Precedence, Persistence &
         expect(page.ViewMode).toBe('wbs');
         expect(page.FilterValues).toEqual({ priority: 'High', showCompleted: 'show' });
         expect(page.UrgencyFilter).toBe('overdue');
-        expect(page.SearchText).toBe('budget');
+        expect(page.SearchText).toBe('');
         expect(page.IsHorizonOpen('blocked')).toBe(false);
         expect(page.IsHorizonOpen('coming-up')).toBe(true);
         expect(setSettingSpy).not.toHaveBeenCalled();
 
-        // 2. Interactive changes persist via UserInfoEngine
+        // 2. Typing search does NOT write to UserInfoEngine
         page.OnSearchTextChange('payroll');
-        page.OnUrgencyFilterChange('approvals');
-        page.OnFilterValuesChange({ priority: 'Critical', showCompleted: 'hide' });
-        const openToggleEvent = {
-            target: { open: true } as Partial<HTMLDetailsElement> as EventTarget,
-        } as Partial<Event> as Event;
-        page.OnHorizonToggle('blocked', openToggleEvent);
+        expect(page.SearchText).toBe('payroll');
+        expect(setSettingSpy).not.toHaveBeenCalled();
+
+        // 3. Explicit summary click toggles HorizonOpenState synchronously with preventDefault
+        const preventDefault = vi.fn();
+        page.OnHorizonSummaryClick('blocked', { preventDefault } as Partial<Event> as Event);
+        expect(preventDefault).toHaveBeenCalledTimes(1);
         expect(page.IsHorizonOpen('blocked')).toBe(true);
 
-        const savedAfterChanges = ParseMyWorkPreferences(settingsStore.get(TASKS_USER_PREF_KEYS.MyWork));
-        expect(savedAfterChanges).toEqual({
-            ViewMode: 'wbs',
-            Priority: 'Critical',
-            ShowCompleted: 'hide',
-            UrgencyFilter: 'approvals',
-            SearchText: 'payroll',
-            HorizonOpenState: { blocked: true, 'coming-up': true },
-        });
-
-        // No-op DOM sync toggle event does not re-write
-        const callCountBeforeNoOp = setSettingSpy.mock.calls.length;
-        page.OnHorizonToggle('blocked', openToggleEvent);
-        expect(setSettingSpy.mock.calls.length).toBe(callCountBeforeNoOp);
-
-        // Destroy flushes pending debounced writes
-        page.ngOnDestroy();
-        expect(flushSpy).toHaveBeenCalledTimes(1);
-
-        // 3. Explicit URL query params win on initial load without overwriting saved prefs
+        // 4. Deep-link URL overrides do NOT leak into UserInfoEngine when toggling an unrelated control
         setSettingSpy.mockClear();
         const deepLinked = createInInjector(() => new MyTasksPageComponent());
         deepLinked.InitialQueryParams = { view: 'list', priority: 'Low', urgency: 'blocked', search: 'url-only' };
@@ -526,290 +597,420 @@ describe('Tasks Tabs — UserInfoEngine Hydration, URL Precedence, Persistence &
         expect(deepLinked.UrgencyFilter).toBe('blocked');
         expect(deepLinked.SearchText).toBe('url-only');
         expect(setSettingSpy).not.toHaveBeenCalled();
+
+        // Toggle only 'coming-up' horizon -> saved ViewMode ('wbs'), Priority ('High'), UrgencyFilter ('overdue') are preserved!
+        deepLinked.OnHorizonSummaryClick('coming-up');
+        const savedAfterUnrelatedToggle = ParseMyWorkPreferences(settingsStore.get(TASKS_USER_PREF_KEYS.MyWork));
+        expect(savedAfterUnrelatedToggle.ViewMode).toBe('wbs');
+        expect(savedAfterUnrelatedToggle.Priority).toBe('High');
+        expect(savedAfterUnrelatedToggle.UrgencyFilter).toBe('overdue');
+        expect(savedAfterUnrelatedToggle.HorizonOpenState['coming-up']).toBe(false);
+
+        // 5. Back/Home navigation ApplyQueryParams({}) reverts temporary URL overrides back to saved prefs
+        deepLinked.ApplyQueryParams({});
+        expect(deepLinked.ViewMode).toBe('wbs');
+        expect(deepLinked.FilterValues['priority']).toBe('High');
+        expect(deepLinked.UrgencyFilter).toBe('overdue');
+        expect(deepLinked.SearchText).toBe('');
+
+        deepLinked.ngOnDestroy();
+        expect(flushSpy).toHaveBeenCalled();
     });
 
-    it('TasksDashboardPageComponent hydrates filters/rail/view/category, prunes stale IDs, honors URL overrides, persists changes, and flushes on destroy', async () => {
+    it('TasksDashboardPageComponent prunes stale lookup IDs BEFORE LoadKPIs(), does not leak URL overrides on RailCollapsed toggle, keeps SearchText ephemeral, and reverts cleanly on ApplyQueryParams({})', async () => {
+        const deletedCategoryId = VALID_UUID_4;
         settingsStore.set(
             TASKS_USER_PREF_KEYS.AllWork,
             SerializeAllWorkPreferences({
-                ViewMode: 'list',
-                RailCollapsed: true,
-                SelectedCategoryID: VALID_UUID_1,
-                SearchText: 'roadmap',
+                ViewMode: 'wbs',
+                RailCollapsed: false,
+                SelectedCategoryID: deletedCategoryId,
                 Assignee: '__me__',
                 DueDate: 'today',
                 OrganizationID: VALID_UUID_2,
                 Status: 'Blocked',
-                Priority: 'High',
+                Priority: 'Low',
                 TypeID: VALID_UUID_3,
-                OnlyPendingSuggestions: true,
+                OnlyPendingSuggestions: false,
                 ActiveSavedViewID: null,
             }),
         );
 
         const page = createInInjector(() => new TasksDashboardPageComponent());
         page.Provider = { Roles: [], Entities: [] } as Partial<IMetadataProvider> as IMetadataProvider;
-        vi.spyOn(page, 'LoadKPIs').mockResolvedValue();
+
+        // Track SelectedCategoryID and PrefsReady AT THE MOMENT LoadKPIs runs
+        let categorySeenByLoadKPIs: string | null | undefined;
+        let prefsReadySeenByLoadKPIs: boolean | undefined;
+        vi.spyOn(page, 'LoadKPIs').mockImplementation(async () => {
+            categorySeenByLoadKPIs = page.SelectedCategoryID;
+            prefsReadySeenByLoadKPIs = page.PrefsReady;
+        });
         vi.spyOn(page, 'LoadWbsTasks').mockResolvedValue();
         vi.spyOn(TasksEngineBase.Instance, 'Config').mockResolvedValue();
+        vi.spyOn(TasksEngineBase.Instance, 'ActiveCategories', 'get').mockReturnValue([
+            { ID: VALID_UUID_1, Name: 'Valid Cat', ParentID: null, ColorCode: null } as Partial<mjBizAppsTasksTaskCategoryEntity> as mjBizAppsTasksTaskCategoryEntity,
+        ]);
+        vi.spyOn(TasksEngineBase.Instance, 'ActiveTaskTypes', 'get').mockReturnValue([
+            { ID: VALID_UUID_3, Name: 'Task', Code: 'TASK', ExtensionEntity: null, IsActive: true } as Partial<mjBizAppsTasksTaskTypeEntity> as mjBizAppsTasksTaskTypeEntity,
+        ]);
         vi.spyOn(TasksEngineBase.Instance, 'GetOrLoadAllPeople').mockResolvedValue([]);
         vi.spyOn(TasksEngineBase.Instance, 'GetOrLoadActiveOrganizations').mockResolvedValue([
             { ID: VALID_UUID_2, Name: 'Acme', LinkedCompanyID: null },
         ]);
 
+        expect(page.PrefsReady).toBe(false);
         await page.ngOnInit();
-        expect(page.ViewMode).toBe('list');
-        expect(page.RailCollapsed).toBe(true);
-        expect(page.SelectedCategoryID).toBe(VALID_UUID_1);
-        expect(page.SearchText).toBe('roadmap');
-        expect(page.AssigneeFilterValue).toBe('__me__');
-        expect(page.DueDateFilterValue).toBe('today');
+
+        // Stale deletedCategoryId MUST already be pruned to null BEFORE LoadKPIs() ran
+        expect(categorySeenByLoadKPIs).toBeNull();
+        expect(prefsReadySeenByLoadKPIs).toBe(true);
+        expect(page.SelectedCategoryID).toBeNull();
         expect(page.OrganizationFilterValue).toBe(VALID_UUID_2);
-        expect(page.StatusFilterValue).toBe('Blocked');
-        expect(page.PriorityFilterValue).toBe('High');
         expect(page.TypeFilterValue).toBe(VALID_UUID_3);
-        expect(page.OnlyPendingSuggestions).toBe(true);
 
-        // User edits persist
-        page.OnSearchTextChange('release');
-        page.OnFilterValuesChange({ ...page.FilterValues, status: 'InProgress', priority: 'Critical' });
-        page.OnRailCollapsedChange(false);
-        page.OnPendingSuggestionsChanged(false);
+        // Typing SearchText is ephemeral (never written to UserInfoEngine)
+        setSettingSpy.mockClear();
+        page.OnSearchTextChange('temporary search');
+        expect(page.SearchText).toBe('temporary search');
+        expect(setSettingSpy).not.toHaveBeenCalled();
 
-        const persisted = ParseAllWorkPreferences(settingsStore.get(TASKS_USER_PREF_KEYS.AllWork));
-        expect(persisted.SearchText).toBe('release');
-        expect(persisted.Status).toBe('InProgress');
-        expect(persisted.Priority).toBe('Critical');
-        expect(persisted.RailCollapsed).toBe(false);
-        expect(persisted.OnlyPendingSuggestions).toBe(false);
-
-        page.ngOnDestroy();
-        expect(flushSpy).toHaveBeenCalled();
-
-        // URL query param precedence on initial load
+        // Deep link (?view=kanban&priority=Critical) + unrelated RailCollapsed toggle does NOT leak URL overrides!
         const deepLinked = createInInjector(() => new TasksDashboardPageComponent());
         deepLinked.Provider = { Roles: [], Entities: [] } as Partial<IMetadataProvider> as IMetadataProvider;
-        deepLinked.InitialQueryParams = { view: 'kanban', status: 'Open', search: 'from-url' };
+        deepLinked.InitialQueryParams = {
+            view: 'kanban',
+            priority: 'Critical',
+            category: VALID_UUID_1,
+            search: 'deep-search',
+        };
+        const onCatSpy = vi.spyOn(deepLinked, 'OnCategoryChanged').mockImplementation(() => {});
         vi.spyOn(deepLinked, 'LoadKPIs').mockResolvedValue();
         vi.spyOn(deepLinked, 'LoadWbsTasks').mockResolvedValue();
         await deepLinked.ngOnInit();
 
         expect(deepLinked.ViewMode).toBe('kanban');
+        expect(deepLinked.PriorityFilterValue).toBe('Critical');
+        expect(deepLinked.SelectedCategoryID).toBe(VALID_UUID_1);
+        expect(deepLinked.SearchText).toBe('deep-search');
+
+        // Toggle unrelated RailCollapsed -> saved ViewMode ('wbs') & Priority ('Low') MUST NOT be overwritten!
+        deepLinked.OnRailCollapsedChange(true);
+        const persistedAfterRail = ParseAllWorkPreferences(settingsStore.get(TASKS_USER_PREF_KEYS.AllWork));
+        expect(persistedAfterRail.RailCollapsed).toBe(true);
+        expect(persistedAfterRail.ViewMode).toBe('wbs');
+        expect(persistedAfterRail.Priority).toBe('Low');
+        expect(persistedAfterRail.SelectedCategoryID).toBeNull();
+
+        // Changing ONLY Status via FilterPanel persists Status without leaking URL-overridden Priority ('Critical')
+        deepLinked.OnFilterValuesChange({ ...deepLinked.FilterValues, status: 'Open' });
+        const persistedAfterStatus = ParseAllWorkPreferences(settingsStore.get(TASKS_USER_PREF_KEYS.AllWork));
+        expect(persistedAfterStatus.Status).toBe('Open');
+        expect(persistedAfterStatus.Priority).toBe('Low');
+
+        // ApplyQueryParams with same category in uppercase uses UUIDsEqual -> does NOT call OnCategoryChanged
+        onCatSpy.mockClear();
+        deepLinked.ApplyQueryParams({
+            view: 'kanban',
+            priority: 'Critical',
+            category: VALID_UUID_1.toUpperCase(),
+        });
+        expect(onCatSpy).not.toHaveBeenCalled();
+
+        // ApplyQueryParams({}) on Back/Home navigation reverts temporary URL overrides back to saved prefs
+        deepLinked.ApplyQueryParams({});
+        expect(deepLinked.ViewMode).toBe('wbs');
+        expect(deepLinked.PriorityFilterValue).toBe('Low');
         expect(deepLinked.StatusFilterValue).toBe('Open');
-        expect(deepLinked.SearchText).toBe('from-url');
-    });
+        expect(deepLinked.RailCollapsed).toBe(true);
+        expect(deepLinked.SelectedCategoryID).toBeNull();
+        expect(deepLinked.SearchText).toBe('');
+        expect(onCatSpy).toHaveBeenCalledTimes(1);
 
-    it('MyTimeComponent hydrates viewMode, honors URL param precedence, persists changes, and flushes on destroy', () => {
-        settingsStore.set(TASKS_USER_PREF_KEYS.MyTime, SerializeMyTimePreferences({ ViewMode: 'period' }));
-
-        const comp = createInInjector(() => new MyTimeComponent());
-        vi.spyOn(comp, 'Refresh').mockResolvedValue();
-        comp.ngOnInit();
-        expect(comp.viewMode).toBe('period');
-
-        comp.setViewMode('week');
-        expect(ParseMyTimePreferences(settingsStore.get(TASKS_USER_PREF_KEYS.MyTime)).ViewMode).toBe('week');
-
-        comp.ngOnDestroy();
+        deepLinked.ngOnDestroy();
         expect(flushSpy).toHaveBeenCalled();
-
-        // URL query param wins over saved pref
-        const deepLinked = createInInjector(() => new MyTimeComponent());
-        vi.spyOn(deepLinked, 'Refresh').mockResolvedValue();
-        deepLinked.InitialQueryParams = { view: 'period' };
-        deepLinked.ngOnInit();
-        expect(deepLinked.viewMode).toBe('period');
     });
 
-    it('ApprovalsPageComponent and ApprovalInboxComponent hydrate/persist tab, search, sort, grouping, and respect URL params', async () => {
+    it('ApprovalsPageComponent and ApprovalInboxComponent use isolated UserInfoEngine keys, keep SearchText ephemeral, and revert on ApplyQueryParams({})', async () => {
+        // Seed legacy approvalInbox key; ApprovalsPage falls back to it when its own key is absent
         settingsStore.set(
             APPROVAL_INBOX_PREFS_SETTING,
             SerializeApprovalInboxPreferences({
                 groupByOrganization: false,
                 collapsedOrgKeys: ['org-a'],
                 sortBy: 'priority',
-                activeTab: 'decided',
-                searchText: 'vendor',
             }),
         );
 
         const page = createInInjector(() => new ApprovalsPageComponent());
         await page.ngOnInit();
-        expect(page.ActiveTab).toBe('decided');
-        expect(page.SearchText).toBe('vendor');
-        expect(page.SortBy).toBe('priority');
         expect(page.GroupByOrganization).toBe(false);
+        expect(page.SortBy).toBe('priority');
+        expect(page.ActiveTab).toBe('pending');
 
-        page.OnTabChange('pending');
+        // Saving on ApprovalsPage writes to mj.tasks.approvalsPage.prefs.v1, NOT approvalInbox.prefs.v1
+        page.OnTabChange('decided');
+        expect(settingsStore.has(TASKS_USER_PREF_KEYS.ApprovalsPage)).toBe(true);
+        expect(ParseApprovalsPagePreferences(settingsStore.get(TASKS_USER_PREF_KEYS.ApprovalsPage)).activeTab).toBe('decided');
+
+        // SearchText is ephemeral on both components
+        setSettingSpy.mockClear();
         page.OnSearchChange('payroll');
-        expect(ParseApprovalInboxPreferences(settingsStore.get(APPROVAL_INBOX_PREFS_SETTING))).toMatchObject({
-            activeTab: 'pending',
-            searchText: 'payroll',
-        });
+        expect(page.SearchText).toBe('payroll');
+        expect(setSettingSpy).not.toHaveBeenCalled();
 
-        // ApprovalInboxComponent preserves activeTab when persisting its own search/sort changes
+        // Changing ApprovalInboxComponent sort/grouping writes ONLY to approvalInbox.prefs.v1 and never clobbers ApprovalsPageComponent!
         const inbox = createInInjector(() => new ApprovalInboxComponent());
         inbox.ngOnInit();
+        inbox.OnSortChange('latency');
+        inbox.ToggleGroupByOrganization();
         inbox.OnSearchChange('wire');
-        expect(ParseApprovalInboxPreferences(settingsStore.get(APPROVAL_INBOX_PREFS_SETTING))).toMatchObject({
-            activeTab: 'pending',
-            searchText: 'wire',
+
+        expect(ParseApprovalInboxPreferences(settingsStore.get(APPROVAL_INBOX_PREFS_SETTING))).toEqual({
+            groupByOrganization: true,
+            collapsedOrgKeys: ['org-a'],
+            sortBy: 'latency',
+        });
+        expect(ParseApprovalsPagePreferences(settingsStore.get(TASKS_USER_PREF_KEYS.ApprovalsPage))).toEqual({
+            groupByOrganization: false,
+            collapsedOrgKeys: ['org-a'],
+            sortBy: 'priority',
+            activeTab: 'decided',
         });
 
-        // URL query params override saved prefs on initial load
+        // Deep link + ApplyQueryParams({}) revert on ApprovalsPageComponent
         const deepLinked = createInInjector(() => new ApprovalsPageComponent());
-        deepLinked.InitialQueryParams = { tab: 'decided', sort: 'latency', groupByOrg: 'true', search: 'url-q' };
+        deepLinked.InitialQueryParams = { tab: 'pending', sort: 'due', groupByOrg: 'true', search: 'url-q' };
         await deepLinked.ngOnInit();
-        expect(deepLinked.ActiveTab).toBe('decided');
-        expect(deepLinked.SortBy).toBe('latency');
+        expect(deepLinked.ActiveTab).toBe('pending');
+        expect(deepLinked.SortBy).toBe('due');
         expect(deepLinked.GroupByOrganization).toBe(true);
         expect(deepLinked.SearchText).toBe('url-q');
+
+        deepLinked.ApplyQueryParams({});
+        expect(deepLinked.ActiveTab).toBe('decided');
+        expect(deepLinked.SortBy).toBe('priority');
+        expect(deepLinked.GroupByOrganization).toBe(false);
+        expect(deepLinked.SearchText).toBe('');
 
         page.ngOnDestroy();
         inbox.ngOnDestroy();
         expect(flushSpy).toHaveBeenCalled();
     });
 
-    it('TemplatesPageComponent hydrates search, honors URL query param, persists changes, and flushes on destroy', () => {
-        settingsStore.set(TASKS_USER_PREF_KEYS.Templates, SerializeTemplatesPreferences({ SearchText: 'release' }));
+    it('MyTimeComponent & MyTimePageComponent hydrate, call cdr.markForCheck() on ApplyQueryParams, and revert on ApplyQueryParams({})', () => {
+        settingsStore.set(TASKS_USER_PREF_KEYS.MyTime, SerializeMyTimePreferences({ ViewMode: 'period' }));
 
-        const page = createInInjector(() => new TemplatesPageComponent());
-        vi.spyOn(page, 'LoadTemplates').mockResolvedValue();
-        page.ngOnInit();
-        expect(page.SearchText).toBe('release');
+        const gridCdr = createCdr();
+        const comp = createInInjector(() => new MyTimeComponent(), gridCdr);
+        const refreshSpy = vi.spyOn(comp, 'Refresh').mockResolvedValue();
+        comp.InitialQueryParams = { view: 'week' };
+        comp.ngOnInit();
+        expect(comp.viewMode).toBe('week');
 
-        page.OnSearchTextChange('quarterly');
-        expect(ParseTemplatesPreferences(settingsStore.get(TASKS_USER_PREF_KEYS.Templates)).SearchText).toBe('quarterly');
+        // Back/Home clears ?view= -> reverts to saved 'period' and marks CDR for check
+        refreshSpy.mockClear();
+        comp.ApplyQueryParams({});
+        expect(comp.viewMode).toBe('period');
+        expect(gridCdr.markForCheck).toHaveBeenCalled();
+        expect(refreshSpy).toHaveBeenCalledTimes(1);
 
-        const deepLinked = createInInjector(() => new TemplatesPageComponent());
-        vi.spyOn(deepLinked, 'LoadTemplates').mockResolvedValue();
-        deepLinked.InitialQueryParams = { search: 'from-url' };
-        deepLinked.ngOnInit();
-        expect(deepLinked.SearchText).toBe('from-url');
+        // Repeated ApplyQueryParams({}) skips redundant Refresh()
+        refreshSpy.mockClear();
+        comp.ApplyQueryParams({});
+        expect(refreshSpy).not.toHaveBeenCalled();
 
-        page.ngOnDestroy();
+        // MyTimePageComponent forwards ApplyQueryParams and marks CDR for check
+        const pageCdr = createCdr();
+        const timePage = createInInjector(() => new MyTimePageComponent(), pageCdr);
+        timePage.myTimeGrid = comp;
+        timePage.ApplyQueryParams({ view: 'week' });
+        expect(comp.viewMode).toBe('week');
+        expect(pageCdr.markForCheck).toHaveBeenCalled();
+
+        comp.ngOnDestroy();
         expect(flushSpy).toHaveBeenCalled();
     });
 
-    it('MyMeetingsPageComponent, MeetingsPageComponent, and MeetingSeriesPageComponent hydrate/persist prefs, prune stale typeId, and honor URL params', async () => {
+    it('TemplatesPageComponent keeps SearchText ephemeral, honors ?search=, and clears on ApplyQueryParams({})', () => {
+        const page = createInInjector(() => new TemplatesPageComponent());
+        vi.spyOn(page, 'LoadTemplates').mockResolvedValue();
+        page.InitialQueryParams = { search: 'onboarding' };
+        page.ngOnInit();
+        expect(page.SearchText).toBe('onboarding');
+
+        page.OnSearchTextChange('quarterly');
+        expect(page.SearchText).toBe('quarterly');
+        expect(setSettingSpy).not.toHaveBeenCalled();
+
+        page.ApplyQueryParams({});
+        expect(page.SearchText).toBe('');
+    });
+
+    it('MyMeetingsPageComponent, MeetingsPageComponent, and MeetingSeriesPageComponent hydrate/persist, keep search ephemeral, and revert on ApplyQueryParams({})', async () => {
         // My Meetings
         settingsStore.set(TASKS_USER_PREF_KEYS.MyMeetings, SerializeMyMeetingsPreferences({ Range: 'past' }));
         const myMeetings = createInInjector(() => new MyMeetingsPageComponent());
+        myMeetings.InitialQueryParams = { range: 'upcoming' };
         await myMeetings.ngOnInit();
-        expect(meetingDataLoadMeetingRowsMock).toHaveBeenCalledWith(expect.objectContaining({ mine: true, order: 'desc' }));
-        myMeetings.ApplyQueryParams({ range: 'upcoming' });
         expect(meetingDataLoadMeetingRowsMock).toHaveBeenLastCalledWith(expect.objectContaining({ mine: true, order: 'asc' }));
+        myMeetings.ApplyQueryParams({});
+        expect(meetingDataLoadMeetingRowsMock).toHaveBeenLastCalledWith(expect.objectContaining({ mine: true, order: 'desc' }));
         myMeetings.ngOnDestroy();
 
-        // Meetings (including stale TypeID pruning after LoadTypes)
+        // Meetings (stale TypeID pruning + ephemeral search + Back/Home revert)
         settingsStore.set(
             TASKS_USER_PREF_KEYS.Meetings,
             SerializeMeetingsPreferences({
-                Search: 'exec',
-                TypeID: VALID_UUID_4, // stale: not in LoadTypes result below
+                TypeID: VALID_UUID_4, // stale
                 Status: 'Completed',
                 When: 'past',
             }),
         );
         meetingDataLoadTypesMock.mockResolvedValue([{ id: VALID_UUID_1, name: '1:1' }]);
         const meetings = createInInjector(() => new MeetingsPageComponent());
+        meetings.InitialQueryParams = { search: 'board', type: VALID_UUID_1, status: 'Scheduled', when: 'upcoming' };
         await meetings.ngOnInit();
-        expect(meetingDataLoadMeetingRowsMock).toHaveBeenLastCalledWith(
-            expect.objectContaining({ mine: false, order: 'desc' }),
-        );
-        // Stale typeId was pruned so filter does not contain VALID_UUID_4
-        const lastCallArg = meetingDataLoadMeetingRowsMock.mock.calls.at(-1)?.[0] as { extraFilter?: string } | undefined;
-        expect(lastCallArg?.extraFilter ?? '').not.toContain(VALID_UUID_4);
-        meetings.ngOnDestroy();
+        const deepArg = meetingDataLoadMeetingRowsMock.mock.calls.at(-1)?.[0] as { extraFilter?: string; order?: string } | undefined;
+        expect(deepArg?.order).toBe('asc');
+        expect(deepArg?.extraFilter).toContain(VALID_UUID_1);
 
-        // Meetings URL override
-        const meetingsDeepLink = createInInjector(() => new MeetingsPageComponent());
-        meetingsDeepLink.InitialQueryParams = { when: 'upcoming', status: 'Scheduled', type: VALID_UUID_1 };
-        await meetingsDeepLink.ngOnInit();
-        const deepCallArg = meetingDataLoadMeetingRowsMock.mock.calls.at(-1)?.[0] as { extraFilter?: string; order?: string } | undefined;
-        expect(deepCallArg?.order).toBe('asc');
-        expect(deepCallArg?.extraFilter).toContain(VALID_UUID_1);
+        // ApplyQueryParams({}) reverts to saved prefs (When: 'past', Status: 'Completed', pruned TypeID: null, Search: '')
+        meetings.ApplyQueryParams({});
+        const revertedArg = meetingDataLoadMeetingRowsMock.mock.calls.at(-1)?.[0] as { extraFilter?: string; order?: string } | undefined;
+        expect(revertedArg?.order).toBe('desc');
+        expect(revertedArg?.extraFilter ?? '').toContain("Status = 'Completed'");
+        expect(revertedArg?.extraFilter ?? '').not.toContain(VALID_UUID_1);
+        expect(revertedArg?.extraFilter ?? '').not.toContain(VALID_UUID_4);
+        meetings.ngOnDestroy();
 
         // Meeting Series
         settingsStore.set(TASKS_USER_PREF_KEYS.MeetingSeries, SerializeMeetingSeriesPreferences({ Status: 'all' }));
         const series = createInInjector(() => new MeetingSeriesPageComponent());
+        series.InitialQueryParams = { status: 'Active' };
         await series.ngOnInit();
-        expect(meetingDataLoadSeriesMock).toHaveBeenCalledWith('');
-        series.ApplyQueryParams({ status: 'Active' });
         expect(meetingDataLoadSeriesMock).toHaveBeenLastCalledWith("Status = 'Active'");
+        series.ApplyQueryParams({});
+        expect(meetingDataLoadSeriesMock).toHaveBeenLastCalledWith('');
         series.ngOnDestroy();
 
         expect(flushSpy).toHaveBeenCalled();
     });
 
-    it('ChiefOfStaffWorkReportsResource hydrates prefs when URL is empty, honors URL overrides, persists tab/status/search/docView, and flushes on destroy', async () => {
+    it('ChiefOfStaffWorkReportsResource reverts to saved prefs on navigate with {}, preserves DocumentViewMode, re-selects first report, keeps SearchText ephemeral, and debounces URL updates', async () => {
+        vi.useFakeTimers();
         settingsStore.set(
             TASKS_USER_PREF_KEYS.WorkReports,
             SerializeWorkReportsPreferences({
                 ActiveTab: 'team',
                 StatusFilter: 'Submitted',
-                SearchText: 'q4',
                 DocumentViewMode: 'body',
             }),
         );
 
-        const resource = createInInjector(() => new ChiefOfStaffWorkReportsResource());
+        class TestableWorkReportsResource extends ChiefOfStaffWorkReportsResource {
+            public TriggerQueryParamsChanged(params: Record<string, string>, source: 'popstate' | 'deeplink'): void {
+                this.OnQueryParamsChanged(params, source);
+            }
+        }
+        const resource = createInInjector(() => new TestableWorkReportsResource());
         vi.spyOn(resource, 'Load').mockResolvedValue();
+        Object.defineProperty(resource, 'GetQueryParams', {
+            value: () => ({ tab: 'mine', status: 'Draft', search: 'url-q', report: VALID_UUID_2 }),
+        });
         await resource.ngOnInit();
+
+        // Populated reports for selection fallback
+        resource.TeamReports = [
+            {
+                ID: VALID_UUID_1,
+                PersonID: VALID_UUID_3,
+                PersonName: 'Bob',
+                PeriodStart: '2026-12-01',
+                PeriodEnd: '2026-12-07',
+                Title: 'Team Report 1',
+                Body: 'Body',
+                ArtifactID: null,
+                ArtifactName: null,
+                ArtifactVersionNumber: null,
+                ResolvedContentSource: 'body',
+                Status: 'Submitted',
+                SupervisorFeedback: null,
+                ReviewedByPersonID: null,
+                ReviewedByName: null,
+                ReviewedAt: null,
+                Items: [],
+            },
+        ];
+
+        // URL params won on initial mount while DocumentViewMode came from UserInfoEngine
+        expect(resource.ActiveTab).toBe('mine');
+        expect(resource.StatusFilter).toBe('Draft');
+        expect(resource.SearchText).toBe('url-q');
+        expect(resource.SelectedReportID).toBe(VALID_UUID_2);
+        expect(resource.DocumentViewMode).toBe('body');
+
+        // Toggling DocumentViewMode does NOT leak URL overrides (mine/Draft) into UserInfoEngine!
+        resource.SetDocumentViewMode('artifact');
+        expect(ParseWorkReportsPreferences(settingsStore.get(TASKS_USER_PREF_KEYS.WorkReports))).toEqual({
+            ActiveTab: 'team',
+            StatusFilter: 'Submitted',
+            DocumentViewMode: 'artifact',
+        });
+
+        // Typing SearchText does NOT write UserInfoEngine and debounces UpdateQueryParams
+        setSettingSpy.mockClear();
+        updateQueryParamsMock.mockClear();
+        resource.OnSearchChange('s');
+        resource.OnSearchChange('sp');
+        resource.OnSearchChange('sprint');
+        expect(setSettingSpy).not.toHaveBeenCalled();
+        expect(updateQueryParamsMock).not.toHaveBeenCalled();
+        vi.advanceTimersByTime(250);
+        expect(updateQueryParamsMock).toHaveBeenCalledTimes(1);
+        expect(updateQueryParamsMock).toHaveBeenLastCalledWith(expect.objectContaining({ search: 'sprint' }));
+
+        // Navigate back to {} -> falls back to saved prefs (team / Submitted), preserves live DocumentViewMode ('artifact'), and re-selects FilteredReports[0]
+        resource.TriggerQueryParamsChanged({}, 'popstate');
 
         expect(resource.ActiveTab).toBe('team');
         expect(resource.StatusFilter).toBe('Submitted');
-        expect(resource.SearchText).toBe('q4');
-        expect(resource.DocumentViewMode).toBe('body');
-
-        resource.SwitchTab('mine');
-        resource.OnStatusFilterChange('Draft');
-        resource.OnSearchChange('sprint');
-        resource.SetDocumentViewMode('artifact');
-
-        expect(ParseWorkReportsPreferences(settingsStore.get(TASKS_USER_PREF_KEYS.WorkReports))).toEqual({
-            ActiveTab: 'mine',
-            StatusFilter: 'Draft',
-            SearchText: 'sprint',
-            DocumentViewMode: 'artifact',
-        });
-        expect(settingsStore.get(TASKS_USER_PREF_KEYS.WorkReportsLegacyDocumentView)).toBe('artifact');
+        expect(resource.SearchText).toBe('');
+        expect(resource.DocumentViewMode).toBe('artifact');
+        expect(resource.SelectedReportID).toBe(VALID_UUID_1);
 
         resource.ngOnDestroy();
         expect(flushSpy).toHaveBeenCalled();
-
-        // Explicit URL params override saved prefs on initial mount
-        const deepLinked = createInInjector(() => new ChiefOfStaffWorkReportsResource());
-        vi.spyOn(deepLinked, 'Load').mockResolvedValue();
-        Object.defineProperty(deepLinked, 'GetQueryParams', {
-            value: () => ({ tab: 'team', status: 'Reviewed', search: 'url-report' }),
-        });
-        await deepLinked.ngOnInit();
-
-        expect(deepLinked.ActiveTab).toBe('team');
-        expect(deepLinked.StatusFilter).toBe('Reviewed');
-        expect(deepLinked.SearchText).toBe('url-report');
     });
 
-    it('TaskGanttComponent hydrates and persists HighlightCriticalPath in UserInfoEngine', () => {
+    it('TaskGanttComponent and TaskKanbanComponent route persistence and destroy flush through TasksUserPreferencesService', () => {
         settingsStore.set(
             TASKS_GANTT_PREF_SETTING,
             SerializeTasksGanttPref({ ...DefaultTasksGanttPref(), highlightCriticalPath: true }),
         );
+        settingsStore.set(TASKS_USER_PREF_KEYS.KanbanGroupBy, 'priority');
+
         const gantt = createInInjector(() => new TaskGanttComponent());
         gantt.Tasks = [];
         gantt.ngOnInit();
         expect(gantt.HighlightCriticalPath).toBe(true);
-
         gantt.ToggleCriticalPath();
         expect(gantt.HighlightCriticalPath).toBe(false);
         expect(ParseTasksGanttPref(settingsStore.get(TASKS_GANTT_PREF_SETTING)).highlightCriticalPath).toBe(false);
-
         gantt.ngOnDestroy();
-        expect(flushSpy).toHaveBeenCalled();
+
+        const kanban = createInInjector(() => new TaskKanbanComponent());
+        kanban.Tasks = [];
+        kanban.ngOnInit();
+        expect(kanban.GroupBy).toBe('priority');
+        kanban.onGroupByChange('assignee');
+        expect(settingsStore.get(TASKS_USER_PREF_KEYS.KanbanGroupBy)).toBe('assignee');
+        kanban.ngOnDestroy();
+
+        expect(flushSpy).toHaveBeenCalledTimes(2);
     });
 
-    it('static guard: enforces zero localStorage/sessionStorage, zero any, zero BaseEntity.Get/Set, and OnPush across all touched preference and tab files', () => {
+    it('static guard: enforces zero localStorage/sessionStorage, zero any, zero BaseEntity.Get/Set, OnPush, [Provider] bindings, and no direct UserInfoEngine in Gantt/Kanban', () => {
         const files = [
             resolve(SRC_LIB, 'preferences/tasks-user-preferences.ts'),
             resolve(SRC_LIB, 'preferences/tasks-user-preferences.service.ts'),
@@ -838,7 +1039,6 @@ describe('Tasks Tabs — UserInfoEngine Hydration, URL Precedence, Persistence &
 
         for (const file of files) {
             const src = readFileSync(file, 'utf8');
-            // Strip comment lines before checking storage keywords so doc comments saying "never localStorage" don't false-positive
             const codeOnly = src
                 .replace(/\/\*[\s\S]*?\*\//g, '')
                 .replace(/\/\/.*$/gm, '');
@@ -849,6 +1049,26 @@ describe('Tasks Tabs — UserInfoEngine Hydration, URL Precedence, Persistence &
                 expect(src, `Missing OnPush in ${file}`).toContain('ChangeDetectionStrategy.OnPush');
             }
         }
+
+        // Verify all 8 section resources bind [Provider]="Provider" and call cdr.markForCheck()
+        const tasksSectionsSrc = readFileSync(resolve(SRC_LIB, 'sections/tasks-sections.component.ts'), 'utf8');
+        const meetingsSectionsSrc = readFileSync(resolve(SRC_LIB, 'sections/meetings-sections.component.ts'), 'utf8');
+        expect((tasksSectionsSrc.match(/\[Provider\]="Provider"/g) ?? []).length).toBe(5);
+        expect((meetingsSectionsSrc.match(/\[Provider\]="Provider"/g) ?? []).length).toBe(3);
+
+        // Verify TaskGanttComponent and TaskKanbanComponent no longer call UserInfoEngine.Instance directly
+        const ganttSrc = readFileSync(resolve(SRC_LIB, 'components/task-gantt/task-gantt.component.ts'), 'utf8');
+        const kanbanSrc = readFileSync(resolve(SRC_LIB, 'components/task-kanban/task-kanban.component.ts'), 'utf8');
+        expect(ganttSrc).not.toContain('UserInfoEngine.Instance');
+        expect(kanbanSrc).not.toContain('UserInfoEngine.Instance');
+
+        // Verify MyTasksPageComponent uses summary click handler instead of async <details (toggle)>
+        const myTasksSrc = readFileSync(resolve(SRC_LIB, 'pages/my-tasks.page.ts'), 'utf8');
+        expect(myTasksSrc).not.toContain('(toggle)=');
+        expect(myTasksSrc).toContain('OnHorizonSummaryClick(');
+
         expect(getSettingSpy).toBeDefined();
+        expect(loadedSpy).toBeDefined();
+        expect(Metadata).toBeDefined();
     });
 });

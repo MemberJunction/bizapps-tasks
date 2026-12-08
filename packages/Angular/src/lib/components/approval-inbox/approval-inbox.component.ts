@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, inject, Input, OnDestroy, OnInit, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { CompositeKey, RunView } from '@memberjunction/core';
+import { CompositeKey, RunView, type IMetadataProvider } from '@memberjunction/core';
 import { SharedService } from '@memberjunction/ng-shared';
 import { FormatDurationClock, TaskOrchestrationService } from '@mj-biz-apps/tasks-core';
 import { ApprovalDecisionPanelComponent, DecisionRecordedEvent } from '../approval-decision-panel/approval-decision-panel.component';
@@ -409,9 +409,12 @@ export interface ApprovalProjectGroup {
     `]
 })
 export class ApprovalInboxComponent implements OnInit, OnDestroy {
+    @Input() Provider: IMetadataProvider | null = null;
     public cdr = inject(ChangeDetectorRef);
     private orchestration = new TaskOrchestrationService();
     private prefsLoaded = false;
+    private userInteractedWithPrefs = false;
+    private destroyed = false;
 
     // ── Inputs ──────────────────────────────────────────────
 
@@ -476,6 +479,15 @@ export class ApprovalInboxComponent implements OnInit, OnDestroy {
 
     ngOnInit(): void {
         this.ensurePrefsLoaded();
+        if (!this.userPrefs.IsLoaded(this.Provider)) {
+            void this.userPrefs.EnsureReady(this.Provider).then((ready) => {
+                if (!ready || this.destroyed || this.userInteractedWithPrefs) return;
+                this.prefsLoaded = false;
+                this.ensurePrefsLoaded();
+                this.rebuildGroups();
+                this.cdr.markForCheck();
+            });
+        }
         if (this._approverPersonID) {
             void this.Refresh();
         }
@@ -536,6 +548,7 @@ export class ApprovalInboxComponent implements OnInit, OnDestroy {
     }
 
     public ToggleGroupByOrganization(): void {
+        this.userInteractedWithPrefs = true;
         this.GroupByOrganization = !this.GroupByOrganization;
         this.persistPreferences();
         this.rebuildGroups();
@@ -543,6 +556,7 @@ export class ApprovalInboxComponent implements OnInit, OnDestroy {
     }
 
     public ToggleOrganizationGroup(orgKey: string): void {
+        this.userInteractedWithPrefs = true;
         const normalized = orgKey.trim().toLowerCase();
         if (this.CollapsedOrgKeys.has(normalized)) {
             this.CollapsedOrgKeys.delete(normalized);
@@ -558,20 +572,20 @@ export class ApprovalInboxComponent implements OnInit, OnDestroy {
     }
 
     private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
-    private savedActiveTab: ApprovalInboxPreferences['activeTab'] = 'pending';
 
     public ngOnDestroy(): void {
-        this.userPrefs.FlushPending();
+        this.destroyed = true;
+        this.userPrefs.FlushPending(this.Provider);
     }
 
     public OnSearchChange(value: string): void {
         this.SearchText = value ?? '';
-        this.persistPreferences();
         this.rebuildGroups();
         this.cdr.markForCheck();
     }
 
     public OnSortChange(mode: ApprovalInboxSortMode): void {
+        this.userInteractedWithPrefs = true;
         this.SortBy = mode;
         this.persistPreferences();
         this.rebuildGroups();
@@ -625,12 +639,10 @@ export class ApprovalInboxComponent implements OnInit, OnDestroy {
     private ensurePrefsLoaded(): void {
         if (this.prefsLoaded) return;
         this.prefsLoaded = true;
-        const parsed = this.userPrefs.LoadApprovals();
+        const parsed = this.userPrefs.LoadApprovalInbox(this.Provider);
         this.GroupByOrganization = parsed.groupByOrganization;
         this.SortBy = parsed.sortBy;
         this.CollapsedOrgKeys = new Set(parsed.collapsedOrgKeys);
-        this.SearchText = parsed.searchText ?? '';
-        this.savedActiveTab = parsed.activeTab ?? 'pending';
     }
 
     private persistPreferences(): void {
@@ -638,10 +650,8 @@ export class ApprovalInboxComponent implements OnInit, OnDestroy {
             groupByOrganization: this.GroupByOrganization,
             collapsedOrgKeys: [...this.CollapsedOrgKeys],
             sortBy: this.SortBy,
-            activeTab: this.savedActiveTab,
-            searchText: this.SearchText,
         };
-        this.userPrefs.SaveApprovals(prefs);
+        this.userPrefs.SaveApprovalInbox(prefs, this.Provider);
     }
 
     /** The records a listed task is linked to. */

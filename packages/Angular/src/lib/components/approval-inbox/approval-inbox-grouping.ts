@@ -16,8 +16,10 @@ export interface ApprovalInboxPreferences {
     groupByOrganization: boolean;
     collapsedOrgKeys: string[];
     sortBy: ApprovalInboxSortMode;
-    activeTab?: ApprovalInboxTabMode;
-    searchText?: string;
+}
+
+export interface ApprovalsPagePreferences extends ApprovalInboxPreferences {
+    activeTab: ApprovalInboxTabMode;
 }
 
 export interface ApprovalLatencyIndicator {
@@ -74,8 +76,13 @@ export function DefaultApprovalInboxPreferences(): ApprovalInboxPreferences {
         groupByOrganization: true,
         collapsedOrgKeys: [],
         sortBy: 'due',
+    };
+}
+
+export function DefaultApprovalsPagePreferences(): ApprovalsPagePreferences {
+    return {
+        ...DefaultApprovalInboxPreferences(),
         activeTab: 'pending',
-        searchText: '',
     };
 }
 
@@ -93,11 +100,6 @@ export function ParseApprovalInboxPreferences(raw: string | undefined | null): A
             parsed.sortBy === 'latency' || parsed.sortBy === 'priority' || parsed.sortBy === 'due'
                 ? parsed.sortBy
                 : defaults.sortBy;
-        const activeTab: ApprovalInboxTabMode =
-            parsed.activeTab === 'decided' || parsed.activeTab === 'pending'
-                ? parsed.activeTab
-                : 'pending';
-        const searchText = typeof parsed.searchText === 'string' ? parsed.searchText : '';
         const collapsedOrgKeys = Array.isArray(parsed.collapsedOrgKeys)
             ? [...new Set(parsed.collapsedOrgKeys.filter((k): k is string => typeof k === 'string' && k.trim().length > 0).map((k) => k.trim().toLowerCase()))]
             : [];
@@ -105,12 +107,33 @@ export function ParseApprovalInboxPreferences(raw: string | undefined | null): A
             groupByOrganization: typeof parsed.groupByOrganization === 'boolean' ? parsed.groupByOrganization : defaults.groupByOrganization,
             collapsedOrgKeys,
             sortBy,
-            activeTab,
-            searchText,
         };
     } catch {
         return defaults;
     }
+}
+
+export function ParseApprovalsPagePreferences(
+    raw: string | undefined | null,
+    legacyInboxRaw?: string | undefined | null,
+): ApprovalsPagePreferences {
+    const base = ParseApprovalInboxPreferences(raw ?? legacyInboxRaw);
+    const defaults = DefaultApprovalsPagePreferences();
+    let activeTab: ApprovalInboxTabMode = defaults.activeTab;
+    const source = raw && typeof raw === 'string' ? raw : legacyInboxRaw;
+    if (source && typeof source === 'string') {
+        try {
+            const parsed = JSON.parse(source) as Partial<ApprovalsPagePreferences> | null;
+            if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+                if (parsed.activeTab === 'decided' || parsed.activeTab === 'pending') {
+                    activeTab = parsed.activeTab;
+                }
+            }
+        } catch {
+            // keep default activeTab
+        }
+    }
+    return { ...base, activeTab };
 }
 
 export function SerializeApprovalInboxPreferences(prefs: ApprovalInboxPreferences): string {
@@ -118,8 +141,15 @@ export function SerializeApprovalInboxPreferences(prefs: ApprovalInboxPreference
         groupByOrganization: Boolean(prefs.groupByOrganization),
         collapsedOrgKeys: [...new Set(prefs.collapsedOrgKeys.map((k) => k.trim().toLowerCase()).filter(Boolean))],
         sortBy: prefs.sortBy === 'latency' || prefs.sortBy === 'priority' ? prefs.sortBy : 'due',
+    });
+}
+
+export function SerializeApprovalsPagePreferences(prefs: ApprovalsPagePreferences): string {
+    return JSON.stringify({
+        groupByOrganization: Boolean(prefs.groupByOrganization),
+        collapsedOrgKeys: [...new Set(prefs.collapsedOrgKeys.map((k) => k.trim().toLowerCase()).filter(Boolean))],
+        sortBy: prefs.sortBy === 'latency' || prefs.sortBy === 'priority' ? prefs.sortBy : 'due',
         activeTab: prefs.activeTab === 'decided' ? 'decided' : 'pending',
-        searchText: typeof prefs.searchText === 'string' ? prefs.searchText : '',
     });
 }
 
