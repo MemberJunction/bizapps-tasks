@@ -1323,6 +1323,7 @@ export class TaskListComponent implements OnInit, OnChanges {
         const res = await this.createRunView().RunView<TaskListPersonRow>({
             EntityName: 'MJ_BizApps_Common: People',
             ExtraFilter: extraFilter,
+            Fields: ['ID', 'FirstName', 'LastName'],
             OrderBy: 'LastName ASC, FirstName ASC',
             ResultType: 'simple',
         });
