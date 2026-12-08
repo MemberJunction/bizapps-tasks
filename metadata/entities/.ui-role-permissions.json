@@ -214,7 +214,6 @@
             "CanUpdate": 0,
             "CanDelete": 0,
             "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
-            "CreateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
             "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
             "DeleteRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks"
           }
@@ -1112,6 +1111,32 @@
             "CanCreate": 0,
             "CanUpdate": 0,
             "CanDelete": 0
+          }
+        }
+      ]
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Notification Logs"
+    },
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Task Notification Logs"
+    },
+    "relatedEntities": {
+      "MJ: Entity Permissions": [
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Notification Logs&RoleID=@lookup:MJ: Roles.Name=UI"
+          },
+          "fields": {
+            "CanRead": 1,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "DeleteRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks"
           }
         }
       ]

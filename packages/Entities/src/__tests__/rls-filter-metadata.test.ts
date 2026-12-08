@@ -415,7 +415,10 @@ describe('Slice 2: Provider-level Dual-Dialect RLS Filters & 11-Entity Permissio
             { EntityName: 'MJ_BizApps_Tasks: Tasks', Read: 'Tasks: Visible Tasks', Update: 'Tasks: Writable Tasks', Delete: 'Tasks: Writable Tasks' },
             { EntityName: 'MJ_BizApps_Tasks: Task Comments', Read: 'Tasks: Rows Of Visible Tasks', Create: 'Tasks: Rows Of Visible Tasks', Update: 'Tasks: Rows Of Visible Tasks', Delete: 'Tasks: Rows Of Visible Tasks' },
             { EntityName: 'MJ_BizApps_Tasks: Task Assignments', Read: 'Tasks: Rows Of Visible Tasks', Create: 'Tasks: Rows Of Visible Tasks', Update: 'Tasks: Rows Of Visible Tasks', Delete: 'Tasks: Rows Of Visible Tasks' },
-            { EntityName: 'MJ_BizApps_Tasks: Task Activities', Read: 'Tasks: Rows Of Visible Tasks', Create: 'Tasks: Rows Of Visible Tasks', Update: 'Tasks: Rows Of Visible Tasks', Delete: 'Tasks: Rows Of Visible Tasks' },
+            // Task Activities intentionally omits CreateRLSFilterID so TaskEntityServer.logActivity() inside a
+            // TransactionGroup does not fail CheckCreateRLS before the new Task row commits; create access is
+            // enforced by TaskActivityEntityServer.ValidateAsync() + exact-identity EnterTaskGraphChildScope.
+            { EntityName: 'MJ_BizApps_Tasks: Task Activities', Read: 'Tasks: Rows Of Visible Tasks', Update: 'Tasks: Rows Of Visible Tasks', Delete: 'Tasks: Rows Of Visible Tasks' },
             { EntityName: 'MJ_BizApps_Tasks: Task Check Ins', Read: 'Tasks: Rows Of Visible Tasks', Create: 'Tasks: Rows Of Visible Tasks', Update: 'Tasks: Rows Of Visible Tasks', Delete: 'Tasks: Rows Of Visible Tasks' },
             { EntityName: 'MJ_BizApps_Tasks: Task Links', Read: 'Tasks: Rows Of Visible Tasks', Create: 'Tasks: Rows Of Visible Tasks', Update: 'Tasks: Rows Of Visible Tasks', Delete: 'Tasks: Rows Of Visible Tasks' },
             { EntityName: 'MJ_BizApps_Tasks: Task Risk Assessments', Read: 'Tasks: Rows Of Visible Tasks', Create: 'Tasks: Rows Of Visible Tasks', Update: 'Tasks: Rows Of Visible Tasks', Delete: 'Tasks: Rows Of Visible Tasks' },
@@ -425,6 +428,7 @@ describe('Slice 2: Provider-level Dual-Dialect RLS Filters & 11-Entity Permissio
             { EntityName: 'MJ_BizApps_Tasks: Task Dependencies', Read: 'Tasks: Visible Task Dependencies', Create: 'Tasks: Visible Task Dependencies', Update: 'Tasks: Visible Task Dependencies', Delete: 'Tasks: Visible Task Dependencies' },
             { EntityName: 'MJ_BizApps_Tasks: Task Time Entries', Read: 'Tasks: Visible Task Time Entries', Create: 'Tasks: Rows Of Visible Tasks', Update: 'Tasks: Visible Task Time Entries', Delete: 'Tasks: Visible Task Time Entries' },
             { EntityName: 'MJ_BizApps_Tasks: Task Timers', Read: 'Tasks: Visible Task Time Entries', Create: 'Tasks: Rows Of Visible Tasks', Update: 'Tasks: Visible Task Time Entries', Delete: 'Tasks: Visible Task Time Entries' },
+            { EntityName: 'MJ_BizApps_Tasks: Task Notification Logs', Read: 'Tasks: Rows Of Visible Tasks', Update: 'Tasks: Rows Of Visible Tasks', Delete: 'Tasks: Rows Of Visible Tasks' },
         ];
 
         for (const req of expectedWriteBindings) {
@@ -437,6 +441,8 @@ describe('Slice 2: Provider-level Dual-Dialect RLS Filters & 11-Entity Permissio
             expect(uiPerm?.fields.ReadRLSFilterID).toBe(`${LOOKUP_PREFIX}${req.Read}`);
             if (req.Create) {
                 expect(uiPerm?.fields.CreateRLSFilterID).toBe(`${LOOKUP_PREFIX}${req.Create}`);
+            } else if (req.EntityName === 'MJ_BizApps_Tasks: Task Activities') {
+                expect(uiPerm?.fields.CreateRLSFilterID).toBeUndefined();
             }
             expect(uiPerm?.fields.UpdateRLSFilterID).toBe(`${LOOKUP_PREFIX}${req.Update}`);
             expect(uiPerm?.fields.DeleteRLSFilterID).toBe(`${LOOKUP_PREFIX}${req.Delete}`);

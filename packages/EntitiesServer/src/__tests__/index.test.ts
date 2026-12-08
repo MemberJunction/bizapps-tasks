@@ -10,6 +10,7 @@ vi.mock('@memberjunction/global', async (importOriginal) => {
             Instance: {
                 ClassFactory: {
                     GetAllRegistrations: () => [],
+                    CreateInstance: () => null,
                 },
             },
         },

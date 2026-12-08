@@ -75,17 +75,21 @@ export function IsCheckInInParentTaskGraph(
 }
 
 /**
- * Registers a Task currently executing ValidateAsync() or Save() so child entities
- * directly attached to its RelatedRecordCollections (`Assignments`, `Comments`, `CheckIns`,
+ * Registers a brand-new (unsaved) Task currently executing ValidateAsync() or Save() so child
+ * entities directly attached to its RelatedRecordCollections (`Assignments`, `Comments`, `CheckIns`,
  * `Links`, `TagLinks`, `Dependencies`, `Decisions`, `Activities`, `NotificationLogs`, `SubTasks`)
- * can validate against an unsaved in-flight parent Task without failing a DB read check.
+ * can validate against the unsaved in-flight parent Task without failing a DB read check.
+ *
+ * Saved tasks (`task.IsSaved === true`) are NEVER registered: their rows already exist in the
+ * database, so every child attached to a saved task must pass normal DB task-readability checks
+ * (preventing a clean saved Task from skipping `VerifyTasksReadable` for companion children).
  * Returns a cleanup callback that MUST be invoked in a `finally` block.
  */
 export function EnterTaskGraphScope(
     task: mjBizAppsTasksTaskEntity,
 ): () => void {
     const id = task.ID;
-    if (!id) {
+    if (!id || task.IsSaved) {
         return () => {};
     }
     const key = NormalizeUUID(id);
@@ -169,7 +173,7 @@ export function IsChildInInFlightParentTaskGraph(
     const parents = activeTaskGraphs.get(key);
     if (!parents) return false;
     for (const [task, depth] of parents.entries()) {
-        if (depth <= 0) continue;
+        if (depth <= 0 || task.IsSaved) continue;
         const collections: ReadonlyArray<{ Items?: ReadonlyArray<unknown> } | undefined> = [
             task.Assignments,
             task.TagLinks,

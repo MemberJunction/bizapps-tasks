@@ -1,13 +1,13 @@
 import {
     BaseEntity,
     EntityDeleteOptions,
-    EntitySaveOptions,
     LogError,
     Metadata,
     RunView,
     ValidationErrorInfo,
     ValidationErrorType,
     ValidationResult,
+    type IMetadataProvider,
 } from '@memberjunction/core';
 import { IsValidUUID, RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import { GuidLiteral, TasksLimitsResolver, UserCanManageTimeEntries } from '@mj-biz-apps/tasks-core';
@@ -24,40 +24,14 @@ const SOURCE = 'TaskTimeEntryLinkEntityServer';
 /**
  * Server-side subclass of {@link mjBizAppsTasksTaskTimeEntryLinkEntity}.
  *
- * Verifies that the target polymorphic `(EntityID, RecordID)` record exists when
- * a link is created or updated (§5.10). Once saved, the linked `TaskTimeEntry` is
- * protected from edit or deletion by Rule R8 until this link is removed.
+ * Verifies parent `TaskTimeEntry` ownership/readability and target polymorphic `(EntityID, RecordID)`
+ * existence via `ValidateAsync()` (and parent ownership on `Delete()`). Once saved, the linked
+ * `TaskTimeEntry` is protected from edit or deletion by Rule R8 until this link is removed.
  */
 @RegisterClass(BaseEntity, TASK_TIME_ENTRY_LINK_ENTITY)
 export class TaskTimeEntryLinkEntityServer extends mjBizAppsTasksTaskTimeEntryLinkEntity {
     public override get DefaultSkipAsyncValidation(): boolean {
         return false;
-    }
-
-    public override async Save(options?: EntitySaveOptions): Promise<boolean> {
-        const parentRefusal = await this.checkParentTimeEntryAccess(this.IsSaved ? 'update' : 'create');
-        if (parentRefusal) {
-            this.LatestResult.Success = false;
-            this.LatestResult.Errors.push(new ValidationErrorInfo(
-                'TaskTimeEntryID',
-                parentRefusal,
-                this.TaskTimeEntryID,
-                ValidationErrorType.Failure,
-            ));
-            return false;
-        }
-        const refusal = await this.checkTargetRecord();
-        if (refusal) {
-            this.LatestResult.Success = false;
-            this.LatestResult.Errors.push(new ValidationErrorInfo(
-                'RecordID',
-                refusal,
-                this.RecordID,
-                ValidationErrorType.Failure,
-            ));
-            return false;
-        }
-        return super.Save(options);
     }
 
     public override async Delete(options?: EntityDeleteOptions): Promise<boolean> {
@@ -92,6 +66,11 @@ export class TaskTimeEntryLinkEntityServer extends mjBizAppsTasksTaskTimeEntryLi
             result.Success = false;
         }
         return result;
+    }
+
+    private get metadataProvider(): IMetadataProvider {
+        const candidate = this.ProviderToUse as Partial<IMetadataProvider> | undefined;
+        return typeof candidate?.EntityByName === 'function' ? (candidate as IMetadataProvider) : Metadata.Provider;
     }
 
     /**
@@ -148,7 +127,7 @@ export class TaskTimeEntryLinkEntityServer extends mjBizAppsTasksTaskTimeEntryLi
                 }
             }
 
-            const provider = Metadata.Provider;
+            const provider = this.metadataProvider;
             if (UserCanManageTimeEntries(user, provider)) {
                 return null;
             }
@@ -210,7 +189,7 @@ export class TaskTimeEntryLinkEntityServer extends mjBizAppsTasksTaskTimeEntryLi
 
         try {
             const targetCheck = await VerifyPolymorphicRecordExists(
-                Metadata.Provider,
+                this.metadataProvider,
                 this.RunViewProviderToUse,
                 this.EntityID,
                 this.RecordID,

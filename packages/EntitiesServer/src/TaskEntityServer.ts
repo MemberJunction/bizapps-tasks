@@ -277,9 +277,10 @@ export class TaskEntityServer extends TaskEntity {
         // 2. Snapshot dirty flags and old values BEFORE super.Save resets them
         const lifecycleContext = this.captureLifecycleContext();
 
-        // 3. Persist record (with composite task & check-in scopes active so child saves in this graph
-        //    validate cleanly and CheckIn saves skip recursive Task.Save)
-        const exitTaskScope = EnterTaskGraphScope(this);
+        // 3. Persist record (enter composite task scope only for brand-new unsaved tasks so new
+        //    children in this graph validate cleanly without bypassing DB access checks on saved tasks;
+        //    CheckIn scope skips recursive Task.Save)
+        const exitTaskScope = !this.IsSaved ? EnterTaskGraphScope(this) : () => {};
         const exitCheckInScope = EnterTaskCheckInGraphScope(this.ID, pendingCheckIns);
         let result: boolean;
         try {
@@ -470,7 +471,7 @@ export class TaskEntityServer extends TaskEntity {
      * the task will be saved with. A check that cannot be completed refuses the save.
      */
     public override async ValidateAsync(): Promise<ValidationResult> {
-        const exitTaskScope = EnterTaskGraphScope(this);
+        const exitTaskScope = !this.IsSaved ? EnterTaskGraphScope(this) : () => {};
         let result: ValidationResult;
         try {
             result = await super.ValidateAsync();

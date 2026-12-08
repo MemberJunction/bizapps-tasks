@@ -369,10 +369,9 @@ vi.mock('@mj-biz-apps/tasks-entities', async () => {
         public SavedCount = 0;
         public DeletedCount = 0;
 
-        public get LatestResult(): InstanceType<typeof core.BaseEntityResult> {
+        public get LatestResult(): InstanceType<typeof core.BaseEntityResult> | null {
             if (this.ResultHistory.length === 0) {
-                const entry = new core.BaseEntityResult();
-                this.ResultHistory.push(entry);
+                return null;
             }
             return this.ResultHistory[this.ResultHistory.length - 1];
         }
@@ -398,6 +397,7 @@ vi.mock('@mj-biz-apps/tasks-entities', async () => {
         }
 
         public RegisterEventHandler(): void {}
+        public async Load(): Promise<boolean> { return true; }
         public Validate() { return new core.ValidationResult(); }
         public async ValidateAsync() { return new core.ValidationResult(); }
         public async Save(): Promise<boolean> {
@@ -500,7 +500,7 @@ const { TaskTimerEntityServer } = await import('../TaskTimerEntityServer.js');
 const { TaskNotificationLogEntityServer } = await import('../TaskNotificationLogEntityServer.js');
 const { TaskTimeEntryLinkEntityServer } = await import('../TaskTimeEntryLinkEntityServer.js');
 const { WorkReportItemEntityServer } = await import('../WorkReportItemEntityServer.js');
-const { EnterTaskGraphChildScope, EnterTaskGraphScope } = await import('../composite-graph-scope.js');
+const { EnterTaskCheckInGraphScope, EnterTaskGraphChildScope, EnterTaskGraphScope } = await import('../composite-graph-scope.js');
 
 type FakeBacked<T> = T & {
     SavedCount: number;
@@ -614,6 +614,38 @@ describe('Cross-user RLS Write, Delete & Parent-Hijack Hardening', () => {
             standalone.ContextCurrentUser = USER_B;
             standalone.ParentID = newParentId;
             expect(await standalone.Save()).toBe(false);
+        });
+
+        it('refuses composite graph bypass when parent Task is already saved (IsSaved = true)', async () => {
+            const savedParent = existingTask(PRIVATE_TASK_A, USER_B);
+            const hijackSubtask = new TaskEntityServer() as FakeBacked<InstanceType<typeof TaskEntityServer>>;
+            hijackSubtask.ContextCurrentUser = USER_B;
+            hijackSubtask.ParentID = PRIVATE_TASK_A;
+            savedParent.SubTasks.Items.push(hijackSubtask);
+
+            const exitScope = EnterTaskGraphScope(savedParent);
+            try {
+                expect(await hijackSubtask.Save()).toBe(false);
+                expect(hijackSubtask.SavedCount).toBe(0);
+            } finally {
+                exitScope();
+            }
+        });
+
+        it('never skips TaskCheckInEntityServer.ValidateAsync access checks for an IsSaved check-in inside EnterTaskCheckInGraphScope', async () => {
+            const checkIn = new TaskCheckInEntityServer() as FakeBacked<InstanceType<typeof TaskCheckInEntityServer>>;
+            checkIn.ID = CHECKIN_A_ID;
+            checkIn.IsSaved = true;
+            checkIn.ContextCurrentUser = USER_B;
+            checkIn.TaskID = PRIVATE_TASK_B; // spoofed
+
+            const exitCheckInScope = EnterTaskCheckInGraphScope(PRIVATE_TASK_B, [checkIn]);
+            try {
+                const val = await checkIn.ValidateAsync();
+                expect(val.Success).toBe(false);
+            } finally {
+                exitCheckInScope();
+            }
         });
     });
 
@@ -859,6 +891,14 @@ describe('Cross-user RLS Write, Delete & Parent-Hijack Hardening', () => {
             own.TaskID = PRIVATE_TASK_B;
             own.AIAgentRunID = AGENT_RUN_B_ID;
             expect(await own.Save()).toBe(true);
+
+            // System actor can link/unlink any agent run regardless of AIAgentRun.UserID
+            const sysLink = new TaskAgentRunEntityServer() as FakeBacked<InstanceType<typeof TaskAgentRunEntityServer>>;
+            sysLink.ContextCurrentUser = SYSTEM_USER;
+            sysLink.TaskID = TEAM_TASK_A;
+            sysLink.AIAgentRunID = AGENT_RUN_B_ID;
+            expect(await sysLink.Save()).toBe(true);
+            expect(sysLink.SavedCount).toBe(1);
         });
 
         it('TaskTimer blocks User B from starting a timer on User A Private task (and blocks blind delete)', async () => {
@@ -884,11 +924,13 @@ describe('Cross-user RLS Write, Delete & Parent-Hijack Hardening', () => {
             expect(await own.Save()).toBe(true);
         });
 
-        it('TaskTimeEntryLink blocks User B from attaching/updating/deleting links on User A time entry', async () => {
+        it('TaskTimeEntryLink blocks User B from attaching/updating/deleting links on User A time entry (with null initial LatestResult)', async () => {
             const attach = new TaskTimeEntryLinkEntityServer() as FakeBacked<InstanceType<typeof TaskTimeEntryLinkEntityServer>>;
             attach.ContextCurrentUser = USER_B;
             attach.TaskTimeEntryID = TIME_ENTRY_A_ID;
+            expect(attach.LatestResult).toBeNull();
             expect(await attach.Save()).toBe(false);
+            expect(attach.LatestResult?.CompleteMessage).toMatch(/time entry owner|not found/i);
 
             const del = new TaskTimeEntryLinkEntityServer() as FakeBacked<InstanceType<typeof TaskTimeEntryLinkEntityServer>>;
             del.ID = TIME_ENTRY_LINK_A_ID;

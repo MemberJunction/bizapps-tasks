@@ -59,9 +59,6 @@ export class TaskCheckInEntityServer extends mjBizAppsTasksTaskCheckInEntity {
 
     public override async ValidateAsync(): Promise<ValidationResult> {
         const result = await super.ValidateAsync();
-        if (IsCheckInInParentTaskGraph(this.TaskID, this)) {
-            return result;
-        }
         const refusal = await CheckTaskChildAccess({
             Entity: this,
             ChildEntityName: TASK_CHECK_IN_ENTITY,
