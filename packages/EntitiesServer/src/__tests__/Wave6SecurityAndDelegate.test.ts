@@ -1,108 +1,57 @@
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { describe, it, expect, vi, beforeEach } from 'vitest';
-import type { IMetadataProvider, UserInfo } from '@memberjunction/core';
+import { describe, it, expect } from 'vitest';
 
-const { runViewMock, getEntityObjectMock } = vi.hoisted(() => ({
-    runViewMock: vi.fn(),
-    getEntityObjectMock: vi.fn(),
-}));
-
-vi.mock('@memberjunction/global', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@memberjunction/global')>();
-    return {
-        ...actual,
-        RegisterClass: () => () => {},
+interface EntityAccessPolicyFileRecord {
+    primaryKey?: { ID?: string };
+    fields?: {
+        EntityID?: string;
+        Name?: string;
+        PolicyKind?: string;
+        PrincipalSourceType?: string;
+        InheritUpHierarchy?: boolean;
+        PropagatesToLinked?: boolean;
+        ConditionRulesJSON?: string;
     };
-});
+}
 
-vi.mock('@memberjunction/core', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@memberjunction/core')>();
-    return {
-        ...actual,
-        LogError: vi.fn(),
-        LogStatus: vi.fn(),
-        Metadata: class {
-            public static Provider = {
-                Entities: [],
-                GetEntityObject: getEntityObjectMock,
-                RunView: runViewMock,
-            };
-        },
-        RunView: class {
-            public static FromMetadataProvider = () => ({ RunView: runViewMock });
-            public RunView = runViewMock;
-        },
-    };
-});
-
-vi.mock('@memberjunction/core-entities', () => ({
-    BaseArtifactPermissionDelegate: class {},
-}));
-
-import { MeetingArtifactPermissionDelegate } from '../MeetingArtifactPermissionDelegate.js';
-
-const USER_ATTENDEE = { ID: 'aaaa1111-1111-4111-8111-111111111111', Name: 'Attendee' } as UserInfo;
-const USER_OUTSIDER_DEV = { ID: 'bbbb2222-2222-4222-8222-222222222222', Name: 'Outsider Dev' } as UserInfo;
-const MEETING_ID = '22222222-2222-4222-8222-222222222201';
-const ARTIFACT_ID = '33333333-3333-4333-8333-333333333301';
-
-describe('Wave 6 Phase T1 — MeetingArtifactPermissionDelegate & Metadata RLS/D5 Contracts', () => {
-    beforeEach(() => {
-        vi.clearAllMocks();
-    });
-
-    it('Frozen Test #1: MeetingArtifactPermissionDelegate fails closed (Deny) when a non-attendee cannot read a Private meeting, and grants Allow to attendees / organizer', async () => {
-        const delegate = new MeetingArtifactPermissionDelegate();
-        const provider = {
-            Entities: [],
-            GetEntityObject: getEntityObjectMock,
-            RunView: runViewMock,
-        } as Partial<IMetadataProvider> as IMetadataProvider;
-
-        const baseCtx = {
-            ArtifactID: ARTIFACT_ID,
-            DelegateEntityID: 'e-meeting',
-            DelegateRecordID: MEETING_ID,
-            ArtifactOwnerUserID: USER_ATTENDEE.ID,
-            Provider: provider,
-        } as Parameters<MeetingArtifactPermissionDelegate['CanRead']>[0];
-
-        // Non-attendee: meeting.Load() returns false under RLS -> Deny for BOTH CanRead and CanEdit
-        getEntityObjectMock.mockResolvedValueOnce({ Load: vi.fn().mockResolvedValue(false) });
-        runViewMock.mockResolvedValueOnce({ Success: true, Results: [] }); // personIdForUser
-        expect(await delegate.CanRead(baseCtx, USER_OUTSIDER_DEV)).toBe('Deny');
-
-        getEntityObjectMock.mockResolvedValueOnce({ Load: vi.fn().mockResolvedValue(false) });
-        runViewMock.mockResolvedValueOnce({ Success: true, Results: [] }); // personIdForUser
-        expect(await delegate.CanEdit(baseCtx, USER_OUTSIDER_DEV)).toBe('Deny');
-
-        // Attendee who can read the meeting: CanRead -> Allow; CanEdit -> Allow when ArtifactOwnerUserID matches
-        getEntityObjectMock.mockResolvedValueOnce({
-            ID: MEETING_ID,
-            OrganizerPersonID: 'other-person',
-            Load: vi.fn().mockResolvedValue(true),
-        });
-        runViewMock.mockResolvedValueOnce({ Success: true, Results: [{ ID: 'attendee-person' }] });
-        expect(await delegate.CanRead(baseCtx, USER_ATTENDEE)).toBe('Allow');
-
-        // Non-owner, non-organizer attendee: CanEdit -> Deny
-        getEntityObjectMock.mockResolvedValueOnce({
-            ID: MEETING_ID,
-            OrganizerPersonID: 'other-person',
-            Load: vi.fn().mockResolvedValue(true),
-        });
-        runViewMock.mockResolvedValueOnce({ Success: true, Results: [{ ID: 'attendee-person' }] });
+describe('Wave 6 Phase T1 / Slice 5B — Native RecordAccessGrant Delegation & Metadata RLS/D5 Contracts', () => {
+    it('Slice 5B: retires MeetingArtifactPermissionDelegate cleanly in favor of native __mj.RecordAccessGrant delegation on Meetings', async () => {
+        const repoRoot = resolve(process.cwd(), '../..');
         expect(
-            await delegate.CanEdit(
-                { ...baseCtx, ArtifactOwnerUserID: 'someone-else' } as Parameters<MeetingArtifactPermissionDelegate['CanEdit']>[0],
-                USER_ATTENDEE,
-            ),
-        ).toBe('Deny');
+            existsSync(resolve(repoRoot, 'packages/EntitiesServer/src/MeetingArtifactPermissionDelegate.ts')),
+            'MeetingArtifactPermissionDelegate.ts must be deleted in Slice 5B',
+        ).toBe(false);
 
-        // Provider throws -> fails closed to Deny
-        getEntityObjectMock.mockRejectedValueOnce(new Error('DB transient error'));
-        expect(await delegate.CanRead(baseCtx, USER_OUTSIDER_DEV)).toBe('Deny');
+        const indexSrc = readFileSync(resolve(repoRoot, 'packages/EntitiesServer/src/index.ts'), 'utf8');
+        expect(indexSrc).not.toContain('MeetingArtifactPermissionDelegate');
+
+        const policies = JSON.parse(
+            readFileSync(resolve(repoRoot, 'metadata/entity-access-policies/.tasks-entity-access-policies.json'), 'utf8'),
+        ) as EntityAccessPolicyFileRecord[];
+
+        const meetingPolicies = policies.filter(
+            (p) => p.fields?.EntityID === '@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meetings',
+        );
+        expect(meetingPolicies.length).toBeGreaterThanOrEqual(6);
+
+        // Private meetings must NOT inherit up supervisor chains, while propagating to directly delegated MJ Docs
+        const privateOrganizer = meetingPolicies.find((p) => p.fields?.Name === 'Meetings: Organizer (Private)');
+        expect(privateOrganizer?.fields).toMatchObject({
+            PolicyKind: 'Owner',
+            PrincipalSourceType: 'Person',
+            InheritUpHierarchy: false,
+            PropagatesToLinked: true,
+        });
+        expect(privateOrganizer?.fields?.ConditionRulesJSON).toContain('"Private"');
+
+        const standardOrganizer = meetingPolicies.find((p) => p.fields?.Name === 'Meetings: Organizer (Standard)');
+        expect(standardOrganizer?.fields).toMatchObject({
+            PolicyKind: 'Owner',
+            PrincipalSourceType: 'Person',
+            InheritUpHierarchy: true,
+            PropagatesToLinked: true,
+        });
     });
 
     it('Frozen Test #1 (Metadata D5): removes unfiltered Developer & Integration grants on all 9 meeting entities and binds RLS filters to UI role', () => {

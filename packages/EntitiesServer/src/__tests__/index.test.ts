@@ -171,7 +171,7 @@ describe('@mj-biz-apps/tasks-entities-server', () => {
         expect(mod.MeetingEntityServer).toBeDefined();
         expect(mod.MeetingSeriesEntityServer).toBeDefined();
         expect(mod.MeetingDecisionEntityServer).toBeDefined();
-        expect(mod.MeetingArtifactPermissionDelegate).toBeDefined();
+        expect('MeetingArtifactPermissionDelegate' in mod).toBe(false);
         expect(mod.TasksGetMyDayServerOperation).toBeDefined();
     }, 15_000);
 

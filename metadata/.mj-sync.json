@@ -6,6 +6,7 @@
   "directoryOrder": [
     "row-level-security-filters",
     "entities",
+    "entity-access-policies",
     "entity-documents",
     "templates",
     "notification-types",
