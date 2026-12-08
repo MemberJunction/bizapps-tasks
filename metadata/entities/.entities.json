@@ -10,6 +10,22 @@
     },
     "fields": {
       "SubtypeSelector": "{\"Path\": \"TypeID.ExtensionEntity\", \"AutoEnsureOnSave\": true, \"OnSubtypeChange\": \"Replace\", \"FoldIntoForm\": true}",
+      "Configuration": {
+        "UI": {
+          "Form": {
+            "Layout": "left-nav",
+            "RelatedRolePolicy": "smart",
+            "PrimaryRelatedBudget": 6
+          }
+        },
+        "Comments": {
+          "Enabled": true,
+          "AllowedCommentTypes": [
+            "COMMENT",
+            "FIELD_SUGGESTION"
+          ]
+        }
+      },
       "AllowUserSearchAPI": true,
       "AutoUpdateAllowUserSearchAPI": false
     },
@@ -173,8 +189,8 @@
       ]
     },
     "sync": {
-      "lastModified": "2026-12-07T21:41:53.226Z",
-      "checksum": "9eb5fdf642078720baf20aa4ba13fa82e6dbd2678c6b8913ad0babdac9529097"
+      "lastModified": "2026-12-08T13:53:57.628Z",
+      "checksum": "f36728f91c37f2a321fbe13948fe2d56e04a7f91c21ca959c1d758b38ef50e9e"
     }
   },
   {

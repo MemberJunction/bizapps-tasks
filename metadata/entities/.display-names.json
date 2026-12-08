@@ -199,34 +199,17 @@
   },
   {
     "_comments": [
-      "Lock DisplayName to the unprefixed entity title so CodeGen form SectionName and Explorer chrome stay human.",
-      "Enable MJ core Comments + Field Suggestions on Tasks so inferred planning values remain reviewable suggestions."
+      "Lock DisplayName to the unprefixed entity title so CodeGen form SectionName and Explorer chrome stay human."
     ],
     "fields": {
-      "DisplayName": "Tasks",
-      "Configuration": {
-        "UI": {
-          "Form": {
-            "Layout": "left-nav",
-            "RelatedRolePolicy": "smart",
-            "PrimaryRelatedBudget": 6
-          }
-        },
-        "Comments": {
-          "Enabled": true,
-          "AllowedCommentTypes": [
-            "COMMENT",
-            "FIELD_SUGGESTION"
-          ]
-        }
-      }
+      "DisplayName": "Tasks"
     },
     "primaryKey": {
       "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Tasks"
     },
     "sync": {
-      "lastModified": "2026-12-07T21:41:53.195Z",
-      "checksum": "7b4f88668974b5bab6983af2c7251c1cd488768750cc79dab22c0da76d5fe549"
+      "lastModified": "2026-12-08T13:53:57.584Z",
+      "checksum": "0d52b20085f89070e999dc1db968076a74a454035fef4b1e4791850a24a472e8"
     }
   },
   {
