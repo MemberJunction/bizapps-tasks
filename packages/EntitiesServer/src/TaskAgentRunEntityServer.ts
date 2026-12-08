@@ -25,6 +25,7 @@ import {
 import { RegisterClass } from '@memberjunction/global';
 import { AncestorRunIDsFor, GuidLiteral as guid, TasksLimitsResolver, UserCanManageTimeEntries } from '@mj-biz-apps/tasks-core';
 import { mjBizAppsTasksTaskAgentRunEntity } from '@mj-biz-apps/tasks-entities';
+import { CheckTaskChildAccess, RecordEntityDeleteRefusal } from './TaskAccessGuard.js';
 
 export const TASK_AGENT_RUN_ENTITY = 'MJ_BizApps_Tasks: Task Agent Runs';
 const AI_AGENT_RUNS_ENTITY = 'MJ: AI Agent Runs';
@@ -66,6 +67,17 @@ export class TaskAgentRunEntityServer extends mjBizAppsTasksTaskAgentRunEntity {
     }
 
     public override async Delete(options?: EntityDeleteOptions): Promise<boolean> {
+        const taskAccessRefusal = this.IsSaved
+            ? await CheckTaskChildAccess({
+                  Entity: this,
+                  ChildEntityName: TASK_AGENT_RUN_ENTITY,
+                  Operation: 'delete',
+                  Source: `${SOURCE}.Delete`,
+              })
+            : null;
+        if (taskAccessRefusal) {
+            return RecordEntityDeleteRefusal(this, `${SOURCE}.Delete`, taskAccessRefusal);
+        }
         try {
             const refusal = await this.checkRunOwnership();
             if (refusal) {
@@ -91,6 +103,17 @@ export class TaskAgentRunEntityServer extends mjBizAppsTasksTaskAgentRunEntity {
 
     public override async ValidateAsync(): Promise<ValidationResult> {
         const result = await super.ValidateAsync();
+        const taskAccessRefusal = await CheckTaskChildAccess({
+            Entity: this,
+            ChildEntityName: TASK_AGENT_RUN_ENTITY,
+            Operation: this.IsSaved ? 'update' : 'create',
+            Source: `${SOURCE}.ValidateAsync`,
+        });
+        if (taskAccessRefusal) {
+            result.Success = false;
+            result.Errors.push(new ValidationErrorInfo(`${SOURCE}.ValidateAsync`, taskAccessRefusal, null));
+            return result;
+        }
         try {
             const refusal = await this.checkRunOwnership();
             if (refusal) {
@@ -157,7 +180,16 @@ export class TaskAgentRunEntityServer extends mjBizAppsTasksTaskAgentRunEntity {
         const taskLit = guid(this.TaskID, 'TaskID');
         const runLit = guid(this.AIAgentRunID, 'AIAgentRunID');
 
-        // Check ownership first before mutating any existing links
+        // Check parent-task access AND run ownership first before mutating any existing links
+        const taskAccessRefusal = await CheckTaskChildAccess({
+            Entity: this,
+            ChildEntityName: TASK_AGENT_RUN_ENTITY,
+            Operation: 'create',
+            Source: `${SOURCE}.normalizeTaskLinksPreSave`,
+        });
+        if (taskAccessRefusal) {
+            throw new Error(taskAccessRefusal);
+        }
         const refusal = await this.checkRunOwnership();
         if (refusal) {
             throw new Error(refusal);

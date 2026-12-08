@@ -43,8 +43,9 @@ import {
     ApplyTimesheetApprovalOutcomeForTask,
     TIMESHEET_APPROVAL_TASK_TYPE_CODE,
 } from './TimesheetApprovalOutcome.js';
-import { EnterTaskCheckInGraphScope } from './composite-graph-scope.js';
+import { EnterTaskCheckInGraphScope, EnterTaskGraphChildScope, EnterTaskGraphScope } from './composite-graph-scope.js';
 import { wakeAssigneesForTaskUnblock } from './cos-wake-helpers.js';
+import { RecordEntityDeleteRefusal, VerifyTasksReadable } from './TaskAccessGuard.js';
 
 /**
  * Action hook trigger types supported on TaskType and TaskTypeStatus.
@@ -276,13 +277,16 @@ export class TaskEntityServer extends TaskEntity {
         // 2. Snapshot dirty flags and old values BEFORE super.Save resets them
         const lifecycleContext = this.captureLifecycleContext();
 
-        // 3. Persist record (with composite check-in scope active so child CheckIn saves skip recursive Task.Save)
+        // 3. Persist record (with composite task & check-in scopes active so child saves in this graph
+        //    validate cleanly and CheckIn saves skip recursive Task.Save)
+        const exitTaskScope = EnterTaskGraphScope(this);
         const exitCheckInScope = EnterTaskCheckInGraphScope(this.ID, pendingCheckIns);
         let result: boolean;
         try {
             result = await super.Save(options);
         } finally {
             exitCheckInScope();
+            exitTaskScope();
         }
         if (!result) return false;
 
@@ -352,6 +356,26 @@ export class TaskEntityServer extends TaskEntity {
      */
     public override async Delete(options?: EntityDeleteOptions): Promise<boolean> {
         if (this.ID) {
+            try {
+                const accessRefusal = await VerifyTasksReadable({
+                    TaskIDs: [this.ID],
+                    User: this.ContextCurrentUser,
+                    RunViewProvider: this.RunViewProviderToUse,
+                    OperationLabel: 'delete',
+                });
+                if (accessRefusal) {
+                    return RecordEntityDeleteRefusal(this, 'TaskEntityServer.Delete', accessRefusal);
+                }
+            } catch (e) {
+                const msg = e instanceof Error ? e.message : String(e);
+                LogError(`TaskEntityServer: checking who may delete task ${this.ID} failed: ${msg}`);
+                return RecordEntityDeleteRefusal(
+                    this,
+                    'TaskEntityServer.Delete',
+                    `The task was not deleted: whether this change is allowed could not be checked (${msg}).`,
+                );
+            }
+
             const entryCount = await this.countLoggedTimeEntries();
             if (entryCount > 0) {
                 const noun = entryCount === 1 ? 'time entry' : 'time entries';
@@ -446,8 +470,19 @@ export class TaskEntityServer extends TaskEntity {
      * the task will be saved with. A check that cannot be completed refuses the save.
      */
     public override async ValidateAsync(): Promise<ValidationResult> {
-        const result = await super.ValidateAsync();
+        const exitTaskScope = EnterTaskGraphScope(this);
+        let result: ValidationResult;
         try {
+            result = await super.ValidateAsync();
+        } finally {
+            exitTaskScope();
+        }
+        try {
+            const accessRefusal = await this.taskAccessRefusal();
+            if (accessRefusal) {
+                this.addRefusal(result, accessRefusal);
+                return result;
+            }
             const refusals = [await this.creatorRefusal(), ...(await this.approvalRefusals())];
             for (const refusal of refusals) {
                 if (refusal) this.addRefusal(result, refusal);
@@ -458,6 +493,46 @@ export class TaskEntityServer extends TaskEntity {
             this.addRefusal(result, `The task was not saved: whether this change is allowed could not be checked (${msg}).`);
         }
         return result;
+    }
+
+    /**
+     * Enforces row-level write authorization on `Tasks`:
+     * - On update (`this.IsSaved`): the acting user must be able to read `this.ID` under
+     *   `MJ_BizApps_Tasks: Tasks` RLS (preventing blind cross-user updates even when `UpdateRLSFilterID`
+     *   is unset or `OldValues___` is supplied). If `ParentID` is dirty and non-empty, also verifies
+     *   the acting user can read the new parent task.
+     * - On create (`!this.IsSaved`): if `ParentID` is set, verifies the acting user can read the parent
+     *   task (unless this task is attached to that parent's in-flight `SubTasks` composite graph),
+     *   preventing unauthorized subtask attachment and parent progress-rollup tampering.
+     */
+    private async taskAccessRefusal(): Promise<string | null> {
+        const user = this.ContextCurrentUser;
+        if (IsSystemActor(user)) {
+            return null;
+        }
+        if (this.IsSaved) {
+            const taskIds: Array<string | null | undefined> = [this.ID];
+            const parentField = this.Fields.find((f) => f.CodeName === 'ParentID');
+            if (parentField?.Dirty && this.ParentID) {
+                taskIds.push(this.ParentID);
+            }
+            return VerifyTasksReadable({
+                TaskIDs: taskIds,
+                User: user,
+                RunViewProvider: this.RunViewProviderToUse,
+                OperationLabel: 'update',
+            });
+        }
+        if (this.ParentID) {
+            return VerifyTasksReadable({
+                TaskIDs: [this.ParentID],
+                User: user,
+                RunViewProvider: this.RunViewProviderToUse,
+                ChildEntity: this,
+                OperationLabel: 'create',
+            });
+        }
+        return null;
     }
 
     private addRefusal(result: ValidationResult, message: string): void {
@@ -914,7 +989,13 @@ export class TaskEntityServer extends TaskEntity {
         if (this.TransactionGroup) {
             activity.TransactionGroup = this.TransactionGroup;
         }
-        const saved = await activity.Save();
+        const exitChildScope = EnterTaskGraphChildScope(taskID, activity);
+        let saved: boolean;
+        try {
+            saved = await activity.Save();
+        } finally {
+            exitChildScope();
+        }
         if (!saved) {
             LogError(`TaskEntityServer: failed to save TaskActivity (${activityType}) for task ${taskID}: ${activity.LatestResult?.CompleteMessage ?? 'unknown error'}`);
         }

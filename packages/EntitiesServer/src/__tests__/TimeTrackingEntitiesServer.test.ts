@@ -162,6 +162,8 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
                         return { Success: true, Results: fakeDb.agentRuns };
                     case 'MJ_BizApps_Tasks: Task Agent Runs':
                         return { Success: true, Results: fakeDb.taskAgentRuns };
+                    case 'MJ_BizApps_Tasks: Task Timers':
+                        return { Success: true, Results: [{ ID: 'E0000000-0000-0000-0000-000000000001', TaskID: TASK_ID }] };
                     default:
                         return { Success: true, Results: [] };
                 }

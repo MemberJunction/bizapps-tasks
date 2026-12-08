@@ -47,6 +47,7 @@ import {
     SELF_ASSIGN_REFUSAL,
 } from './ApprovalTaskAuthority.js';
 import { wakeAssigneesForTaskAssignment } from './cos-wake-helpers.js';
+import { CheckTaskChildAccess } from './TaskAccessGuard.js';
 
 export const TASK_ASSIGNMENT_ENTITY = 'MJ_BizApps_Tasks: Task Assignments';
 const TASK_ENTITY = 'MJ_BizApps_Tasks: Tasks';
@@ -93,6 +94,20 @@ export class TaskAssignmentEntityServer extends mjBizAppsTasksTaskAssignmentEnti
 
     public override async ValidateAsync(): Promise<ValidationResult> {
         const result = await super.ValidateAsync();
+        const user = this.ContextCurrentUser;
+        if (!this.approvalAssignmentAuthorized && !IsSystemActor(user)) {
+            const accessRefusal = await CheckTaskChildAccess({
+                Entity: this,
+                ChildEntityName: TASK_ASSIGNMENT_ENTITY,
+                Operation: this.IsSaved ? 'update' : 'create',
+                Source: `${SOURCE}.ValidateAsync`,
+            });
+            if (accessRefusal) {
+                result.Success = false;
+                result.Errors.push(new ValidationErrorInfo(SOURCE, accessRefusal, null));
+                return result;
+            }
+        }
         const reassigning = this.IsSaved && ASSIGNEE_FIELDS.some((name) => this.GetFieldByName(name)?.Dirty);
         if (this.IsSaved && !reassigning) return result;
         const refusal = await this.failClosed(() => (this.IsSaved ? this.reassignRefusal() : this.addRefusal()));
@@ -151,6 +166,15 @@ export class TaskAssignmentEntityServer extends mjBizAppsTasksTaskAssignmentEnti
     }
 
     public override async Delete(options?: EntityDeleteOptions): Promise<boolean> {
+        if (this.IsSaved) {
+            const accessRefusal = await CheckTaskChildAccess({
+                Entity: this,
+                ChildEntityName: TASK_ASSIGNMENT_ENTITY,
+                Operation: 'delete',
+                Source: `${SOURCE}.Delete`,
+            });
+            if (accessRefusal) return this.refuseDelete(accessRefusal);
+        }
         const refusal = this.IsSaved ? await this.failClosed(() => this.deleteRefusal()) : null;
         if (refusal) return this.refuseDelete(refusal);
         return super.Delete(options);

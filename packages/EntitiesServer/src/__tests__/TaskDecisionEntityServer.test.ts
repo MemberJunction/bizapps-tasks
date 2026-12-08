@@ -33,6 +33,10 @@ function viewResult(entityName: string, filter: string, fields?: string[]): { Su
     switch (entityName) {
         case 'MJ_BizApps_Tasks: Tasks':
             return db.failTaskLookup ? { Success: false, Results: [], ErrorMessage: 'database unavailable' } : { Success: true, Results: [db.task] };
+        case 'MJ_BizApps_Tasks: Task Decisions':
+            return db.failTaskLookup
+                ? { Success: false, Results: [], ErrorMessage: 'database unavailable' }
+                : { Success: true, Results: [{ ID: '10000000-0000-0000-0000-000000000001', TaskID: TASK_ID }] };
         case 'MJ_BizApps_Tasks: Task Assignments': return { Success: true, Results: db.assignments };
         case 'MJ_BizApps_Common: People': return { Success: true, Results: db.people };
         case 'MJ_BizApps_Tasks: Task Types': return { Success: true, Results: [{ IsApproval: db.isApproval, RequiresAssigneeDecision: db.requiresAssigneeDecision }] };
@@ -100,6 +104,7 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
 
 vi.mock('@mj-biz-apps/tasks-entities', () => ({
     mjBizAppsTasksTaskDecisionEntity: class {
+        ID = '10000000-0000-0000-0000-000000000001';
         TaskID = TASK_ID;
         OutcomeID = 'outcome-approved';
         DecidedByPersonID: string | null = PERSON_ID;
@@ -241,7 +246,7 @@ describe('TaskDecisionEntityServer', () => {
         db.failTaskLookup = true;
         const result = await decision().ValidateAsync();
         expect(result.Success).toBe(false);
-        expect(result.Errors[0].Message).toMatch(/could not be checked \(database unavailable\)/);
+        expect(result.Errors[0].Message).toMatch(/database unavailable/);
     });
 
     it('refuses a save with no signed-in user while the guard is on', async () => {
@@ -261,13 +266,14 @@ describe('TaskDecisionEntityServer', () => {
         expect(result.Errors[0].Message).toMatch(/without a signed-in user/);
     });
 
-    it('does not re-check a saved decision whose checked fields did not change', async () => {
+    it('verifies parent task access but skips decider re-checks on a saved decision whose checked fields did not change', async () => {
         const d = decision();
         d.IsSaved = true;
         db.task.CreatedByPersonID = PERSON_ID;
         const result = await d.ValidateAsync();
         expect(result.Success).toBe(true);
-        expect(filtersSeen).toEqual([]);
+        expect(filtersSeen.some((f) => f.startsWith('MJ_BizApps_Tasks: Task Assignments'))).toBe(false);
+        expect(filtersSeen.some((f) => f.startsWith('MJ_BizApps_Common: People'))).toBe(false);
     });
 
     it('re-checks a saved decision whose decider changed', async () => {

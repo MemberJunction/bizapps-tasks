@@ -20,6 +20,7 @@ import { RegisterClass } from '@memberjunction/global';
 import { TasksSettings, UserCanManageTimeEntries } from '@mj-biz-apps/tasks-core';
 import { mjBizAppsTasksTaskTimerEntity } from '@mj-biz-apps/tasks-entities';
 import { PEOPLE_ENTITY, PeopleFilterForUser, PrimaryPersonIDForUser } from './UserPeople.js';
+import { CheckTaskChildAccess, RecordEntityDeleteRefusal } from './TaskAccessGuard.js';
 
 export const TASK_TIMER_ENTITY = 'MJ_BizApps_Tasks: Task Timers';
 const SOURCE = 'TaskTimerEntityServer';
@@ -47,6 +48,17 @@ export class TaskTimerEntityServer extends mjBizAppsTasksTaskTimerEntity {
     }
 
     public override async Delete(options?: EntityDeleteOptions): Promise<boolean> {
+        const taskAccessRefusal = this.IsSaved
+            ? await CheckTaskChildAccess({
+                  Entity: this,
+                  ChildEntityName: TASK_TIMER_ENTITY,
+                  Operation: 'delete',
+                  Source: `${SOURCE}.Delete`,
+              })
+            : null;
+        if (taskAccessRefusal) {
+            return RecordEntityDeleteRefusal(this, `${SOURCE}.Delete`, taskAccessRefusal);
+        }
         try {
             const refusal = await this.checkOwnerOrManager('discard');
             if (refusal) {
@@ -72,6 +84,17 @@ export class TaskTimerEntityServer extends mjBizAppsTasksTaskTimerEntity {
 
     public override async ValidateAsync(): Promise<ValidationResult> {
         const result = await super.ValidateAsync();
+        const taskAccessRefusal = await CheckTaskChildAccess({
+            Entity: this,
+            ChildEntityName: TASK_TIMER_ENTITY,
+            Operation: this.IsSaved ? 'update' : 'create',
+            Source: `${SOURCE}.ValidateAsync`,
+        });
+        if (taskAccessRefusal) {
+            result.Success = false;
+            result.Errors.push(new ValidationErrorInfo(`${SOURCE}.ValidateAsync`, taskAccessRefusal, null));
+            return result;
+        }
         try {
             const refusal = await this.checkOwnerOrManager(this.IsSaved ? 'update' : 'start');
             if (refusal) {
