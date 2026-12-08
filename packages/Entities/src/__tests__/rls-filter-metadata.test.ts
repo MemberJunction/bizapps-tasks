@@ -403,4 +403,59 @@ describe('Slice 2: Provider-level Dual-Dialect RLS Filters & 11-Entity Permissio
         expect(tasksFilterInfo.GetPlatformFilterText('sqlserver')).toContain('[__mj_BizAppsCommon].[vwPersonReportingChain]');
         expect(pgClause).toBeDefined();
     });
+
+    it('binds write-side RLS filters (Create/Update/Delete) on Tasks and all task-scoped child entities without virtual outer columns', () => {
+        const expectedWriteBindings: ReadonlyArray<{
+            EntityName: string;
+            Read: string;
+            Create?: string;
+            Update: string;
+            Delete: string;
+        }> = [
+            { EntityName: 'MJ_BizApps_Tasks: Tasks', Read: 'Tasks: Visible Tasks', Update: 'Tasks: Writable Tasks', Delete: 'Tasks: Writable Tasks' },
+            { EntityName: 'MJ_BizApps_Tasks: Task Comments', Read: 'Tasks: Rows Of Visible Tasks', Create: 'Tasks: Rows Of Visible Tasks', Update: 'Tasks: Rows Of Visible Tasks', Delete: 'Tasks: Rows Of Visible Tasks' },
+            { EntityName: 'MJ_BizApps_Tasks: Task Assignments', Read: 'Tasks: Rows Of Visible Tasks', Create: 'Tasks: Rows Of Visible Tasks', Update: 'Tasks: Rows Of Visible Tasks', Delete: 'Tasks: Rows Of Visible Tasks' },
+            // Task Activities intentionally omits CreateRLSFilterID so TaskEntityServer.logActivity() inside a
+            // TransactionGroup does not fail CheckCreateRLS before the new Task row commits; create access is
+            // enforced by TaskActivityEntityServer.ValidateAsync() + exact-identity EnterTaskGraphChildScope.
+            { EntityName: 'MJ_BizApps_Tasks: Task Activities', Read: 'Tasks: Rows Of Visible Tasks', Update: 'Tasks: Rows Of Visible Tasks', Delete: 'Tasks: Rows Of Visible Tasks' },
+            { EntityName: 'MJ_BizApps_Tasks: Task Check Ins', Read: 'Tasks: Rows Of Visible Tasks', Create: 'Tasks: Rows Of Visible Tasks', Update: 'Tasks: Rows Of Visible Tasks', Delete: 'Tasks: Rows Of Visible Tasks' },
+            { EntityName: 'MJ_BizApps_Tasks: Task Links', Read: 'Tasks: Rows Of Visible Tasks', Create: 'Tasks: Rows Of Visible Tasks', Update: 'Tasks: Rows Of Visible Tasks', Delete: 'Tasks: Rows Of Visible Tasks' },
+            { EntityName: 'MJ_BizApps_Tasks: Task Risk Assessments', Read: 'Tasks: Rows Of Visible Tasks', Create: 'Tasks: Rows Of Visible Tasks', Update: 'Tasks: Rows Of Visible Tasks', Delete: 'Tasks: Rows Of Visible Tasks' },
+            { EntityName: 'MJ_BizApps_Tasks: Task Tag Links', Read: 'Tasks: Rows Of Visible Tasks', Create: 'Tasks: Rows Of Visible Tasks', Update: 'Tasks: Rows Of Visible Tasks', Delete: 'Tasks: Rows Of Visible Tasks' },
+            { EntityName: 'MJ_BizApps_Tasks: Task Decisions', Read: 'Tasks: Rows Of Visible Tasks', Create: 'Tasks: Rows Of Visible Tasks', Update: 'Tasks: Rows Of Visible Tasks', Delete: 'Tasks: Rows Of Visible Tasks' },
+            { EntityName: 'MJ_BizApps_Tasks: Task Agent Runs', Read: 'Tasks: Rows Of Visible Tasks', Create: 'Tasks: Rows Of Visible Tasks', Update: 'Tasks: Rows Of Visible Tasks', Delete: 'Tasks: Rows Of Visible Tasks' },
+            { EntityName: 'MJ_BizApps_Tasks: Task Dependencies', Read: 'Tasks: Visible Task Dependencies', Create: 'Tasks: Visible Task Dependencies', Update: 'Tasks: Visible Task Dependencies', Delete: 'Tasks: Visible Task Dependencies' },
+            { EntityName: 'MJ_BizApps_Tasks: Task Time Entries', Read: 'Tasks: Visible Task Time Entries', Create: 'Tasks: Rows Of Visible Tasks', Update: 'Tasks: Visible Task Time Entries', Delete: 'Tasks: Visible Task Time Entries' },
+            { EntityName: 'MJ_BizApps_Tasks: Task Timers', Read: 'Tasks: Visible Task Time Entries', Create: 'Tasks: Rows Of Visible Tasks', Update: 'Tasks: Visible Task Time Entries', Delete: 'Tasks: Visible Task Time Entries' },
+            { EntityName: 'MJ_BizApps_Tasks: Task Notification Logs', Read: 'Tasks: Rows Of Visible Tasks', Update: 'Tasks: Rows Of Visible Tasks', Delete: 'Tasks: Rows Of Visible Tasks' },
+        ];
+
+        for (const req of expectedWriteBindings) {
+            const entry = rolePermissions.find((e) => e.fields?.Name === req.EntityName);
+            expect(entry, `Missing entry for ${req.EntityName}`).toBeDefined();
+            const uiPerm = entry?.relatedEntities?.['MJ: Entity Permissions']?.find((p) =>
+                p.primaryKey.ID.includes('RoleID=@lookup:MJ: Roles.Name=UI'),
+            );
+            expect(uiPerm, `Missing UI permission for ${req.EntityName}`).toBeDefined();
+            expect(uiPerm?.fields.ReadRLSFilterID).toBe(`${LOOKUP_PREFIX}${req.Read}`);
+            if (req.Create) {
+                expect(uiPerm?.fields.CreateRLSFilterID).toBe(`${LOOKUP_PREFIX}${req.Create}`);
+            } else if (req.EntityName === 'MJ_BizApps_Tasks: Task Activities') {
+                expect(uiPerm?.fields.CreateRLSFilterID).toBeUndefined();
+            }
+            expect(uiPerm?.fields.UpdateRLSFilterID).toBe(`${LOOKUP_PREFIX}${req.Update}`);
+            expect(uiPerm?.fields.DeleteRLSFilterID).toBe(`${LOOKUP_PREFIX}${req.Delete}`);
+        }
+
+        // Verify `Tasks: Writable Tasks` uses ONLY physical outer columns (no outer [RootParentID] / "RootParentID" virtual column)
+        const writableTasks = filtersByName.get('Tasks: Writable Tasks');
+        expect(writableTasks).toBeDefined();
+        const tsql = writableTasks!.fields.FilterText;
+        const pg = (JSON.parse(writableTasks!.fields.PlatformVariants!) as PlatformVariantsPayload).FilterText!.postgresql!;
+        expect(tsql.replace(/parent_t\.\[RootParentID\]/g, '')).not.toContain('[RootParentID]');
+        expect(pg.replace(/parent_t\."RootParentID"/g, '')).not.toContain('"RootParentID"');
+        expect(tsql).toContain('[ParentID] IS NOT NULL');
+        expect(pg).toContain('"ParentID" IS NOT NULL');
+    });
 });

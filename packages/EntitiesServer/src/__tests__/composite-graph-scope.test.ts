@@ -1,14 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import type {
     mjBizAppsTasksTaskCheckInEntity,
+    mjBizAppsTasksTaskEntity,
     mjBizAppsTasksWorkReportEntity,
     mjBizAppsTasksWorkReportItemEntity,
 } from '@mj-biz-apps/tasks-entities';
 import {
     EnterTaskCheckInGraphScope,
+    EnterTaskGraphScope,
     EnterWorkReportGraphScope,
     FindInFlightParentWorkReportForItem,
     IsCheckInInParentTaskGraph,
+    IsChildInInFlightParentTaskGraph,
 } from '../composite-graph-scope.js';
 
 describe('composite-graph-scope re-entrancy', () => {
@@ -51,5 +54,38 @@ describe('composite-graph-scope re-entrancy', () => {
             exitOuter();
         }
         expect(IsCheckInInParentTaskGraph(taskID, checkIn)).toBe(false);
+    });
+
+    it('only registers brand-new unsaved Tasks in EnterTaskGraphScope and refuses IsSaved Tasks', () => {
+        const taskID = '55555555-5555-4555-8555-555555555555';
+        const child = { ID: '66666666-6666-4666-8666-666666666666' };
+        const savedTask = {
+            ID: taskID,
+            IsSaved: true,
+            SubTasks: { Items: [child] },
+        } as unknown as mjBizAppsTasksTaskEntity;
+
+        const exitSaved = EnterTaskGraphScope(savedTask);
+        try {
+            expect(IsChildInInFlightParentTaskGraph(taskID, child)).toBe(false);
+        } finally {
+            exitSaved();
+        }
+
+        const newTask = {
+            ID: taskID,
+            IsSaved: false,
+            SubTasks: { Items: [child] },
+        } as unknown as mjBizAppsTasksTaskEntity;
+
+        const exitNew = EnterTaskGraphScope(newTask);
+        try {
+            expect(IsChildInInFlightParentTaskGraph(taskID, child)).toBe(true);
+            // Flipping IsSaved to true mid-flight immediately invalidates bypass
+            newTask.IsSaved = true;
+            expect(IsChildInInFlightParentTaskGraph(taskID, child)).toBe(false);
+        } finally {
+            exitNew();
+        }
     });
 });
