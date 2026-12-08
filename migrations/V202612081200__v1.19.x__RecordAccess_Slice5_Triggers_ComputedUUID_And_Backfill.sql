@@ -12,9 +12,12 @@
 --      ClosureInheritanceCondition: Visibility <> 'Private' so Private subtasks
 --      suppress Depth > 0 ancestor edges while keeping Depth = 0 self-rows).
 --   4. Consolidated Tier-1 EntityAccessPolicy projection triggers for Task,
---      TaskAssignment, Meeting, MeetingAttendee, MeetingSeries,
---      MeetingSeriesAttendee, and WorkReport (+ Private visibility cascade).
---   5. Atomic single-transaction backfill of Task Containment closure and
+--      TaskAssignment (Roles), Meeting, MeetingSeries, and WorkReport.
+--   5. Single-pass parent-visibility-aware CustomProjector triggers (SourceKind
+--      = 'Projector', strictly disjoint from declarative triggers/reconciler)
+--      for TaskAssignment (People/Users), MeetingAttendee (Person/User), and
+--      MeetingSeriesAttendee (Person/User), plus parent Visibility-change sync.
+--   6. Atomic single-transaction backfill of Task Containment closure and
 --      RecordAccessGrant rows followed strictly by Entity.RecordAccessModel =
 --      'RecordGrant' and Entity.HasContainmentClosure = 1 flips.
 -- =============================================================================
@@ -571,7 +574,7 @@ END;
 GO
 
 -- -----------------------------------------------------------------------------
--- 3. Tier-1 EntityAccessPolicy Projection Triggers
+-- 3. Tier-1 Declarative EntityAccessPolicy Projection Triggers
 -- -----------------------------------------------------------------------------
 
 GRANT SELECT ON [${flyway:defaultSchema}].[Meeting] TO [mj_rls_trigger_exec];
@@ -731,123 +734,6 @@ BEGIN
   AND DATALENGTH(LOWER(CONVERT(NVARCHAR(36), i.[ID]))) > 0
   AND TRY_CONVERT(UNIQUEIDENTIFIER, i.[CreatedByPersonID]) IS NOT NULL
   AND (i.[Visibility] = N'Standard')
-        ) AS u
-        GROUP BY u.[EntityID], u.[RecordUUID], u.[RecordKey], u.[PrincipalType], u.[PrincipalID], u.[SourceKind], u.[SourceEntityID], u.[SourceRecordKey];
-    END;
-END;
-GO
-
-GRANT SELECT ON [${flyway:defaultSchema}].[MeetingAttendee] TO [mj_rls_trigger_exec];
-GO
-SET ANSI_NULLS ON;
-GO
-SET QUOTED_IDENTIFIER ON;
-GO
-CREATE OR ALTER TRIGGER [${flyway:defaultSchema}].[trgMeetingAttendee_ProjectEntityAccessPolicy]
-ON [${flyway:defaultSchema}].[MeetingAttendee]
-WITH EXECUTE AS N'mj_rls_trigger_exec'
-AFTER INSERT, UPDATE, DELETE
-AS
--- @mj-rls-policy-hash: 86711566e9611568f977b02a4909d5972d8d5f278dd2b8b27f74dea22bc23119
-BEGIN
-    SET NOCOUNT ON;
-
-    IF NOT EXISTS (SELECT 1 FROM inserted) AND NOT EXISTS (SELECT 1 FROM deleted)
-        RETURN;
-
-    IF EXISTS (SELECT 1 FROM inserted) AND EXISTS (SELECT 1 FROM deleted)
-    BEGIN
-        IF NOT (UPDATE([ID]) OR UPDATE([MeetingID]) OR UPDATE([PersonID]) OR UPDATE([UserID]))
-            RETURN;
-    END;
-
-    DECLARE @AffectedKeys TABLE (SourceKey NVARCHAR(250) NOT NULL PRIMARY KEY);
-
-    INSERT INTO @AffectedKeys (SourceKey)
-    SELECT DISTINCT LOWER(CONVERT(NVARCHAR(36), src.[ID]))
-    FROM (
-        SELECT [ID] FROM deleted
-        UNION ALL
-        SELECT [ID] FROM inserted
-    ) AS src;
-
-    DELETE rag
-    FROM [__mj].[RecordAccessGrant] AS rag
-    INNER JOIN @AffectedKeys AS ak
-        ON rag.[SourceRecordKey] = ak.SourceKey
-    WHERE rag.[SourceEntityID] = '87EF481F-8E24-4863-B5DE-1E31B17E89F3'
-      AND rag.[SourceKind] IN (N'Team');
-
-    IF EXISTS (SELECT 1 FROM inserted)
-    BEGIN
-        INSERT INTO [__mj].[RecordAccessGrant]
-            ([EntityID], [RecordUUID], [RecordKey], [PrincipalType], [PrincipalID],
-             [CanRead], [CanUpdate], [CanDelete], [CanShare],
-             [MaxVisibilityTier], [InheritUpHierarchy], [PropagatesToLinked],
-             [SourceKind], [SourceEntityID], [SourceRecordKey], [ExpiresAt])
-        SELECT
-            u.[EntityID],
-            u.[RecordUUID],
-            u.[RecordKey],
-            u.[PrincipalType],
-            u.[PrincipalID],
-            CAST(MAX(CAST(u.[CanRead] AS TINYINT)) AS BIT),
-            CAST(MAX(CAST(u.[CanUpdate] AS TINYINT)) AS BIT),
-            CAST(MAX(CAST(u.[CanDelete] AS TINYINT)) AS BIT),
-            CAST(MAX(CAST(u.[CanShare] AS TINYINT)) AS BIT),
-            CAST(MAX(u.[MaxVisibilityTier]) AS TINYINT),
-            CAST(MAX(CAST(u.[InheritUpHierarchy] AS TINYINT)) AS BIT),
-            CAST(MAX(CAST(u.[PropagatesToLinked] AS TINYINT)) AS BIT),
-            u.[SourceKind],
-            u.[SourceEntityID],
-            u.[SourceRecordKey],
-            MAX(u.[ExpiresAt])
-        FROM (
-            SELECT
-                CAST('D8B37817-4EB1-414C-9273-5977AB80DB63' AS UNIQUEIDENTIFIER) AS [EntityID],
-                i.[MeetingID] AS [RecordUUID],
-                LOWER(CONVERT(NVARCHAR(36), i.[MeetingID])) AS [RecordKey],
-                CAST(N'Person' AS NVARCHAR(50)) AS [PrincipalType],
-                TRY_CONVERT(UNIQUEIDENTIFIER, i.[PersonID]) AS [PrincipalID],
-                CAST(1 AS BIT) AS [CanRead],
-                CAST(0 AS BIT) AS [CanUpdate],
-                CAST(0 AS BIT) AS [CanDelete],
-                CAST(0 AS BIT) AS [CanShare],
-                CAST(0 AS TINYINT) AS [MaxVisibilityTier],
-                CAST(1 AS BIT) AS [InheritUpHierarchy],
-                CAST(1 AS BIT) AS [PropagatesToLinked],
-                CAST(N'Team' AS NVARCHAR(30)) AS [SourceKind],
-                CAST('87EF481F-8E24-4863-B5DE-1E31B17E89F3' AS UNIQUEIDENTIFIER) AS [SourceEntityID],
-                LOWER(CONVERT(NVARCHAR(36), i.[ID])) AS [SourceRecordKey],
-                CAST(NULL AS DATETIMEOFFSET(7)) AS [ExpiresAt]
-            FROM inserted AS i
-            WHERE i.[MeetingID] IS NOT NULL
-  AND DATALENGTH(LOWER(CONVERT(NVARCHAR(36), i.[MeetingID]))) > 0
-  AND TRY_CONVERT(UNIQUEIDENTIFIER, i.[PersonID]) IS NOT NULL
-  AND (i.[PersonID] IS NOT NULL)
-            UNION ALL
-            SELECT
-                CAST('D8B37817-4EB1-414C-9273-5977AB80DB63' AS UNIQUEIDENTIFIER) AS [EntityID],
-                i.[MeetingID] AS [RecordUUID],
-                LOWER(CONVERT(NVARCHAR(36), i.[MeetingID])) AS [RecordKey],
-                CAST(N'User' AS NVARCHAR(50)) AS [PrincipalType],
-                TRY_CONVERT(UNIQUEIDENTIFIER, i.[UserID]) AS [PrincipalID],
-                CAST(1 AS BIT) AS [CanRead],
-                CAST(0 AS BIT) AS [CanUpdate],
-                CAST(0 AS BIT) AS [CanDelete],
-                CAST(0 AS BIT) AS [CanShare],
-                CAST(0 AS TINYINT) AS [MaxVisibilityTier],
-                CAST(1 AS BIT) AS [InheritUpHierarchy],
-                CAST(1 AS BIT) AS [PropagatesToLinked],
-                CAST(N'Team' AS NVARCHAR(30)) AS [SourceKind],
-                CAST('87EF481F-8E24-4863-B5DE-1E31B17E89F3' AS UNIQUEIDENTIFIER) AS [SourceEntityID],
-                LOWER(CONVERT(NVARCHAR(36), i.[ID])) AS [SourceRecordKey],
-                CAST(NULL AS DATETIMEOFFSET(7)) AS [ExpiresAt]
-            FROM inserted AS i
-            WHERE i.[MeetingID] IS NOT NULL
-  AND DATALENGTH(LOWER(CONVERT(NVARCHAR(36), i.[MeetingID]))) > 0
-  AND TRY_CONVERT(UNIQUEIDENTIFIER, i.[UserID]) IS NOT NULL
-  AND (i.[UserID] IS NOT NULL)
         ) AS u
         GROUP BY u.[EntityID], u.[RecordUUID], u.[RecordKey], u.[PrincipalType], u.[PrincipalID], u.[SourceKind], u.[SourceEntityID], u.[SourceRecordKey];
     END;
@@ -1017,123 +903,6 @@ BEGIN
 END;
 GO
 
-GRANT SELECT ON [${flyway:defaultSchema}].[MeetingSeriesAttendee] TO [mj_rls_trigger_exec];
-GO
-SET ANSI_NULLS ON;
-GO
-SET QUOTED_IDENTIFIER ON;
-GO
-CREATE OR ALTER TRIGGER [${flyway:defaultSchema}].[trgMeetingSeriesAttendee_ProjectEntityAccessPolicy]
-ON [${flyway:defaultSchema}].[MeetingSeriesAttendee]
-WITH EXECUTE AS N'mj_rls_trigger_exec'
-AFTER INSERT, UPDATE, DELETE
-AS
--- @mj-rls-policy-hash: 1cf9a15c3818d69f636c9c3f5942d8da5ccb56757d641c7f52fe7bb67712dce8
-BEGIN
-    SET NOCOUNT ON;
-
-    IF NOT EXISTS (SELECT 1 FROM inserted) AND NOT EXISTS (SELECT 1 FROM deleted)
-        RETURN;
-
-    IF EXISTS (SELECT 1 FROM inserted) AND EXISTS (SELECT 1 FROM deleted)
-    BEGIN
-        IF NOT (UPDATE([ID]) OR UPDATE([PersonID]) OR UPDATE([SeriesID]) OR UPDATE([UserID]))
-            RETURN;
-    END;
-
-    DECLARE @AffectedKeys TABLE (SourceKey NVARCHAR(250) NOT NULL PRIMARY KEY);
-
-    INSERT INTO @AffectedKeys (SourceKey)
-    SELECT DISTINCT LOWER(CONVERT(NVARCHAR(36), src.[ID]))
-    FROM (
-        SELECT [ID] FROM deleted
-        UNION ALL
-        SELECT [ID] FROM inserted
-    ) AS src;
-
-    DELETE rag
-    FROM [__mj].[RecordAccessGrant] AS rag
-    INNER JOIN @AffectedKeys AS ak
-        ON rag.[SourceRecordKey] = ak.SourceKey
-    WHERE rag.[SourceEntityID] = 'E4283E35-10E3-41AC-AA30-D28890A55D62'
-      AND rag.[SourceKind] IN (N'Team');
-
-    IF EXISTS (SELECT 1 FROM inserted)
-    BEGIN
-        INSERT INTO [__mj].[RecordAccessGrant]
-            ([EntityID], [RecordUUID], [RecordKey], [PrincipalType], [PrincipalID],
-             [CanRead], [CanUpdate], [CanDelete], [CanShare],
-             [MaxVisibilityTier], [InheritUpHierarchy], [PropagatesToLinked],
-             [SourceKind], [SourceEntityID], [SourceRecordKey], [ExpiresAt])
-        SELECT
-            u.[EntityID],
-            u.[RecordUUID],
-            u.[RecordKey],
-            u.[PrincipalType],
-            u.[PrincipalID],
-            CAST(MAX(CAST(u.[CanRead] AS TINYINT)) AS BIT),
-            CAST(MAX(CAST(u.[CanUpdate] AS TINYINT)) AS BIT),
-            CAST(MAX(CAST(u.[CanDelete] AS TINYINT)) AS BIT),
-            CAST(MAX(CAST(u.[CanShare] AS TINYINT)) AS BIT),
-            CAST(MAX(u.[MaxVisibilityTier]) AS TINYINT),
-            CAST(MAX(CAST(u.[InheritUpHierarchy] AS TINYINT)) AS BIT),
-            CAST(MAX(CAST(u.[PropagatesToLinked] AS TINYINT)) AS BIT),
-            u.[SourceKind],
-            u.[SourceEntityID],
-            u.[SourceRecordKey],
-            MAX(u.[ExpiresAt])
-        FROM (
-            SELECT
-                CAST('02B53C81-832E-428A-8CE8-493189EE4B28' AS UNIQUEIDENTIFIER) AS [EntityID],
-                i.[SeriesID] AS [RecordUUID],
-                LOWER(CONVERT(NVARCHAR(36), i.[SeriesID])) AS [RecordKey],
-                CAST(N'Person' AS NVARCHAR(50)) AS [PrincipalType],
-                TRY_CONVERT(UNIQUEIDENTIFIER, i.[PersonID]) AS [PrincipalID],
-                CAST(1 AS BIT) AS [CanRead],
-                CAST(0 AS BIT) AS [CanUpdate],
-                CAST(0 AS BIT) AS [CanDelete],
-                CAST(0 AS BIT) AS [CanShare],
-                CAST(0 AS TINYINT) AS [MaxVisibilityTier],
-                CAST(1 AS BIT) AS [InheritUpHierarchy],
-                CAST(1 AS BIT) AS [PropagatesToLinked],
-                CAST(N'Team' AS NVARCHAR(30)) AS [SourceKind],
-                CAST('E4283E35-10E3-41AC-AA30-D28890A55D62' AS UNIQUEIDENTIFIER) AS [SourceEntityID],
-                LOWER(CONVERT(NVARCHAR(36), i.[ID])) AS [SourceRecordKey],
-                CAST(NULL AS DATETIMEOFFSET(7)) AS [ExpiresAt]
-            FROM inserted AS i
-            WHERE i.[SeriesID] IS NOT NULL
-  AND DATALENGTH(LOWER(CONVERT(NVARCHAR(36), i.[SeriesID]))) > 0
-  AND TRY_CONVERT(UNIQUEIDENTIFIER, i.[PersonID]) IS NOT NULL
-  AND (i.[PersonID] IS NOT NULL)
-            UNION ALL
-            SELECT
-                CAST('02B53C81-832E-428A-8CE8-493189EE4B28' AS UNIQUEIDENTIFIER) AS [EntityID],
-                i.[SeriesID] AS [RecordUUID],
-                LOWER(CONVERT(NVARCHAR(36), i.[SeriesID])) AS [RecordKey],
-                CAST(N'User' AS NVARCHAR(50)) AS [PrincipalType],
-                TRY_CONVERT(UNIQUEIDENTIFIER, i.[UserID]) AS [PrincipalID],
-                CAST(1 AS BIT) AS [CanRead],
-                CAST(0 AS BIT) AS [CanUpdate],
-                CAST(0 AS BIT) AS [CanDelete],
-                CAST(0 AS BIT) AS [CanShare],
-                CAST(0 AS TINYINT) AS [MaxVisibilityTier],
-                CAST(1 AS BIT) AS [InheritUpHierarchy],
-                CAST(1 AS BIT) AS [PropagatesToLinked],
-                CAST(N'Team' AS NVARCHAR(30)) AS [SourceKind],
-                CAST('E4283E35-10E3-41AC-AA30-D28890A55D62' AS UNIQUEIDENTIFIER) AS [SourceEntityID],
-                LOWER(CONVERT(NVARCHAR(36), i.[ID])) AS [SourceRecordKey],
-                CAST(NULL AS DATETIMEOFFSET(7)) AS [ExpiresAt]
-            FROM inserted AS i
-            WHERE i.[SeriesID] IS NOT NULL
-  AND DATALENGTH(LOWER(CONVERT(NVARCHAR(36), i.[SeriesID]))) > 0
-  AND TRY_CONVERT(UNIQUEIDENTIFIER, i.[UserID]) IS NOT NULL
-  AND (i.[UserID] IS NOT NULL)
-        ) AS u
-        GROUP BY u.[EntityID], u.[RecordUUID], u.[RecordKey], u.[PrincipalType], u.[PrincipalID], u.[SourceKind], u.[SourceEntityID], u.[SourceRecordKey];
-    END;
-END;
-GO
-
 GRANT SELECT ON [${flyway:defaultSchema}].[Task] TO [mj_rls_trigger_exec];
 GO
 SET ANSI_NULLS ON;
@@ -1285,7 +1054,7 @@ ON [${flyway:defaultSchema}].[TaskAssignment]
 WITH EXECUTE AS N'mj_rls_trigger_exec'
 AFTER INSERT, UPDATE, DELETE
 AS
--- @mj-rls-policy-hash: 9776ebd925f3e4d0445c676bfaaa1c0dd32fac02b34d62a5a8b76f32c8d1fd03
+-- @mj-rls-policy-hash: 1bfe7ea0e7b972f5674bedf53ca146b0a17c9b1ab32baa22c511e0dd74d86a53
 BEGIN
     SET NOCOUNT ON;
 
@@ -1340,52 +1109,6 @@ BEGIN
             u.[SourceRecordKey],
             MAX(u.[ExpiresAt])
         FROM (
-            SELECT
-                CAST('B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' AS UNIQUEIDENTIFIER) AS [EntityID],
-                i.[TaskID] AS [RecordUUID],
-                LOWER(CONVERT(NVARCHAR(36), i.[TaskID])) AS [RecordKey],
-                CAST(N'Person' AS NVARCHAR(50)) AS [PrincipalType],
-                TRY_CONVERT(UNIQUEIDENTIFIER, TRIM(N' ' + NCHAR(9) + NCHAR(10) + NCHAR(11) + NCHAR(12) + NCHAR(13) + NCHAR(160) FROM CONVERT(NVARCHAR(MAX), i.[AssigneeRecordID]))) AS [PrincipalID],
-                CAST(1 AS BIT) AS [CanRead],
-                CAST(1 AS BIT) AS [CanUpdate],
-                CAST(0 AS BIT) AS [CanDelete],
-                CAST(0 AS BIT) AS [CanShare],
-                CAST(0 AS TINYINT) AS [MaxVisibilityTier],
-                CAST(1 AS BIT) AS [InheritUpHierarchy],
-                CAST(1 AS BIT) AS [PropagatesToLinked],
-                CAST(N'Team' AS NVARCHAR(30)) AS [SourceKind],
-                CAST('DF98E700-1992-442B-B93E-E47379F2CA52' AS UNIQUEIDENTIFIER) AS [SourceEntityID],
-                LOWER(CONVERT(NVARCHAR(36), i.[ID])) AS [SourceRecordKey],
-                CAST(NULL AS DATETIMEOFFSET(7)) AS [ExpiresAt]
-            FROM inserted AS i
-            WHERE i.[TaskID] IS NOT NULL
-  AND DATALENGTH(LOWER(CONVERT(NVARCHAR(36), i.[TaskID]))) > 0
-  AND TRY_CONVERT(UNIQUEIDENTIFIER, TRIM(N' ' + NCHAR(9) + NCHAR(10) + NCHAR(11) + NCHAR(12) + NCHAR(13) + NCHAR(160) FROM CONVERT(NVARCHAR(MAX), i.[AssigneeRecordID]))) IS NOT NULL
-  AND (i.[AssigneeEntityID] = N'7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F')
-            UNION ALL
-            SELECT
-                CAST('B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' AS UNIQUEIDENTIFIER) AS [EntityID],
-                i.[TaskID] AS [RecordUUID],
-                LOWER(CONVERT(NVARCHAR(36), i.[TaskID])) AS [RecordKey],
-                CAST(N'User' AS NVARCHAR(50)) AS [PrincipalType],
-                TRY_CONVERT(UNIQUEIDENTIFIER, TRIM(N' ' + NCHAR(9) + NCHAR(10) + NCHAR(11) + NCHAR(12) + NCHAR(13) + NCHAR(160) FROM CONVERT(NVARCHAR(MAX), i.[AssigneeRecordID]))) AS [PrincipalID],
-                CAST(1 AS BIT) AS [CanRead],
-                CAST(1 AS BIT) AS [CanUpdate],
-                CAST(0 AS BIT) AS [CanDelete],
-                CAST(0 AS BIT) AS [CanShare],
-                CAST(0 AS TINYINT) AS [MaxVisibilityTier],
-                CAST(1 AS BIT) AS [InheritUpHierarchy],
-                CAST(1 AS BIT) AS [PropagatesToLinked],
-                CAST(N'Team' AS NVARCHAR(30)) AS [SourceKind],
-                CAST('DF98E700-1992-442B-B93E-E47379F2CA52' AS UNIQUEIDENTIFIER) AS [SourceEntityID],
-                LOWER(CONVERT(NVARCHAR(36), i.[ID])) AS [SourceRecordKey],
-                CAST(NULL AS DATETIMEOFFSET(7)) AS [ExpiresAt]
-            FROM inserted AS i
-            WHERE i.[TaskID] IS NOT NULL
-  AND DATALENGTH(LOWER(CONVERT(NVARCHAR(36), i.[TaskID]))) > 0
-  AND TRY_CONVERT(UNIQUEIDENTIFIER, TRIM(N' ' + NCHAR(9) + NCHAR(10) + NCHAR(11) + NCHAR(12) + NCHAR(13) + NCHAR(160) FROM CONVERT(NVARCHAR(MAX), i.[AssigneeRecordID]))) IS NOT NULL
-  AND (i.[AssigneeEntityID] = N'E1238F34-2837-EF11-86D4-6045BDEE16E6')
-            UNION ALL
             SELECT
                 CAST('B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' AS UNIQUEIDENTIFIER) AS [EntityID],
                 i.[TaskID] AS [RecordUUID],
@@ -1508,18 +1231,98 @@ END;
 GO
 
 -- -----------------------------------------------------------------------------
--- 3b. Private-Visibility Cascade Synchronization Triggers (Defense-in-Depth)
+-- 3b. Parent-Visibility-Aware CustomProjector Triggers (SourceKind = 'Projector')
 -- -----------------------------------------------------------------------------
--- Ensures TeamJoin grants emitted by TaskAssignment, MeetingAttendee, and
--- MeetingSeriesAttendee enforce InheritUpHierarchy = 0 whenever the parent
--- Task, Meeting, or MeetingSeries has Visibility = 'Private' (so upstream Core
--- entities such as MJ: Artifacts reading RecordAccessGrant directly never leak
--- Private items up supervisor reporting chains).
+-- Strictly disjoint from declarative EntityAccessPolicy triggers (SourceKind IN
+-- ('Owner','Organization','Team')) so mj rls reconcile --check-grants and
+-- --rebuild-grants report zero drift and never overwrite Private visibility.
+-- Each child trigger joins to the parent Task / Meeting / MeetingSeries row in
+-- a single pass so MaxVisibilityTier and InheritUpHierarchy are exact on INSERT
+-- and UPDATE with zero intra-statement drift.
+GRANT SELECT ON [${flyway:defaultSchema}].[TaskAssignment] TO [mj_rls_trigger_exec];
+GRANT SELECT ON [${flyway:defaultSchema}].[MeetingAttendee] TO [mj_rls_trigger_exec];
+GRANT SELECT ON [${flyway:defaultSchema}].[MeetingSeriesAttendee] TO [mj_rls_trigger_exec];
+GO
+
+-- Clean up any legacy two-pass or declarative attendee triggers if present
+DROP TRIGGER IF EXISTS [${flyway:defaultSchema}].[trgMeetingAttendee_ProjectEntityAccessPolicy];
+DROP TRIGGER IF EXISTS [${flyway:defaultSchema}].[trgMeetingSeriesAttendee_ProjectEntityAccessPolicy];
+DROP TRIGGER IF EXISTS [${flyway:defaultSchema}].[trgTask_SyncPrivateAssignmentGrants];
+DROP TRIGGER IF EXISTS [${flyway:defaultSchema}].[trgTaskAssignment_SyncPrivateVisibility];
+DROP TRIGGER IF EXISTS [${flyway:defaultSchema}].[trgMeeting_SyncPrivateAttendeeGrants];
+DROP TRIGGER IF EXISTS [${flyway:defaultSchema}].[trgMeetingAttendee_SyncPrivateVisibility];
+DROP TRIGGER IF EXISTS [${flyway:defaultSchema}].[trgMeetingSeries_SyncPrivateAttendeeGrants];
+DROP TRIGGER IF EXISTS [${flyway:defaultSchema}].[trgMeetingSeriesAttendee_SyncPrivateVisibility];
+GO
+
 SET ANSI_NULLS ON;
 GO
 SET QUOTED_IDENTIFIER ON;
 GO
-CREATE OR ALTER TRIGGER [${flyway:defaultSchema}].[trgTask_SyncPrivateAssignmentGrants]
+CREATE OR ALTER TRIGGER [${flyway:defaultSchema}].[trgTaskAssignment_ProjectCustomGrants]
+ON [${flyway:defaultSchema}].[TaskAssignment]
+WITH EXECUTE AS N'mj_rls_trigger_exec'
+AFTER INSERT, UPDATE, DELETE
+AS
+BEGIN
+    SET NOCOUNT ON;
+    IF NOT EXISTS (SELECT 1 FROM inserted) AND NOT EXISTS (SELECT 1 FROM deleted)
+        RETURN;
+
+    IF EXISTS (SELECT 1 FROM inserted) AND EXISTS (SELECT 1 FROM deleted)
+       AND NOT (UPDATE([TaskID]) OR UPDATE([AssigneeEntityID]) OR UPDATE([AssigneeRecordID]))
+        RETURN;
+
+    DELETE rag
+    FROM [__mj].[RecordAccessGrant] AS rag
+    WHERE rag.[SourceEntityID] = 'DF98E700-1992-442B-B93E-E47379F2CA52'
+      AND rag.[SourceKind] = N'Projector'
+      AND rag.[SourceRecordKey] IN (
+          SELECT LOWER(CONVERT(NVARCHAR(36), [ID])) FROM deleted
+          UNION
+          SELECT LOWER(CONVERT(NVARCHAR(36), [ID])) FROM inserted
+      );
+
+    IF EXISTS (SELECT 1 FROM inserted)
+    BEGIN
+        INSERT INTO [__mj].[RecordAccessGrant]
+            ([EntityID], [RecordUUID], [RecordKey], [PrincipalType], [PrincipalID],
+             [CanRead], [CanUpdate], [CanDelete], [CanShare],
+             [MaxVisibilityTier], [InheritUpHierarchy], [PropagatesToLinked],
+             [SourceKind], [SourceEntityID], [SourceRecordKey], [ExpiresAt])
+        SELECT
+            CAST('B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' AS UNIQUEIDENTIFIER),
+            i.[TaskID],
+            LOWER(CONVERT(NVARCHAR(36), i.[TaskID])),
+            CASE
+                WHEN i.[AssigneeEntityID] = '7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F' THEN CAST(N'Person' AS NVARCHAR(50))
+                ELSE CAST(N'User' AS NVARCHAR(50))
+            END,
+            TRY_CONVERT(UNIQUEIDENTIFIER, i.[AssigneeRecordID]),
+            CAST(1 AS BIT),
+            CAST(1 AS BIT),
+            CAST(0 AS BIT),
+            CAST(0 AS BIT),
+            CAST(CASE WHEN t.[Visibility] = N'Private' THEN 0 ELSE 1 END AS TINYINT),
+            CAST(CASE WHEN t.[Visibility] = N'Private' THEN 0 ELSE 1 END AS BIT),
+            CAST(1 AS BIT),
+            CAST(N'Projector' AS NVARCHAR(30)),
+            CAST('DF98E700-1992-442B-B93E-E47379F2CA52' AS UNIQUEIDENTIFIER),
+            LOWER(CONVERT(NVARCHAR(36), i.[ID])),
+            CAST(NULL AS DATETIMEOFFSET(7))
+        FROM inserted AS i
+        INNER JOIN [${flyway:defaultSchema}].[Task] AS t ON t.[ID] = i.[TaskID]
+        WHERE i.[AssigneeEntityID] IN ('7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F', 'E1238F34-2837-EF11-86D4-6045BDEE16E6')
+          AND TRY_CONVERT(UNIQUEIDENTIFIER, i.[AssigneeRecordID]) IS NOT NULL;
+    END;
+END;
+GO
+
+SET ANSI_NULLS ON;
+GO
+SET QUOTED_IDENTIFIER ON;
+GO
+CREATE OR ALTER TRIGGER [${flyway:defaultSchema}].[trgTask_SyncProjectorAssigneeGrants]
 ON [${flyway:defaultSchema}].[Task]
 WITH EXECUTE AS N'mj_rls_trigger_exec'
 AFTER UPDATE
@@ -1530,20 +1333,14 @@ BEGIN
         RETURN;
 
     UPDATE rag
-       SET rag.[InheritUpHierarchy] = CASE
-               WHEN i.[Visibility] = N'Private' THEN CAST(0 AS BIT)
-               WHEN rag.[PrincipalType] = N'Role' THEN CAST(0 AS BIT)
-               ELSE CAST(1 AS BIT)
-           END,
-           rag.[MaxVisibilityTier] = CASE
-               WHEN i.[Visibility] = N'Private' THEN CAST(0 AS TINYINT)
-               ELSE CAST(1 AS TINYINT)
-           END
+       SET rag.[InheritUpHierarchy] = CASE WHEN i.[Visibility] = N'Private' THEN CAST(0 AS BIT) ELSE CAST(1 AS BIT) END,
+           rag.[MaxVisibilityTier] = CASE WHEN i.[Visibility] = N'Private' THEN CAST(0 AS TINYINT) ELSE CAST(1 AS TINYINT) END
     FROM [__mj].[RecordAccessGrant] AS rag
     INNER JOIN inserted AS i ON i.[ID] = rag.[RecordUUID]
     INNER JOIN deleted AS d ON d.[ID] = i.[ID]
     WHERE rag.[EntityID] = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'
       AND rag.[SourceEntityID] = 'DF98E700-1992-442B-B93E-E47379F2CA52'
+      AND rag.[SourceKind] = N'Projector'
       AND i.[Visibility] <> d.[Visibility];
 END;
 GO
@@ -1552,26 +1349,81 @@ SET ANSI_NULLS ON;
 GO
 SET QUOTED_IDENTIFIER ON;
 GO
-CREATE OR ALTER TRIGGER [${flyway:defaultSchema}].[trgTaskAssignment_SyncPrivateVisibility]
-ON [${flyway:defaultSchema}].[TaskAssignment]
+CREATE OR ALTER TRIGGER [${flyway:defaultSchema}].[trgMeetingAttendee_ProjectCustomGrants]
+ON [${flyway:defaultSchema}].[MeetingAttendee]
 WITH EXECUTE AS N'mj_rls_trigger_exec'
-AFTER INSERT, UPDATE
+AFTER INSERT, UPDATE, DELETE
 AS
 BEGIN
     SET NOCOUNT ON;
-    IF NOT EXISTS (SELECT 1 FROM inserted)
+    IF NOT EXISTS (SELECT 1 FROM inserted) AND NOT EXISTS (SELECT 1 FROM deleted)
         RETURN;
 
-    UPDATE rag
-       SET rag.[InheritUpHierarchy] = CAST(0 AS BIT),
-           rag.[MaxVisibilityTier] = CAST(0 AS TINYINT)
+    IF EXISTS (SELECT 1 FROM inserted) AND EXISTS (SELECT 1 FROM deleted)
+       AND NOT (UPDATE([MeetingID]) OR UPDATE([PersonID]) OR UPDATE([UserID]))
+        RETURN;
+
+    DELETE rag
     FROM [__mj].[RecordAccessGrant] AS rag
-    INNER JOIN inserted AS i ON LOWER(CONVERT(NVARCHAR(36), i.[ID])) = rag.[SourceRecordKey]
-    INNER JOIN [${flyway:defaultSchema}].[Task] AS t ON t.[ID] = i.[TaskID]
-    WHERE rag.[EntityID] = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'
-      AND rag.[SourceEntityID] = 'DF98E700-1992-442B-B93E-E47379F2CA52'
-      AND t.[Visibility] = N'Private'
-      AND (rag.[InheritUpHierarchy] <> 0 OR rag.[MaxVisibilityTier] <> 0);
+    WHERE rag.[SourceEntityID] = '87EF481F-8E24-4863-B5DE-1E31B17E89F3'
+      AND rag.[SourceKind] = N'Projector'
+      AND rag.[SourceRecordKey] IN (
+          SELECT LOWER(CONVERT(NVARCHAR(36), [ID])) FROM deleted
+          UNION
+          SELECT LOWER(CONVERT(NVARCHAR(36), [ID])) FROM inserted
+      );
+
+    IF EXISTS (SELECT 1 FROM inserted)
+    BEGIN
+        INSERT INTO [__mj].[RecordAccessGrant]
+            ([EntityID], [RecordUUID], [RecordKey], [PrincipalType], [PrincipalID],
+             [CanRead], [CanUpdate], [CanDelete], [CanShare],
+             [MaxVisibilityTier], [InheritUpHierarchy], [PropagatesToLinked],
+             [SourceKind], [SourceEntityID], [SourceRecordKey], [ExpiresAt])
+        SELECT
+            CAST('D8B37817-4EB1-414C-9273-5977AB80DB63' AS UNIQUEIDENTIFIER),
+            i.[MeetingID],
+            LOWER(CONVERT(NVARCHAR(36), i.[MeetingID])),
+            CAST(N'Person' AS NVARCHAR(50)),
+            i.[PersonID],
+            CAST(1 AS BIT),
+            CAST(0 AS BIT),
+            CAST(0 AS BIT),
+            CAST(0 AS BIT),
+            CAST(CASE WHEN m.[Visibility] = N'Private' THEN 0 ELSE 2 END AS TINYINT),
+            CAST(CASE WHEN m.[Visibility] = N'Private' THEN 0 ELSE 1 END AS BIT),
+            CAST(1 AS BIT),
+            CAST(N'Projector' AS NVARCHAR(30)),
+            CAST('87EF481F-8E24-4863-B5DE-1E31B17E89F3' AS UNIQUEIDENTIFIER),
+            LOWER(CONVERT(NVARCHAR(36), i.[ID])),
+            CAST(NULL AS DATETIMEOFFSET(7))
+        FROM inserted AS i
+        INNER JOIN [${flyway:defaultSchema}].[Meeting] AS m ON m.[ID] = i.[MeetingID]
+        WHERE i.[PersonID] IS NOT NULL
+
+        UNION ALL
+
+        SELECT
+            CAST('D8B37817-4EB1-414C-9273-5977AB80DB63' AS UNIQUEIDENTIFIER),
+            i.[MeetingID],
+            LOWER(CONVERT(NVARCHAR(36), i.[MeetingID])),
+            CAST(N'User' AS NVARCHAR(50)),
+            i.[UserID],
+            CAST(1 AS BIT),
+            CAST(0 AS BIT),
+            CAST(0 AS BIT),
+            CAST(0 AS BIT),
+            CAST(CASE WHEN m.[Visibility] = N'Private' THEN 0 ELSE 2 END AS TINYINT),
+            CAST(CASE WHEN m.[Visibility] = N'Private' THEN 0 ELSE 1 END AS BIT),
+            CAST(1 AS BIT),
+            CAST(N'Projector' AS NVARCHAR(30)),
+            CAST('87EF481F-8E24-4863-B5DE-1E31B17E89F3' AS UNIQUEIDENTIFIER),
+            LOWER(CONVERT(NVARCHAR(36), i.[ID])),
+            CAST(NULL AS DATETIMEOFFSET(7))
+        FROM inserted AS i
+        INNER JOIN [${flyway:defaultSchema}].[Meeting] AS m ON m.[ID] = i.[MeetingID]
+        WHERE i.[UserID] IS NOT NULL;
+    END;
 END;
 GO
 
@@ -1579,7 +1431,7 @@ SET ANSI_NULLS ON;
 GO
 SET QUOTED_IDENTIFIER ON;
 GO
-CREATE OR ALTER TRIGGER [${flyway:defaultSchema}].[trgMeeting_SyncPrivateAttendeeGrants]
+CREATE OR ALTER TRIGGER [${flyway:defaultSchema}].[trgMeeting_SyncProjectorAttendeeGrants]
 ON [${flyway:defaultSchema}].[Meeting]
 WITH EXECUTE AS N'mj_rls_trigger_exec'
 AFTER UPDATE
@@ -1597,6 +1449,7 @@ BEGIN
     INNER JOIN deleted AS d ON d.[ID] = i.[ID]
     WHERE rag.[EntityID] = 'D8B37817-4EB1-414C-9273-5977AB80DB63'
       AND rag.[SourceEntityID] = '87EF481F-8E24-4863-B5DE-1E31B17E89F3'
+      AND rag.[SourceKind] = N'Projector'
       AND i.[Visibility] <> d.[Visibility];
 END;
 GO
@@ -1605,26 +1458,81 @@ SET ANSI_NULLS ON;
 GO
 SET QUOTED_IDENTIFIER ON;
 GO
-CREATE OR ALTER TRIGGER [${flyway:defaultSchema}].[trgMeetingAttendee_SyncPrivateVisibility]
-ON [${flyway:defaultSchema}].[MeetingAttendee]
+CREATE OR ALTER TRIGGER [${flyway:defaultSchema}].[trgMeetingSeriesAttendee_ProjectCustomGrants]
+ON [${flyway:defaultSchema}].[MeetingSeriesAttendee]
 WITH EXECUTE AS N'mj_rls_trigger_exec'
-AFTER INSERT, UPDATE
+AFTER INSERT, UPDATE, DELETE
 AS
 BEGIN
     SET NOCOUNT ON;
-    IF NOT EXISTS (SELECT 1 FROM inserted)
+    IF NOT EXISTS (SELECT 1 FROM inserted) AND NOT EXISTS (SELECT 1 FROM deleted)
         RETURN;
 
-    UPDATE rag
-       SET rag.[InheritUpHierarchy] = CAST(0 AS BIT),
-           rag.[MaxVisibilityTier] = CAST(0 AS TINYINT)
+    IF EXISTS (SELECT 1 FROM inserted) AND EXISTS (SELECT 1 FROM deleted)
+       AND NOT (UPDATE([SeriesID]) OR UPDATE([PersonID]) OR UPDATE([UserID]))
+        RETURN;
+
+    DELETE rag
     FROM [__mj].[RecordAccessGrant] AS rag
-    INNER JOIN inserted AS i ON LOWER(CONVERT(NVARCHAR(36), i.[ID])) = rag.[SourceRecordKey]
-    INNER JOIN [${flyway:defaultSchema}].[Meeting] AS m ON m.[ID] = i.[MeetingID]
-    WHERE rag.[EntityID] = 'D8B37817-4EB1-414C-9273-5977AB80DB63'
-      AND rag.[SourceEntityID] = '87EF481F-8E24-4863-B5DE-1E31B17E89F3'
-      AND m.[Visibility] = N'Private'
-      AND (rag.[InheritUpHierarchy] <> 0 OR rag.[MaxVisibilityTier] <> 0);
+    WHERE rag.[SourceEntityID] = 'E4283E35-10E3-41AC-AA30-D28890A55D62'
+      AND rag.[SourceKind] = N'Projector'
+      AND rag.[SourceRecordKey] IN (
+          SELECT LOWER(CONVERT(NVARCHAR(36), [ID])) FROM deleted
+          UNION
+          SELECT LOWER(CONVERT(NVARCHAR(36), [ID])) FROM inserted
+      );
+
+    IF EXISTS (SELECT 1 FROM inserted)
+    BEGIN
+        INSERT INTO [__mj].[RecordAccessGrant]
+            ([EntityID], [RecordUUID], [RecordKey], [PrincipalType], [PrincipalID],
+             [CanRead], [CanUpdate], [CanDelete], [CanShare],
+             [MaxVisibilityTier], [InheritUpHierarchy], [PropagatesToLinked],
+             [SourceKind], [SourceEntityID], [SourceRecordKey], [ExpiresAt])
+        SELECT
+            CAST('02B53C81-832E-428A-8CE8-493189EE4B28' AS UNIQUEIDENTIFIER),
+            i.[SeriesID],
+            LOWER(CONVERT(NVARCHAR(36), i.[SeriesID])),
+            CAST(N'Person' AS NVARCHAR(50)),
+            i.[PersonID],
+            CAST(1 AS BIT),
+            CAST(0 AS BIT),
+            CAST(0 AS BIT),
+            CAST(0 AS BIT),
+            CAST(CASE WHEN ms.[Visibility] = N'Private' THEN 0 ELSE 2 END AS TINYINT),
+            CAST(CASE WHEN ms.[Visibility] = N'Private' THEN 0 ELSE 1 END AS BIT),
+            CAST(1 AS BIT),
+            CAST(N'Projector' AS NVARCHAR(30)),
+            CAST('E4283E35-10E3-41AC-AA30-D28890A55D62' AS UNIQUEIDENTIFIER),
+            LOWER(CONVERT(NVARCHAR(36), i.[ID])),
+            CAST(NULL AS DATETIMEOFFSET(7))
+        FROM inserted AS i
+        INNER JOIN [${flyway:defaultSchema}].[MeetingSeries] AS ms ON ms.[ID] = i.[SeriesID]
+        WHERE i.[PersonID] IS NOT NULL
+
+        UNION ALL
+
+        SELECT
+            CAST('02B53C81-832E-428A-8CE8-493189EE4B28' AS UNIQUEIDENTIFIER),
+            i.[SeriesID],
+            LOWER(CONVERT(NVARCHAR(36), i.[SeriesID])),
+            CAST(N'User' AS NVARCHAR(50)),
+            i.[UserID],
+            CAST(1 AS BIT),
+            CAST(0 AS BIT),
+            CAST(0 AS BIT),
+            CAST(0 AS BIT),
+            CAST(CASE WHEN ms.[Visibility] = N'Private' THEN 0 ELSE 2 END AS TINYINT),
+            CAST(CASE WHEN ms.[Visibility] = N'Private' THEN 0 ELSE 1 END AS BIT),
+            CAST(1 AS BIT),
+            CAST(N'Projector' AS NVARCHAR(30)),
+            CAST('E4283E35-10E3-41AC-AA30-D28890A55D62' AS UNIQUEIDENTIFIER),
+            LOWER(CONVERT(NVARCHAR(36), i.[ID])),
+            CAST(NULL AS DATETIMEOFFSET(7))
+        FROM inserted AS i
+        INNER JOIN [${flyway:defaultSchema}].[MeetingSeries] AS ms ON ms.[ID] = i.[SeriesID]
+        WHERE i.[UserID] IS NOT NULL;
+    END;
 END;
 GO
 
@@ -1632,7 +1540,7 @@ SET ANSI_NULLS ON;
 GO
 SET QUOTED_IDENTIFIER ON;
 GO
-CREATE OR ALTER TRIGGER [${flyway:defaultSchema}].[trgMeetingSeries_SyncPrivateAttendeeGrants]
+CREATE OR ALTER TRIGGER [${flyway:defaultSchema}].[trgMeetingSeries_SyncProjectorAttendeeGrants]
 ON [${flyway:defaultSchema}].[MeetingSeries]
 WITH EXECUTE AS N'mj_rls_trigger_exec'
 AFTER UPDATE
@@ -1650,44 +1558,9 @@ BEGIN
     INNER JOIN deleted AS d ON d.[ID] = i.[ID]
     WHERE rag.[EntityID] = '02B53C81-832E-428A-8CE8-493189EE4B28'
       AND rag.[SourceEntityID] = 'E4283E35-10E3-41AC-AA30-D28890A55D62'
+      AND rag.[SourceKind] = N'Projector'
       AND i.[Visibility] <> d.[Visibility];
 END;
-GO
-
-SET ANSI_NULLS ON;
-GO
-SET QUOTED_IDENTIFIER ON;
-GO
-CREATE OR ALTER TRIGGER [${flyway:defaultSchema}].[trgMeetingSeriesAttendee_SyncPrivateVisibility]
-ON [${flyway:defaultSchema}].[MeetingSeriesAttendee]
-WITH EXECUTE AS N'mj_rls_trigger_exec'
-AFTER INSERT, UPDATE
-AS
-BEGIN
-    SET NOCOUNT ON;
-    IF NOT EXISTS (SELECT 1 FROM inserted)
-        RETURN;
-
-    UPDATE rag
-       SET rag.[InheritUpHierarchy] = CAST(0 AS BIT),
-           rag.[MaxVisibilityTier] = CAST(0 AS TINYINT)
-    FROM [__mj].[RecordAccessGrant] AS rag
-    INNER JOIN inserted AS i ON LOWER(CONVERT(NVARCHAR(36), i.[ID])) = rag.[SourceRecordKey]
-    INNER JOIN [${flyway:defaultSchema}].[MeetingSeries] AS ms ON ms.[ID] = i.[SeriesID]
-    WHERE rag.[EntityID] = '02B53C81-832E-428A-8CE8-493189EE4B28'
-      AND rag.[SourceEntityID] = 'E4283E35-10E3-41AC-AA30-D28890A55D62'
-      AND ms.[Visibility] = N'Private'
-      AND (rag.[InheritUpHierarchy] <> 0 OR rag.[MaxVisibilityTier] <> 0);
-END;
-GO
-
--- Guarantee private-visibility cascade triggers fire LAST after ProjectEntityAccessPolicy triggers on SQL Server
-EXEC sp_settriggerorder @triggername = N'[${flyway:defaultSchema}].[trgTaskAssignment_SyncPrivateVisibility]', @order = 'Last', @stmttype = 'INSERT';
-EXEC sp_settriggerorder @triggername = N'[${flyway:defaultSchema}].[trgTaskAssignment_SyncPrivateVisibility]', @order = 'Last', @stmttype = 'UPDATE';
-EXEC sp_settriggerorder @triggername = N'[${flyway:defaultSchema}].[trgMeetingAttendee_SyncPrivateVisibility]', @order = 'Last', @stmttype = 'INSERT';
-EXEC sp_settriggerorder @triggername = N'[${flyway:defaultSchema}].[trgMeetingAttendee_SyncPrivateVisibility]', @order = 'Last', @stmttype = 'UPDATE';
-EXEC sp_settriggerorder @triggername = N'[${flyway:defaultSchema}].[trgMeetingSeriesAttendee_SyncPrivateVisibility]', @order = 'Last', @stmttype = 'INSERT';
-EXEC sp_settriggerorder @triggername = N'[${flyway:defaultSchema}].[trgMeetingSeriesAttendee_SyncPrivateVisibility]', @order = 'Last', @stmttype = 'UPDATE';
 GO
 
 -- -----------------------------------------------------------------------------
@@ -1768,7 +1641,7 @@ BEGIN TRY
         u.[SourceRecordKey],
         CAST(NULL AS DATETIMEOFFSET(7))
     FROM (
-        -- Task: Creator (Private / Team / Organization)
+        -- Task: Creator (Owner)
         SELECT
             CAST('B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' AS UNIQUEIDENTIFIER) AS [EntityID],
             t.[ID] AS [RecordUUID],
@@ -1790,7 +1663,7 @@ BEGIN TRY
 
         UNION ALL
 
-        -- Task: Organization Scope (Visibility = 'Organization')
+        -- Task: Organization Scope (Organization)
         SELECT
             CAST('B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' AS UNIQUEIDENTIFIER),
             t.[ID],
@@ -1813,35 +1686,54 @@ BEGIN TRY
 
         UNION ALL
 
-        -- TaskAssignment: People / Users / Roles (honoring parent Task.Visibility for Private)
+        -- TaskAssignment: People / Users (CustomProjector -> SourceKind='Projector')
         SELECT
             CAST('B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' AS UNIQUEIDENTIFIER),
             ta.[TaskID],
             LOWER(CONVERT(NVARCHAR(36), ta.[TaskID])),
-            CAST(CASE
-                WHEN ta.[AssigneeEntityID] = '7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F' THEN N'Person'
-                WHEN ta.[AssigneeEntityID] = 'E1238F34-2837-EF11-86D4-6045BDEE16E6' THEN N'User'
-                ELSE N'Role'
-            END AS NVARCHAR(50)),
+            CAST(CASE WHEN ta.[AssigneeEntityID] = '7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F' THEN N'Person' ELSE N'User' END AS NVARCHAR(50)),
             TRY_CONVERT(UNIQUEIDENTIFIER, ta.[AssigneeRecordID]),
             CAST(1 AS BIT),
             CAST(1 AS BIT),
             CAST(0 AS BIT),
             CAST(0 AS BIT),
             CAST(CASE WHEN t.[Visibility] = N'Private' THEN 0 ELSE 1 END AS TINYINT),
-            CAST(CASE WHEN t.[Visibility] = N'Private' OR ta.[AssigneeEntityID] = 'DA238F34-2837-EF11-86D4-6045BDEE16E6' THEN 0 ELSE 1 END AS BIT),
+            CAST(CASE WHEN t.[Visibility] = N'Private' THEN 0 ELSE 1 END AS BIT),
+            CAST(1 AS BIT),
+            CAST(N'Projector' AS NVARCHAR(30)),
+            CAST('DF98E700-1992-442B-B93E-E47379F2CA52' AS UNIQUEIDENTIFIER),
+            LOWER(CONVERT(NVARCHAR(36), ta.[ID]))
+        FROM [${flyway:defaultSchema}].[TaskAssignment] AS ta
+        INNER JOIN [${flyway:defaultSchema}].[Task] AS t ON t.[ID] = ta.[TaskID]
+        WHERE ta.[AssigneeEntityID] IN ('7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F', 'E1238F34-2837-EF11-86D4-6045BDEE16E6')
+          AND TRY_CONVERT(UNIQUEIDENTIFIER, ta.[AssigneeRecordID]) IS NOT NULL
+
+        UNION ALL
+
+        -- TaskAssignment: Roles (Declarative TeamJoin -> SourceKind='Team', InheritUpHierarchy=0)
+        SELECT
+            CAST('B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' AS UNIQUEIDENTIFIER),
+            ta.[TaskID],
+            LOWER(CONVERT(NVARCHAR(36), ta.[TaskID])),
+            CAST(N'Role' AS NVARCHAR(50)),
+            TRY_CONVERT(UNIQUEIDENTIFIER, ta.[AssigneeRecordID]),
+            CAST(1 AS BIT),
+            CAST(1 AS BIT),
+            CAST(0 AS BIT),
+            CAST(0 AS BIT),
+            CAST(1 AS TINYINT),
+            CAST(0 AS BIT),
             CAST(1 AS BIT),
             CAST(N'Team' AS NVARCHAR(30)),
             CAST('DF98E700-1992-442B-B93E-E47379F2CA52' AS UNIQUEIDENTIFIER),
             LOWER(CONVERT(NVARCHAR(36), ta.[ID]))
         FROM [${flyway:defaultSchema}].[TaskAssignment] AS ta
-        INNER JOIN [${flyway:defaultSchema}].[Task] AS t ON t.[ID] = ta.[TaskID]
-        WHERE ta.[AssigneeEntityID] IN ('7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F', 'E1238F34-2837-EF11-86D4-6045BDEE16E6', 'DA238F34-2837-EF11-86D4-6045BDEE16E6')
+        WHERE ta.[AssigneeEntityID] = 'DA238F34-2837-EF11-86D4-6045BDEE16E6'
           AND TRY_CONVERT(UNIQUEIDENTIFIER, ta.[AssigneeRecordID]) IS NOT NULL
 
         UNION ALL
 
-        -- Meeting: Organizer
+        -- Meeting: Organizer (Owner)
         SELECT
             CAST('D8B37817-4EB1-414C-9273-5977AB80DB63' AS UNIQUEIDENTIFIER),
             m.[ID],
@@ -1863,7 +1755,7 @@ BEGIN TRY
 
         UNION ALL
 
-        -- Meeting: Creator
+        -- Meeting: Creator (Owner)
         SELECT
             CAST('D8B37817-4EB1-414C-9273-5977AB80DB63' AS UNIQUEIDENTIFIER),
             m.[ID],
@@ -1885,7 +1777,7 @@ BEGIN TRY
 
         UNION ALL
 
-        -- MeetingAttendee: Person
+        -- MeetingAttendee: Person (CustomProjector -> SourceKind='Projector')
         SELECT
             CAST('D8B37817-4EB1-414C-9273-5977AB80DB63' AS UNIQUEIDENTIFIER),
             ma.[MeetingID],
@@ -1899,7 +1791,7 @@ BEGIN TRY
             CAST(CASE WHEN m.[Visibility] = N'Private' THEN 0 ELSE 2 END AS TINYINT),
             CAST(CASE WHEN m.[Visibility] = N'Private' THEN 0 ELSE 1 END AS BIT),
             CAST(1 AS BIT),
-            CAST(N'Team' AS NVARCHAR(30)),
+            CAST(N'Projector' AS NVARCHAR(30)),
             CAST('87EF481F-8E24-4863-B5DE-1E31B17E89F3' AS UNIQUEIDENTIFIER),
             LOWER(CONVERT(NVARCHAR(36), ma.[ID]))
         FROM [${flyway:defaultSchema}].[MeetingAttendee] AS ma
@@ -1908,7 +1800,7 @@ BEGIN TRY
 
         UNION ALL
 
-        -- MeetingAttendee: User
+        -- MeetingAttendee: User (CustomProjector -> SourceKind='Projector')
         SELECT
             CAST('D8B37817-4EB1-414C-9273-5977AB80DB63' AS UNIQUEIDENTIFIER),
             ma.[MeetingID],
@@ -1922,7 +1814,7 @@ BEGIN TRY
             CAST(CASE WHEN m.[Visibility] = N'Private' THEN 0 ELSE 2 END AS TINYINT),
             CAST(CASE WHEN m.[Visibility] = N'Private' THEN 0 ELSE 1 END AS BIT),
             CAST(1 AS BIT),
-            CAST(N'Team' AS NVARCHAR(30)),
+            CAST(N'Projector' AS NVARCHAR(30)),
             CAST('87EF481F-8E24-4863-B5DE-1E31B17E89F3' AS UNIQUEIDENTIFIER),
             LOWER(CONVERT(NVARCHAR(36), ma.[ID]))
         FROM [${flyway:defaultSchema}].[MeetingAttendee] AS ma
@@ -1931,7 +1823,7 @@ BEGIN TRY
 
         UNION ALL
 
-        -- MeetingSeries: Organizer
+        -- MeetingSeries: Organizer (Owner)
         SELECT
             CAST('02B53C81-832E-428A-8CE8-493189EE4B28' AS UNIQUEIDENTIFIER),
             ms.[ID],
@@ -1953,7 +1845,7 @@ BEGIN TRY
 
         UNION ALL
 
-        -- MeetingSeries: Creator
+        -- MeetingSeries: Creator (Owner)
         SELECT
             CAST('02B53C81-832E-428A-8CE8-493189EE4B28' AS UNIQUEIDENTIFIER),
             ms.[ID],
@@ -1975,7 +1867,7 @@ BEGIN TRY
 
         UNION ALL
 
-        -- MeetingSeriesAttendee: Person
+        -- MeetingSeriesAttendee: Person (CustomProjector -> SourceKind='Projector')
         SELECT
             CAST('02B53C81-832E-428A-8CE8-493189EE4B28' AS UNIQUEIDENTIFIER),
             msa.[SeriesID],
@@ -1989,7 +1881,7 @@ BEGIN TRY
             CAST(CASE WHEN ms.[Visibility] = N'Private' THEN 0 ELSE 2 END AS TINYINT),
             CAST(CASE WHEN ms.[Visibility] = N'Private' THEN 0 ELSE 1 END AS BIT),
             CAST(1 AS BIT),
-            CAST(N'Team' AS NVARCHAR(30)),
+            CAST(N'Projector' AS NVARCHAR(30)),
             CAST('E4283E35-10E3-41AC-AA30-D28890A55D62' AS UNIQUEIDENTIFIER),
             LOWER(CONVERT(NVARCHAR(36), msa.[ID]))
         FROM [${flyway:defaultSchema}].[MeetingSeriesAttendee] AS msa
@@ -1998,7 +1890,7 @@ BEGIN TRY
 
         UNION ALL
 
-        -- MeetingSeriesAttendee: User
+        -- MeetingSeriesAttendee: User (CustomProjector -> SourceKind='Projector')
         SELECT
             CAST('02B53C81-832E-428A-8CE8-493189EE4B28' AS UNIQUEIDENTIFIER),
             msa.[SeriesID],
@@ -2012,7 +1904,7 @@ BEGIN TRY
             CAST(CASE WHEN ms.[Visibility] = N'Private' THEN 0 ELSE 2 END AS TINYINT),
             CAST(CASE WHEN ms.[Visibility] = N'Private' THEN 0 ELSE 1 END AS BIT),
             CAST(1 AS BIT),
-            CAST(N'Team' AS NVARCHAR(30)),
+            CAST(N'Projector' AS NVARCHAR(30)),
             CAST('E4283E35-10E3-41AC-AA30-D28890A55D62' AS UNIQUEIDENTIFIER),
             LOWER(CONVERT(NVARCHAR(36), msa.[ID]))
         FROM [${flyway:defaultSchema}].[MeetingSeriesAttendee] AS msa
@@ -2021,7 +1913,7 @@ BEGIN TRY
 
         UNION ALL
 
-        -- WorkReport: Author
+        -- WorkReport: Author (Owner)
         SELECT
             CAST('A9038030-2DBD-48E1-9075-03ED5373B85A' AS UNIQUEIDENTIFIER),
             wr.[ID],

@@ -1,3 +1,4 @@
+-- @mj-pg-provenance: split-bake v1 source=V202612081200__v1.19.x__RecordAccess_Slice5_Triggers_ComputedUUID_And_Backfill.sql source-sha256=285473c3498173828c99084fa9323381964041409fd840b478923f77d42c5a5f mode=baked
 -- =============================================================================
 -- Slice 5B: BizApps Tasks — Record Access Framework Adoption (PostgreSQL)
 -- =============================================================================
@@ -442,7 +443,7 @@ BEGIN
 END $mj_rls_priv$;
 
 -- -----------------------------------------------------------------------------
--- 3. Tier-1 EntityAccessPolicy Projection Triggers
+-- 3. Tier-1 Declarative EntityAccessPolicy Projection Triggers
 -- -----------------------------------------------------------------------------
 
 CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeeting_ProjectEntityAccessPolicy_func"()
@@ -638,157 +639,6 @@ BEGIN
         GRANT SELECT ON __mj_BizAppsTasks."Meeting" TO "mj_rls_bypass";
         IF pg_has_role(current_user, 'mj_rls_bypass', 'MEMBER') THEN
             ALTER FUNCTION __mj_BizAppsTasks."trgMeeting_ProjectEntityAccessPolicy_func"() OWNER TO "mj_rls_bypass";
-        END IF;
-    END IF;
-END $mj_rls_priv$;
-
-CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectEntityAccessPolicy_func"()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
-AS $fn$
--- @mj-rls-policy-hash: a2a0687a2ea5fcc8260042577975e7f67d5620006bfb57790beaf8704af93d18
-BEGIN
-    IF TG_OP = 'DELETE' THEN
-        DELETE FROM __mj."RecordAccessGrant" AS rag
-        WHERE rag."SourceEntityID" = '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid
-          AND rag."SourceKind" IN ('Team')
-          AND rag."SourceRecordKey" IN (SELECT DISTINCT (o."ID")::text FROM old_tbl AS o);
-        RETURN NULL;
-    END IF;
-
-    IF TG_OP = 'UPDATE' THEN
-        IF NOT EXISTS (
-            SELECT 1 FROM new_tbl AS n INNER JOIN old_tbl AS o ON n."ID" = o."ID" WHERE n."ID" IS DISTINCT FROM o."ID" OR n."MeetingID" IS DISTINCT FROM o."MeetingID" OR n."PersonID" IS DISTINCT FROM o."PersonID" OR n."UserID" IS DISTINCT FROM o."UserID"
-        ) THEN
-            RETURN NULL;
-        END IF;
-        DELETE FROM __mj."RecordAccessGrant" AS rag
-        WHERE rag."SourceEntityID" = '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid
-          AND rag."SourceKind" IN ('Team')
-          AND rag."SourceRecordKey" IN (
-              SELECT (o."ID")::text FROM old_tbl AS o
-              UNION
-              SELECT (n."ID")::text FROM new_tbl AS n
-          );
-    ELSE
-        DELETE FROM __mj."RecordAccessGrant" AS rag
-        WHERE rag."SourceEntityID" = '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid
-          AND rag."SourceKind" IN ('Team')
-          AND rag."SourceRecordKey" IN (SELECT DISTINCT (n."ID")::text FROM new_tbl AS n);
-    END IF;
-
-    INSERT INTO __mj."RecordAccessGrant"
-        ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
-         "CanRead", "CanUpdate", "CanDelete", "CanShare",
-         "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
-         "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
-    SELECT
-        u."EntityID",
-        u."RecordUUID",
-        u."RecordKey",
-        u."PrincipalType",
-        u."PrincipalID",
-        BOOL_OR(u."CanRead"),
-        BOOL_OR(u."CanUpdate"),
-        BOOL_OR(u."CanDelete"),
-        BOOL_OR(u."CanShare"),
-        CAST(MAX(u."MaxVisibilityTier") AS SMALLINT),
-        BOOL_OR(u."InheritUpHierarchy"),
-        BOOL_OR(u."PropagatesToLinked"),
-        u."SourceKind",
-        u."SourceEntityID",
-        u."SourceRecordKey",
-        MAX(u."ExpiresAt")
-    FROM (
-        SELECT
-            'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid AS "EntityID",
-            i."MeetingID" AS "RecordUUID",
-            (i."MeetingID")::text::varchar(350) AS "RecordKey",
-            'Person'::varchar(50) AS "PrincipalType",
-            (i."PersonID")::uuid AS "PrincipalID",
-            TRUE AS "CanRead",
-            FALSE AS "CanUpdate",
-            FALSE AS "CanDelete",
-            FALSE AS "CanShare",
-            CAST(0 AS SMALLINT) AS "MaxVisibilityTier",
-            TRUE AS "InheritUpHierarchy",
-            TRUE AS "PropagatesToLinked",
-            'Team'::varchar(30) AS "SourceKind",
-            '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid AS "SourceEntityID",
-            (i."ID")::text::varchar(250) AS "SourceRecordKey",
-            NULL::timestamptz AS "ExpiresAt"
-        FROM new_tbl AS i
-        WHERE i."MeetingID" IS NOT NULL
-  AND char_length((i."MeetingID")::text) > 0
-  AND (i."PersonID")::uuid IS NOT NULL
-  AND (i."PersonID" IS NOT NULL)
-        UNION ALL
-        SELECT
-            'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid AS "EntityID",
-            i."MeetingID" AS "RecordUUID",
-            (i."MeetingID")::text::varchar(350) AS "RecordKey",
-            'User'::varchar(50) AS "PrincipalType",
-            (i."UserID")::uuid AS "PrincipalID",
-            TRUE AS "CanRead",
-            FALSE AS "CanUpdate",
-            FALSE AS "CanDelete",
-            FALSE AS "CanShare",
-            CAST(0 AS SMALLINT) AS "MaxVisibilityTier",
-            TRUE AS "InheritUpHierarchy",
-            TRUE AS "PropagatesToLinked",
-            'Team'::varchar(30) AS "SourceKind",
-            '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid AS "SourceEntityID",
-            (i."ID")::text::varchar(250) AS "SourceRecordKey",
-            NULL::timestamptz AS "ExpiresAt"
-        FROM new_tbl AS i
-        WHERE i."MeetingID" IS NOT NULL
-  AND char_length((i."MeetingID")::text) > 0
-  AND (i."UserID")::uuid IS NOT NULL
-  AND (i."UserID" IS NOT NULL)
-    ) AS u
-    GROUP BY u."EntityID", u."RecordUUID", u."RecordKey", u."PrincipalType", u."PrincipalID", u."SourceKind", u."SourceEntityID", u."SourceRecordKey";
-
-    RETURN NULL;
-END;
-$fn$;
-
-COMMENT ON FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectEntityAccessPolicy_func"() IS '@mj-rls-policy-hash: a2a0687a2ea5fcc8260042577975e7f67d5620006bfb57790beaf8704af93d18';
-
-REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectEntityAccessPolicy_func"() FROM PUBLIC;
-
-DROP TRIGGER IF EXISTS "trgMeetingAttendee_ProjectEntityAccessPolicy_ins" ON __mj_BizAppsTasks."MeetingAttendee";
-
-DROP TRIGGER IF EXISTS "trgMeetingAttendee_ProjectEntityAccessPolicy_upd" ON __mj_BizAppsTasks."MeetingAttendee";
-
-DROP TRIGGER IF EXISTS "trgMeetingAttendee_ProjectEntityAccessPolicy_del" ON __mj_BizAppsTasks."MeetingAttendee";
-
-CREATE TRIGGER "trgMeetingAttendee_ProjectEntityAccessPolicy_ins"
-AFTER INSERT ON __mj_BizAppsTasks."MeetingAttendee"
-REFERENCING NEW TABLE AS new_tbl
-FOR EACH STATEMENT
-EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectEntityAccessPolicy_func"();
-
-CREATE TRIGGER "trgMeetingAttendee_ProjectEntityAccessPolicy_upd"
-AFTER UPDATE ON __mj_BizAppsTasks."MeetingAttendee"
-REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl
-FOR EACH STATEMENT
-EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectEntityAccessPolicy_func"();
-
-CREATE TRIGGER "trgMeetingAttendee_ProjectEntityAccessPolicy_del"
-AFTER DELETE ON __mj_BizAppsTasks."MeetingAttendee"
-REFERENCING OLD TABLE AS old_tbl
-FOR EACH STATEMENT
-EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectEntityAccessPolicy_func"();
-
-DO $mj_rls_priv$
-BEGIN
-    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'mj_rls_bypass') THEN
-        GRANT USAGE ON SCHEMA __mj_BizAppsTasks TO "mj_rls_bypass";
-        GRANT SELECT ON __mj_BizAppsTasks."MeetingAttendee" TO "mj_rls_bypass";
-        IF pg_has_role(current_user, 'mj_rls_bypass', 'MEMBER') THEN
-            ALTER FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectEntityAccessPolicy_func"() OWNER TO "mj_rls_bypass";
         END IF;
     END IF;
 END $mj_rls_priv$;
@@ -990,157 +840,6 @@ BEGIN
     END IF;
 END $mj_rls_priv$;
 
-CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectEntityAccessPolicy_func"()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
-AS $fn$
--- @mj-rls-policy-hash: f2f935240e0da0862e864cb67a7e19ba21d1f7836b44901296ac7cba8d6df522
-BEGIN
-    IF TG_OP = 'DELETE' THEN
-        DELETE FROM __mj."RecordAccessGrant" AS rag
-        WHERE rag."SourceEntityID" = 'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid
-          AND rag."SourceKind" IN ('Team')
-          AND rag."SourceRecordKey" IN (SELECT DISTINCT (o."ID")::text FROM old_tbl AS o);
-        RETURN NULL;
-    END IF;
-
-    IF TG_OP = 'UPDATE' THEN
-        IF NOT EXISTS (
-            SELECT 1 FROM new_tbl AS n INNER JOIN old_tbl AS o ON n."ID" = o."ID" WHERE n."ID" IS DISTINCT FROM o."ID" OR n."PersonID" IS DISTINCT FROM o."PersonID" OR n."SeriesID" IS DISTINCT FROM o."SeriesID" OR n."UserID" IS DISTINCT FROM o."UserID"
-        ) THEN
-            RETURN NULL;
-        END IF;
-        DELETE FROM __mj."RecordAccessGrant" AS rag
-        WHERE rag."SourceEntityID" = 'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid
-          AND rag."SourceKind" IN ('Team')
-          AND rag."SourceRecordKey" IN (
-              SELECT (o."ID")::text FROM old_tbl AS o
-              UNION
-              SELECT (n."ID")::text FROM new_tbl AS n
-          );
-    ELSE
-        DELETE FROM __mj."RecordAccessGrant" AS rag
-        WHERE rag."SourceEntityID" = 'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid
-          AND rag."SourceKind" IN ('Team')
-          AND rag."SourceRecordKey" IN (SELECT DISTINCT (n."ID")::text FROM new_tbl AS n);
-    END IF;
-
-    INSERT INTO __mj."RecordAccessGrant"
-        ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
-         "CanRead", "CanUpdate", "CanDelete", "CanShare",
-         "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
-         "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
-    SELECT
-        u."EntityID",
-        u."RecordUUID",
-        u."RecordKey",
-        u."PrincipalType",
-        u."PrincipalID",
-        BOOL_OR(u."CanRead"),
-        BOOL_OR(u."CanUpdate"),
-        BOOL_OR(u."CanDelete"),
-        BOOL_OR(u."CanShare"),
-        CAST(MAX(u."MaxVisibilityTier") AS SMALLINT),
-        BOOL_OR(u."InheritUpHierarchy"),
-        BOOL_OR(u."PropagatesToLinked"),
-        u."SourceKind",
-        u."SourceEntityID",
-        u."SourceRecordKey",
-        MAX(u."ExpiresAt")
-    FROM (
-        SELECT
-            '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid AS "EntityID",
-            i."SeriesID" AS "RecordUUID",
-            (i."SeriesID")::text::varchar(350) AS "RecordKey",
-            'Person'::varchar(50) AS "PrincipalType",
-            (i."PersonID")::uuid AS "PrincipalID",
-            TRUE AS "CanRead",
-            FALSE AS "CanUpdate",
-            FALSE AS "CanDelete",
-            FALSE AS "CanShare",
-            CAST(0 AS SMALLINT) AS "MaxVisibilityTier",
-            TRUE AS "InheritUpHierarchy",
-            TRUE AS "PropagatesToLinked",
-            'Team'::varchar(30) AS "SourceKind",
-            'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid AS "SourceEntityID",
-            (i."ID")::text::varchar(250) AS "SourceRecordKey",
-            NULL::timestamptz AS "ExpiresAt"
-        FROM new_tbl AS i
-        WHERE i."SeriesID" IS NOT NULL
-  AND char_length((i."SeriesID")::text) > 0
-  AND (i."PersonID")::uuid IS NOT NULL
-  AND (i."PersonID" IS NOT NULL)
-        UNION ALL
-        SELECT
-            '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid AS "EntityID",
-            i."SeriesID" AS "RecordUUID",
-            (i."SeriesID")::text::varchar(350) AS "RecordKey",
-            'User'::varchar(50) AS "PrincipalType",
-            (i."UserID")::uuid AS "PrincipalID",
-            TRUE AS "CanRead",
-            FALSE AS "CanUpdate",
-            FALSE AS "CanDelete",
-            FALSE AS "CanShare",
-            CAST(0 AS SMALLINT) AS "MaxVisibilityTier",
-            TRUE AS "InheritUpHierarchy",
-            TRUE AS "PropagatesToLinked",
-            'Team'::varchar(30) AS "SourceKind",
-            'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid AS "SourceEntityID",
-            (i."ID")::text::varchar(250) AS "SourceRecordKey",
-            NULL::timestamptz AS "ExpiresAt"
-        FROM new_tbl AS i
-        WHERE i."SeriesID" IS NOT NULL
-  AND char_length((i."SeriesID")::text) > 0
-  AND (i."UserID")::uuid IS NOT NULL
-  AND (i."UserID" IS NOT NULL)
-    ) AS u
-    GROUP BY u."EntityID", u."RecordUUID", u."RecordKey", u."PrincipalType", u."PrincipalID", u."SourceKind", u."SourceEntityID", u."SourceRecordKey";
-
-    RETURN NULL;
-END;
-$fn$;
-
-COMMENT ON FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectEntityAccessPolicy_func"() IS '@mj-rls-policy-hash: f2f935240e0da0862e864cb67a7e19ba21d1f7836b44901296ac7cba8d6df522';
-
-REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectEntityAccessPolicy_func"() FROM PUBLIC;
-
-DROP TRIGGER IF EXISTS "trgMeetingSeriesAttendee_ProjectEntityAccessPolicy_ins" ON __mj_BizAppsTasks."MeetingSeriesAttendee";
-
-DROP TRIGGER IF EXISTS "trgMeetingSeriesAttendee_ProjectEntityAccessPolicy_upd" ON __mj_BizAppsTasks."MeetingSeriesAttendee";
-
-DROP TRIGGER IF EXISTS "trgMeetingSeriesAttendee_ProjectEntityAccessPolicy_del" ON __mj_BizAppsTasks."MeetingSeriesAttendee";
-
-CREATE TRIGGER "trgMeetingSeriesAttendee_ProjectEntityAccessPolicy_ins"
-AFTER INSERT ON __mj_BizAppsTasks."MeetingSeriesAttendee"
-REFERENCING NEW TABLE AS new_tbl
-FOR EACH STATEMENT
-EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectEntityAccessPolicy_func"();
-
-CREATE TRIGGER "trgMeetingSeriesAttendee_ProjectEntityAccessPolicy_upd"
-AFTER UPDATE ON __mj_BizAppsTasks."MeetingSeriesAttendee"
-REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl
-FOR EACH STATEMENT
-EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectEntityAccessPolicy_func"();
-
-CREATE TRIGGER "trgMeetingSeriesAttendee_ProjectEntityAccessPolicy_del"
-AFTER DELETE ON __mj_BizAppsTasks."MeetingSeriesAttendee"
-REFERENCING OLD TABLE AS old_tbl
-FOR EACH STATEMENT
-EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectEntityAccessPolicy_func"();
-
-DO $mj_rls_priv$
-BEGIN
-    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'mj_rls_bypass') THEN
-        GRANT USAGE ON SCHEMA __mj_BizAppsTasks TO "mj_rls_bypass";
-        GRANT SELECT ON __mj_BizAppsTasks."MeetingSeriesAttendee" TO "mj_rls_bypass";
-        IF pg_has_role(current_user, 'mj_rls_bypass', 'MEMBER') THEN
-            ALTER FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectEntityAccessPolicy_func"() OWNER TO "mj_rls_bypass";
-        END IF;
-    END IF;
-END $mj_rls_priv$;
-
 CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgTask_ProjectEntityAccessPolicy_func"()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -1321,7 +1020,7 @@ LANGUAGE plpgsql
 SECURITY DEFINER
 SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
 AS $fn$
--- @mj-rls-policy-hash: 21d3cd6c85c9cba44f2fccf38e6ccf71361b23892a52b509e4efa952b7d102bf
+-- @mj-rls-policy-hash: 4fc4bca16725792d88b1614cfba55919e0c5f62c35dacdecfca54b47b0e22457
 BEGIN
     IF TG_OP = 'DELETE' THEN
         DELETE FROM __mj."RecordAccessGrant" AS rag
@@ -1379,52 +1078,6 @@ BEGIN
             'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid AS "EntityID",
             i."TaskID" AS "RecordUUID",
             (i."TaskID")::text::varchar(350) AS "RecordKey",
-            'Person'::varchar(50) AS "PrincipalType",
-            (CASE WHEN btrim((i."AssigneeRecordID")::text, E' \t\r\n\f\v\u00a0') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN btrim((i."AssigneeRecordID")::text, E' \t\r\n\f\v\u00a0')::uuid ELSE NULL::uuid END) AS "PrincipalID",
-            TRUE AS "CanRead",
-            TRUE AS "CanUpdate",
-            FALSE AS "CanDelete",
-            FALSE AS "CanShare",
-            CAST(0 AS SMALLINT) AS "MaxVisibilityTier",
-            TRUE AS "InheritUpHierarchy",
-            TRUE AS "PropagatesToLinked",
-            'Team'::varchar(30) AS "SourceKind",
-            'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid AS "SourceEntityID",
-            (i."ID")::text::varchar(250) AS "SourceRecordKey",
-            NULL::timestamptz AS "ExpiresAt"
-        FROM new_tbl AS i
-        WHERE i."TaskID" IS NOT NULL
-  AND char_length((i."TaskID")::text) > 0
-  AND (CASE WHEN btrim((i."AssigneeRecordID")::text, E' \t\r\n\f\v\u00a0') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN btrim((i."AssigneeRecordID")::text, E' \t\r\n\f\v\u00a0')::uuid ELSE NULL::uuid END) IS NOT NULL
-  AND (i."AssigneeEntityID" = '7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F')
-        UNION ALL
-        SELECT
-            'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid AS "EntityID",
-            i."TaskID" AS "RecordUUID",
-            (i."TaskID")::text::varchar(350) AS "RecordKey",
-            'User'::varchar(50) AS "PrincipalType",
-            (CASE WHEN btrim((i."AssigneeRecordID")::text, E' \t\r\n\f\v\u00a0') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN btrim((i."AssigneeRecordID")::text, E' \t\r\n\f\v\u00a0')::uuid ELSE NULL::uuid END) AS "PrincipalID",
-            TRUE AS "CanRead",
-            TRUE AS "CanUpdate",
-            FALSE AS "CanDelete",
-            FALSE AS "CanShare",
-            CAST(0 AS SMALLINT) AS "MaxVisibilityTier",
-            TRUE AS "InheritUpHierarchy",
-            TRUE AS "PropagatesToLinked",
-            'Team'::varchar(30) AS "SourceKind",
-            'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid AS "SourceEntityID",
-            (i."ID")::text::varchar(250) AS "SourceRecordKey",
-            NULL::timestamptz AS "ExpiresAt"
-        FROM new_tbl AS i
-        WHERE i."TaskID" IS NOT NULL
-  AND char_length((i."TaskID")::text) > 0
-  AND (CASE WHEN btrim((i."AssigneeRecordID")::text, E' \t\r\n\f\v\u00a0') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN btrim((i."AssigneeRecordID")::text, E' \t\r\n\f\v\u00a0')::uuid ELSE NULL::uuid END) IS NOT NULL
-  AND (i."AssigneeEntityID" = 'E1238F34-2837-EF11-86D4-6045BDEE16E6')
-        UNION ALL
-        SELECT
-            'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid AS "EntityID",
-            i."TaskID" AS "RecordUUID",
-            (i."TaskID")::text::varchar(350) AS "RecordKey",
             'Role'::varchar(50) AS "PrincipalType",
             (CASE WHEN btrim((i."AssigneeRecordID")::text, E' \t\r\n\f\v\u00a0') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN btrim((i."AssigneeRecordID")::text, E' \t\r\n\f\v\u00a0')::uuid ELSE NULL::uuid END) AS "PrincipalID",
             TRUE AS "CanRead",
@@ -1450,7 +1103,7 @@ BEGIN
 END;
 $fn$;
 
-COMMENT ON FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectEntityAccessPolicy_func"() IS '@mj-rls-policy-hash: 21d3cd6c85c9cba44f2fccf38e6ccf71361b23892a52b509e4efa952b7d102bf';
+COMMENT ON FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectEntityAccessPolicy_func"() IS '@mj-rls-policy-hash: 4fc4bca16725792d88b1614cfba55919e0c5f62c35dacdecfca54b47b0e22457';
 
 REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectEntityAccessPolicy_func"() FROM PUBLIC;
 
@@ -1617,141 +1270,510 @@ BEGIN
 END $mj_rls_priv$;
 
 -- -----------------------------------------------------------------------------
--- 3b. Private-Visibility Cascade Synchronization Triggers (Defense-in-Depth)
+-- 3b. Parent-Visibility-Aware CustomProjector Triggers (SourceKind = 'Projector')
 -- -----------------------------------------------------------------------------
-CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgTask_SyncPrivateAssignmentGrants_func"()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
-AS $fn$
-BEGIN
-    UPDATE __mj."RecordAccessGrant" AS rag
-       SET "InheritUpHierarchy" = CASE
-               WHEN n."Visibility" = 'Private' THEN FALSE
-               WHEN rag."PrincipalType" = 'Role' THEN FALSE
-               ELSE TRUE
-           END,
-           "MaxVisibilityTier" = CASE
-               WHEN n."Visibility" = 'Private' THEN 0::smallint
-               ELSE 1::smallint
-           END
-      FROM new_tbl AS n
-     INNER JOIN old_tbl AS o ON o."ID" = n."ID"
-     WHERE rag."EntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid
-       AND rag."SourceEntityID" = 'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid
-       AND rag."RecordUUID" = n."ID"
-       AND n."Visibility" IS DISTINCT FROM o."Visibility";
-    RETURN NULL;
-END;
-$fn$;
-
+-- Clean up any legacy two-pass or declarative attendee triggers if present
+DROP TRIGGER IF EXISTS "trgMeetingAttendee_ProjectEntityAccessPolicy_ins" ON __mj_BizAppsTasks."MeetingAttendee";
+DROP TRIGGER IF EXISTS "trgMeetingAttendee_ProjectEntityAccessPolicy_upd" ON __mj_BizAppsTasks."MeetingAttendee";
+DROP TRIGGER IF EXISTS "trgMeetingAttendee_ProjectEntityAccessPolicy_del" ON __mj_BizAppsTasks."MeetingAttendee";
+DROP TRIGGER IF EXISTS "trgMeetingSeriesAttendee_ProjectEntityAccessPolicy_ins" ON __mj_BizAppsTasks."MeetingSeriesAttendee";
+DROP TRIGGER IF EXISTS "trgMeetingSeriesAttendee_ProjectEntityAccessPolicy_upd" ON __mj_BizAppsTasks."MeetingSeriesAttendee";
+DROP TRIGGER IF EXISTS "trgMeetingSeriesAttendee_ProjectEntityAccessPolicy_del" ON __mj_BizAppsTasks."MeetingSeriesAttendee";
 DROP TRIGGER IF EXISTS "trgTask_SyncPrivateAssignmentGrants_upd" ON __mj_BizAppsTasks."Task";
-CREATE TRIGGER "trgTask_SyncPrivateAssignmentGrants_upd"
-AFTER UPDATE ON __mj_BizAppsTasks."Task"
-REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl
-FOR EACH STATEMENT
-EXECUTE FUNCTION __mj_BizAppsTasks."trgTask_SyncPrivateAssignmentGrants_func"();
-
-CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgTaskAssignment_SyncPrivateVisibility_func"()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
-AS $fn$
-BEGIN
-    UPDATE __mj."RecordAccessGrant" AS rag
-       SET "InheritUpHierarchy" = FALSE,
-           "MaxVisibilityTier" = 0::smallint
-      FROM new_tbl AS n
-     INNER JOIN __mj_BizAppsTasks."Task" AS t ON t."ID" = n."TaskID"
-     WHERE rag."EntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid
-       AND rag."SourceEntityID" = 'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid
-       AND rag."SourceRecordKey" = lower(n."ID"::text)
-       AND t."Visibility" = 'Private'
-       AND (rag."InheritUpHierarchy" IS DISTINCT FROM FALSE OR rag."MaxVisibilityTier" IS DISTINCT FROM 0::smallint);
-    RETURN NULL;
-END;
-$fn$;
-
 DROP TRIGGER IF EXISTS "trgTaskAssignment_SyncPrivateVisibility_ins" ON __mj_BizAppsTasks."TaskAssignment";
 DROP TRIGGER IF EXISTS "trgTaskAssignment_SyncPrivateVisibility_upd" ON __mj_BizAppsTasks."TaskAssignment";
-CREATE TRIGGER "trgTaskAssignment_SyncPrivateVisibility_ins"
-AFTER INSERT ON __mj_BizAppsTasks."TaskAssignment"
-REFERENCING NEW TABLE AS new_tbl
-FOR EACH STATEMENT
-EXECUTE FUNCTION __mj_BizAppsTasks."trgTaskAssignment_SyncPrivateVisibility_func"();
-CREATE TRIGGER "trgTaskAssignment_SyncPrivateVisibility_upd"
-AFTER UPDATE ON __mj_BizAppsTasks."TaskAssignment"
-REFERENCING NEW TABLE AS new_tbl
-FOR EACH STATEMENT
-EXECUTE FUNCTION __mj_BizAppsTasks."trgTaskAssignment_SyncPrivateVisibility_func"();
-
-CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeeting_SyncPrivateAttendeeGrants_func"()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
-AS $fn$
-BEGIN
-    UPDATE __mj."RecordAccessGrant" AS rag
-       SET "InheritUpHierarchy" = CASE WHEN n."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
-           "MaxVisibilityTier" = CASE WHEN n."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END
-      FROM new_tbl AS n
-     INNER JOIN old_tbl AS o ON o."ID" = n."ID"
-     WHERE rag."EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid
-       AND rag."SourceEntityID" = '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid
-       AND rag."RecordUUID" = n."ID"
-       AND n."Visibility" IS DISTINCT FROM o."Visibility";
-    RETURN NULL;
-END;
-$fn$;
-
 DROP TRIGGER IF EXISTS "trgMeeting_SyncPrivateAttendeeGrants_upd" ON __mj_BizAppsTasks."Meeting";
-CREATE TRIGGER "trgMeeting_SyncPrivateAttendeeGrants_upd"
-AFTER UPDATE ON __mj_BizAppsTasks."Meeting"
-REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl
-FOR EACH STATEMENT
-EXECUTE FUNCTION __mj_BizAppsTasks."trgMeeting_SyncPrivateAttendeeGrants_func"();
-
-CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_SyncPrivateVisibility_func"()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
-AS $fn$
-BEGIN
-    UPDATE __mj."RecordAccessGrant" AS rag
-       SET "InheritUpHierarchy" = FALSE,
-           "MaxVisibilityTier" = 0::smallint
-      FROM new_tbl AS n
-     INNER JOIN __mj_BizAppsTasks."Meeting" AS m ON m."ID" = n."MeetingID"
-     WHERE rag."EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid
-       AND rag."SourceEntityID" = '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid
-       AND rag."SourceRecordKey" = lower(n."ID"::text)
-       AND m."Visibility" = 'Private'
-       AND (rag."InheritUpHierarchy" IS DISTINCT FROM FALSE OR rag."MaxVisibilityTier" IS DISTINCT FROM 0::smallint);
-    RETURN NULL;
-END;
-$fn$;
-
 DROP TRIGGER IF EXISTS "trgMeetingAttendee_SyncPrivateVisibility_ins" ON __mj_BizAppsTasks."MeetingAttendee";
 DROP TRIGGER IF EXISTS "trgMeetingAttendee_SyncPrivateVisibility_upd" ON __mj_BizAppsTasks."MeetingAttendee";
-CREATE TRIGGER "trgMeetingAttendee_SyncPrivateVisibility_ins"
-AFTER INSERT ON __mj_BizAppsTasks."MeetingAttendee"
-REFERENCING NEW TABLE AS new_tbl
-FOR EACH STATEMENT
-EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_SyncPrivateVisibility_func"();
-CREATE TRIGGER "trgMeetingAttendee_SyncPrivateVisibility_upd"
-AFTER UPDATE ON __mj_BizAppsTasks."MeetingAttendee"
-REFERENCING NEW TABLE AS new_tbl
-FOR EACH STATEMENT
-EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_SyncPrivateVisibility_func"();
+DROP TRIGGER IF EXISTS "trgMeetingSeries_SyncPrivateAttendeeGrants_upd" ON __mj_BizAppsTasks."MeetingSeries";
+DROP TRIGGER IF EXISTS "trgMeetingSeriesAttendee_SyncPrivateVisibility_ins" ON __mj_BizAppsTasks."MeetingSeriesAttendee";
+DROP TRIGGER IF EXISTS "trgMeetingSeriesAttendee_SyncPrivateVisibility_upd" ON __mj_BizAppsTasks."MeetingSeriesAttendee";
 
-CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeetingSeries_SyncPrivateAttendeeGrants_func"()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-SECURITY DEFINER
+-- TaskAssignment (People & Users) single-pass CustomProjector (SourceKind = 'Projector')
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_ins_func"()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+BEGIN
+    DELETE FROM __mj."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = 'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid
+      AND rag."SourceKind" = 'Projector'
+      AND rag."SourceRecordKey" IN (SELECT lower(n."ID"::text) FROM new_tbl AS n);
+
+    INSERT INTO __mj."RecordAccessGrant"
+        ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+         "CanRead", "CanUpdate", "CanDelete", "CanShare",
+         "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+         "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+    SELECT
+        'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid,
+        n."TaskID",
+        lower(n."TaskID"::text)::varchar(350),
+        CASE WHEN n."AssigneeEntityID" = '7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F'::uuid THEN 'Person' ELSE 'User' END::varchar(50),
+        btrim(n."AssigneeRecordID")::uuid,
+        TRUE,
+        TRUE,
+        FALSE,
+        FALSE,
+        CASE WHEN t."Visibility" = 'Private' THEN 0::smallint ELSE 1::smallint END,
+        CASE WHEN t."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+        TRUE,
+        'Projector'::varchar(30),
+        'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid,
+        lower(n."ID"::text)::varchar(250),
+        NULL::timestamptz
+    FROM new_tbl AS n
+    INNER JOIN __mj_BizAppsTasks."Task" AS t ON t."ID" = n."TaskID"
+    WHERE n."AssigneeEntityID" IN ('7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F'::uuid, 'E1238F34-2837-EF11-86D4-6045BDEE16E6'::uuid)
+      AND btrim(n."AssigneeRecordID") ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+    RETURN NULL;
+END;
+$fn$;
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_upd_func"()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+BEGIN
+    DELETE FROM __mj."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = 'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid
+      AND rag."SourceKind" = 'Projector'
+      AND rag."SourceRecordKey" IN (
+          SELECT lower(o."ID"::text) FROM old_tbl AS o
+          UNION
+          SELECT lower(n."ID"::text) FROM new_tbl AS n
+      );
+
+    INSERT INTO __mj."RecordAccessGrant"
+        ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+         "CanRead", "CanUpdate", "CanDelete", "CanShare",
+         "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+         "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+    SELECT
+        'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid,
+        n."TaskID",
+        lower(n."TaskID"::text)::varchar(350),
+        CASE WHEN n."AssigneeEntityID" = '7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F'::uuid THEN 'Person' ELSE 'User' END::varchar(50),
+        btrim(n."AssigneeRecordID")::uuid,
+        TRUE,
+        TRUE,
+        FALSE,
+        FALSE,
+        CASE WHEN t."Visibility" = 'Private' THEN 0::smallint ELSE 1::smallint END,
+        CASE WHEN t."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+        TRUE,
+        'Projector'::varchar(30),
+        'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid,
+        lower(n."ID"::text)::varchar(250),
+        NULL::timestamptz
+    FROM new_tbl AS n
+    INNER JOIN __mj_BizAppsTasks."Task" AS t ON t."ID" = n."TaskID"
+    WHERE n."AssigneeEntityID" IN ('7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F'::uuid, 'E1238F34-2837-EF11-86D4-6045BDEE16E6'::uuid)
+      AND btrim(n."AssigneeRecordID") ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+    RETURN NULL;
+END;
+$fn$;
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_del_func"()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+BEGIN
+    DELETE FROM __mj."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = 'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid
+      AND rag."SourceKind" = 'Projector'
+      AND rag."SourceRecordKey" IN (SELECT lower(o."ID"::text) FROM old_tbl AS o);
+    RETURN NULL;
+END;
+$fn$;
+
+DROP TRIGGER IF EXISTS "trgTaskAssignment_ProjectCustomGrants_ins" ON __mj_BizAppsTasks."TaskAssignment";
+DROP TRIGGER IF EXISTS "trgTaskAssignment_ProjectCustomGrants_upd" ON __mj_BizAppsTasks."TaskAssignment";
+DROP TRIGGER IF EXISTS "trgTaskAssignment_ProjectCustomGrants_del" ON __mj_BizAppsTasks."TaskAssignment";
+CREATE TRIGGER "trgTaskAssignment_ProjectCustomGrants_ins"
+AFTER INSERT ON __mj_BizAppsTasks."TaskAssignment"
+REFERENCING NEW TABLE AS new_tbl FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_ins_func"();
+CREATE TRIGGER "trgTaskAssignment_ProjectCustomGrants_upd"
+AFTER UPDATE ON __mj_BizAppsTasks."TaskAssignment"
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_upd_func"();
+CREATE TRIGGER "trgTaskAssignment_ProjectCustomGrants_del"
+AFTER DELETE ON __mj_BizAppsTasks."TaskAssignment"
+REFERENCING OLD TABLE AS old_tbl FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_del_func"();
+
+-- Task Visibility-change sync onto TaskAssignment Projector grants
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgTask_SyncProjectorAssigneeGrants_func"()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+BEGIN
+    UPDATE __mj."RecordAccessGrant" AS rag
+       SET "InheritUpHierarchy" = CASE WHEN n."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+           "MaxVisibilityTier" = CASE WHEN n."Visibility" = 'Private' THEN 0::smallint ELSE 1::smallint END
+      FROM new_tbl AS n
+     INNER JOIN old_tbl AS o ON o."ID" = n."ID"
+     WHERE rag."EntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid
+       AND rag."SourceEntityID" = 'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid
+       AND rag."SourceKind" = 'Projector'
+       AND rag."RecordUUID" = n."ID"
+       AND n."Visibility" IS DISTINCT FROM o."Visibility";
+    RETURN NULL;
+END;
+$fn$;
+
+DROP TRIGGER IF EXISTS "trgTask_SyncProjectorAssigneeGrants_upd" ON __mj_BizAppsTasks."Task";
+CREATE TRIGGER "trgTask_SyncProjectorAssigneeGrants_upd"
+AFTER UPDATE ON __mj_BizAppsTasks."Task"
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgTask_SyncProjectorAssigneeGrants_func"();
+
+-- MeetingAttendee (Person & User) single-pass CustomProjector (SourceKind = 'Projector')
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectCustomGrants_ins_func"()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+BEGIN
+    DELETE FROM __mj."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid
+      AND rag."SourceKind" = 'Projector'
+      AND rag."SourceRecordKey" IN (SELECT lower(n."ID"::text) FROM new_tbl AS n);
+
+    INSERT INTO __mj."RecordAccessGrant"
+        ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+         "CanRead", "CanUpdate", "CanDelete", "CanShare",
+         "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+         "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+    SELECT
+        'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid,
+        n."MeetingID",
+        lower(n."MeetingID"::text)::varchar(350),
+        'Person'::varchar(50),
+        n."PersonID",
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        CASE WHEN m."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
+        CASE WHEN m."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+        TRUE,
+        'Projector'::varchar(30),
+        '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid,
+        lower(n."ID"::text)::varchar(250),
+        NULL::timestamptz
+    FROM new_tbl AS n
+    INNER JOIN __mj_BizAppsTasks."Meeting" AS m ON m."ID" = n."MeetingID"
+    WHERE n."PersonID" IS NOT NULL
+
+    UNION ALL
+
+    SELECT
+        'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid,
+        n."MeetingID",
+        lower(n."MeetingID"::text)::varchar(350),
+        'User'::varchar(50),
+        n."UserID",
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        CASE WHEN m."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
+        CASE WHEN m."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+        TRUE,
+        'Projector'::varchar(30),
+        '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid,
+        lower(n."ID"::text)::varchar(250),
+        NULL::timestamptz
+    FROM new_tbl AS n
+    INNER JOIN __mj_BizAppsTasks."Meeting" AS m ON m."ID" = n."MeetingID"
+    WHERE n."UserID" IS NOT NULL;
+    RETURN NULL;
+END;
+$fn$;
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectCustomGrants_upd_func"()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+BEGIN
+    DELETE FROM __mj."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid
+      AND rag."SourceKind" = 'Projector'
+      AND rag."SourceRecordKey" IN (
+          SELECT lower(o."ID"::text) FROM old_tbl AS o
+          UNION
+          SELECT lower(n."ID"::text) FROM new_tbl AS n
+      );
+
+    INSERT INTO __mj."RecordAccessGrant"
+        ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+         "CanRead", "CanUpdate", "CanDelete", "CanShare",
+         "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+         "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+    SELECT
+        'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid,
+        n."MeetingID",
+        lower(n."MeetingID"::text)::varchar(350),
+        'Person'::varchar(50),
+        n."PersonID",
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        CASE WHEN m."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
+        CASE WHEN m."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+        TRUE,
+        'Projector'::varchar(30),
+        '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid,
+        lower(n."ID"::text)::varchar(250),
+        NULL::timestamptz
+    FROM new_tbl AS n
+    INNER JOIN __mj_BizAppsTasks."Meeting" AS m ON m."ID" = n."MeetingID"
+    WHERE n."PersonID" IS NOT NULL
+
+    UNION ALL
+
+    SELECT
+        'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid,
+        n."MeetingID",
+        lower(n."MeetingID"::text)::varchar(350),
+        'User'::varchar(50),
+        n."UserID",
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        CASE WHEN m."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
+        CASE WHEN m."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+        TRUE,
+        'Projector'::varchar(30),
+        '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid,
+        lower(n."ID"::text)::varchar(250),
+        NULL::timestamptz
+    FROM new_tbl AS n
+    INNER JOIN __mj_BizAppsTasks."Meeting" AS m ON m."ID" = n."MeetingID"
+    WHERE n."UserID" IS NOT NULL;
+    RETURN NULL;
+END;
+$fn$;
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectCustomGrants_del_func"()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+BEGIN
+    DELETE FROM __mj."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid
+      AND rag."SourceKind" = 'Projector'
+      AND rag."SourceRecordKey" IN (SELECT lower(o."ID"::text) FROM old_tbl AS o);
+    RETURN NULL;
+END;
+$fn$;
+
+DROP TRIGGER IF EXISTS "trgMeetingAttendee_ProjectCustomGrants_ins" ON __mj_BizAppsTasks."MeetingAttendee";
+DROP TRIGGER IF EXISTS "trgMeetingAttendee_ProjectCustomGrants_upd" ON __mj_BizAppsTasks."MeetingAttendee";
+DROP TRIGGER IF EXISTS "trgMeetingAttendee_ProjectCustomGrants_del" ON __mj_BizAppsTasks."MeetingAttendee";
+CREATE TRIGGER "trgMeetingAttendee_ProjectCustomGrants_ins"
+AFTER INSERT ON __mj_BizAppsTasks."MeetingAttendee"
+REFERENCING NEW TABLE AS new_tbl FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectCustomGrants_ins_func"();
+CREATE TRIGGER "trgMeetingAttendee_ProjectCustomGrants_upd"
+AFTER UPDATE ON __mj_BizAppsTasks."MeetingAttendee"
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectCustomGrants_upd_func"();
+CREATE TRIGGER "trgMeetingAttendee_ProjectCustomGrants_del"
+AFTER DELETE ON __mj_BizAppsTasks."MeetingAttendee"
+REFERENCING OLD TABLE AS old_tbl FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectCustomGrants_del_func"();
+
+-- Meeting Visibility-change sync onto MeetingAttendee Projector grants
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeeting_SyncProjectorAttendeeGrants_func"()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+BEGIN
+    UPDATE __mj."RecordAccessGrant" AS rag
+       SET "InheritUpHierarchy" = CASE WHEN n."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+           "MaxVisibilityTier" = CASE WHEN n."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END
+      FROM new_tbl AS n
+     INNER JOIN old_tbl AS o ON o."ID" = n."ID"
+     WHERE rag."EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid
+       AND rag."SourceEntityID" = '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid
+       AND rag."SourceKind" = 'Projector'
+       AND rag."RecordUUID" = n."ID"
+       AND n."Visibility" IS DISTINCT FROM o."Visibility";
+    RETURN NULL;
+END;
+$fn$;
+
+DROP TRIGGER IF EXISTS "trgMeeting_SyncProjectorAttendeeGrants_upd" ON __mj_BizAppsTasks."Meeting";
+CREATE TRIGGER "trgMeeting_SyncProjectorAttendeeGrants_upd"
+AFTER UPDATE ON __mj_BizAppsTasks."Meeting"
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgMeeting_SyncProjectorAttendeeGrants_func"();
+
+-- MeetingSeriesAttendee (Person & User) single-pass CustomProjector (SourceKind = 'Projector')
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectCustomGrants_ins_func"()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+BEGIN
+    DELETE FROM __mj."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = 'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid
+      AND rag."SourceKind" = 'Projector'
+      AND rag."SourceRecordKey" IN (SELECT lower(n."ID"::text) FROM new_tbl AS n);
+
+    INSERT INTO __mj."RecordAccessGrant"
+        ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+         "CanRead", "CanUpdate", "CanDelete", "CanShare",
+         "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+         "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+    SELECT
+        '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid,
+        n."SeriesID",
+        lower(n."SeriesID"::text)::varchar(350),
+        'Person'::varchar(50),
+        n."PersonID",
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        CASE WHEN ms."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
+        CASE WHEN ms."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+        TRUE,
+        'Projector'::varchar(30),
+        'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid,
+        lower(n."ID"::text)::varchar(250),
+        NULL::timestamptz
+    FROM new_tbl AS n
+    INNER JOIN __mj_BizAppsTasks."MeetingSeries" AS ms ON ms."ID" = n."SeriesID"
+    WHERE n."PersonID" IS NOT NULL
+
+    UNION ALL
+
+    SELECT
+        '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid,
+        n."SeriesID",
+        lower(n."SeriesID"::text)::varchar(350),
+        'User'::varchar(50),
+        n."UserID",
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        CASE WHEN ms."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
+        CASE WHEN ms."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+        TRUE,
+        'Projector'::varchar(30),
+        'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid,
+        lower(n."ID"::text)::varchar(250),
+        NULL::timestamptz
+    FROM new_tbl AS n
+    INNER JOIN __mj_BizAppsTasks."MeetingSeries" AS ms ON ms."ID" = n."SeriesID"
+    WHERE n."UserID" IS NOT NULL;
+    RETURN NULL;
+END;
+$fn$;
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectCustomGrants_upd_func"()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+BEGIN
+    DELETE FROM __mj."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = 'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid
+      AND rag."SourceKind" = 'Projector'
+      AND rag."SourceRecordKey" IN (
+          SELECT lower(o."ID"::text) FROM old_tbl AS o
+          UNION
+          SELECT lower(n."ID"::text) FROM new_tbl AS n
+      );
+
+    INSERT INTO __mj."RecordAccessGrant"
+        ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+         "CanRead", "CanUpdate", "CanDelete", "CanShare",
+         "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+         "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+    SELECT
+        '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid,
+        n."SeriesID",
+        lower(n."SeriesID"::text)::varchar(350),
+        'Person'::varchar(50),
+        n."PersonID",
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        CASE WHEN ms."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
+        CASE WHEN ms."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+        TRUE,
+        'Projector'::varchar(30),
+        'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid,
+        lower(n."ID"::text)::varchar(250),
+        NULL::timestamptz
+    FROM new_tbl AS n
+    INNER JOIN __mj_BizAppsTasks."MeetingSeries" AS ms ON ms."ID" = n."SeriesID"
+    WHERE n."PersonID" IS NOT NULL
+
+    UNION ALL
+
+    SELECT
+        '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid,
+        n."SeriesID",
+        lower(n."SeriesID"::text)::varchar(350),
+        'User'::varchar(50),
+        n."UserID",
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        CASE WHEN ms."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
+        CASE WHEN ms."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+        TRUE,
+        'Projector'::varchar(30),
+        'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid,
+        lower(n."ID"::text)::varchar(250),
+        NULL::timestamptz
+    FROM new_tbl AS n
+    INNER JOIN __mj_BizAppsTasks."MeetingSeries" AS ms ON ms."ID" = n."SeriesID"
+    WHERE n."UserID" IS NOT NULL;
+    RETURN NULL;
+END;
+$fn$;
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectCustomGrants_del_func"()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+BEGIN
+    DELETE FROM __mj."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = 'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid
+      AND rag."SourceKind" = 'Projector'
+      AND rag."SourceRecordKey" IN (SELECT lower(o."ID"::text) FROM old_tbl AS o);
+    RETURN NULL;
+END;
+$fn$;
+
+DROP TRIGGER IF EXISTS "trgMeetingSeriesAttendee_ProjectCustomGrants_ins" ON __mj_BizAppsTasks."MeetingSeriesAttendee";
+DROP TRIGGER IF EXISTS "trgMeetingSeriesAttendee_ProjectCustomGrants_upd" ON __mj_BizAppsTasks."MeetingSeriesAttendee";
+DROP TRIGGER IF EXISTS "trgMeetingSeriesAttendee_ProjectCustomGrants_del" ON __mj_BizAppsTasks."MeetingSeriesAttendee";
+CREATE TRIGGER "trgMeetingSeriesAttendee_ProjectCustomGrants_ins"
+AFTER INSERT ON __mj_BizAppsTasks."MeetingSeriesAttendee"
+REFERENCING NEW TABLE AS new_tbl FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectCustomGrants_ins_func"();
+CREATE TRIGGER "trgMeetingSeriesAttendee_ProjectCustomGrants_upd"
+AFTER UPDATE ON __mj_BizAppsTasks."MeetingSeriesAttendee"
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectCustomGrants_upd_func"();
+CREATE TRIGGER "trgMeetingSeriesAttendee_ProjectCustomGrants_del"
+AFTER DELETE ON __mj_BizAppsTasks."MeetingSeriesAttendee"
+REFERENCING OLD TABLE AS old_tbl FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectCustomGrants_del_func"();
+
+-- MeetingSeries Visibility-change sync onto MeetingSeriesAttendee Projector grants
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeetingSeries_SyncProjectorAttendeeGrants_func"()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
 SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
 AS $fn$
 BEGIN
@@ -1762,66 +1784,52 @@ BEGIN
      INNER JOIN old_tbl AS o ON o."ID" = n."ID"
      WHERE rag."EntityID" = '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid
        AND rag."SourceEntityID" = 'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid
+       AND rag."SourceKind" = 'Projector'
        AND rag."RecordUUID" = n."ID"
        AND n."Visibility" IS DISTINCT FROM o."Visibility";
     RETURN NULL;
 END;
 $fn$;
 
-DROP TRIGGER IF EXISTS "trgMeetingSeries_SyncPrivateAttendeeGrants_upd" ON __mj_BizAppsTasks."MeetingSeries";
-CREATE TRIGGER "trgMeetingSeries_SyncPrivateAttendeeGrants_upd"
+DROP TRIGGER IF EXISTS "trgMeetingSeries_SyncProjectorAttendeeGrants_upd" ON __mj_BizAppsTasks."MeetingSeries";
+CREATE TRIGGER "trgMeetingSeries_SyncProjectorAttendeeGrants_upd"
 AFTER UPDATE ON __mj_BizAppsTasks."MeetingSeries"
-REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl
-FOR EACH STATEMENT
-EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingSeries_SyncPrivateAttendeeGrants_func"();
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingSeries_SyncProjectorAttendeeGrants_func"();
 
-CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_SyncPrivateVisibility_func"()
-RETURNS TRIGGER
-LANGUAGE plpgsql
-SECURITY DEFINER
-SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
-AS $fn$
-BEGIN
-    UPDATE __mj."RecordAccessGrant" AS rag
-       SET "InheritUpHierarchy" = FALSE,
-           "MaxVisibilityTier" = 0::smallint
-      FROM new_tbl AS n
-     INNER JOIN __mj_BizAppsTasks."MeetingSeries" AS ms ON ms."ID" = n."SeriesID"
-     WHERE rag."EntityID" = '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid
-       AND rag."SourceEntityID" = 'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid
-       AND rag."SourceRecordKey" = lower(n."ID"::text)
-       AND ms."Visibility" = 'Private'
-       AND (rag."InheritUpHierarchy" IS DISTINCT FROM FALSE OR rag."MaxVisibilityTier" IS DISTINCT FROM 0::smallint);
-    RETURN NULL;
-END;
-$fn$;
+-- Harden SECURITY DEFINER trigger functions: REVOKE FROM PUBLIC and set owner to mj_rls_bypass
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_ins_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_upd_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_del_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgTask_SyncProjectorAssigneeGrants_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectCustomGrants_ins_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectCustomGrants_upd_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectCustomGrants_del_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgMeeting_SyncProjectorAttendeeGrants_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectCustomGrants_ins_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectCustomGrants_upd_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectCustomGrants_del_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgMeetingSeries_SyncProjectorAttendeeGrants_func"() FROM PUBLIC;
 
-DROP TRIGGER IF EXISTS "trgMeetingSeriesAttendee_SyncPrivateVisibility_ins" ON __mj_BizAppsTasks."MeetingSeriesAttendee";
-DROP TRIGGER IF EXISTS "trgMeetingSeriesAttendee_SyncPrivateVisibility_upd" ON __mj_BizAppsTasks."MeetingSeriesAttendee";
-CREATE TRIGGER "trgMeetingSeriesAttendee_SyncPrivateVisibility_ins"
-AFTER INSERT ON __mj_BizAppsTasks."MeetingSeriesAttendee"
-REFERENCING NEW TABLE AS new_tbl
-FOR EACH STATEMENT
-EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_SyncPrivateVisibility_func"();
-CREATE TRIGGER "trgMeetingSeriesAttendee_SyncPrivateVisibility_upd"
-AFTER UPDATE ON __mj_BizAppsTasks."MeetingSeriesAttendee"
-REFERENCING NEW TABLE AS new_tbl
-FOR EACH STATEMENT
-EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_SyncPrivateVisibility_func"();
-
-DO $mj_priv_cascade$
+DO $mj_custom_proj_owner$
 BEGIN
     IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'mj_rls_bypass') THEN
         IF pg_has_role(current_user, 'mj_rls_bypass', 'MEMBER') THEN
-            ALTER FUNCTION __mj_BizAppsTasks."trgTask_SyncPrivateAssignmentGrants_func"() OWNER TO mj_rls_bypass;
-            ALTER FUNCTION __mj_BizAppsTasks."trgTaskAssignment_SyncPrivateVisibility_func"() OWNER TO mj_rls_bypass;
-            ALTER FUNCTION __mj_BizAppsTasks."trgMeeting_SyncPrivateAttendeeGrants_func"() OWNER TO mj_rls_bypass;
-            ALTER FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_SyncPrivateVisibility_func"() OWNER TO mj_rls_bypass;
-            ALTER FUNCTION __mj_BizAppsTasks."trgMeetingSeries_SyncPrivateAttendeeGrants_func"() OWNER TO mj_rls_bypass;
-            ALTER FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_SyncPrivateVisibility_func"() OWNER TO mj_rls_bypass;
+            ALTER FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_ins_func"() OWNER TO mj_rls_bypass;
+            ALTER FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_upd_func"() OWNER TO mj_rls_bypass;
+            ALTER FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_del_func"() OWNER TO mj_rls_bypass;
+            ALTER FUNCTION __mj_BizAppsTasks."trgTask_SyncProjectorAssigneeGrants_func"() OWNER TO mj_rls_bypass;
+            ALTER FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectCustomGrants_ins_func"() OWNER TO mj_rls_bypass;
+            ALTER FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectCustomGrants_upd_func"() OWNER TO mj_rls_bypass;
+            ALTER FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectCustomGrants_del_func"() OWNER TO mj_rls_bypass;
+            ALTER FUNCTION __mj_BizAppsTasks."trgMeeting_SyncProjectorAttendeeGrants_func"() OWNER TO mj_rls_bypass;
+            ALTER FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectCustomGrants_ins_func"() OWNER TO mj_rls_bypass;
+            ALTER FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectCustomGrants_upd_func"() OWNER TO mj_rls_bypass;
+            ALTER FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectCustomGrants_del_func"() OWNER TO mj_rls_bypass;
+            ALTER FUNCTION __mj_BizAppsTasks."trgMeetingSeries_SyncProjectorAttendeeGrants_func"() OWNER TO mj_rls_bypass;
         END IF;
     END IF;
-END $mj_priv_cascade$;
+END $mj_custom_proj_owner$;
 
 -- -----------------------------------------------------------------------------
 -- 4. Atomic Backfill-Before-Flip (Single Transaction Block)
@@ -1901,6 +1909,7 @@ BEGIN
         u."SourceRecordKey",
         NULL::timestamptz
     FROM (
+        -- Task: Creator (Owner)
         SELECT
             'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid AS "EntityID",
             t."ID" AS "RecordUUID",
@@ -1922,6 +1931,7 @@ BEGIN
 
         UNION ALL
 
+        -- Task: Organization Scope (Organization)
         SELECT
             'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid,
             t."ID",
@@ -1944,33 +1954,54 @@ BEGIN
 
         UNION ALL
 
+        -- TaskAssignment: People / Users (CustomProjector -> SourceKind='Projector')
         SELECT
             'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid,
             ta."TaskID",
             lower(ta."TaskID"::text)::varchar(350),
-            CASE
-                WHEN ta."AssigneeEntityID" = '7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F'::uuid THEN 'Person'
-                WHEN ta."AssigneeEntityID" = 'E1238F34-2837-EF11-86D4-6045BDEE16E6'::uuid THEN 'User'
-                ELSE 'Role'
-            END::varchar(50),
-            (CASE WHEN btrim(ta."AssigneeRecordID") ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN btrim(ta."AssigneeRecordID")::uuid ELSE NULL END),
+            CASE WHEN ta."AssigneeEntityID" = '7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F'::uuid THEN 'Person' ELSE 'User' END::varchar(50),
+            btrim(ta."AssigneeRecordID")::uuid,
             TRUE,
             TRUE,
             FALSE,
             FALSE,
             CASE WHEN t."Visibility" = 'Private' THEN 0::smallint ELSE 1::smallint END,
-            CASE WHEN t."Visibility" = 'Private' OR ta."AssigneeEntityID" = 'DA238F34-2837-EF11-86D4-6045BDEE16E6'::uuid THEN FALSE ELSE TRUE END,
+            CASE WHEN t."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+            TRUE,
+            'Projector'::varchar(30),
+            'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid,
+            lower(ta."ID"::text)::varchar(250)
+        FROM __mj_BizAppsTasks."TaskAssignment" AS ta
+        INNER JOIN __mj_BizAppsTasks."Task" AS t ON t."ID" = ta."TaskID"
+        WHERE ta."AssigneeEntityID" IN ('7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F'::uuid, 'E1238F34-2837-EF11-86D4-6045BDEE16E6'::uuid)
+          AND btrim(ta."AssigneeRecordID") ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+
+        UNION ALL
+
+        -- TaskAssignment: Roles (Declarative TeamJoin -> SourceKind='Team', InheritUpHierarchy=FALSE)
+        SELECT
+            'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid,
+            ta."TaskID",
+            lower(ta."TaskID"::text)::varchar(350),
+            'Role'::varchar(50),
+            btrim(ta."AssigneeRecordID")::uuid,
+            TRUE,
+            TRUE,
+            FALSE,
+            FALSE,
+            1::smallint,
+            FALSE,
             TRUE,
             'Team'::varchar(30),
             'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid,
             lower(ta."ID"::text)::varchar(250)
         FROM __mj_BizAppsTasks."TaskAssignment" AS ta
-        INNER JOIN __mj_BizAppsTasks."Task" AS t ON t."ID" = ta."TaskID"
-        WHERE ta."AssigneeEntityID" IN ('7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F'::uuid, 'E1238F34-2837-EF11-86D4-6045BDEE16E6'::uuid, 'DA238F34-2837-EF11-86D4-6045BDEE16E6'::uuid)
+        WHERE ta."AssigneeEntityID" = 'DA238F34-2837-EF11-86D4-6045BDEE16E6'::uuid
           AND btrim(ta."AssigneeRecordID") ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
 
         UNION ALL
 
+        -- Meeting: Organizer (Owner)
         SELECT
             'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid,
             m."ID",
@@ -1992,6 +2023,7 @@ BEGIN
 
         UNION ALL
 
+        -- Meeting: Creator (Owner)
         SELECT
             'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid,
             m."ID",
@@ -2013,6 +2045,7 @@ BEGIN
 
         UNION ALL
 
+        -- MeetingAttendee: Person (CustomProjector -> SourceKind='Projector')
         SELECT
             'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid,
             ma."MeetingID",
@@ -2026,7 +2059,7 @@ BEGIN
             CASE WHEN m."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
             CASE WHEN m."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
             TRUE,
-            'Team'::varchar(30),
+            'Projector'::varchar(30),
             '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid,
             lower(ma."ID"::text)::varchar(250)
         FROM __mj_BizAppsTasks."MeetingAttendee" AS ma
@@ -2035,6 +2068,7 @@ BEGIN
 
         UNION ALL
 
+        -- MeetingAttendee: User (CustomProjector -> SourceKind='Projector')
         SELECT
             'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid,
             ma."MeetingID",
@@ -2048,7 +2082,7 @@ BEGIN
             CASE WHEN m."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
             CASE WHEN m."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
             TRUE,
-            'Team'::varchar(30),
+            'Projector'::varchar(30),
             '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid,
             lower(ma."ID"::text)::varchar(250)
         FROM __mj_BizAppsTasks."MeetingAttendee" AS ma
@@ -2057,6 +2091,7 @@ BEGIN
 
         UNION ALL
 
+        -- MeetingSeries: Organizer (Owner)
         SELECT
             '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid,
             ms."ID",
@@ -2078,6 +2113,7 @@ BEGIN
 
         UNION ALL
 
+        -- MeetingSeries: Creator (Owner)
         SELECT
             '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid,
             ms."ID",
@@ -2099,6 +2135,7 @@ BEGIN
 
         UNION ALL
 
+        -- MeetingSeriesAttendee: Person (CustomProjector -> SourceKind='Projector')
         SELECT
             '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid,
             msa."SeriesID",
@@ -2112,7 +2149,7 @@ BEGIN
             CASE WHEN ms."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
             CASE WHEN ms."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
             TRUE,
-            'Team'::varchar(30),
+            'Projector'::varchar(30),
             'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid,
             lower(msa."ID"::text)::varchar(250)
         FROM __mj_BizAppsTasks."MeetingSeriesAttendee" AS msa
@@ -2121,6 +2158,7 @@ BEGIN
 
         UNION ALL
 
+        -- MeetingSeriesAttendee: User (CustomProjector -> SourceKind='Projector')
         SELECT
             '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid,
             msa."SeriesID",
@@ -2134,7 +2172,7 @@ BEGIN
             CASE WHEN ms."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
             CASE WHEN ms."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
             TRUE,
-            'Team'::varchar(30),
+            'Projector'::varchar(30),
             'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid,
             lower(msa."ID"::text)::varchar(250)
         FROM __mj_BizAppsTasks."MeetingSeriesAttendee" AS msa
@@ -2143,6 +2181,7 @@ BEGIN
 
         UNION ALL
 
+        -- WorkReport: Author (Owner)
         SELECT
             'A9038030-2DBD-48E1-9075-03ED5373B85A'::uuid,
             wr."ID",

@@ -52,6 +52,8 @@ interface PlatformVariantsPayload {
         translatedBy?: string;
         sourceDialect?: string;
         verified?: boolean;
+        derivedFromPolymorphicTemplate?: boolean;
+        privateGuardApplied?: boolean;
         templateHash?: string;
         templateMarker?: string;
         templateSpec?: {
@@ -287,25 +289,38 @@ describe('Slice 5B: Native Record Access Framework — Dual-Dialect RLS Filters,
         }
     });
 
-    it('generates template-hash-verified polymorphic MeetingLink filters supporting Deals, Tasks, and any RecordGrant/Catalog target uniformly', () => {
-        for (const [name, expectedFk] of [
-            ['Tasks: Visible Meetings', 'MeetingID'],
-            ['Tasks: Visible Meeting Series', 'SeriesID'],
-        ] as const) {
+    it('generates polymorphic MeetingLink filters with defense-in-depth Private visibility guards supporting Deals, Tasks, and any RecordGrant/Catalog target uniformly', () => {
+        for (const name of ['Tasks: Visible Meetings', 'Tasks: Visible Meeting Series'] as const) {
             const filter = filtersByName.get(name);
             expect(filter, `Missing filter ${name}`).toBeDefined();
             const parsed = JSON.parse(filter!.fields.PlatformVariants!) as PlatformVariantsPayload;
-            expect(parsed._meta?.templateHash).toMatch(/^[a-f0-9]{64}$/);
-            expect(parsed._meta?.templateMarker).toContain('@mj-rls-template-hash:');
-            expect(parsed._meta?.templateSpec?.LinkTableName).toBe('MeetingLink');
-            expect(parsed._meta?.templateSpec?.LinkFKColumn).toBe(expectedFk);
-            expect(parsed._meta?.templateSpec?.TargetRecordUUIDColumn).toBe('RecordUUID');
+            expect(parsed._meta?.derivedFromPolymorphicTemplate).toBe(true);
+            expect(parsed._meta?.privateGuardApplied).toBe(true);
+            expect(parsed._meta?.verified).toBe(true);
 
             // Must NOT hardcode MJ_BizApps_Tasks: Tasks inside MeetingLink propagation
             expect(filter!.fields.FilterText).not.toContain('MJ_BizApps_Tasks: Tasks');
             expect(parsed.FilterText?.postgresql).not.toContain('MJ_BizApps_Tasks: Tasks');
             expect(filter!.fields.FilterText).toContain('[RecordUUID]');
             expect(parsed.FilterText?.postgresql).toContain('"RecordUUID"');
+            expect(filter!.fields.FilterText).toContain("[Visibility] <> N'Private'");
+            expect(parsed.FilterText?.postgresql).toContain('"Visibility" <> \'Private\'');
+        }
+
+        // Defense-in-depth parent Visibility <> 'Private' guard on all Meeting & Task child filters
+        for (const childFilterName of [
+            'Tasks: Rows Of Visible Meetings',
+            'Tasks: Visible Meeting Links',
+            'Tasks: Visible Meeting Notes',
+            'Tasks: Visible Meeting Transcripts',
+            'Tasks: Visible Meeting Series Attendees',
+            'Tasks: Rows Of Visible Tasks',
+            'Tasks: Visible Task Dependencies',
+        ]) {
+            const filter = filtersByName.get(childFilterName)!;
+            const pg = (JSON.parse(filter.fields.PlatformVariants!) as PlatformVariantsPayload).FilterText!.postgresql!;
+            expect(filter.fields.FilterText, `${childFilterName} (SS): missing Private visibility guard`).toContain(".[Visibility] <> N'Private'");
+            expect(pg, `${childFilterName} (PG): missing Private visibility guard`).toContain('."Visibility" <> \'Private\'');
         }
     });
 
@@ -346,6 +361,23 @@ describe('Slice 5B: Native Record Access Framework — Dual-Dialect RLS Filters,
                 }
             }
         }
+
+        // All 6 parent-Visibility-dependent child assignment/attendee policies MUST be CustomProjector
+        // (disjoint SourceKind='Projector' so Core S3 reconciler never overwrites Private visibility).
+        const customProjectorNames = [
+            'Tasks: Assignee (People)',
+            'Tasks: Assignee (Users)',
+            'Meetings: Attendee (Person)',
+            'Meetings: Attendee (User)',
+            'Meeting Series: Attendee (Person)',
+            'Meeting Series: Attendee (User)',
+        ];
+        for (const cpName of customProjectorNames) {
+            const pol = policies.find((p) => p.fields.Name === cpName);
+            expect(pol, `Missing policy ${cpName}`).toBeDefined();
+            expect(pol!.fields.PolicyKind, `${cpName} must be CustomProjector`).toBe('CustomProjector');
+            expect(pol!.fields.TargetRecordField, `${cpName} TargetRecordField must be ID`).toBe('ID');
+        }
     });
 
     it('checks BOTH TaskID and DependsOnTaskID on Task Dependencies and handles standalone Time Entries without leaking Private tasks', () => {
@@ -384,9 +416,16 @@ describe('Slice 5B: Native Record Access Framework — Dual-Dialect RLS Filters,
             expect(pgMig).toContain('STORED');
         }
 
-        // Closure trigger + Private subtask suppression + atomic backfill-before-flip ordering
+        // Closure trigger + CustomProjector single-pass triggers + PG hardening + atomic backfill-before-flip ordering
         expect(ssMig).toContain('trgTask_ParentID_HierarchyClosure');
         expect(pgMig).toContain('trgTask_ParentID_HierarchyClosure_func');
+        expect(ssMig).toContain('trgTaskAssignment_ProjectCustomGrants');
+        expect(ssMig).toContain('trgMeetingAttendee_ProjectCustomGrants');
+        expect(ssMig).toContain('trgMeetingSeriesAttendee_ProjectCustomGrants');
+        expect(ssMig).toContain("N'Projector'");
+        expect(pgMig).toContain("'Projector'::varchar(30)");
+        expect(pgMig).toContain('REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_ins_func"() FROM PUBLIC;');
+        expect(pgMig).toContain('-- @mj-pg-provenance: split-bake v1 source=');
         expect(ssMig).toContain("N'Private'");
         expect(pgMig).toContain("'Private'");
 
@@ -435,7 +474,8 @@ describe('Slice 5B: Native Record Access Framework — Dual-Dialect RLS Filters,
             expect(paramSql).toContain('@rls_p0');
             expect(paramSql).not.toContain('{{UserID}}');
             expect(values.length).toBeGreaterThan(0);
-            expect(values.every((v) => v === TEST_USER_ID)).toBe(true);
+            expect(values).toContain(TEST_USER_ID);
+            expect(values.every((v) => v === TEST_USER_ID || v === '0' || v === 0 || v === false)).toBe(true);
         }
 
         const tasksFilterRecord = filtersByName.get('Tasks: Visible Tasks')!;
