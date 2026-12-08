@@ -4,7 +4,7 @@
 
 - **Packages**:
   - [`@mj-biz-apps/tasks-entities`](../packages/Entities/package.json) — Generated entity classes for `MJ_BizApps_Tasks: Meetings`, `Meeting Series`, `Meeting Types`, `Meeting Attendees`, `Meeting Agenda Items`, `Meeting Notes`, `Meeting Decisions`, `Meeting Links`, and `Meeting Transcripts`
-  - [`@mj-biz-apps/tasks-entities-server`](../packages/EntitiesServer/package.json) — Server entity subclasses (`MeetingEntityServer`, `MeetingNoteEntityServer`, `MeetingDecisionEntityServer`, `MeetingTranscriptEntityServer`, `MeetingAttendeeEntityServer`, `MeetingSeriesEntityServer`, `MeetingAgendaItemEntityServer`, `MeetingLinkEntityServer`, `MeetingArtifactPermissionDelegate`)
+  - [`@mj-biz-apps/tasks-entities-server`](../packages/EntitiesServer/package.json) — Server entity subclasses (`MeetingEntityServer`, `MeetingNoteEntityServer`, `MeetingDecisionEntityServer`, `MeetingTranscriptEntityServer`, `MeetingAttendeeEntityServer`, `MeetingSeriesEntityServer`, `MeetingAgendaItemEntityServer`, `MeetingLinkEntityServer`)
   - [`@mj-biz-apps/tasks-actions`](../packages/Actions/package.json) — Meeting transcript processing, task suggestions, notetaker plugin, and publishing actions (`MeetingTranscriptService`, `MeetingTaskSuggestionService`, `TaskMeetingNotetaker`, `MJNotetakerTranscriptSource`, `PublishMeetingNoteAsMJDocAction`, `PublishMeetingNoteToSharedAction`, `GetMyUpcomingMeetingsAction`)
   - [`@mj-biz-apps/tasks-server`](../packages/Server/package.json) — Scheduled background transcript polling (`MeetingEndedTranscriptPollJob`, `@RegisterClass(BaseScheduledJob, 'ScheduledJobMeetingEndedTranscriptPoll')`)
   - [`@mj-biz-apps/tasks-core`](../packages/Core/package.json) — Transcript PII redaction helpers (`transcript-redaction.ts`) and commitment similarity utilities
@@ -48,7 +48,7 @@ flowchart TB
 1. **Private default for 1:1 meetings:** `MeetingEntityServer` enforces `Visibility = 'Private'` on 1:1 meeting types across every write entry point (UI, GraphQL, actions, and imports), not just service helpers.
 2. **Attendee-scoped RLS (`Tasks: Visible Meetings`, `Tasks: Rows Of Visible Meetings`):** Private meetings and their child rows (`MeetingAttendee`, `MeetingAgendaItem`, `MeetingNote`, `MeetingDecision`, `MeetingLink`, `MeetingTranscript`) are readable only by their attendees and organizer — with zero unfiltered `Developer` or `Integration` role grants bypassing meeting RLS.
 3. **Private-by-default notes & decisions (`Scope`):** Both `MJ_BizApps_Tasks: Meeting Notes` and `MJ_BizApps_Tasks: Meeting Decisions` carry `Scope` (`'Private'` default vs. `'Shared'`) and `OwnerUserID`. Any attendee may generate private notes from a transcript they can read; promoting a private note to `'Shared'` is an explicit action (`PublishMeetingNoteToSharedAction`).
-4. **Published MJ Doc delegation (`MeetingArtifactPermissionDelegate`):** `PublishMeetingNoteAsMJDocAction` binds the created `MJ: Artifacts` document to the meeting via `DelegateEntityID` + `DelegateRecordID` so artifact visibility always tracks the meeting's live audience.
+4. **Published MJ Doc delegation (`__mj.RecordAccessGrant` Native RLS):** `PublishMeetingNoteAsMJDocAction` binds the created `MJ: Artifacts` document to the meeting via `DelegateEntityID` + `DelegateRecordID` so MJ Core's native `RecordAccessGrant` RLS enforces the meeting's live audience without a JS permission delegate.
 
 ---
 

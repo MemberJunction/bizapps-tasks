@@ -10,6 +10,7 @@ vi.mock('@memberjunction/global', async (importOriginal) => {
             Instance: {
                 ClassFactory: {
                     GetAllRegistrations: () => [],
+                    CreateInstance: () => null,
                 },
             },
         },
@@ -56,6 +57,7 @@ vi.mock('@memberjunction/core-actions', () => ({
 }));
 vi.mock('@mj-biz-apps/tasks-entities', () => ({
     TaskEntity: class {},
+    TaskDependencyEntity: class {},
     TASK_RISK_ASSESSMENT_ENTITY: 'MJ_BizApps_Tasks: Task Risk Assessments',
     TaskRiskAssessmentEntity: class {},
     mjBizAppsTasksTaskActivityEntity: class {},
@@ -67,7 +69,9 @@ vi.mock('@mj-biz-apps/tasks-entities', () => ({
     mjBizAppsTasksTaskEntity: class {},
     mjBizAppsTasksTaskLinkEntity: class {},
     mjBizAppsTasksTaskNotificationConfigEntity: class {},
+    mjBizAppsTasksTaskNotificationLogEntity: class {},
     mjBizAppsTasksTaskRiskAssessmentEntity: class {},
+    mjBizAppsTasksTaskTagLinkEntity: class {},
     mjBizAppsTasksTaskTimeEntryEntity: class {},
     mjBizAppsTasksTaskTimeEntryLinkEntity: class {},
     mjBizAppsTasksTaskTimerEntity: class {},
@@ -141,7 +145,12 @@ describe('@mj-biz-apps/tasks-entities-server', () => {
         const mod = await import('../index.js');
         expect(mod.LoadBizAppsTasksEntitiesServer).toBeTypeOf('function');
         expect(mod.TaskEntityServer).toBeDefined();
+        expect(mod.TaskActivityEntityServer).toBeDefined();
         expect(mod.TaskCheckInEntityServer).toBeDefined();
+        expect(mod.TaskCommentEntityServer).toBeDefined();
+        expect(mod.TaskDependencyEntityServer).toBeDefined();
+        expect(mod.TaskNotificationLogEntityServer).toBeDefined();
+        expect(mod.TaskTagLinkEntityServer).toBeDefined();
         expect(mod.TaskDecisionEntityServer).toBeDefined();
         expect(mod.TaskAssignmentEntityServer).toBeDefined();
         expect(mod.TaskTypeEntityServer).toBeDefined();
@@ -162,7 +171,7 @@ describe('@mj-biz-apps/tasks-entities-server', () => {
         expect(mod.MeetingEntityServer).toBeDefined();
         expect(mod.MeetingSeriesEntityServer).toBeDefined();
         expect(mod.MeetingDecisionEntityServer).toBeDefined();
-        expect(mod.MeetingArtifactPermissionDelegate).toBeDefined();
+        expect('MeetingArtifactPermissionDelegate' in mod).toBe(false);
         expect(mod.TasksGetMyDayServerOperation).toBeDefined();
     }, 15_000);
 

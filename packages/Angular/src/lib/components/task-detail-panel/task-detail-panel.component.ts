@@ -302,6 +302,44 @@ export interface TaskDetailTopExtensionContext {
                         }
                     </div>
 
+                    <!-- Assigned To (promoted alongside Status / Priority / Due Date at top of primary details) -->
+                    <div class="mjt-block" data-section="assigned-to">
+                        <span class="mjt-block-label">Assigned To</span>
+                        @if (assignees.length === 0) {
+                            <span class="mjt-muted">Unassigned</span>
+                        } @else {
+                            <div class="mjt-assignee-list">
+                                @for (a of assignees; track a.AssignmentID) {
+                                    <div class="mjt-assignee-row">
+                                        <span
+                                            class="mjt-assignee-name"
+                                            mjRecordLink
+                                            [EntityName]="a.AssigneeEntityName"
+                                            [RecordID]="a.AssigneeRecordID"
+                                            [DisplayName]="a.DisplayName"
+                                            [Provider]="ProviderToUse">
+                                            {{ a.DisplayName }}
+                                        </span>
+                                        @if (a.RoleName) {
+                                            <span class="mjt-role-tag">{{ a.RoleName }}</span>
+                                        }
+                                        <button
+                                            type="button"
+                                            class="mjt-assignee-status-pill"
+                                            [class]="'mjt-status-pill--' + a.Status.toLowerCase()"
+                                            [disabled]="ReadOnly || busy"
+                                            [title]="'Assignee status: ' + formatStatus(a.Status) + ' — click to cycle'"
+                                            (click)="cycleAssigneeStatus(a)">
+                                            <span class="mjt-status-dot" aria-hidden="true"></span>
+                                            <span>{{ formatStatus(a.Status) }}</span>
+                                            <i class="fa-solid fa-caret-down mjt-status-caret" aria-hidden="true"></i>
+                                        </button>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+
                     <!-- Adaptive Spotlight (0px on simple General tasks!) -->
                     <mjt-adaptive-spotlight
                         [Data]="spotlightData"
@@ -376,43 +414,6 @@ export interface TaskDetailTopExtensionContext {
                                         <i [class]="rec.IconClass || 'fa-solid fa-arrow-up-right-from-square'" aria-hidden="true"></i>
                                         <span>{{ rec.DisplayName }}</span>
                                     </button>
-                                }
-                            </div>
-                        }
-                    </div>
-
-                    <!-- Assignees with Tappable Status Pill (32px desktop / 34px mobile) -->
-                    <div class="mjt-block">
-                        <span class="mjt-block-label">Assignees</span>
-                        @if (assignees.length === 0) {
-                            <span class="mjt-muted">Unassigned</span>
-                        } @else {
-                            <div class="mjt-assignee-list">
-                                @for (a of assignees; track a.AssignmentID) {
-                                    <div class="mjt-assignee-row">
-                                        <span
-                                            class="mjt-assignee-name"
-                                            mjRecordLink
-                                            [EntityName]="a.AssigneeEntityName"
-                                            [RecordID]="a.AssigneeRecordID"
-                                            [DisplayName]="a.DisplayName">
-                                            {{ a.DisplayName }}
-                                        </span>
-                                        @if (a.RoleName) {
-                                            <span class="mjt-role-tag">{{ a.RoleName }}</span>
-                                        }
-                                        <button
-                                            type="button"
-                                            class="mjt-assignee-status-pill"
-                                            [class]="'mjt-status-pill--' + a.Status.toLowerCase()"
-                                            [disabled]="ReadOnly || busy"
-                                            [title]="'Assignee status: ' + formatStatus(a.Status) + ' — click to cycle'"
-                                            (click)="cycleAssigneeStatus(a)">
-                                            <span class="mjt-status-dot" aria-hidden="true"></span>
-                                            <span>{{ formatStatus(a.Status) }}</span>
-                                            <i class="fa-solid fa-caret-down mjt-status-caret" aria-hidden="true"></i>
-                                        </button>
-                                    </div>
                                 }
                             </div>
                         }
@@ -1186,7 +1187,7 @@ export class TaskDetailPanelComponent implements OnChanges {
                     AssigneeRecordID: a.AssigneeRecordID,
                     DisplayName:
                         personMap.get(a.AssigneeRecordID.toLowerCase()) ??
-                        RoleAssigneeName(a.AssigneeEntityID, a.AssigneeRecordID) ??
+                        RoleAssigneeName(a.AssigneeEntityID, a.AssigneeRecordID, p) ??
                         a.AssigneeRecordID,
                     RoleName: a.RoleID ? (engine.TaskRoleById(a.RoleID)?.Name ?? '') : '',
                     Status: a.Status ?? 'Pending',

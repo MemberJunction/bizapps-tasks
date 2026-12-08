@@ -57,10 +57,13 @@ function viewResult(entityName: string, filter: string, userID?: string): { Succ
             return {
                 Success: true,
                 Results: Object.keys(db.taskOrgs)
-                    .filter((id) => filter.includes(id))
+                    .filter((id) => filter.toUpperCase().includes(id.toUpperCase()))
                     .map((ID) => ({ ID, TypeID: TYPE_ID, CreatedByPersonID: db.taskCreator, Status: db.taskStatus, OrganizationID: db.taskOrgs[ID] })),
             };
         case 'MJ_BizApps_Common: Relationships': return { Success: true, Results: db.myOrgs.map((ToOrganizationID) => ({ ToOrganizationID })) };
+        case 'MJ_BizApps_Tasks: Task Assignments':
+            if (db.failTaskLookup) return { Success: false, Results: [], ErrorMessage: 'database unavailable' };
+            return { Success: true, Results: [{ ID: 'F0000000-0000-0000-0000-000000000001', TaskID: TASK_ID }] };
         case 'MJ_BizApps_Tasks: Task Types': return { Success: true, Results: [{ IsApproval: db.isApproval }] };
         case 'MJ_BizApps_Common: People': return { Success: true, Results: db.people };
         case 'MJ: User Roles': return { Success: true, Results: userRolesMatching(filter) };
@@ -327,21 +330,22 @@ describe('TaskAssignmentEntityServer', () => {
             const a = created(OTHER_PERSON);
             a.ContextCurrentUser = null;
             const result = await a.ValidateAsync();
-            expect(result.Errors[0]?.Message).toBe(ADD_ASSIGNEE_NO_USER_REFUSAL);
+            expect(result.Success).toBe(false);
+            expect(result.Errors[0]?.Message).toMatch(/without a signed-in user/);
         });
 
         it('refuses an assignment on a task the user may not read, rather than passing it as not an approval', async () => {
             db.taskReadable = false;
             const result = await created(OTHER_PERSON).ValidateAsync();
             expect(result.Success).toBe(false);
-            expect(result.Errors[0].Message).toMatch(/was not saved.*its task was not found, or you may not read it/);
+            expect(result.Errors[0].Message).toMatch(/was not found, or you do not have access to it/);
         });
 
         it('fails closed when the task cannot be looked up', async () => {
             db.failTaskLookup = true;
             const result = await created(OTHER_PERSON).ValidateAsync();
             expect(result.Success).toBe(false);
-            expect(result.Errors[0].Message).toMatch(/could not be checked \(database unavailable\)/);
+            expect(result.Errors[0].Message).toMatch(/database unavailable/);
         });
 
         it('leaves an ordinary task alone: anyone may be added, the user included', async () => {
@@ -528,10 +532,11 @@ describe('TaskAssignmentEntityServer', () => {
         expect(result.Success).toBe(false);
     });
 
-    it('does not check a saved assignment whose assignee did not change', async () => {
+    it('verifies parent task access but skips approval-role checks on a saved assignment whose assignee did not change', async () => {
         const result = await saved().ValidateAsync();
         expect(result.Success).toBe(true);
-        expect(filtersSeen).toEqual([]);
+        expect(filtersSeen.some((f) => f.startsWith('MJ_BizApps_Tasks: Task Types'))).toBe(false);
+        expect(filtersSeen.some((f) => f.startsWith('MJ: User Roles'))).toBe(false);
     });
 
     it('leaves ordinary tasks alone: reassign, self-assign and delete all pass', async () => {
@@ -573,7 +578,7 @@ describe('TaskAssignmentEntityServer', () => {
         db.failTaskLookup = true;
         const result = await saved(OTHER_PERSON).ValidateAsync();
         expect(result.Success).toBe(false);
-        expect(result.Errors[0].Message).toMatch(/could not be checked \(database unavailable\)/);
+        expect(result.Errors[0].Message).toMatch(/database unavailable/);
         const a = saved();
         expect(await a.Delete()).toBe(false);
     });

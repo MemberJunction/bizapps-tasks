@@ -25,11 +25,9 @@
             "CanCreate": 1,
             "CanUpdate": 1,
             "CanDelete": 0,
-            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Visible Tasks"
-          },
-          "sync": {
-            "lastModified": "2026-12-07T21:41:53.568Z",
-            "checksum": "a2824e9df896d266246de59942d895efa08c1a162237d069d27530ecaf53e984"
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Visible Tasks",
+            "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Writable Tasks",
+            "DeleteRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Writable Tasks"
           }
         }
       ]
@@ -53,11 +51,10 @@
             "CanCreate": 1,
             "CanUpdate": 1,
             "CanDelete": 0,
-            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks"
-          },
-          "sync": {
-            "lastModified": "2026-12-07T21:41:53.575Z",
-            "checksum": "069f3c38b5e042ca3a35cf738f921a92cd825d54afb528b4d7d2b690f9f23ac7"
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "CreateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "DeleteRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks"
           }
         }
       ]
@@ -81,11 +78,10 @@
             "CanCreate": 1,
             "CanUpdate": 1,
             "CanDelete": 1,
-            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks"
-          },
-          "sync": {
-            "lastModified": "2026-12-07T21:41:53.576Z",
-            "checksum": "27128d17c74de2a076c7c45d49481f776bec2a67c5d1c508cf31b7c979c6edea"
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "CreateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "DeleteRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks"
           }
         }
       ]
@@ -108,11 +104,11 @@
             "CanRead": 1,
             "CanCreate": 1,
             "CanUpdate": 0,
-            "CanDelete": 1
-          },
-          "sync": {
-            "lastModified": "2026-10-14T17:06:52.635Z",
-            "checksum": "9cc3bf9d2e04bee2ef41bd1c61df56f4fdc422292b94e1d8dd2b616a73720e28"
+            "CanDelete": 1,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "CreateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "DeleteRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks"
           }
         }
       ]
@@ -189,11 +185,11 @@
             "CanRead": 1,
             "CanCreate": 1,
             "CanUpdate": 0,
-            "CanDelete": 0
-          },
-          "sync": {
-            "lastModified": "2026-10-14T17:06:52.675Z",
-            "checksum": "b62087216dc2b85dc93faba270ca8a54e98c793a7d0d942662dfe300c17f4884"
+            "CanDelete": 0,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "CreateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "DeleteRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks"
           }
         }
       ]
@@ -217,11 +213,9 @@
             "CanCreate": 1,
             "CanUpdate": 0,
             "CanDelete": 0,
-            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks"
-          },
-          "sync": {
-            "lastModified": "2026-12-07T21:41:53.581Z",
-            "checksum": "b59877e398d710ee1db043d94d20c48a946a8fa278007e55d0a4648795536a22"
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "DeleteRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks"
           }
         }
       ]
@@ -280,17 +274,12 @@
             "CanCreate": 1,
             "CanUpdate": 1,
             "CanDelete": 1
-          },
-          "sync": {
-            "lastModified": "2026-12-07T21:41:58.235Z",
-            "checksum": "8e72c33f78189f0f52f9fdcbcfb777dce6b76856e528c7895a477b72ba5b6865"
           }
         }
       ]
     },
     "_comments": [
-      "The meetings entities (the meetings plan, § 4 and § 10). The UI role reads Standard meetings and the Private ones it attends, through the first row-level security filters this app ships; it writes meetings, series, attendees, agenda items, notes and links, and cancels rather than deletes a meeting or a series. Types and providers are read-only to it. Developer and Integration hold no grant.",
-      "The meetings entities grant MJ's System role (held only by the system user) full, unfiltered access, as MJ core does for its own row-filtered entities, so server routines that act as the system user (after-commit provisioning, calendar sync, apps scheduling a meeting on a person's behalf) read and write Private meetings they do not attend."
+      "The meetings entities (the meetings plan, § 4 and § 10). The UI role reads Standard meetings and the Private ones it attends, through the first row-level security filters this app ships; it writes meetings, series, attendees, agenda items, notes and links, and cancels rather than deletes a meeting or a series. Types and providers are read-only to it; Developer and Integration keep their full grants."
     ]
   },
   {
@@ -346,10 +335,6 @@
             "CanCreate": 1,
             "CanUpdate": 1,
             "CanDelete": 1
-          },
-          "sync": {
-            "lastModified": "2026-12-07T21:41:58.278Z",
-            "checksum": "8e72c33f78189f0f52f9fdcbcfb777dce6b76856e528c7895a477b72ba5b6865"
           }
         }
       ]
@@ -408,10 +393,6 @@
             "CanCreate": 1,
             "CanUpdate": 1,
             "CanDelete": 1
-          },
-          "sync": {
-            "lastModified": "2026-12-07T21:41:58.324Z",
-            "checksum": "8e72c33f78189f0f52f9fdcbcfb777dce6b76856e528c7895a477b72ba5b6865"
           }
         }
       ]
@@ -470,10 +451,6 @@
             "CanCreate": 1,
             "CanUpdate": 1,
             "CanDelete": 1
-          },
-          "sync": {
-            "lastModified": "2026-12-07T21:41:58.364Z",
-            "checksum": "8e72c33f78189f0f52f9fdcbcfb777dce6b76856e528c7895a477b72ba5b6865"
           }
         }
       ]
@@ -532,10 +509,6 @@
             "CanCreate": 1,
             "CanUpdate": 1,
             "CanDelete": 1
-          },
-          "sync": {
-            "lastModified": "2026-12-07T21:41:58.399Z",
-            "checksum": "8e72c33f78189f0f52f9fdcbcfb777dce6b76856e528c7895a477b72ba5b6865"
           }
         }
       ]
@@ -594,10 +567,6 @@
             "CanCreate": 1,
             "CanUpdate": 1,
             "CanDelete": 1
-          },
-          "sync": {
-            "lastModified": "2026-12-07T21:41:58.438Z",
-            "checksum": "8e72c33f78189f0f52f9fdcbcfb777dce6b76856e528c7895a477b72ba5b6865"
           }
         }
       ]
@@ -656,10 +625,6 @@
             "CanCreate": 1,
             "CanUpdate": 1,
             "CanDelete": 1
-          },
-          "sync": {
-            "lastModified": "2026-12-07T21:41:58.478Z",
-            "checksum": "8e72c33f78189f0f52f9fdcbcfb777dce6b76856e528c7895a477b72ba5b6865"
           }
         }
       ]
@@ -834,7 +799,10 @@
             "CanCreate": 1,
             "CanUpdate": 1,
             "CanDelete": 1,
-            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Visible Task Time Entries"
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Visible Task Time Entries",
+            "CreateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Visible Task Time Entries",
+            "DeleteRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Visible Task Time Entries"
           }
         }
       ]
@@ -857,7 +825,11 @@
             "CanRead": 1,
             "CanCreate": 1,
             "CanUpdate": 1,
-            "CanDelete": 1
+            "CanDelete": 1,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Visible Task Time Entries",
+            "CreateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Visible Task Time Entries",
+            "DeleteRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Visible Task Time Entries"
           }
         }
       ]
@@ -880,7 +852,11 @@
             "CanRead": 1,
             "CanCreate": 1,
             "CanUpdate": 1,
-            "CanDelete": 1
+            "CanDelete": 1,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "CreateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "DeleteRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks"
           }
         }
       ]
@@ -1042,7 +1018,10 @@
             "CanCreate": 1,
             "CanUpdate": 1,
             "CanDelete": 0,
-            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks"
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "CreateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "DeleteRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks"
           }
         }
       ]
@@ -1066,7 +1045,10 @@
             "CanCreate": 0,
             "CanUpdate": 0,
             "CanDelete": 0,
-            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Visible Task Dependencies"
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Visible Task Dependencies",
+            "CreateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Visible Task Dependencies",
+            "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Visible Task Dependencies",
+            "DeleteRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Visible Task Dependencies"
           }
         }
       ]
@@ -1090,7 +1072,10 @@
             "CanCreate": 1,
             "CanUpdate": 1,
             "CanDelete": 1,
-            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks"
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "CreateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "DeleteRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks"
           }
         }
       ]
@@ -1114,7 +1099,10 @@
             "CanCreate": 1,
             "CanUpdate": 1,
             "CanDelete": 0,
-            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks"
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "CreateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "DeleteRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks"
           }
         }
       ]
@@ -1173,10 +1161,6 @@
             "CanCreate": 1,
             "CanUpdate": 1,
             "CanDelete": 1
-          },
-          "sync": {
-            "lastModified": "2026-12-07T21:41:58.558Z",
-            "checksum": "8e72c33f78189f0f52f9fdcbcfb777dce6b76856e528c7895a477b72ba5b6865"
           }
         }
       ]
@@ -1235,10 +1219,32 @@
             "CanCreate": 1,
             "CanUpdate": 1,
             "CanDelete": 1
+          }
+        }
+      ]
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Notification Logs"
+    },
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Task Notification Logs"
+    },
+    "relatedEntities": {
+      "MJ: Entity Permissions": [
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Notification Logs&RoleID=@lookup:MJ: Roles.Name=UI"
           },
-          "sync": {
-            "lastModified": "2026-12-07T21:41:58.593Z",
-            "checksum": "8e72c33f78189f0f52f9fdcbcfb777dce6b76856e528c7895a477b72ba5b6865"
+          "fields": {
+            "CanRead": 1,
+            "CanCreate": 0,
+            "CanUpdate": 0,
+            "CanDelete": 0,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks",
+            "DeleteRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Visible Tasks"
           }
         }
       ]

@@ -34,6 +34,7 @@ import {
     type WorkReportStatus,
 } from './WorkReportAuthority.js';
 import { FindInFlightParentWorkReportForItem } from './composite-graph-scope.js';
+import { VerifyTasksReadable } from './TaskAccessGuard.js';
 
 export const WORK_REPORT_ITEM_ENTITY = 'MJ_BizApps_Tasks: Work Report Items';
 const VALIDATE_SOURCE = 'WorkReportItemEntityServer.ValidateAsync';
@@ -169,7 +170,7 @@ export class WorkReportItemEntityServer extends mjBizAppsTasksWorkReportItemEnti
             }
         }
 
-        return WorkReportItemRefusal({
+        const itemRefusal = WorkReportItemRefusal({
             Operation: operation,
             CallerUserID: user.ID,
             CallerPersonIDs: callerPersonIDs,
@@ -180,6 +181,30 @@ export class WorkReportItemEntityServer extends mjBizAppsTasksWorkReportItemEnti
             ParentReportPersonID: parentReport?.PersonID ?? null,
             ParentReportStatus: parentReport?.Status ?? null,
         });
+        if (itemRefusal) {
+            return itemRefusal;
+        }
+
+        // If the item references an optional TaskID on create or TaskID change, ensure non-privileged
+        // callers can actually read that Task under Tasks RLS (prevents referencing invisible Private tasks).
+        const taskField =
+            this.GetFieldByName?.('TaskID') ??
+            this.Fields?.find((f) => f.CodeName === 'TaskID' || f.Name === 'TaskID');
+        const taskId = this.TaskID?.trim() ?? null;
+        if (
+            operation !== 'delete' &&
+            !callerIsPrivileged &&
+            taskId &&
+            (operation === 'create' || taskField?.Dirty)
+        ) {
+            return VerifyTasksReadable({
+                TaskIDs: [taskId],
+                User: user,
+                RunViewProvider: provider,
+                OperationLabel: operation,
+            });
+        }
+        return null;
     }
 
     private recordFailureResult(

@@ -294,8 +294,8 @@ export async function PublishMeetingNoteAsMJDoc(
     artifact.UserID = contextUser.ID;
     artifact.Visibility = 'Always';
     artifact.Comments = resolvedComments ?? `Published from meeting note ${note.ID}`;
-    // Phase T1: Shared meeting notes delegate MJ Doc permissions directly to the Meeting via
-    // MeetingArtifactPermissionDelegate so the doc tracks Private/Standard meeting audience.
+    // Shared meeting notes bind the published MJ Doc to the Meeting via DelegateEntityID +
+    // DelegateRecordID so MJ Core Native RLS (__mj.RecordAccessGrant) tracks Private/Standard meeting audience.
     if (note.Scope !== 'Private' && IsValidUUID(note.MeetingID)) {
         const mdForLookup = provider ?? Metadata.Provider;
         const meetingEntity = mdForLookup?.Entities?.find(

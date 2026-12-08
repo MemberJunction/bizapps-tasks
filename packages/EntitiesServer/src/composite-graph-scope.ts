@@ -1,6 +1,7 @@
 import { NormalizeUUID } from '@memberjunction/global';
 import type {
     mjBizAppsTasksTaskCheckInEntity,
+    mjBizAppsTasksTaskEntity,
     mjBizAppsTasksWorkReportEntity,
     mjBizAppsTasksWorkReportItemEntity,
 } from '@mj-biz-apps/tasks-entities';
@@ -16,6 +17,8 @@ import type {
  * it impossible for an unrelated standalone child save to observe or spoof an in-flight parent.
  */
 const activeTaskGraphSaves = new Map<string, Map<mjBizAppsTasksTaskCheckInEntity, number>>();
+const activeTaskGraphs = new Map<string, Map<mjBizAppsTasksTaskEntity, number>>();
+const activeTaskGraphChildren = new Map<string, Map<object, number>>();
 const activeWorkReportGraphs = new Map<string, Map<mjBizAppsTasksWorkReportEntity, number>>();
 
 /**
@@ -69,6 +72,127 @@ export function IsCheckInInParentTaskGraph(
     if (!taskID) return false;
     const counts = activeTaskGraphSaves.get(NormalizeUUID(taskID));
     return counts ? (counts.get(checkIn) ?? 0) > 0 : false;
+}
+
+/**
+ * Registers a brand-new (unsaved) Task currently executing ValidateAsync() or Save() so child
+ * entities directly attached to its RelatedRecordCollections (`Assignments`, `Comments`, `CheckIns`,
+ * `Links`, `TagLinks`, `Dependencies`, `Decisions`, `Activities`, `NotificationLogs`, `SubTasks`)
+ * can validate against the unsaved in-flight parent Task without failing a DB read check.
+ *
+ * Saved tasks (`task.IsSaved === true`) are NEVER registered: their rows already exist in the
+ * database, so every child attached to a saved task must pass normal DB task-readability checks
+ * (preventing a clean saved Task from skipping `VerifyTasksReadable` for companion children).
+ * Returns a cleanup callback that MUST be invoked in a `finally` block.
+ */
+export function EnterTaskGraphScope(
+    task: mjBizAppsTasksTaskEntity,
+): () => void {
+    const id = task.ID;
+    if (!id || task.IsSaved) {
+        return () => {};
+    }
+    const key = NormalizeUUID(id);
+    let counts = activeTaskGraphs.get(key);
+    if (!counts) {
+        counts = new Map();
+        activeTaskGraphs.set(key, counts);
+    }
+    counts.set(task, (counts.get(task) ?? 0) + 1);
+    let released = false;
+    return () => {
+        if (released) return;
+        released = true;
+        const current = activeTaskGraphs.get(key);
+        if (!current) return;
+        const next = (current.get(task) ?? 0) - 1;
+        if (next <= 0) {
+            current.delete(task);
+        } else {
+            current.set(task, next);
+        }
+        if (current.size === 0) {
+            activeTaskGraphs.delete(key);
+        }
+    };
+}
+
+/**
+ * Registers a single server-created child entity (such as an audit `TaskActivity` written by
+ * `TaskEntityServer.logActivity()` right after saving a `Task` inside a `TransactionGroup`)
+ * by exact object identity so its save validates cleanly without weakening external callers.
+ */
+export function EnterTaskGraphChildScope(
+    taskID: string | null | undefined,
+    child: object,
+): () => void {
+    if (!taskID) {
+        return () => {};
+    }
+    const key = NormalizeUUID(taskID);
+    let counts = activeTaskGraphChildren.get(key);
+    if (!counts) {
+        counts = new Map();
+        activeTaskGraphChildren.set(key, counts);
+    }
+    counts.set(child, (counts.get(child) ?? 0) + 1);
+    let released = false;
+    return () => {
+        if (released) return;
+        released = true;
+        const current = activeTaskGraphChildren.get(key);
+        if (!current) return;
+        const next = (current.get(child) ?? 0) - 1;
+        if (next <= 0) {
+            current.delete(child);
+        } else {
+            current.set(child, next);
+        }
+        if (current.size === 0) {
+            activeTaskGraphChildren.delete(key);
+        }
+    };
+}
+
+/**
+ * Returns true ONLY when `child` is either explicitly registered for `taskID` via
+ * {@link EnterTaskGraphChildScope} OR is a direct member of one of an in-flight parent Task's
+ * RelatedRecordCollections during the parent's composite ValidateAsync/Save.
+ * Standalone saves of unrelated child records always receive `false`.
+ */
+export function IsChildInInFlightParentTaskGraph(
+    taskID: string | null | undefined,
+    child: object,
+): boolean {
+    if (!taskID) return false;
+    const key = NormalizeUUID(taskID);
+    const direct = activeTaskGraphChildren.get(key);
+    if (direct && (direct.get(child) ?? 0) > 0) {
+        return true;
+    }
+    const parents = activeTaskGraphs.get(key);
+    if (!parents) return false;
+    for (const [task, depth] of parents.entries()) {
+        if (depth <= 0 || task.IsSaved) continue;
+        const collections: ReadonlyArray<{ Items?: ReadonlyArray<unknown> } | undefined> = [
+            task.Assignments,
+            task.TagLinks,
+            task.Links,
+            task.Dependencies,
+            task.Decisions,
+            task.Comments,
+            task.CheckIns,
+            task.Activities,
+            task.NotificationLogs,
+            task.SubTasks,
+        ];
+        for (const col of collections) {
+            if (Array.isArray(col?.Items) && col.Items.includes(child)) {
+                return true;
+            }
+        }
+    }
+    return false;
 }
 
 /**
