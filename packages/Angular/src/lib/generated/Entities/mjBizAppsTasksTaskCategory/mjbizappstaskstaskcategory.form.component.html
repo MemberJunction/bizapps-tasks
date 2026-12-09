@@ -10,11 +10,11 @@
     <!-- ========================================
          FIELD PANELS
          ======================================== -->
-    <!-- Category Details Section -->
+    <!-- Details Section -->
     <mj-collapsible-panel
-        SectionKey="categoryDetails"
-        SectionName="Category Details"
-        Icon="fa fa-info-circle"
+        SectionKey="details"
+        SectionName="Details"
+        Icon="fa-solid fa-align-left"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -32,6 +32,15 @@
             Type="textarea"
             [EditMode]="EditMode"
             [FormContext]="formContext"
+        ></mj-form-field>
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
+            FieldName="ParentID"
+            Type="textbox"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+            LinkType="Record"
         ></mj-form-field>
         <mj-form-field 
             [Record]="record"
@@ -57,33 +66,21 @@
             [EditMode]="EditMode"
             [FormContext]="formContext"
         ></mj-form-field>
-
-    </mj-collapsible-panel>
-
-    <!-- Hierarchy and Scope Section -->
-    <mj-collapsible-panel
-        SectionKey="hierarchyAndScope"
-        SectionName="Hierarchy and Scope"
-        Icon="fa fa-sitemap"
-        [Form]="this"
-        [FormContext]="formContext">
         <mj-form-field 
             [Record]="record"
             [ShowLabel]="true"
-            FieldName="ParentID"
+            FieldName="__mj_CreatedAt"
             Type="textbox"
             [EditMode]="EditMode"
             [FormContext]="formContext"
-            LinkType="Record"
         ></mj-form-field>
         <mj-form-field 
             [Record]="record"
             [ShowLabel]="true"
-            FieldName="OrganizationID"
+            FieldName="__mj_UpdatedAt"
             Type="textbox"
             [EditMode]="EditMode"
             [FormContext]="formContext"
-            LinkType="Record"
         ></mj-form-field>
         <mj-form-field 
             [Record]="record"
@@ -128,28 +125,21 @@
 
     </mj-collapsible-panel>
 
-    <!-- System Metadata Section -->
+    <!-- Hierarchy and Scope Section -->
     <mj-collapsible-panel
-        SectionKey="systemMetadata"
-        SectionName="System Metadata"
-        Icon="fa fa-cog"
+        SectionKey="hierarchyAndScope"
+        SectionName="Hierarchy and Scope"
+        Icon="fa-solid fa-circle-info"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
             [Record]="record"
-            [ShowLabel]="true"
-            FieldName="__mj_CreatedAt"
+            [ShowLabel]="false"
+            FieldName="OrganizationID"
             Type="textbox"
             [EditMode]="EditMode"
             [FormContext]="formContext"
-        ></mj-form-field>
-        <mj-form-field 
-            [Record]="record"
-            [ShowLabel]="true"
-            FieldName="__mj_UpdatedAt"
-            Type="textbox"
-            [EditMode]="EditMode"
-            [FormContext]="formContext"
+            LinkType="Record"
         ></mj-form-field>
 
     </mj-collapsible-panel>
@@ -164,7 +154,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksTaskTemplates"
         SectionName="Task Templates"
-        Icon="fa fa-tasks"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -189,7 +179,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksTaskCategories"
         SectionName="Task Categories"
-        Icon="fa fa-tags"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -214,7 +204,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksTasks"
         SectionName="Tasks"
-        Icon="fa fa-tasks"
+        Icon="fa-solid fa-tasks"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"

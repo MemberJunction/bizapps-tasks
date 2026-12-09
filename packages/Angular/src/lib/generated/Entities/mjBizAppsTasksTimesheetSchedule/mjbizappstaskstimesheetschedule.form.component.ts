@@ -15,7 +15,10 @@ export class mjBizAppsTasksTimesheetScheduleFormComponent extends BaseFormCompon
     override async ngOnInit() {
         await super.ngOnInit();
         this.initSections([
-            { sectionKey: 'details', sectionName: 'Details', isExpanded: true }
+            { sectionKey: 'scheduleScope', sectionName: 'Schedule Scope', isExpanded: true },
+            { sectionKey: 'cadenceRules', sectionName: 'Cadence Rules', isExpanded: true },
+            { sectionKey: 'effectivePeriod', sectionName: 'Effective Period', isExpanded: true },
+            { sectionKey: 'systemMetadata', sectionName: 'System Metadata', isExpanded: false }
         ]);
     }
 }

@@ -16,11 +16,8 @@ export class mjBizAppsTasksTaskAssignmentFormComponent extends BaseFormComponent
     override async ngOnInit() {
         await super.ngOnInit();
         this.initSections([
-            { sectionKey: 'taskAssignment', sectionName: 'Task Assignment', isExpanded: true },
-            { sectionKey: 'assigneeDetails', sectionName: 'Assignee Details', isExpanded: true },
-            { sectionKey: 'roleAndStatus', sectionName: 'Role and Status', isExpanded: true },
-            { sectionKey: 'assignmentTracking', sectionName: 'Assignment Tracking', isExpanded: true },
-            { sectionKey: 'assigneeDisplaySettings', sectionName: 'Assignee Display Settings', isExpanded: true },
+            { sectionKey: 'assignmentDetails', sectionName: 'Assignment Details', isExpanded: true },
+            { sectionKey: 'timelineAndAssignment', sectionName: 'Timeline and Assignment', isExpanded: true },
             { sectionKey: 'systemMetadata', sectionName: 'System Metadata', isExpanded: false },
             { sectionKey: 'mJBizAppsTasksTaskDecisions', sectionName: 'Task Decisions', isExpanded: false }
         ]);

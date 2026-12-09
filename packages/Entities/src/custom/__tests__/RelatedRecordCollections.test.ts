@@ -84,17 +84,19 @@ describe('RelatedRecordCollection metadata and generated entity declarations', (
     const task = new mjBizAppsTasksTaskEntity() as unknown as {
       declaredCollections: Array<{ Name: string; RelatedEntity: string; RelatedEntityJoinField: string; OnRemove: string }>;
     };
-    expect(task.declaredCollections.map(c => c.Name)).toEqual([
-      'Assignments',
-      'TagLinks',
-      'Links',
-      'Dependencies',
-      'Decisions',
-      'Comments',
-      'CheckIns',
+    // CodeGen emits collections in EntityRelationship load order, which is not stable across
+    // installs, so the set is compared and the order is not.
+    expect(task.declaredCollections.map(c => c.Name).sort()).toEqual([
       'Activities',
+      'Assignments',
+      'CheckIns',
+      'Comments',
+      'Decisions',
+      'Dependencies',
+      'Links',
       'NotificationLogs',
       'SubTasks',
+      'TagLinks',
     ]);
     expect(task.declaredCollections.find(c => c.Name === 'Decisions')?.OnRemove).toBe('refuse');
     expect(task.declaredCollections.find(c => c.Name === 'SubTasks')?.OnRemove).toBe('orphan');
@@ -115,7 +117,7 @@ describe('RelatedRecordCollection metadata and generated entity declarations', (
     const templateItem = new mjBizAppsTasksTaskTemplateItemEntity() as unknown as {
       declaredCollections: Array<{ Name: string }>;
     };
-    expect(templateItem.declaredCollections.map(c => c.Name)).toEqual(['Roles', 'Dependencies']);
+    expect(templateItem.declaredCollections.map(c => c.Name).sort()).toEqual(['Dependencies', 'Roles']);
 
     const workReport = new mjBizAppsTasksWorkReportEntity() as unknown as {
       declaredCollections: Array<{ Name: string; Sequence?: { Field: string; From: number } }>;

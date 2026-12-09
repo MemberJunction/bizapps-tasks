@@ -13,6 +13,8 @@ const MY_PERSON = 'C0000000-0000-0000-0000-000000000001';
 const CEO_PERSON = 'C0000000-0000-0000-0000-000000000002';
 const OTHER_PERSON = 'C0000000-0000-0000-0000-000000000003';
 const SYSTEM_USER_ID = 'B0000000-0000-0000-0000-0000000000FF';
+/** TaskAccessGuard's refusal for a task the caller cannot read. */
+const TASK_NOT_READABLE = 'The referenced task was not found, or you do not have access to it.';
 const MANAGER_ROLE_ID = '90000000-0000-0000-0000-000000000001';
 const MY_ORG = '0A000000-0000-0000-0000-000000000001';
 const OTHER_ORG = '0A000000-0000-0000-0000-000000000002';
@@ -412,21 +414,26 @@ describe('TaskAssignmentEntityServer', () => {
         expect(filtersSeen.some((f) => f.includes(TASK_ID) && f.includes(OTHER_TASK_ID))).toBe(true);
     });
 
-    it('reads the tasks it checks as the system user, so row-level security cannot hide one and skip the rule', async () => {
+    it('reads the task as the caller for access, and as the system user for the approval rule', async () => {
         db.settings.set('ApprovalReassignRoles', 'Finance Admin');
         await saved(OTHER_PERSON).ValidateAsync();
+        // The access guard reads the task once as the caller: a task they cannot see is refused there.
+        expect(readsAs.filter((r) => r === `MJ_BizApps_Tasks: Tasks: ${USER_ID}`)).toHaveLength(1);
+        // The approval rule reads as the system user, so row-level security cannot hide a task and skip it.
         expect(readsAs).toContain(`MJ_BizApps_Tasks: Tasks: ${SYSTEM_USER_ID}`);
         expect(readsAs).toContain(`MJ_BizApps_Tasks: Task Types: ${SYSTEM_USER_ID}`);
-        expect(readsAs.filter((r) => r.startsWith('MJ_BizApps_Tasks: Tasks')).every((r) => r.endsWith(SYSTEM_USER_ID))).toBe(true);
     });
 
-    it('applies the approval rules to a reassignment or delete on a task row-level security hides from the caller', async () => {
+    it('refuses a reassignment or delete on a task row-level security hides from the caller, without saying it exists', async () => {
         db.settings.set('ApprovalReassignRoles', 'Finance Admin');
         db.taskReadable = false;
-        expect((await saved(OTHER_PERSON).ValidateAsync()).Errors[0]?.Message).toBe(REASSIGN_REFUSAL);
+        const result = await saved(OTHER_PERSON).ValidateAsync();
+        expect(result.Success).toBe(false);
+        expect(result.Errors[0]?.Message).toBe(TASK_NOT_READABLE);
         const a = saved();
         expect(await a.Delete()).toBe(false);
-        expect(a.history[0].Message).toBe(REMOVE_REFUSAL);
+        expect(a.history[0].Message).toBe(TASK_NOT_READABLE);
+        expect(a.deleted).toBe(false);
     });
 
     describe('moving an assignment onto another task', () => {

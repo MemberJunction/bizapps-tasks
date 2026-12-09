@@ -1093,6 +1093,10 @@ export class mjBizAppsTasksMeetingLink_ {
     @Field() 
     _mj__UpdatedAt: Date;
         
+    @Field({nullable: true, description: "Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins."}) 
+    @MaxLength(36)
+    RecordUUID?: string;
+        
     @Field({nullable: true}) 
     @MaxLength(255)
     Meeting?: string;
@@ -1406,7 +1410,7 @@ export class CreatemjBizAppsTasksMeetingNoteInput {
     ProposedTasks: string | null;
 
     @Field({ nullable: true })
-    ArtifactID?: string | null;
+    ArtifactID: string | null;
 
     @Field({ nullable: true })
     Scope?: string;
@@ -4553,6 +4557,10 @@ export class mjBizAppsTasksTaskDecision_ {
     @MaxLength(250)
     DecidedByPerson?: string;
         
+    @Field({nullable: true}) 
+    @MaxLength(100)
+    TaskAssignment?: string;
+        
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
         
@@ -4910,6 +4918,10 @@ export class mjBizAppsTasksTaskLink_ {
         
     @Field() 
     _mj__UpdatedAt: Date;
+        
+    @Field({nullable: true, description: "Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins."}) 
+    @MaxLength(36)
+    RecordUUID?: string;
         
     @Field({nullable: true}) 
     @MaxLength(255)
@@ -7220,6 +7232,10 @@ export class mjBizAppsTasksTaskTimeEntryLink_ {
     @Field() 
     _mj__UpdatedAt: Date;
         
+    @Field({nullable: true, description: "Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins."}) 
+    @MaxLength(36)
+    RecordUUID?: string;
+        
     @Field({nullable: true}) 
     @MaxLength(255)
     Entity?: string;
@@ -8341,6 +8357,18 @@ export class mjBizAppsTasksTask_ {
     @MaxLength(36)
     RootParentID?: string;
         
+    @Field(() => Int, {nullable: true}) 
+    ParentIDDepth?: number;
+        
+    @Field({nullable: true}) 
+    ParentIDPath?: string;
+        
+    @Field(() => Boolean, {nullable: true}) 
+    ParentIDIsLeaf?: boolean;
+        
+    @Field(() => Int, {nullable: true}) 
+    ParentIDChildCount?: number;
+        
     @Field({nullable: true}) 
     @MaxLength(8)
     IsSLABreached?: string;
@@ -8768,6 +8796,10 @@ export class mjBizAppsTasksTimeApprover_ {
         
     @Field() 
     _mj__UpdatedAt: Date;
+        
+    @Field({nullable: true, description: "Persisted canonical UUID parsed from ScopeRecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins."}) 
+    @MaxLength(36)
+    ScopeRecordUUID?: string;
         
     @Field({nullable: true}) 
     @MaxLength(250)
@@ -9255,6 +9287,10 @@ export class mjBizAppsTasksTimesheetLink_ {
     @Field() 
     _mj__UpdatedAt: Date;
         
+    @Field({nullable: true, description: "Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins."}) 
+    @MaxLength(36)
+    RecordUUID?: string;
+        
     @Field({nullable: true}) 
     @MaxLength(255)
     Entity?: string;
@@ -9448,6 +9484,10 @@ export class mjBizAppsTasksTimesheetSchedule_ {
         
     @Field() 
     _mj__UpdatedAt: Date;
+        
+    @Field({nullable: true, description: "Persisted canonical UUID parsed from ScopeRecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins."}) 
+    @MaxLength(36)
+    ScopeRecordUUID?: string;
         
     @Field({nullable: true}) 
     @MaxLength(250)
@@ -10049,7 +10089,7 @@ export class mjBizAppsTasksWorkReportItemResolver extends ResolverBase {
 //****************************************************************************
 // ENTITY CLASS for MJ_BizApps_Tasks: Work Reports
 //****************************************************************************
-@ObjectType({ description: "Daily or periodic weekly check-in work reports summarizing what got done, what is next, blockers, and at-risk objectives for a person, drafted by their Chief of Staff and reviewed with supervisor feedback." })
+@ObjectType({ description: "Daily or periodic 15Five work reports summarizing what got done, what is next, blockers, and at-risk objectives for a person, drafted by their Chief of Staff and reviewed with supervisor feedback." })
 export class mjBizAppsTasksWorkReport_ {
     @Field() 
     @MaxLength(36)
@@ -10065,7 +10105,7 @@ export class mjBizAppsTasksWorkReport_ {
     @Field({nullable: true, description: "Inclusive end date of the reporting window."}) 
     PeriodEnd?: Date;
         
-    @Field({nullable: true, description: "Optional concise headline for the report (e.g., Daily weekly check-in — 2026-11-09)."}) 
+    @Field({nullable: true, description: "Optional concise headline for the report (e.g., Daily 15Five — 2026-11-09)."}) 
     @MaxLength(255)
     Title?: string;
         
@@ -10160,7 +10200,7 @@ export class CreatemjBizAppsTasksWorkReportInput {
     ReviewedAt: Date | null;
 
     @Field({ nullable: true })
-    ArtifactID?: string | null;
+    ArtifactID: string | null;
 
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;

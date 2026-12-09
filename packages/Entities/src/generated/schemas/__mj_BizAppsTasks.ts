@@ -501,6 +501,11 @@ export const mjBizAppsTasksMeetingLinkSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
+    RecordUUID: z.string().nullable().describe(`
+        * * Field Name: RecordUUID
+        * * Display Name: Record UUID
+        * * SQL Data Type: uniqueidentifier
+        * * Description: Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.`),
     Meeting: z.string().nullable().describe(`
         * * Field Name: Meeting
         * * Display Name: Meeting
@@ -1927,6 +1932,10 @@ export const mjBizAppsTasksTaskDecisionSchema = z.object({
         * * Field Name: DecidedByPerson
         * * Display Name: Decided By Person
         * * SQL Data Type: nvarchar(250)`),
+    TaskAssignment: z.string().nullable().describe(`
+        * * Field Name: TaskAssignment
+        * * Display Name: Task Assignment
+        * * SQL Data Type: nvarchar(100)`),
 });
 
 export type mjBizAppsTasksTaskDecisionEntityType = z.infer<typeof mjBizAppsTasksTaskDecisionSchema>;
@@ -2020,6 +2029,11 @@ export const mjBizAppsTasksTaskLinkSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
+    RecordUUID: z.string().nullable().describe(`
+        * * Field Name: RecordUUID
+        * * Display Name: Record UUID
+        * * SQL Data Type: uniqueidentifier
+        * * Description: Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.`),
     Task: z.string().nullable().describe(`
         * * Field Name: Task
         * * Display Name: Task
@@ -2757,6 +2771,11 @@ export const mjBizAppsTasksTaskTimeEntryLinkSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
+    RecordUUID: z.string().nullable().describe(`
+        * * Field Name: RecordUUID
+        * * Display Name: Record UUID
+        * * SQL Data Type: uniqueidentifier
+        * * Description: Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.`),
     Entity: z.string().nullable().describe(`
         * * Field Name: Entity
         * * Display Name: Entity
@@ -3371,6 +3390,22 @@ export const mjBizAppsTasksTaskSchema = z.object({
         * * Field Name: RootParentID
         * * Display Name: Root Parent ID
         * * SQL Data Type: uniqueidentifier`),
+    ParentIDDepth: z.number().nullable().describe(`
+        * * Field Name: ParentIDDepth
+        * * Display Name: Parent ID Depth
+        * * SQL Data Type: int`),
+    ParentIDPath: z.string().nullable().describe(`
+        * * Field Name: ParentIDPath
+        * * Display Name: Parent ID Path
+        * * SQL Data Type: nvarchar(MAX)`),
+    ParentIDIsLeaf: z.boolean().nullable().describe(`
+        * * Field Name: ParentIDIsLeaf
+        * * Display Name: Parent ID Is Leaf
+        * * SQL Data Type: bit`),
+    ParentIDChildCount: z.number().nullable().describe(`
+        * * Field Name: ParentIDChildCount
+        * * Display Name: Parent ID Child Count
+        * * SQL Data Type: int`),
     IsSLABreached: z.string().nullable().describe(`
         * * Field Name: IsSLABreached
         * * Display Name: Is SLA Breached
@@ -3483,6 +3518,11 @@ export const mjBizAppsTasksTimeApproverSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
+    ScopeRecordUUID: z.string().nullable().describe(`
+        * * Field Name: ScopeRecordUUID
+        * * Display Name: Scope Record UUID
+        * * SQL Data Type: uniqueidentifier
+        * * Description: Persisted canonical UUID parsed from ScopeRecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.`),
     ApproverPerson: z.string().nullable().describe(`
         * * Field Name: ApproverPerson
         * * Display Name: Approver Person
@@ -3663,6 +3703,11 @@ export const mjBizAppsTasksTimesheetLinkSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
+    RecordUUID: z.string().nullable().describe(`
+        * * Field Name: RecordUUID
+        * * Display Name: Record UUID
+        * * SQL Data Type: uniqueidentifier
+        * * Description: Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.`),
     Entity: z.string().nullable().describe(`
         * * Field Name: Entity
         * * Display Name: Entity
@@ -3751,6 +3796,11 @@ export const mjBizAppsTasksTimesheetScheduleSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
+    ScopeRecordUUID: z.string().nullable().describe(`
+        * * Field Name: ScopeRecordUUID
+        * * Display Name: Scope Record UUID
+        * * SQL Data Type: uniqueidentifier
+        * * Description: Persisted canonical UUID parsed from ScopeRecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.`),
     Person: z.string().nullable().describe(`
         * * Field Name: Person
         * * Display Name: Person
@@ -3947,7 +3997,7 @@ export const mjBizAppsTasksWorkReportSchema = z.object({
         * * Field Name: Title
         * * Display Name: Title
         * * SQL Data Type: nvarchar(255)
-        * * Description: Optional concise headline for the report (e.g., Daily weekly check-in — 2026-11-09).`),
+        * * Description: Optional concise headline for the report (e.g., Daily 15Five — 2026-11-09).`),
     Body: z.string().describe(`
         * * Field Name: Body
         * * Display Name: Body

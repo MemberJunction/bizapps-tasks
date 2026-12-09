@@ -16,13 +16,10 @@ export class mjBizAppsTasksMeetingAgendaItemFormComponent extends BaseFormCompon
     override async ngOnInit() {
         await super.ngOnInit();
         this.initSections([
-            { sectionKey: 'agendaItemDetails', sectionName: 'Agenda Item Details', isExpanded: true },
-            { sectionKey: 'planningAndTiming', sectionName: 'Planning and Timing', isExpanded: true },
-            { sectionKey: 'executionTracking', sectionName: 'Execution Tracking', isExpanded: true },
-            { sectionKey: 'hierarchyDetails', sectionName: 'Hierarchy Details', isExpanded: true },
-            { sectionKey: 'systemMetadata', sectionName: 'System Metadata', isExpanded: false },
+            { sectionKey: 'details', sectionName: 'Details', isExpanded: true },
             { sectionKey: 'mJBizAppsTasksMeetingAgendaItems', sectionName: 'Meeting Agenda Items', isExpanded: false },
-            { sectionKey: 'mJBizAppsTasksMeetingNotes', sectionName: 'Meeting Notes', isExpanded: false }
+            { sectionKey: 'mJBizAppsTasksMeetingNotes', sectionName: 'Meeting Notes', isExpanded: false },
+            { sectionKey: 'mJBizAppsTasksMeetingDecisions', sectionName: 'Meeting Decisions', isExpanded: false }
         ]);
     }
 }

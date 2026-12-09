@@ -127,7 +127,8 @@ describe('Slice 1: WorkReport & MeetingNote nullable ArtifactID schema, PG parit
         );
         expect(gqlSource).toContain('export class mjBizAppsTasksMeetingNote_');
         expect(gqlSource).toContain('export class mjBizAppsTasksWorkReport_');
-        const gqlMatches = gqlSource.match(/\bArtifactID\?:/g) ?? [];
+        // CodeGen emits the field as `ArtifactID?:` or `ArtifactID:` depending on the declaration.
+        const gqlMatches = gqlSource.match(/\bArtifactID\??:/g) ?? [];
         expect(gqlMatches.length).toBeGreaterThanOrEqual(6);
     });
 

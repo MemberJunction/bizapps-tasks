@@ -16,10 +16,10 @@ export class mjBizAppsTasksTaskTemplateFormComponent extends BaseFormComponent {
     override async ngOnInit() {
         await super.ngOnInit();
         this.initSections([
-            { sectionKey: 'templateDetails', sectionName: 'Template Details', isExpanded: true },
+            { sectionKey: 'details', sectionName: 'Details', isExpanded: true },
             { sectionKey: 'organizationContext', sectionName: 'Organization Context', isExpanded: true },
-            { sectionKey: 'systemMetadata', sectionName: 'System Metadata', isExpanded: false },
-            { sectionKey: 'mJBizAppsTasksTaskTemplateItems', sectionName: 'Task Template Items', isExpanded: false }
+            { sectionKey: 'mJBizAppsTasksTaskTemplateItems', sectionName: 'Task Template Items', isExpanded: false },
+            { sectionKey: 'mJBizAppsTasksTasks', sectionName: 'Tasks', isExpanded: false }
         ]);
     }
 }

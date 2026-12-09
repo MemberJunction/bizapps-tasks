@@ -79,6 +79,38 @@ export class mjBizAppsTasksMeetingAgendaItemTypeEntity extends BaseEntity<mjBizA
     }
 
     /**
+    * Validate() method override for MJ_BizApps_Tasks: Meeting Agenda Item Types entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
+    * * DefaultDurationMinutes: Default duration in minutes must be greater than zero when provided
+    * @public
+    * @method
+    * @override
+    */
+    public override Validate(): ValidationResult {
+        const result = super.Validate();
+        this.ValidateDefaultDurationMinutesGreaterThanZero(result);
+        result.Success = result.Success && (result.Errors.length === 0);
+
+        return result;
+    }
+
+    /**
+    * Default duration in minutes must be greater than zero when provided
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateDefaultDurationMinutesGreaterThanZero(result: ValidationResult) {
+    	if (this.DefaultDurationMinutes != null && this.DefaultDurationMinutes <= 0) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"DefaultDurationMinutes",
+    			"Default duration in minutes must be greater than zero.",
+    			this.DefaultDurationMinutes,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
     * * Field Name: ID
     * * Display Name: ID
     * * SQL Data Type: uniqueidentifier
@@ -235,6 +267,38 @@ export class mjBizAppsTasksMeetingAgendaItemEntity extends BaseEntity<mjBizAppsT
         const compositeKey: CompositeKey = new CompositeKey();
         compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
         return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+
+    /**
+    * Validate() method override for MJ_BizApps_Tasks: Meeting Agenda Items entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
+    * * DurationMinutes: Duration in minutes must be zero or greater when specified.
+    * @public
+    * @method
+    * @override
+    */
+    public override Validate(): ValidationResult {
+        const result = super.Validate();
+        this.ValidateDurationMinutesNonNegative(result);
+        result.Success = result.Success && (result.Errors.length === 0);
+
+        return result;
+    }
+
+    /**
+    * Duration in minutes must be zero or greater when specified.
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateDurationMinutesNonNegative(result: ValidationResult) {
+    	if (this.DurationMinutes != null && this.DurationMinutes < 0) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"DurationMinutes",
+    			"Duration in minutes must be 0 or greater.",
+    			this.DurationMinutes,
+    			ValidationErrorType.Failure
+    		));
+    	}
     }
 
     /**
@@ -574,6 +638,38 @@ export class mjBizAppsTasksMeetingAttendeeEntity extends BaseEntity<mjBizAppsTas
         const compositeKey: CompositeKey = new CompositeKey();
         compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
         return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+
+    /**
+    * Validate() method override for MJ_BizApps_Tasks: Meeting Attendees entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
+    * * Table-Level: Each record must have either a Person ID or an Email address specified so the participant can be identified
+    * @public
+    * @method
+    * @override
+    */
+    public override Validate(): ValidationResult {
+        const result = super.Validate();
+        this.ValidatePersonIDOrEmailRequired(result);
+        result.Success = result.Success && (result.Errors.length === 0);
+
+        return result;
+    }
+
+    /**
+    * Each record must have either a Person ID or an Email address specified so the participant can be identified
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidatePersonIDOrEmailRequired(result: ValidationResult) {
+    	if (this.PersonID == null && this.Email == null) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"PersonID",
+    			"Either Person ID or Email must be provided.",
+    			this.PersonID,
+    			ValidationErrorType.Failure
+    		));
+    	}
     }
 
     /**
@@ -1149,6 +1245,40 @@ export class mjBizAppsTasksMeetingLinkEntity extends BaseEntity<mjBizAppsTasksMe
     }
 
     /**
+    * Validate() method override for MJ_BizApps_Tasks: Meeting Links entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
+    * * Table-Level: Each record must be associated with either a meeting or a series, but not both and not neither.
+    * @public
+    * @method
+    * @override
+    */
+    public override Validate(): ValidationResult {
+        const result = super.Validate();
+        this.ValidateMeetingIDOrSeriesID(result);
+        result.Success = result.Success && (result.Errors.length === 0);
+
+        return result;
+    }
+
+    /**
+    * Each record must be associated with either a meeting or a series, but not both and not neither.
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateMeetingIDOrSeriesID(result: ValidationResult) {
+    	const hasMeeting = this.MeetingID != null;
+    	const hasSeries = this.SeriesID != null;
+    	if (hasMeeting === hasSeries) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"MeetingID",
+    			"Either Meeting or Series must be specified, but not both.",
+    			this.MeetingID,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
     * * Field Name: ID
     * * Display Name: ID
     * * SQL Data Type: uniqueidentifier
@@ -1248,6 +1378,16 @@ export class mjBizAppsTasksMeetingLinkEntity extends BaseEntity<mjBizAppsTasksMe
     */
     get __mj_UpdatedAt(): Date {
         return this.Get('__mj_UpdatedAt');
+    }
+
+    /**
+    * * Field Name: RecordUUID
+    * * Display Name: Record UUID
+    * * SQL Data Type: uniqueidentifier
+    * * Description: Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.
+    */
+    get RecordUUID(): string | null {
+        return this.Get('RecordUUID');
     }
 
     /**
@@ -1685,6 +1825,38 @@ export class mjBizAppsTasksMeetingSeriesEntity extends BaseEntity<mjBizAppsTasks
     }
 
     /**
+    * Validate() method override for MJ_BizApps_Tasks: Meeting Series entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
+    * * DurationMinutes: Duration in minutes must be greater than zero
+    * @public
+    * @method
+    * @override
+    */
+    public override Validate(): ValidationResult {
+        const result = super.Validate();
+        this.ValidateDurationMinutesGreaterThanZero(result);
+        result.Success = result.Success && (result.Errors.length === 0);
+
+        return result;
+    }
+
+    /**
+    * Duration in minutes must be greater than zero
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateDurationMinutesGreaterThanZero(result: ValidationResult) {
+    	if (this.DurationMinutes <= 0) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"DurationMinutes",
+    			"Duration minutes must be greater than 0.",
+    			this.DurationMinutes,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
     * * Field Name: ID
     * * Display Name: ID
     * * SQL Data Type: uniqueidentifier
@@ -2001,6 +2173,38 @@ export class mjBizAppsTasksMeetingSeriesAttendeeEntity extends BaseEntity<mjBizA
         const compositeKey: CompositeKey = new CompositeKey();
         compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
         return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+
+    /**
+    * Validate() method override for MJ_BizApps_Tasks: Meeting Series Attendees entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
+    * * Table-Level: Either a person or an email address must be specified.
+    * @public
+    * @method
+    * @override
+    */
+    public override Validate(): ValidationResult {
+        const result = super.Validate();
+        this.ValidatePersonIDOrEmailRequired(result);
+        result.Success = result.Success && (result.Errors.length === 0);
+
+        return result;
+    }
+
+    /**
+    * Either a person or an email address must be specified.
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidatePersonIDOrEmailRequired(result: ValidationResult) {
+    	if (this.PersonID == null && this.Email == null) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"PersonID",
+    			"Either Person or Email must be provided.",
+    			this.PersonID,
+    			ValidationErrorType.Failure
+    		));
+    	}
     }
 
     /**
@@ -2369,6 +2573,38 @@ export class mjBizAppsTasksMeetingTypeEntity extends BaseEntity<mjBizAppsTasksMe
     }
 
     /**
+    * Validate() method override for MJ_BizApps_Tasks: Meeting Types entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
+    * * DefaultDurationMinutes: Default duration in minutes must be greater than zero when specified, ensuring a valid positive duration.
+    * @public
+    * @method
+    * @override
+    */
+    public override Validate(): ValidationResult {
+        const result = super.Validate();
+        this.ValidateDefaultDurationMinutesPositive(result);
+        result.Success = result.Success && (result.Errors.length === 0);
+
+        return result;
+    }
+
+    /**
+    * Default duration in minutes must be greater than zero when specified, ensuring a valid positive duration.
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateDefaultDurationMinutesPositive(result: ValidationResult) {
+    	if (this.DefaultDurationMinutes != null && this.DefaultDurationMinutes <= 0) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"DefaultDurationMinutes",
+    			"Default duration minutes must be greater than 0.",
+    			this.DefaultDurationMinutes,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
     * * Field Name: ID
     * * Display Name: ID
     * * SQL Data Type: uniqueidentifier
@@ -2620,6 +2856,78 @@ export class mjBizAppsTasksMeetingEntity extends BaseEntity<mjBizAppsTasksMeetin
         const compositeKey: CompositeKey = new CompositeKey();
         compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
         return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+
+    /**
+    * Validate() method override for MJ_BizApps_Tasks: Meetings entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
+    * * TranscriptFetchAttempts: Transcript fetch attempts must be zero or greater to ensure a valid attempt count
+    * * Table-Level: End time must be after start time
+    * * Table-Level: A meeting must either have both a Series and an Occurrence Start Time (if it is part of a recurring series), or neither (if it is a standalone meeting).
+    * @public
+    * @method
+    * @override
+    */
+    public override Validate(): ValidationResult {
+        const result = super.Validate();
+        this.ValidateTranscriptFetchAttemptsNonNegative(result);
+        this.ValidateEndsAtAfterStartsAt(result);
+        this.ValidateSeriesIDAndOccurrenceStartsAt(result);
+        result.Success = result.Success && (result.Errors.length === 0);
+
+        return result;
+    }
+
+    /**
+    * Transcript fetch attempts must be zero or greater to ensure a valid attempt count
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateTranscriptFetchAttemptsNonNegative(result: ValidationResult) {
+    	if (this.TranscriptFetchAttempts < 0) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"TranscriptFetchAttempts",
+    			"Transcript fetch attempts must be 0 or greater.",
+    			this.TranscriptFetchAttempts,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * End time must be after start time
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateEndsAtAfterStartsAt(result: ValidationResult) {
+    	if (this.EndsAt != null && this.StartsAt != null && this.EndsAt <= this.StartsAt) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"EndsAt",
+    			"End time must be after start time.",
+    			this.EndsAt,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * A meeting must either have both a Series and an Occurrence Start Time (if it is part of a recurring series), or neither (if it is a standalone meeting).
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateSeriesIDAndOccurrenceStartsAt(result: ValidationResult) {
+    	const hasSeriesID = this.SeriesID != null;
+    	const hasOccurrenceStartsAt = this.OccurrenceStartsAt != null;
+    	if (hasSeriesID !== hasOccurrenceStartsAt) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"SeriesID",
+    			"Series and Occurrence Start Time must either both be provided or both be empty.",
+    			this.SeriesID,
+    			ValidationErrorType.Failure
+    		));
+    	}
     }
 
     /**
@@ -4731,6 +5039,15 @@ export class mjBizAppsTasksTaskDecisionEntity extends BaseEntity<mjBizAppsTasksT
     get DecidedByPerson(): string | null {
         return this.Get('DecidedByPerson');
     }
+
+    /**
+    * * Field Name: TaskAssignment
+    * * Display Name: Task Assignment
+    * * SQL Data Type: nvarchar(100)
+    */
+    get TaskAssignment(): string | null {
+        return this.Get('TaskAssignment');
+    }
 }
 
 
@@ -5003,6 +5320,16 @@ export class mjBizAppsTasksTaskLinkEntity extends BaseEntity<mjBizAppsTasksTaskL
     */
     get __mj_UpdatedAt(): Date {
         return this.Get('__mj_UpdatedAt');
+    }
+
+    /**
+    * * Field Name: RecordUUID
+    * * Display Name: Record UUID
+    * * SQL Data Type: uniqueidentifier
+    * * Description: Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.
+    */
+    get RecordUUID(): string | null {
+        return this.Get('RecordUUID');
     }
 
     /**
@@ -5362,6 +5689,137 @@ export class mjBizAppsTasksTaskRiskAssessmentEntity extends BaseEntity<mjBizApps
         const compositeKey: CompositeKey = new CompositeKey();
         compositeKey.KeyValuePairs.push({ FieldName: 'ID', Value: ID });
         return await super.InnerLoad(compositeKey, EntityRelationshipsToLoad);
+    }
+
+    /**
+    * Validate() method override for MJ_BizApps_Tasks: Task Risk Assessments entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
+    * * CompletionTokens: Completion tokens, when provided, must be zero or greater to ensure valid token counts
+    * * ForecastConfidence: Forecast confidence must be between 0 and 100 when provided
+    * * MLBreachProbability: ML breach probability, when provided, must be between 0 and 1
+    * * PromptTokens: Prompt tokens must be zero or a positive number when provided
+    * * Risks: Risks must be a valid JSON string so that risk information can be properly stored and processed.
+    * * TotalCostUSD: Total cost in USD must be zero or greater when specified
+    * @public
+    * @method
+    * @override
+    */
+    public override Validate(): ValidationResult {
+        const result = super.Validate();
+        this.ValidateCompletionTokensNonNegative(result);
+        this.ValidateForecastConfidenceRange(result);
+        this.ValidateMLBreachProbabilityRange(result);
+        this.ValidatePromptTokensNonNegative(result);
+        this.ValidateRisksIsJson(result);
+        this.ValidateTotalCostUSDNonNegative(result);
+        result.Success = result.Success && (result.Errors.length === 0);
+
+        return result;
+    }
+
+    /**
+    * Completion tokens, when provided, must be zero or greater to ensure valid token counts
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateCompletionTokensNonNegative(result: ValidationResult) {
+    	if (this.CompletionTokens != null && this.CompletionTokens < 0) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"CompletionTokens",
+    			"Completion tokens must be zero or greater.",
+    			this.CompletionTokens,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * Forecast confidence must be between 0 and 100 when provided
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateForecastConfidenceRange(result: ValidationResult) {
+    	if (this.ForecastConfidence != null && (this.ForecastConfidence < 0 || this.ForecastConfidence > 100)) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"ForecastConfidence",
+    			"Forecast confidence must be between 0 and 100.",
+    			this.ForecastConfidence,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * ML breach probability, when provided, must be between 0 and 1
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateMLBreachProbabilityRange(result: ValidationResult) {
+    	if (this.MLBreachProbability != null && (this.MLBreachProbability < 0 || this.MLBreachProbability > 1)) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"MLBreachProbability",
+    			"ML breach probability must be between 0 and 1.",
+    			this.MLBreachProbability,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * Prompt tokens must be zero or a positive number when provided
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidatePromptTokensNonNegative(result: ValidationResult) {
+    	if (this.PromptTokens != null && this.PromptTokens < 0) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"PromptTokens",
+    			"Prompt tokens must be zero or greater.",
+    			this.PromptTokens,
+    			ValidationErrorType.Failure
+    		));
+    	}
+    }
+
+    /**
+    * Risks must be a valid JSON string so that risk information can be properly stored and processed.
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateRisksIsJson(result: ValidationResult) {
+    	if (this.Risks != null) {
+    		try {
+    			JSON.parse(this.Risks);
+    		} catch {
+    			result.Errors.push(new ValidationErrorInfo(
+    				"Risks",
+    				"Risks must be valid JSON.",
+    				this.Risks,
+    				ValidationErrorType.Failure
+    			));
+    		}
+    	}
+    }
+
+    /**
+    * Total cost in USD must be zero or greater when specified
+    * @param result - the ValidationResult object to add any errors or warnings to
+    * @public
+    * @method
+    */
+    public ValidateTotalCostUSDNonNegative(result: ValidationResult) {
+    	if (this.TotalCostUSD != null && this.TotalCostUSD < 0) {
+    		result.Errors.push(new ValidationErrorInfo(
+    			"TotalCostUSD",
+    			"Total cost in USD cannot be negative.",
+    			this.TotalCostUSD,
+    			ValidationErrorType.Failure
+    		));
+    	}
     }
 
     /**
@@ -7013,6 +7471,16 @@ export class mjBizAppsTasksTaskTimeEntryLinkEntity extends BaseEntity<mjBizAppsT
     }
 
     /**
+    * * Field Name: RecordUUID
+    * * Display Name: Record UUID
+    * * SQL Data Type: uniqueidentifier
+    * * Description: Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.
+    */
+    get RecordUUID(): string | null {
+        return this.Get('RecordUUID');
+    }
+
+    /**
     * * Field Name: Entity
     * * Display Name: Entity
     * * SQL Data Type: nvarchar(255)
@@ -7848,6 +8316,44 @@ export class mjBizAppsTasksTaskTypeEntity extends BaseEntity<mjBizAppsTasksTaskT
 export class mjBizAppsTasksTaskEntity extends BaseEntity<mjBizAppsTasksTaskEntityType> {
 
   /**
+  * Related records: MJ_BizApps_Tasks: Task Dependencies
+  *
+  * Loads, validates and persists as one unit with this MJ_BizApps_Tasks: Tasks record — see
+  * guides/TRANSACTIONS_AND_BATCHING_GUIDE.md. Declared by the RelatedRecordCollection metadata on
+  * the 'MJ_BizApps_Tasks: Tasks → MJ_BizApps_Tasks: Task Dependencies' relationship; edit that row, not this file.
+  *
+  */
+  public readonly Dependencies = this.DeclareRelatedRecords<mjBizAppsTasksTaskDependencyEntity>({
+      Name: 'Dependencies',
+        RelatedEntity: 'MJ_BizApps_Tasks: Task Dependencies',
+        RelatedEntityJoinField: 'TaskID',
+        OrderBy: '__mj_CreatedAt ASC',
+        Load: 'explicit',
+        OnRemove: 'delete',
+        Source: 'database',
+  });
+
+
+  /**
+  * Related records: MJ_BizApps_Tasks: Tasks
+  *
+  * Loads, validates and persists as one unit with this MJ_BizApps_Tasks: Tasks record — see
+  * guides/TRANSACTIONS_AND_BATCHING_GUIDE.md. Declared by the RelatedRecordCollection metadata on
+  * the 'MJ_BizApps_Tasks: Tasks → MJ_BizApps_Tasks: Tasks' relationship; edit that row, not this file.
+  *
+  */
+  public readonly SubTasks = this.DeclareRelatedRecords<mjBizAppsTasksTaskEntity>({
+      Name: 'SubTasks',
+        RelatedEntity: 'MJ_BizApps_Tasks: Tasks',
+        RelatedEntityJoinField: 'ParentID',
+        OrderBy: 'Sequence ASC, __mj_CreatedAt ASC',
+        Load: 'explicit',
+        OnRemove: 'orphan',
+        Source: 'database',
+  });
+
+
+  /**
   * Related records: MJ_BizApps_Tasks: Task Assignments
   *
   * Loads, validates and persists as one unit with this MJ_BizApps_Tasks: Tasks record — see
@@ -7858,25 +8364,6 @@ export class mjBizAppsTasksTaskEntity extends BaseEntity<mjBizAppsTasksTaskEntit
   public readonly Assignments = this.DeclareRelatedRecords<mjBizAppsTasksTaskAssignmentEntity>({
       Name: 'Assignments',
         RelatedEntity: 'MJ_BizApps_Tasks: Task Assignments',
-        RelatedEntityJoinField: 'TaskID',
-        OrderBy: '__mj_CreatedAt ASC',
-        Load: 'explicit',
-        OnRemove: 'delete',
-        Source: 'database',
-  });
-
-
-  /**
-  * Related records: MJ_BizApps_Tasks: Task Tag Links
-  *
-  * Loads, validates and persists as one unit with this MJ_BizApps_Tasks: Tasks record — see
-  * guides/TRANSACTIONS_AND_BATCHING_GUIDE.md. Declared by the RelatedRecordCollection metadata on
-  * the 'MJ_BizApps_Tasks: Tasks → MJ_BizApps_Tasks: Task Tag Links' relationship; edit that row, not this file.
-  *
-  */
-  public readonly TagLinks = this.DeclareRelatedRecords<mjBizAppsTasksTaskTagLinkEntity>({
-      Name: 'TagLinks',
-        RelatedEntity: 'MJ_BizApps_Tasks: Task Tag Links',
         RelatedEntityJoinField: 'TaskID',
         OrderBy: '__mj_CreatedAt ASC',
         Load: 'explicit',
@@ -7905,44 +8392,6 @@ export class mjBizAppsTasksTaskEntity extends BaseEntity<mjBizAppsTasksTaskEntit
 
 
   /**
-  * Related records: MJ_BizApps_Tasks: Task Dependencies
-  *
-  * Loads, validates and persists as one unit with this MJ_BizApps_Tasks: Tasks record — see
-  * guides/TRANSACTIONS_AND_BATCHING_GUIDE.md. Declared by the RelatedRecordCollection metadata on
-  * the 'MJ_BizApps_Tasks: Tasks → MJ_BizApps_Tasks: Task Dependencies' relationship; edit that row, not this file.
-  *
-  */
-  public readonly Dependencies = this.DeclareRelatedRecords<mjBizAppsTasksTaskDependencyEntity>({
-      Name: 'Dependencies',
-        RelatedEntity: 'MJ_BizApps_Tasks: Task Dependencies',
-        RelatedEntityJoinField: 'TaskID',
-        OrderBy: '__mj_CreatedAt ASC',
-        Load: 'explicit',
-        OnRemove: 'delete',
-        Source: 'database',
-  });
-
-
-  /**
-  * Related records: MJ_BizApps_Tasks: Task Decisions
-  *
-  * Loads, validates and persists as one unit with this MJ_BizApps_Tasks: Tasks record — see
-  * guides/TRANSACTIONS_AND_BATCHING_GUIDE.md. Declared by the RelatedRecordCollection metadata on
-  * the 'MJ_BizApps_Tasks: Tasks → MJ_BizApps_Tasks: Task Decisions' relationship; edit that row, not this file.
-  *
-  */
-  public readonly Decisions = this.DeclareRelatedRecords<mjBizAppsTasksTaskDecisionEntity>({
-      Name: 'Decisions',
-        RelatedEntity: 'MJ_BizApps_Tasks: Task Decisions',
-        RelatedEntityJoinField: 'TaskID',
-        OrderBy: '__mj_CreatedAt ASC',
-        Load: 'explicit',
-        OnRemove: 'refuse',
-        Source: 'database',
-  });
-
-
-  /**
   * Related records: MJ_BizApps_Tasks: Task Comments
   *
   * Loads, validates and persists as one unit with this MJ_BizApps_Tasks: Tasks record — see
@@ -7955,26 +8404,6 @@ export class mjBizAppsTasksTaskEntity extends BaseEntity<mjBizAppsTasksTaskEntit
         RelatedEntity: 'MJ_BizApps_Tasks: Task Comments',
         RelatedEntityJoinField: 'TaskID',
         OrderBy: '__mj_CreatedAt ASC',
-        Load: 'explicit',
-        OnRemove: 'delete',
-        Source: 'database',
-  });
-
-
-  /**
-  * Related records: MJ_BizApps_Tasks: Task Check Ins
-  *
-  * Structured periodic progress check-ins recorded for generic measurable tasks and deliverables,
-  * ordered newest-first by CheckInAt. Loads, validates and persists as one unit with this
-  * MJ_BizApps_Tasks: Tasks record — see guides/TRANSACTIONS_AND_BATCHING_GUIDE.md. Declared by the
-  * RelatedRecordCollection metadata on the 'MJ_BizApps_Tasks: Tasks → MJ_BizApps_Tasks: Task Check Ins'
-  * relationship; edit that row, not this file.
-  */
-  public readonly CheckIns = this.DeclareRelatedRecords<mjBizAppsTasksTaskCheckInEntity>({
-      Name: 'CheckIns',
-        RelatedEntity: 'MJ_BizApps_Tasks: Task Check Ins',
-        RelatedEntityJoinField: 'TaskID',
-        OrderBy: 'CheckInAt DESC',
         Load: 'explicit',
         OnRemove: 'delete',
         Source: 'database',
@@ -8001,6 +8430,25 @@ export class mjBizAppsTasksTaskEntity extends BaseEntity<mjBizAppsTasksTaskEntit
 
 
   /**
+  * Related records: MJ_BizApps_Tasks: Task Tag Links
+  *
+  * Loads, validates and persists as one unit with this MJ_BizApps_Tasks: Tasks record — see
+  * guides/TRANSACTIONS_AND_BATCHING_GUIDE.md. Declared by the RelatedRecordCollection metadata on
+  * the 'MJ_BizApps_Tasks: Tasks → MJ_BizApps_Tasks: Task Tag Links' relationship; edit that row, not this file.
+  *
+  */
+  public readonly TagLinks = this.DeclareRelatedRecords<mjBizAppsTasksTaskTagLinkEntity>({
+      Name: 'TagLinks',
+        RelatedEntity: 'MJ_BizApps_Tasks: Task Tag Links',
+        RelatedEntityJoinField: 'TaskID',
+        OrderBy: '__mj_CreatedAt ASC',
+        Load: 'explicit',
+        OnRemove: 'delete',
+        Source: 'database',
+  });
+
+
+  /**
   * Related records: MJ_BizApps_Tasks: Task Notification Logs
   *
   * Loads, validates and persists as one unit with this MJ_BizApps_Tasks: Tasks record — see
@@ -8020,20 +8468,39 @@ export class mjBizAppsTasksTaskEntity extends BaseEntity<mjBizAppsTasksTaskEntit
 
 
   /**
-  * Related records: MJ_BizApps_Tasks: Tasks
+  * Related records: MJ_BizApps_Tasks: Task Decisions
   *
   * Loads, validates and persists as one unit with this MJ_BizApps_Tasks: Tasks record — see
   * guides/TRANSACTIONS_AND_BATCHING_GUIDE.md. Declared by the RelatedRecordCollection metadata on
-  * the 'MJ_BizApps_Tasks: Tasks → MJ_BizApps_Tasks: Tasks' relationship; edit that row, not this file.
+  * the 'MJ_BizApps_Tasks: Tasks → MJ_BizApps_Tasks: Task Decisions' relationship; edit that row, not this file.
   *
   */
-  public readonly SubTasks = this.DeclareRelatedRecords<mjBizAppsTasksTaskEntity>({
-      Name: 'SubTasks',
-        RelatedEntity: 'MJ_BizApps_Tasks: Tasks',
-        RelatedEntityJoinField: 'ParentID',
-        OrderBy: 'Sequence ASC, __mj_CreatedAt ASC',
+  public readonly Decisions = this.DeclareRelatedRecords<mjBizAppsTasksTaskDecisionEntity>({
+      Name: 'Decisions',
+        RelatedEntity: 'MJ_BizApps_Tasks: Task Decisions',
+        RelatedEntityJoinField: 'TaskID',
+        OrderBy: '__mj_CreatedAt ASC',
         Load: 'explicit',
-        OnRemove: 'orphan',
+        OnRemove: 'refuse',
+        Source: 'database',
+  });
+
+
+  /**
+  * Related records: MJ_BizApps_Tasks: Task Check Ins
+  *
+  * Loads, validates and persists as one unit with this MJ_BizApps_Tasks: Tasks record — see
+  * guides/TRANSACTIONS_AND_BATCHING_GUIDE.md. Declared by the RelatedRecordCollection metadata on
+  * the 'MJ_BizApps_Tasks: Tasks → MJ_BizApps_Tasks: Task Check Ins' relationship; edit that row, not this file.
+  *
+  */
+  public readonly CheckIns = this.DeclareRelatedRecords<mjBizAppsTasksTaskCheckInEntity>({
+      Name: 'CheckIns',
+        RelatedEntity: 'MJ_BizApps_Tasks: Task Check Ins',
+        RelatedEntityJoinField: 'TaskID',
+        OrderBy: 'CheckInAt DESC',
+        Load: 'explicit',
+        OnRemove: 'delete',
         Source: 'database',
   });
 
@@ -8757,6 +9224,42 @@ export class mjBizAppsTasksTaskEntity extends BaseEntity<mjBizAppsTasksTaskEntit
     }
 
     /**
+    * * Field Name: ParentIDDepth
+    * * Display Name: Parent ID Depth
+    * * SQL Data Type: int
+    */
+    get ParentIDDepth(): number | null {
+        return this.Get('ParentIDDepth');
+    }
+
+    /**
+    * * Field Name: ParentIDPath
+    * * Display Name: Parent ID Path
+    * * SQL Data Type: nvarchar(MAX)
+    */
+    get ParentIDPath(): string | null {
+        return this.Get('ParentIDPath');
+    }
+
+    /**
+    * * Field Name: ParentIDIsLeaf
+    * * Display Name: Parent ID Is Leaf
+    * * SQL Data Type: bit
+    */
+    get ParentIDIsLeaf(): boolean | null {
+        return this.Get('ParentIDIsLeaf');
+    }
+
+    /**
+    * * Field Name: ParentIDChildCount
+    * * Display Name: Parent ID Child Count
+    * * SQL Data Type: int
+    */
+    get ParentIDChildCount(): number | null {
+        return this.Get('ParentIDChildCount');
+    }
+
+    /**
     * * Field Name: IsSLABreached
     * * Display Name: Is SLA Breached
     * * SQL Data Type: varchar(8)
@@ -9101,6 +9604,16 @@ export class mjBizAppsTasksTimeApproverEntity extends BaseEntity<mjBizAppsTasksT
     */
     get __mj_UpdatedAt(): Date {
         return this.Get('__mj_UpdatedAt');
+    }
+
+    /**
+    * * Field Name: ScopeRecordUUID
+    * * Display Name: Scope Record UUID
+    * * SQL Data Type: uniqueidentifier
+    * * Description: Persisted canonical UUID parsed from ScopeRecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.
+    */
+    get ScopeRecordUUID(): string | null {
+        return this.Get('ScopeRecordUUID');
     }
 
     /**
@@ -9606,6 +10119,16 @@ export class mjBizAppsTasksTimesheetLinkEntity extends BaseEntity<mjBizAppsTasks
     }
 
     /**
+    * * Field Name: RecordUUID
+    * * Display Name: Record UUID
+    * * SQL Data Type: uniqueidentifier
+    * * Description: Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.
+    */
+    get RecordUUID(): string | null {
+        return this.Get('RecordUUID');
+    }
+
+    /**
     * * Field Name: Entity
     * * Display Name: Entity
     * * SQL Data Type: nvarchar(255)
@@ -9883,6 +10406,16 @@ export class mjBizAppsTasksTimesheetScheduleEntity extends BaseEntity<mjBizAppsT
     */
     get __mj_UpdatedAt(): Date {
         return this.Get('__mj_UpdatedAt');
+    }
+
+    /**
+    * * Field Name: ScopeRecordUUID
+    * * Display Name: Scope Record UUID
+    * * SQL Data Type: uniqueidentifier
+    * * Description: Persisted canonical UUID parsed from ScopeRecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.
+    */
+    get ScopeRecordUUID(): string | null {
+        return this.Get('ScopeRecordUUID');
     }
 
     /**
@@ -10350,7 +10883,7 @@ export class mjBizAppsTasksWorkReportItemEntity extends BaseEntity<mjBizAppsTask
  * * Schema: __mj_BizAppsTasks
  * * Base Table: WorkReport
  * * Base View: vwWorkReports
- * * @description Daily or periodic weekly check-in work reports summarizing what got done, what is next, blockers, and at-risk objectives for a person, drafted by their Chief of Staff and reviewed with supervisor feedback.
+ * * @description Daily or periodic 15Five work reports summarizing what got done, what is next, blockers, and at-risk objectives for a person, drafted by their Chief of Staff and reviewed with supervisor feedback.
  * * Primary Key: ID
  * @extends {BaseEntity}
  * @class
@@ -10484,7 +11017,7 @@ export class mjBizAppsTasksWorkReportEntity extends BaseEntity<mjBizAppsTasksWor
     * * Field Name: Title
     * * Display Name: Title
     * * SQL Data Type: nvarchar(255)
-    * * Description: Optional concise headline for the report (e.g., Daily weekly check-in — 2026-11-09).
+    * * Description: Optional concise headline for the report (e.g., Daily 15Five — 2026-11-09).
     */
     get Title(): string | null {
         return this.Get('Title');

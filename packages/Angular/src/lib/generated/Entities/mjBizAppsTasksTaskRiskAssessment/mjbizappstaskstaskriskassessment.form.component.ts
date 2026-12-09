@@ -15,11 +15,8 @@ export class mjBizAppsTasksTaskRiskAssessmentFormComponent extends BaseFormCompo
     override async ngOnInit() {
         await super.ngOnInit();
         this.initSections([
-            { sectionKey: 'assessmentOverview', sectionName: 'Assessment Overview', isExpanded: true },
-            { sectionKey: 'forecastAndHealth', sectionName: 'Forecast and Health', isExpanded: true },
-            { sectionKey: 'risksAndEvidence', sectionName: 'Risks Payload', isExpanded: true },
-            { sectionKey: 'agentRunAndCost', sectionName: 'Agent Run and Cost Telemetry', isExpanded: true },
-            { sectionKey: 'systemMetadata', sectionName: 'System Metadata', isExpanded: false }
+            { sectionKey: 'details', sectionName: 'Details', isExpanded: true }
         ]);
     }
 }
+

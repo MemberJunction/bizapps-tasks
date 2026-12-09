@@ -14,6 +14,7 @@ const ASSIGNEE_ROLE_ID = '90000000-0000-0000-0000-000000000002';
 const MY_ORG = '0A000000-0000-0000-0000-000000000001';
 const MY_OTHER_ORG = '0A000000-0000-0000-0000-000000000002';
 const FOREIGN_ORG = '0A000000-0000-0000-0000-000000000003';
+const TASK_ID = '7A000000-0000-0000-0000-000000000001';
 
 const db = {
     exempt: false,
@@ -69,6 +70,8 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
         RunView: class {
             public async RunView(p: { EntityName: string }, user?: { ID: string }) {
                 db.readsAs.push(`${p.EntityName}: ${user?.ID ?? '(none)'}`);
+                // TaskAccessGuard reads the saved task as the caller before any other rule runs.
+                if (p.EntityName === 'MJ_BizApps_Tasks: Tasks') return { Success: true, Results: [{ ID: TASK_ID }] };
                 if (p.EntityName === 'MJ_BizApps_Common: People') return { Success: true, Results: [{ ID: PERSON_ID }] };
                 if (p.EntityName === 'MJ_BizApps_Common: Relationships') {
                     return db.failRelationships
@@ -108,6 +111,7 @@ type Server = InstanceType<typeof TaskEntityServer> & {
 /** A saved task of `from`, moved to `to`, saved by a caller holding `roles`. */
 function moved(from: string | null, to: string | null, roles: string[] = ['Tasks Assignee']): Server {
     const t = new TaskEntityServer() as Server;
+    t.fieldState.set('ID', { Value: TASK_ID, OldValue: TASK_ID });
     t.fieldState.set('OrganizationID', { Value: to, OldValue: from });
     t.ContextCurrentUser = {
         ID: USER_ID,
@@ -158,7 +162,8 @@ describe('TaskEntityServer — the organization of a saved task', () => {
     it('does not check a task whose organization did not change, or changed only in case', async () => {
         expect((await moved(MY_ORG, MY_ORG).ValidateAsync()).Success).toBe(true);
         expect((await moved(MY_ORG, MY_ORG.toLowerCase()).ValidateAsync()).Success).toBe(true);
-        expect(db.readsAs).toEqual([]);
+        // Only the access guard's read of the task itself: the organization rule read nothing.
+        expect(db.readsAs).toEqual([`MJ_BizApps_Tasks: Tasks: ${USER_ID}`, `MJ_BizApps_Tasks: Tasks: ${USER_ID}`]);
     });
 
     it('does not check a new task (its create filter decides)', async () => {

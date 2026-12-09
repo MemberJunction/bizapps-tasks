@@ -10,14 +10,14 @@
     <!-- ========================================
          FIELD PANELS
          ======================================== -->
-    <!-- Assessment Overview Section -->
+    <!-- Details Section -->
     <mj-collapsible-panel
-        SectionKey="assessmentOverview"
-        SectionName="Assessment Overview"
-        Icon="fa fa-shield-halved"
+        SectionKey="details"
+        SectionName="Details"
+        Icon="fa-solid fa-align-left"
         [Form]="this"
         [FormContext]="formContext">
-        <mj-form-field
+        <mj-form-field 
             [Record]="record"
             [ShowLabel]="true"
             FieldName="TaskID"
@@ -26,7 +26,7 @@
             [FormContext]="formContext"
             LinkType="Record"
         ></mj-form-field>
-        <mj-form-field
+        <mj-form-field 
             [Record]="record"
             [ShowLabel]="true"
             FieldName="AssessedAt"
@@ -34,32 +34,7 @@
             [EditMode]="EditMode"
             [FormContext]="formContext"
         ></mj-form-field>
-    </mj-collapsible-panel>
-
-    <!-- Forecast and Health Section -->
-    <mj-collapsible-panel
-        SectionKey="forecastAndHealth"
-        SectionName="Forecast and Health"
-        Icon="fa fa-chart-line"
-        [Form]="this"
-        [FormContext]="formContext">
-        <mj-form-field
-            [Record]="record"
-            [ShowLabel]="true"
-            FieldName="HealthStatus"
-            Type="select"
-            [EditMode]="EditMode"
-            [FormContext]="formContext"
-        ></mj-form-field>
-        <mj-form-field
-            [Record]="record"
-            [ShowLabel]="true"
-            FieldName="ForecastConfidence"
-            Type="number"
-            [EditMode]="EditMode"
-            [FormContext]="formContext"
-        ></mj-form-field>
-        <mj-form-field
+        <mj-form-field 
             [Record]="record"
             [ShowLabel]="true"
             FieldName="ForecastCompletionDate"
@@ -67,7 +42,23 @@
             [EditMode]="EditMode"
             [FormContext]="formContext"
         ></mj-form-field>
-        <mj-form-field
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
+            FieldName="ForecastConfidence"
+            Type="number"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
+            FieldName="HealthStatus"
+            Type="select"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
+        <mj-form-field 
             [Record]="record"
             [ShowLabel]="true"
             FieldName="MLBreachProbability"
@@ -75,16 +66,7 @@
             [EditMode]="EditMode"
             [FormContext]="formContext"
         ></mj-form-field>
-    </mj-collapsible-panel>
-
-    <!-- Risks Payload Section -->
-    <mj-collapsible-panel
-        SectionKey="risksAndEvidence"
-        SectionName="Risks Payload"
-        Icon="fa fa-triangle-exclamation"
-        [Form]="this"
-        [FormContext]="formContext">
-        <mj-form-field
+        <mj-form-field 
             [Record]="record"
             [ShowLabel]="true"
             FieldName="Risks"
@@ -92,16 +74,7 @@
             [EditMode]="EditMode"
             [FormContext]="formContext"
         ></mj-form-field>
-    </mj-collapsible-panel>
-
-    <!-- Agent Run and Cost Telemetry Section -->
-    <mj-collapsible-panel
-        SectionKey="agentRunAndCost"
-        SectionName="Agent Run and Cost Telemetry"
-        Icon="fa fa-robot"
-        [Form]="this"
-        [FormContext]="formContext">
-        <mj-form-field
+        <mj-form-field 
             [Record]="record"
             [ShowLabel]="true"
             FieldName="AgentRunID"
@@ -110,7 +83,7 @@
             [FormContext]="formContext"
             LinkType="Record"
         ></mj-form-field>
-        <mj-form-field
+        <mj-form-field 
             [Record]="record"
             [ShowLabel]="true"
             FieldName="PromptTokens"
@@ -118,7 +91,7 @@
             [EditMode]="EditMode"
             [FormContext]="formContext"
         ></mj-form-field>
-        <mj-form-field
+        <mj-form-field 
             [Record]="record"
             [ShowLabel]="true"
             FieldName="CompletionTokens"
@@ -126,7 +99,7 @@
             [EditMode]="EditMode"
             [FormContext]="formContext"
         ></mj-form-field>
-        <mj-form-field
+        <mj-form-field 
             [Record]="record"
             [ShowLabel]="true"
             FieldName="TotalCostUSD"
@@ -134,16 +107,7 @@
             [EditMode]="EditMode"
             [FormContext]="formContext"
         ></mj-form-field>
-    </mj-collapsible-panel>
-
-    <!-- System Metadata Section -->
-    <mj-collapsible-panel
-        SectionKey="systemMetadata"
-        SectionName="System Metadata"
-        Icon="fa fa-cog"
-        [Form]="this"
-        [FormContext]="formContext">
-        <mj-form-field
+        <mj-form-field 
             [Record]="record"
             [ShowLabel]="true"
             FieldName="__mj_CreatedAt"
@@ -151,7 +115,7 @@
             [EditMode]="EditMode"
             [FormContext]="formContext"
         ></mj-form-field>
-        <mj-form-field
+        <mj-form-field 
             [Record]="record"
             [ShowLabel]="true"
             FieldName="__mj_UpdatedAt"
@@ -159,9 +123,11 @@
             [EditMode]="EditMode"
             [FormContext]="formContext"
         ></mj-form-field>
+
     </mj-collapsible-panel>
 
     <mj-form-panel-slot Entity="{{record.EntityInfo.Name}}" Slot="after-fields" [Record]="record" [FormComponent]="this" [FormContext]="formContext"></mj-form-panel-slot>
 
     <mj-form-panel-slot Entity="{{record.EntityInfo.Name}}" Slot="after-related" [Record]="record" [FormComponent]="this" [FormContext]="formContext"></mj-form-panel-slot>
 </mj-record-form-container>
+        

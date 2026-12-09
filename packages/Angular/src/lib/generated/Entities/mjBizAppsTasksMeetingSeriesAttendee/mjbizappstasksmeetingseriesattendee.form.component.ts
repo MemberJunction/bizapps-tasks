@@ -15,9 +15,7 @@ export class mjBizAppsTasksMeetingSeriesAttendeeFormComponent extends BaseFormCo
     override async ngOnInit() {
         await super.ngOnInit();
         this.initSections([
-            { sectionKey: 'attendeeInformation', sectionName: 'Attendee Information', isExpanded: true },
-            { sectionKey: 'contactDetails', sectionName: 'Contact Details', isExpanded: true },
-            { sectionKey: 'systemMetadata', sectionName: 'System Metadata', isExpanded: false }
+            { sectionKey: 'details', sectionName: 'Details', isExpanded: true }
         ]);
     }
 }
