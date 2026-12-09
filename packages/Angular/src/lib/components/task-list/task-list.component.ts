@@ -67,6 +67,11 @@ export interface TaskListPersonRow {
     LastName: string;
 }
 
+export interface TaskListBulkMutationEvent {
+    UpdatedTaskIDs: string[];
+    Patch: TaskBulkPatch;
+}
+
 export interface TaskListControlledItem extends TaskWidgetItem {
     LoggedMinutes?: number | null;
     PendingSuggestionCount?: number;
@@ -613,6 +618,8 @@ export class TaskListComponent implements OnInit, OnChanges {
     @Input() Provider: IMetadataProvider | null = null;
     /** Optional pre-loaded controlled tasks. When non-null, zero internal RunView queries fire. */
     @Input() Tasks: readonly TaskListControlledItem[] | null = null;
+    /** When true with controlled `[Tasks]`, auto-expands all intermediate ancestor rows so Depth >= 2 matches are visible immediately. */
+    @Input() HasExternalFilter = false;
     /** Optional pre-loaded pending field suggestions map paired with `[Tasks]`. */
     @Input() PendingSuggestionsByTask: ReadonlyMap<string, TaskPendingSuggestionsSummary> | null = null;
     /** Optional project root TaskID to reuse {@link TasksEngineBase.LoadProjectSubtree} across WBS/Kanban/Gantt. */
@@ -700,6 +707,7 @@ export class TaskListComponent implements OnInit, OnChanges {
     @Output() TaskDoubleClicked = new EventEmitter<TaskRow>();
     @Output() BeforeStatusChange = new EventEmitter<BeforeStatusChangeEvent>();
     @Output() AfterStatusChange = new EventEmitter<TaskRow>();
+    @Output() AfterBulkMutation = new EventEmitter<TaskListBulkMutationEvent>();
     @Output() CreateTask = new EventEmitter<void>();
     @Output() AfterTaskCreated = new EventEmitter<string>();
 
@@ -787,7 +795,10 @@ export class TaskListComponent implements OnInit, OnChanges {
         if (changes['SearchText'] && !changes['SearchText'].firstChange) {
             this.searchText = this.SearchText ?? '';
         }
-        if (changes['Tasks'] || (changes['PendingSuggestionsByTask'] && this.Tasks !== null)) {
+        if (
+            changes['Tasks'] ||
+            ((changes['PendingSuggestionsByTask'] || changes['HasExternalFilter']) && this.Tasks !== null)
+        ) {
             if (this.Tasks !== null) {
                 this.applyControlledTasks();
                 return;
@@ -1166,7 +1177,7 @@ export class TaskListComponent implements OnInit, OnChanges {
                 PendingSuggestionPreview: suggestionSummary?.topPreviewLabel ?? item.PendingSuggestionPreview,
             });
 
-            if (node.Children.length > 0 && node.Depth === 0) {
+            if (node.Children.length > 0 && (node.Depth === 0 || this.HasExternalFilter)) {
                 this.expandedIDs.add(item.ID);
             }
             for (const child of node.Children) {
@@ -1267,7 +1278,53 @@ export class TaskListComponent implements OnInit, OnChanges {
                 this.bulkSuccess = `Updated ${out.UpdatedCount} ${out.UpdatedCount === 1 ? 'task' : 'tasks'}.`;
             }
             this.selectedIDs = [];
-            await this.loadTasks();
+            this.SelectedIDsChange.emit([]);
+            if (this.Tasks === null) {
+                await this.loadTasks();
+            } else {
+                const updatedSet = new Set(out.UpdatedTaskIDs.map((id) => NormalizeUUID(id)));
+                const now = new Date();
+                this.tasks = this.tasks.map((row) => {
+                    if (!updatedSet.has(NormalizeUUID(row.ID))) return row;
+                    const nextStatus = patch.Status ?? row.Status;
+                    const nextPriority = patch.Priority ?? row.Priority;
+                    let nextDueAt = row.DueAt;
+                    if (patch.DueDateMode === 'clear') {
+                        nextDueAt = null;
+                    } else if (patch.DueDateMode === 'set') {
+                        nextDueAt = patch.DueAt ? new Date(patch.DueAt) : null;
+                    } else if (patch.DueDateMode === 'shift' && patch.ShiftDays != null && row.DueAt) {
+                        nextDueAt = new Date(row.DueAt.getTime() + patch.ShiftDays * 86_400_000);
+                    }
+                    const nextOrgId =
+                        patch.OrganizationMode === 'clear'
+                            ? null
+                            : patch.OrganizationMode === 'set'
+                              ? (patch.OrganizationID ?? null)
+                              : row.OrganizationID;
+                    const nextOrgName =
+                        patch.OrganizationMode === 'clear'
+                            ? null
+                            : row.OrganizationName;
+                    const nextPercent = patch.Status === 'Completed' ? 100 : row.PercentComplete;
+                    const { isOverdue, isDueSoon } = computeDueStatus(nextDueAt, nextStatus, now);
+                    return {
+                        ...row,
+                        Status: nextStatus,
+                        Priority: nextPriority,
+                        DueAt: nextDueAt,
+                        PercentComplete: nextPercent,
+                        OrganizationID: nextOrgId,
+                        OrganizationName: nextOrgName,
+                        IsOverdue: isOverdue,
+                        IsDueSoon: isDueSoon,
+                    };
+                });
+                this.applyFilters();
+            }
+            if (out.UpdatedTaskIDs.length > 0) {
+                this.AfterBulkMutation.emit({ UpdatedTaskIDs: [...out.UpdatedTaskIDs], Patch: { ...patch } });
+            }
             const firstUpdated = this.tasks.find((t) => out.UpdatedTaskIDs.some((id) => UUIDsEqual(id, t.ID)));
             if (firstUpdated) {
                 this.AfterStatusChange.emit(firstUpdated);
@@ -1283,6 +1340,8 @@ export class TaskListComponent implements OnInit, OnChanges {
     public async applyBulkStatus(): Promise<void> {
         if (!this.bulkStatus || this.selectedIDs.length === 0) return;
         this.bulkError = '';
+        const appliedStatus = this.bulkStatus as TaskStatusValue;
+        const updatedIds: string[] = [];
 
         for (const id of [...this.selectedIDs]) {
             const task = this.tasks.find((t) => UUIDsEqual(t.ID, id));
@@ -1291,12 +1350,12 @@ export class TaskListComponent implements OnInit, OnChanges {
             this.BeforeStatusChange.emit(before);
             if (before.Cancel) continue;
 
-            const entity = await Metadata.Provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
+            const entity = await this.ProviderToUse.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
             await entity.InnerLoad(CompositeKey.FromID(task.ID));
-            entity.Status = this.bulkStatus as TaskStatusValue;
-            if (this.bulkStatus === 'Completed') {
+            entity.Status = appliedStatus;
+            if (appliedStatus === 'Completed') {
                 entity.PercentComplete = 100;
-            } else if (this.bulkStatus === 'InProgress' && this.bulkPercent != null) {
+            } else if (appliedStatus === 'InProgress' && this.bulkPercent != null) {
                 entity.PercentComplete = this.bulkPercent;
             }
             const saved = await entity.Save();
@@ -1304,30 +1363,59 @@ export class TaskListComponent implements OnInit, OnChanges {
                 this.bulkError = entity.LatestResult?.CompleteMessage || 'Bulk update failed.';
                 break;
             }
-            task.Status = this.bulkStatus;
+            task.Status = appliedStatus;
+            task.PercentComplete = entity.PercentComplete;
+            const { isOverdue, isDueSoon } = computeDueStatus(task.DueAt, appliedStatus);
+            task.IsOverdue = isOverdue;
+            task.IsDueSoon = isDueSoon;
+            updatedIds.push(task.ID);
             this.AfterStatusChange.emit(task);
         }
 
         this.selectedIDs = [];
+        this.SelectedIDsChange.emit([]);
         this.bulkStatus = '';
-        await this.loadTasks();
+        if (updatedIds.length > 0) {
+            this.AfterBulkMutation.emit({ UpdatedTaskIDs: updatedIds, Patch: { Status: appliedStatus } });
+        }
+        if (this.Tasks === null) {
+            await this.loadTasks();
+        } else {
+            this.applyFilters();
+        }
     }
 
-    private async applyBulkPriority(priority: TaskPriorityValue): Promise<void> {
+    public async applyBulkPriority(priority: TaskPriorityValue): Promise<void> {
         this.bulkError = '';
+        const updatedIds: string[] = [];
+        let firstUpdated: TaskRow | undefined;
         for (const id of [...this.selectedIDs]) {
             const task = this.tasks.find((t) => UUIDsEqual(t.ID, id));
             if (!task) continue;
-            const entity = await Metadata.Provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
+            const entity = await this.ProviderToUse.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
             await entity.InnerLoad(CompositeKey.FromID(task.ID));
             entity.Priority = priority;
             if (!(await entity.Save())) {
                 this.bulkError = entity.LatestResult?.CompleteMessage || 'Bulk priority update failed.';
                 break;
             }
+            task.Priority = priority;
+            updatedIds.push(task.ID);
+            if (!firstUpdated) firstUpdated = task;
         }
         this.selectedIDs = [];
-        await this.loadTasks();
+        this.SelectedIDsChange.emit([]);
+        if (updatedIds.length > 0) {
+            this.AfterBulkMutation.emit({ UpdatedTaskIDs: updatedIds, Patch: { Priority: priority } });
+        }
+        if (firstUpdated) {
+            this.AfterStatusChange.emit(firstUpdated);
+        }
+        if (this.Tasks === null) {
+            await this.loadTasks();
+        } else {
+            this.applyFilters();
+        }
     }
 
     private async loadQuickAddPeople(): Promise<void> {

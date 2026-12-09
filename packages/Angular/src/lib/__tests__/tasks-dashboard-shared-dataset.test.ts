@@ -14,7 +14,7 @@ import type {
 } from '@memberjunction/core';
 import { Metadata } from '@memberjunction/core';
 import { UserInfoEngine } from '@memberjunction/core-entities';
-import { TASKS_ENGINE_ENTITIES, TasksEngineBase } from '@mj-biz-apps/tasks-core';
+import { TASKS_ENGINE_ENTITIES, TasksBulkUpdateOperation, TasksEngineBase } from '@mj-biz-apps/tasks-core';
 import {
     ProjectFilteredFlatTasks,
     TasksDashboardPageComponent,
@@ -22,6 +22,11 @@ import {
 import { TaskListComponent } from '../components/task-list/task-list.component';
 import { TaskKanbanComponent } from '../components/task-kanban/task-kanban.component';
 import { TaskGanttComponent } from '../components/task-gantt/task-gantt.component';
+import {
+    DefaultTasksGanttPref,
+    SerializeTasksGanttPref,
+    TASKS_GANTT_PREF_SETTING,
+} from '../components/task-gantt/gantt-zoom-pref';
 import { TASK_FIELD_SUGGESTIONS_ENTITY_NAME } from '../task-field-suggestions.helper';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -601,15 +606,386 @@ describe('All Work Shared-Dataset View Switching (WBS / List / Board / Timeline)
         expect(res.map((t) => t.ID)).toEqual([CHILD_ID]);
     });
 
-    it('wires controlled [Tasks], [Dependencies], [WorkflowStatuses], and [PendingSuggestionsByTask] bindings in tasks-dashboard.page.ts', () => {
+    it('wires controlled [Tasks], [Dependencies], [WorkflowStatuses], [HasExternalFilter], and [PendingSuggestionsByTask] bindings in tasks-dashboard.page.ts', () => {
         const source = readFileSync(join(ANGULAR_LIB_DIR, 'pages/tasks-dashboard.page.ts'), 'utf8');
         expect(source).toContain('[Tasks]="FilteredWbsTasks"');
         expect(source).toContain('[Tasks]="FilteredFlatTasks"');
+        expect(source).toContain('[HasExternalFilter]="HasActiveDashboardFilter"');
         expect(source).toContain('[Dependencies]="SharedDependencies"');
         expect(source).toContain('[WorkflowStatuses]="KanbanWorkflowStatuses"');
         expect(source).toContain('[PendingSuggestionsByTask]="PendingSuggestionsByTask"');
         expect(source).toContain('(AfterTaskMutated)="OnKanbanTaskMutated($event)"');
         expect(source).toContain('(AfterStatusChange)="OnGanttStatusChanged($event)"');
         expect(source).not.toMatch(/\blocalStorage\s*[.\[]/);
+    });
+
+    it('guards LoadWbsTasks with monotonic wbsLoadSeq so stale out-of-order responses never overwrite newer loads or clear Loading early', async () => {
+        seedTasksEngineMock();
+
+        let resolveFirst!: (res: RunViewResult) => void;
+        let resolveSecond!: (res: RunViewResult) => void;
+        let callCount = 0;
+
+        const provider = {
+            CurrentUser: { ID: 'user-seq-1', Email: 'u@example.com', UserRoles: [] } as unknown as UserInfo,
+            Roles: [],
+            Entities: [],
+            EntityByName: (name: string): EntityInfo | undefined =>
+                ({ ID: `ent-${name}`, Name: name, GetUserPermisions: () => ({ CanRead: false }) }) as unknown as EntityInfo,
+            EntityByID: vi.fn(),
+            RunView: vi.fn((params: RunViewParams): Promise<RunViewResult> => {
+                if (params.EntityName === TASKS_ENGINE_ENTITIES.Tasks) {
+                    callCount += 1;
+                    if (callCount === 1) {
+                        return new Promise<RunViewResult>((resolve) => {
+                            resolveFirst = resolve;
+                        });
+                    }
+                    return new Promise<RunViewResult>((resolve) => {
+                        resolveSecond = resolve;
+                    });
+                }
+                return Promise.resolve({ Success: true, Results: [] } as unknown as RunViewResult);
+            }),
+            RunViews: vi.fn(async () => []),
+        } as unknown as IMetadataProvider & IRunViewProvider;
+
+        const page = createInInjector(() => new TasksDashboardPageComponent());
+        page.Provider = provider;
+
+        // Start call #1 (slow/stale), then start call #2 (newer) before #1 settles
+        const p1 = page.LoadWbsTasks();
+        await Promise.resolve();
+        const p2 = page.LoadWbsTasks();
+        await Promise.resolve();
+
+        expect(page.Loading).toBe(true);
+        expect(page.WbsLoading).toBe(true);
+
+        // Call #2 resolves FIRST with fresh data
+        resolveSecond({
+            Success: true,
+            Results: [
+                {
+                    ID: CHILD_ID,
+                    Name: 'Fresh Task From Load #2',
+                    Description: null,
+                    Status: 'InProgress',
+                    Priority: 'High',
+                    DueAt: null,
+                    StartedAt: null,
+                    PercentComplete: 50,
+                    HoursEstimated: null,
+                    HoursActual: null,
+                    ParentID: null,
+                    TypeID: TYPE_GENERAL_ID,
+                    Type: 'General',
+                    CategoryID: CAT_OPS_ID,
+                    Category: 'Operations',
+                    OrganizationID: null,
+                    Organization: null,
+                    TaskTypeStatusID: null,
+                    TaskTypeStatus: null,
+                    BlockedReason: null,
+                    Sequence: 1,
+                },
+            ],
+        } as unknown as RunViewResult);
+        await p2;
+
+        expect(page.WbsAllTasks.map((t) => t.Name)).toEqual(['Fresh Task From Load #2']);
+        expect(page.Loading).toBe(false);
+        expect(page.WbsLoading).toBe(false);
+
+        // Now stale call #1 resolves with outdated/failed response -> MUST be ignored!
+        resolveFirst({
+            Success: false,
+            ErrorMessage: 'Stale error from load #1',
+            Results: [],
+        } as unknown as RunViewResult);
+        await p1;
+
+        expect(page.WbsLoadError).toBeNull();
+        expect(page.WbsAllTasks.map((t) => t.Name)).toEqual(['Fresh Task From Load #2']);
+        expect(page.Loading).toBe(false);
+        expect(page.WbsLoading).toBe(false);
+    });
+
+    it('chunks > 500 taskIds into scoped RunViews batches so Task Links stay populated and cross-chunk dependencies are deduplicated', async () => {
+        seedTasksEngineMock();
+
+        const makeUuid = (n: number): string =>
+            `10000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+        const totalTasks = 520;
+        const firstId = makeUuid(1);
+        const lastId = makeUuid(totalTasks);
+        const crossDepId = 'dddddddd-dddd-4ddd-8ddd-dddddddddddd';
+
+        const bigRows = Array.from({ length: totalTasks }, (_, i) => ({
+            ID: makeUuid(i + 1),
+            Name: `Task ${i + 1}`,
+            Description: null,
+            Status: 'Open',
+            Priority: 'Medium',
+            DueAt: null,
+            StartedAt: null,
+            PercentComplete: 0,
+            HoursEstimated: null,
+            HoursActual: null,
+            ParentID: null,
+            TypeID: TYPE_GENERAL_ID,
+            Type: 'General',
+            CategoryID: CAT_OPS_ID,
+            Category: 'Operations',
+            OrganizationID: null,
+            Organization: null,
+            TaskTypeStatusID: null,
+            TaskTypeStatus: null,
+            BlockedReason: null,
+            Sequence: i + 1,
+        }));
+
+        const entities: EntityInfo[] = [
+            { ID: TASKS_ENTITY_ID, Name: TASKS_ENGINE_ENTITIES.Tasks, GetUserPermisions: () => ({ CanRead: true }) } as unknown as EntityInfo,
+            { ID: PEOPLE_ENTITY_ID, Name: 'MJ_BizApps_Common: People', GetUserPermisions: () => ({ CanRead: true }) } as unknown as EntityInfo,
+            { ID: ROLES_ENTITY_ID, Name: 'MJ: Roles', GetUserPermisions: () => ({ CanRead: true }) } as unknown as EntityInfo,
+            { ID: ORDER_ENTITY_ID, Name: 'MJ_BizApps_Orders: Orders', GetUserPermisions: () => ({ CanRead: true }) } as unknown as EntityInfo,
+        ];
+
+        const receivedBatches: RunViewParams[][] = [];
+        const provider = {
+            CurrentUser: { ID: 'user-chunk-1', Email: 'u@example.com', UserRoles: [] } as unknown as UserInfo,
+            Roles: [],
+            Entities: entities,
+            EntityByName: (name: string): EntityInfo | undefined =>
+                entities.find((e) => e.Name === name) ??
+                ({ ID: `ent-${name}`, Name: name, GetUserPermisions: () => ({ CanRead: true }) } as unknown as EntityInfo),
+            EntityByID: (id: string): EntityInfo | undefined => entities.find((e) => e.ID === id),
+            GetEntityRecordNames: vi.fn(async () => [
+                {
+                    Success: true,
+                    EntityName: 'MJ_BizApps_Orders: Orders',
+                    RecordName: 'Order #520',
+                    CompositeKey: { GetValueByIndex: () => ORDER_REC_ID },
+                },
+            ]),
+            RunView: vi.fn(async (params: RunViewParams): Promise<RunViewResult> => {
+                if (params.EntityName === TASKS_ENGINE_ENTITIES.Tasks) {
+                    return { Success: true, Results: bigRows } as unknown as RunViewResult;
+                }
+                return { Success: true, Results: [] } as unknown as RunViewResult;
+            }),
+            RunViews: vi.fn(async (paramsList: RunViewParams[]): Promise<RunViewResult[]> => {
+                receivedBatches.push(paramsList);
+                return paramsList.map((p) => {
+                    if (p.EntityName === TASKS_ENGINE_ENTITIES.TaskDependencies) {
+                        // Cross-chunk dependency matches BOTH chunk 1 (DependsOnTaskID = firstId) and chunk 2 (TaskID = lastId)
+                        return {
+                            Success: true,
+                            Results: [
+                                {
+                                    ID: crossDepId,
+                                    TaskID: lastId,
+                                    DependsOnTaskID: firstId,
+                                    DependencyType: 'FinishToStart',
+                                },
+                            ],
+                        } as unknown as RunViewResult;
+                    }
+                    if (
+                        p.EntityName === 'MJ_BizApps_Tasks: Task Links' &&
+                        typeof p.ExtraFilter === 'string' &&
+                        p.ExtraFilter.includes(lastId)
+                    ) {
+                        return {
+                            Success: true,
+                            Results: [
+                                {
+                                    TaskID: lastId,
+                                    EntityID: ORDER_ENTITY_ID,
+                                    RecordID: ORDER_REC_ID,
+                                    Description: 'Order 520',
+                                },
+                            ],
+                        } as unknown as RunViewResult;
+                    }
+                    return { Success: true, Results: [] } as unknown as RunViewResult;
+                });
+            }),
+        } as unknown as IMetadataProvider & IRunViewProvider;
+
+        const page = createInInjector(() => new TasksDashboardPageComponent());
+        page.Provider = provider;
+        await page.LoadWbsTasks();
+
+        // 520 tasks -> 2 chunks (400 + 120) * 4 entities = 8 scoped queries in 1 batched RunViews call
+        expect(receivedBatches).toHaveLength(1);
+        expect(receivedBatches[0]).toHaveLength(8);
+        for (const p of receivedBatches[0]) {
+            expect(p.ExtraFilter).toBeTruthy();
+            expect(p.ExtraFilter).toContain('TaskID IN (');
+        }
+        expect(receivedBatches[0].filter((p) => p.EntityName === 'MJ_BizApps_Tasks: Task Links')).toHaveLength(2);
+
+        // Task #520 retained its resolved Task Link!
+        const task520 = page.WbsAllTasks.find((t) => t.ID === lastId)!;
+        expect(task520.LinkedRecords?.map((l) => l.DisplayName)).toEqual(['Order #520']);
+
+        // Cross-chunk dependency was deduplicated cleanly!
+        expect(page.SharedDependencies).toHaveLength(1);
+        expect(page.WbsAllTasks.find((t) => t.ID === firstId)?.DependencyCount).toBe(1);
+        expect(task520.DependencyCount).toBe(1);
+    });
+
+    it('auto-expands intermediate ancestors in controlled TaskListComponent when HasExternalFilter is true so Depth >= 2 matches are visible', () => {
+        const milestoneId = '44444444-4444-4444-8444-444444444444';
+        const grandchildId = '55555555-5555-4555-8555-555555555555';
+        const deepTasks = [
+            { ID: PHASE_ID, ParentID: null, Name: 'Phase 1', Status: 'InProgress' as const, Priority: 'Medium' as const },
+            { ID: milestoneId, ParentID: PHASE_ID, Name: 'Milestone 1.1', Status: 'InProgress' as const, Priority: 'Medium' as const },
+            { ID: grandchildId, ParentID: milestoneId, Name: 'Deep Leaf Task', Status: 'Blocked' as const, Priority: 'Critical' as const },
+        ];
+
+        const list = createInInjector(() => new TaskListComponent());
+        list.Tasks = deepTasks;
+        list.HasExternalFilter = false;
+        list.ngOnInit();
+
+        const grandchildUnfiltered = list.tasks.find((t) => t.ID === grandchildId)!;
+        expect(grandchildUnfiltered.Depth).toBe(2);
+        // Without external filter, only Depth 0 (Phase 1) is auto-expanded; Milestone 1.1 (Depth 1) stays collapsed
+        expect(list.isParentExpanded(grandchildUnfiltered)).toBe(false);
+
+        // Turning on HasExternalFilter auto-expands intermediate ancestors so Depth >= 2 matches show immediately
+        list.HasExternalFilter = true;
+        list.ngOnChanges({
+            HasExternalFilter: new SimpleChange(false, true, false),
+        });
+        const grandchildFiltered = list.tasks.find((t) => t.ID === grandchildId)!;
+        expect(list.isParentExpanded(grandchildFiltered)).toBe(true);
+    });
+
+    it('updates local rows and emits AfterBulkMutation + AfterStatusChange on controlled TaskListComponent bulk actions with zero RunViews', async () => {
+        const harness = createMockDatasetHarness();
+        const bulkSpy = vi.spyOn(TasksBulkUpdateOperation.prototype, 'Execute').mockResolvedValue({
+            Success: true,
+            Output: {
+                TotalRequested: 1,
+                UpdatedCount: 1,
+                FailedCount: 0,
+                UpdatedTaskIDs: [CHILD_ID],
+                Failures: [],
+            },
+        });
+
+        const list = createInInjector(() => new TaskListComponent());
+        list.Provider = harness.provider;
+        list.Tasks = [
+            { ID: PHASE_ID, ParentID: null, Name: 'Phase 1', Status: 'InProgress', Priority: 'Medium' },
+            { ID: CHILD_ID, ParentID: PHASE_ID, Name: 'Security Audit', Status: 'Blocked', Priority: 'Critical' },
+        ];
+        list.ngOnInit();
+
+        const bulkEvents: Array<{ UpdatedTaskIDs: string[]; Patch: Record<string, unknown> }> = [];
+        const statusEvents: Array<{ ID: string; Status: string; Priority: string }> = [];
+        list.AfterBulkMutation.subscribe((e) => bulkEvents.push({ UpdatedTaskIDs: e.UpdatedTaskIDs, Patch: { ...e.Patch } }));
+        list.AfterStatusChange.subscribe((row) => statusEvents.push({ ID: row.ID, Status: row.Status, Priority: row.Priority }));
+
+        // 1. executeBulkPatch in controlled mode
+        list.selectedIDs = [CHILD_ID];
+        await list.executeBulkPatch({ Status: 'Completed', Priority: 'Low' });
+
+        expect(bulkSpy).toHaveBeenCalledTimes(1);
+        expect(harness.singleCalls).toEqual([]);
+        expect(list.selectedIDs).toEqual([]);
+        expect(list.tasks.find((t) => t.ID === CHILD_ID)).toMatchObject({
+            Status: 'Completed',
+            Priority: 'Low',
+            PercentComplete: 100,
+        });
+        expect(bulkEvents).toEqual([
+            { UpdatedTaskIDs: [CHILD_ID], Patch: { Status: 'Completed', Priority: 'Low' } },
+        ]);
+        expect(statusEvents).toEqual([{ ID: CHILD_ID, Status: 'Completed', Priority: 'Low' }]);
+
+        // 2. applyBulkPriority in controlled mode
+        bulkEvents.length = 0;
+        statusEvents.length = 0;
+        list.selectedIDs = [CHILD_ID];
+        await list.applyBulkPriority('High');
+        expect(harness.singleCalls).toEqual([]);
+        expect(list.tasks.find((t) => t.ID === CHILD_ID)?.Priority).toBe('High');
+        expect(bulkEvents).toEqual([{ UpdatedTaskIDs: [CHILD_ID], Patch: { Priority: 'High' } }]);
+        expect(statusEvents).toEqual([{ ID: CHILD_ID, Status: 'Completed', Priority: 'High' }]);
+    });
+
+    it('TaskGanttComponent defers initial controlled build until ngOnInit (after HighlightCriticalPath hydration) and emits VisibleTaskIDsChange in a microtask to prevent NG0100', async () => {
+        vi.spyOn(UserInfoEngine.Instance, 'GetSetting').mockImplementation((key: string) =>
+            key === TASKS_GANTT_PREF_SETTING
+                ? SerializeTasksGanttPref({ ...DefaultTasksGanttPref(), highlightCriticalPath: true })
+                : undefined,
+        );
+
+        const gantt = createInInjector(() => new TaskGanttComponent());
+        const emittedBatches: string[][] = [];
+        gantt.VisibleTaskIDsChange.subscribe((ids) => emittedBatches.push(ids));
+
+        gantt.Tasks = [
+            {
+                ID: PHASE_ID,
+                ParentID: null,
+                Name: 'Phase 1',
+                Status: 'InProgress',
+                Priority: 'Medium',
+                StartedAt: '2026-11-01T00:00:00Z',
+                DueAt: '2026-11-10T00:00:00Z',
+            },
+            {
+                ID: CHILD_ID,
+                ParentID: PHASE_ID,
+                Name: 'Critical Child',
+                Status: 'Blocked',
+                Priority: 'Critical',
+                StartedAt: '2026-11-10T00:00:00Z',
+                DueAt: '2026-11-20T00:00:00Z',
+            },
+            {
+                ID: DONE_ID,
+                ParentID: null,
+                Name: 'Unrelated Short Task',
+                Status: 'Open',
+                Priority: 'Low',
+                StartedAt: '2026-11-01T00:00:00Z',
+                DueAt: '2026-11-02T00:00:00Z',
+            },
+        ];
+        gantt.Dependencies = [
+            { ID: DEP_ID, TaskID: CHILD_ID, DependsOnTaskID: PHASE_ID, DependencyType: 'FinishToStart' },
+        ];
+
+        // Simulate Angular lifecycle: ngOnChanges fires BEFORE ngOnInit
+        gantt.ngOnChanges({
+            Tasks: new SimpleChange(null, gantt.Tasks, true),
+            Dependencies: new SimpleChange(null, gantt.Dependencies, true),
+        });
+        // Before ngOnInit, ngOnChanges MUST NOT build stale unfiltered items or emit synchronously
+        expect(gantt.items).toEqual([]);
+        expect(emittedBatches).toEqual([]);
+
+        // Now ngOnInit runs: hydrates HighlightCriticalPath = true FIRST, then builds items ONCE
+        gantt.ngOnInit();
+        expect(gantt.HighlightCriticalPath).toBe(true);
+        expect(gantt.items.map((i) => i.ID)).toEqual([PHASE_ID, CHILD_ID]);
+        // Not emitted synchronously during check pass (prevents NG0100!)
+        expect(emittedBatches).toEqual([]);
+
+        // Delivered cleanly on microtask with the critical-path IDs
+        await Promise.resolve();
+        expect(emittedBatches).toEqual([[PHASE_ID, CHILD_ID]]);
+
+        // Re-applying identical data does not re-emit duplicate VisibleTaskIDsChange
+        gantt.Refresh();
+        await Promise.resolve();
+        expect(emittedBatches).toHaveLength(1);
     });
 });

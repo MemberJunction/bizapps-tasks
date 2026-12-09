@@ -84,7 +84,7 @@ import {
 } from '@mj-biz-apps/tasks-entities';
 import { ResolveCurrentPersonID } from '../current-person';
 import { OpenTaskRecord } from '../open-task-record';
-import { CurrentUserRoleIDs, RoleAssigneeName } from '../role-assignees';
+import { ChunkTaskIDs, CurrentUserRoleIDs, RoleAssigneeName } from '../role-assignees';
 import { ResolveTaskRecordLinksFromRows, type TaskLinkRow } from '../task-record-links';
 import { EnsureTasksEngineLoaded, MapTaskTypeStatusesToWidget, RunViewsBatch } from '../tasks-engine.helper';
 import { ResolveDefaultGenericTaskTypeID, SelectGenericQuickAddTaskTypeID } from '../task-type-filter.helper';
@@ -644,6 +644,7 @@ const RAIL_COLLAPSED_SETTING = TASKS_USER_PREF_KEYS.AllWorkLegacyRailCollapsed;
                                     #taskList
                                     [Provider]="Provider"
                                     [Tasks]="FilteredWbsTasks"
+                                    [HasExternalFilter]="HasActiveDashboardFilter"
                                     [PendingSuggestionsByTask]="PendingSuggestionsByTask"
                                     [CategoryID]="SelectedCategoryID"
                                     [CurrentPersonID]="CurrentPersonID"
@@ -1048,6 +1049,7 @@ export class TasksDashboardPageComponent implements OnInit, OnDestroy {
     public WbsLoadError: string | null = null;
     public WbsQuickAdding = false;
     private wbsLoaded = false;
+    private wbsLoadSeq = 0;
 
     public get DatasetLoaded(): boolean {
         return this.wbsLoaded;
@@ -1159,6 +1161,15 @@ export class TasksDashboardPageComponent implements OnInit, OnDestroy {
         if (this.FilterValues['priority']) count++;
         if (this.FilterValues['typeId']) count++;
         return count;
+    }
+
+    public get HasActiveDashboardFilter(): boolean {
+        return Boolean(
+            this.SelectedCategoryID ||
+                this.ActiveFilterCount > 0 ||
+                this.SearchText.trim().length > 0 ||
+                this._onlyPendingSuggestions,
+        );
     }
 
     public get CommandItems(): TaskCommandPaletteItem[] {
@@ -1696,6 +1707,7 @@ export class TasksDashboardPageComponent implements OnInit, OnDestroy {
      * on view switching.
      */
     public async LoadWbsTasks(): Promise<void> {
+        const seq = ++this.wbsLoadSeq;
         this.Loading = true;
         this.WbsLoading = true;
         this.WbsLoadError = null;
@@ -1739,6 +1751,7 @@ export class TasksDashboardPageComponent implements OnInit, OnDestroy {
                     BypassCache: true,
                 }),
             ]);
+            if (seq !== this.wbsLoadSeq) return;
 
             if (tasksRes && tasksRes.Success === false) {
                 const msg = tasksRes.ErrorMessage || 'Failed to load WBS tasks.';
@@ -1752,60 +1765,60 @@ export class TasksDashboardPageComponent implements OnInit, OnDestroy {
 
             const rawTasks = tasksRes?.Results ?? [];
             const taskIds = rawTasks.map((t) => t.ID).filter((id) => IsValidUUID(id));
-            const scopeClause =
-                taskIds.length > 0 && taskIds.length <= 500
-                    ? `TaskID IN (${taskIds.map((id) => `'${EscapeSQLString(id)}'`).join(',')})`
-                    : undefined;
-            const depScopeClause =
-                taskIds.length > 0 && taskIds.length <= 500
-                    ? `TaskID IN (${taskIds.map((id) => `'${EscapeSQLString(id)}'`).join(',')}) OR DependsOnTaskID IN (${taskIds.map((id) => `'${EscapeSQLString(id)}'`).join(',')})`
-                    : undefined;
+            const idChunks = ChunkTaskIDs(taskIds);
 
             type WbsBatchSlot = 'assignments' | 'dependencies' | 'tagLinks' | 'links';
             const batchParams: RunViewParams[] = [];
             const batchSlots: WbsBatchSlot[] = [];
 
-            if (rawTasks.length > 0 && this.canReadEntity('MJ_BizApps_Tasks: Task Assignments')) {
-                batchParams.push({
-                    EntityName: 'MJ_BizApps_Tasks: Task Assignments',
-                    ExtraFilter: scopeClause,
-                    Fields: ['TaskID', 'AssigneeEntityID', 'AssigneeRecordID', 'RoleID', 'Status'],
-                    ResultType: 'simple',
-                    BypassCache: true,
-                });
-                batchSlots.push('assignments');
-            }
-            if (rawTasks.length > 0 && this.canReadEntity('MJ_BizApps_Tasks: Task Dependencies')) {
-                batchParams.push({
-                    EntityName: 'MJ_BizApps_Tasks: Task Dependencies',
-                    ExtraFilter: depScopeClause,
-                    Fields: ['ID', 'TaskID', 'DependsOnTaskID', 'DependencyType'],
-                    ResultType: 'simple',
-                    BypassCache: true,
-                });
-                batchSlots.push('dependencies');
-            }
-            if (rawTasks.length > 0 && this.canReadEntity('MJ_BizApps_Tasks: Task Tag Links')) {
-                batchParams.push({
-                    EntityName: 'MJ_BizApps_Tasks: Task Tag Links',
-                    ExtraFilter: scopeClause,
-                    Fields: ['TaskID', 'TagID'],
-                    ResultType: 'simple',
-                });
-                batchSlots.push('tagLinks');
-            }
-            if (
-                taskIds.length > 0 &&
-                taskIds.length <= 500 &&
-                this.canReadEntity('MJ_BizApps_Tasks: Task Links')
-            ) {
-                batchParams.push({
-                    EntityName: 'MJ_BizApps_Tasks: Task Links',
-                    ExtraFilter: scopeClause,
-                    Fields: ['TaskID', 'EntityID', 'RecordID', 'Description'],
-                    ResultType: 'simple',
-                });
-                batchSlots.push('links');
+            const canReadAssignments = this.canReadEntity('MJ_BizApps_Tasks: Task Assignments');
+            const canReadDependencies = this.canReadEntity('MJ_BizApps_Tasks: Task Dependencies');
+            const canReadTagLinks = this.canReadEntity('MJ_BizApps_Tasks: Task Tag Links');
+            const canReadTaskLinks = this.canReadEntity('MJ_BizApps_Tasks: Task Links');
+
+            for (const chunk of idChunks) {
+                const inList = chunk.map((id) => `'${EscapeSQLString(id)}'`).join(',');
+                const scopeClause = `TaskID IN (${inList})`;
+                const depScopeClause = `TaskID IN (${inList}) OR DependsOnTaskID IN (${inList})`;
+
+                if (canReadAssignments) {
+                    batchParams.push({
+                        EntityName: 'MJ_BizApps_Tasks: Task Assignments',
+                        ExtraFilter: scopeClause,
+                        Fields: ['TaskID', 'AssigneeEntityID', 'AssigneeRecordID', 'RoleID', 'Status'],
+                        ResultType: 'simple',
+                        BypassCache: true,
+                    });
+                    batchSlots.push('assignments');
+                }
+                if (canReadDependencies) {
+                    batchParams.push({
+                        EntityName: 'MJ_BizApps_Tasks: Task Dependencies',
+                        ExtraFilter: depScopeClause,
+                        Fields: ['ID', 'TaskID', 'DependsOnTaskID', 'DependencyType'],
+                        ResultType: 'simple',
+                        BypassCache: true,
+                    });
+                    batchSlots.push('dependencies');
+                }
+                if (canReadTagLinks) {
+                    batchParams.push({
+                        EntityName: 'MJ_BizApps_Tasks: Task Tag Links',
+                        ExtraFilter: scopeClause,
+                        Fields: ['TaskID', 'TagID'],
+                        ResultType: 'simple',
+                    });
+                    batchSlots.push('tagLinks');
+                }
+                if (canReadTaskLinks) {
+                    batchParams.push({
+                        EntityName: 'MJ_BizApps_Tasks: Task Links',
+                        ExtraFilter: scopeClause,
+                        Fields: ['TaskID', 'EntityID', 'RecordID', 'Description'],
+                        ResultType: 'simple',
+                    });
+                    batchSlots.push('links');
+                }
             }
 
             const [batchResults, suggestionsRes] = await Promise.all([
@@ -1820,27 +1833,37 @@ export class TasksDashboardPageComponent implements OnInit, OnDestroy {
                           byTaskId: new Map<string, TaskPendingSuggestionsSummary>(),
                       }),
             ]);
+            if (seq !== this.wbsLoadSeq) return;
 
-            let assignmentRows: WbsAssignmentQueryRow[] = [];
-            let dependencyRows: WbsDependencyQueryRow[] = [];
-            let tagLinkRows: WbsTagLinkQueryRow[] = [];
-            let linkRows: TaskLinkRow[] = [];
+            const assignmentRows: WbsAssignmentQueryRow[] = [];
+            const dependencyRows: WbsDependencyQueryRow[] = [];
+            const seenDependencyKeys = new Set<string>();
+            const tagLinkRows: WbsTagLinkQueryRow[] = [];
+            const linkRows: TaskLinkRow[] = [];
 
             for (let i = 0; i < batchSlots.length; i++) {
                 const res = batchResults[i];
                 if (!res?.Success) continue;
                 switch (batchSlots[i]) {
                     case 'assignments':
-                        assignmentRows = (res.Results ?? []) as WbsAssignmentQueryRow[];
+                        assignmentRows.push(...((res.Results ?? []) as WbsAssignmentQueryRow[]));
                         break;
                     case 'dependencies':
-                        dependencyRows = (res.Results ?? []) as WbsDependencyQueryRow[];
+                        for (const dep of (res.Results ?? []) as WbsDependencyQueryRow[]) {
+                            const depKey = dep.ID
+                                ? `id:${NormalizeUUID(dep.ID)}`
+                                : `edge:${NormalizeUUID(dep.DependsOnTaskID)}->${NormalizeUUID(dep.TaskID)}:${dep.DependencyType ?? 'FinishToStart'}`;
+                            if (!seenDependencyKeys.has(depKey)) {
+                                seenDependencyKeys.add(depKey);
+                                dependencyRows.push(dep);
+                            }
+                        }
                         break;
                     case 'tagLinks':
-                        tagLinkRows = (res.Results ?? []) as WbsTagLinkQueryRow[];
+                        tagLinkRows.push(...((res.Results ?? []) as WbsTagLinkQueryRow[]));
                         break;
                     case 'links':
-                        linkRows = (res.Results ?? []) as TaskLinkRow[];
+                        linkRows.push(...((res.Results ?? []) as TaskLinkRow[]));
                         break;
                 }
             }
@@ -1848,6 +1871,7 @@ export class TasksDashboardPageComponent implements OnInit, OnDestroy {
             const linksMap = await ResolveTaskRecordLinksFromRows(linkRows, provider).catch(
                 () => new Map<string, Array<{ TaskID: string; EntityName: string; RecordID: string; Name: string }>>(),
             );
+            if (seq !== this.wbsLoadSeq) return;
 
             this.FieldSuggestionsAvailable = suggestionsRes.available;
             this.PendingSuggestionsByTask = suggestionsRes.byTaskId;
@@ -1988,15 +2012,18 @@ export class TasksDashboardPageComponent implements OnInit, OnDestroy {
             this.recomputeKPIsFromTasks();
             this.recomputeWbsProjection();
         } catch (err) {
+            if (seq !== this.wbsLoadSeq) return;
             LogError(err);
             this.WbsLoadError = err instanceof Error ? err.message : 'Failed to load WBS tasks.';
             this.WbsAllTasks = [];
             this.SharedDependencies = [];
             this.recomputeWbsProjection();
         } finally {
-            this.Loading = false;
-            this.WbsLoading = false;
-            this.cdr.markForCheck();
+            if (seq === this.wbsLoadSeq) {
+                this.Loading = false;
+                this.WbsLoading = false;
+                this.cdr.markForCheck();
+            }
         }
     }
 
