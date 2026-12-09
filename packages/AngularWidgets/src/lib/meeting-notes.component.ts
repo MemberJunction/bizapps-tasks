@@ -175,15 +175,15 @@ export function canPublishNoteAsMJDoc(
                         </select>
                     </label>
                 </div>
-                @if (TranscriptFileID) {
-                    <div class="mjt-small mjt-muted"><i class="fa-solid fa-file-lines" aria-hidden="true"></i> Attached transcript file: <span class="mjt-strong">{{ TranscriptFileName || TranscriptFileID }}</span> (used automatically if the box below is left blank)</div>
+                @if (TranscriptID) {
+                    <div class="mjt-small mjt-muted"><i class="fa-solid fa-file-lines" aria-hidden="true"></i> Linked transcript: <span class="mjt-strong">{{ TranscriptTitle || TranscriptID }}</span> (used automatically if the box below is left blank)</div>
                 }
-                <label><span class="mjt-label">Transcript{{ TranscriptFileID ? ' (optional override)' : '' }}</span><textarea class="mjt-textarea" name="transcript" rows="6" [(ngModel)]="td.transcript" [placeholder]="TranscriptFileID ? 'Leave blank to draft from the attached transcript file, or paste transcript text here.' : 'Paste the meeting transcript or rough notes here; AI will summarize and propose action items.'" [required]="!TranscriptFileID"></textarea></label>
+                <label><span class="mjt-label">Transcript{{ TranscriptID ? ' (optional override)' : '' }}</span><textarea class="mjt-textarea" name="transcript" rows="6" [(ngModel)]="td.transcript" [placeholder]="TranscriptID ? 'Leave blank to draft from the linked transcript, or paste transcript text here.' : 'Paste the meeting transcript or rough notes here; AI will summarize and propose action items.'" [required]="!TranscriptID"></textarea></label>
                 <div class="mjt-row">
                     <span class="mjt-small mjt-muted">Creates a Draft note with proposed action items for review.</span>
                     <span class="mjt-grow"></span>
                     <button mjButton type="button" Variant="secondary" Size="sm" [disabled]="Busy" (click)="transcriptDraft = null">Cancel</button>
-                    <button mjButton type="submit" Variant="primary" Size="sm" [disabled]="Busy || (!td.transcript.trim() && !TranscriptFileID)"><i class="fa-solid fa-wand-magic-sparkles"></i>Draft with AI</button>
+                    <button mjButton type="submit" Variant="primary" Size="sm" [disabled]="Busy || (!td.transcript.trim() && !TranscriptID)"><i class="fa-solid fa-wand-magic-sparkles"></i>Draft with AI</button>
                 </div>
             </form>
         }
@@ -439,8 +439,8 @@ export class MeetingNotesComponent implements OnChanges {
     @Input() Busy = false;
     @Input() ErrorMessage = '';
     @Input() DefaultAgendaItemID: string | null = null;
-    @Input() TranscriptFileID: string | null = null;
-    @Input() TranscriptFileName: string | null = null;
+    @Input() TranscriptID: string | null = null;
+    @Input() TranscriptTitle: string | null = null;
     @Input() PublishingNoteID: string | null = null;
     @Output() SaveRequested = new EventEmitter<NoteDraft>();
     @Output() DeleteRequested = new EventEmitter<NoteModel>();
@@ -515,7 +515,7 @@ export class MeetingNotesComponent implements OnChanges {
 
     protected submitTranscript(): void {
         if (!this.transcriptDraft) return;
-        if (!this.transcriptDraft.transcript.trim() && !this.TranscriptFileID) return;
+        if (!this.transcriptDraft.transcript.trim() && !this.TranscriptID) return;
         this.pendingTranscript = true;
         this.TranscriptDraftRequested.emit({
             ...this.transcriptDraft,

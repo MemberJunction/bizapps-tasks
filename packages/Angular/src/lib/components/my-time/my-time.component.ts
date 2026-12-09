@@ -4,10 +4,11 @@ import {
     Component,
     inject,
     Input,
+    OnDestroy,
     OnInit,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { CompositeKey, Metadata, RunView } from '@memberjunction/core';
+import { CompositeKey, Metadata, RunView, type IMetadataProvider } from '@memberjunction/core';
 import { UUIDsEqual } from '@memberjunction/global';
 import { SharedGenericModule } from '@memberjunction/ng-shared-generic';
 import { AddDays, CompareDays, ToCalendarDay, type CalendarDay } from '@mj-biz-apps/common-entities';
@@ -30,6 +31,12 @@ import type {
     mjBizAppsTasksTimesheetScheduleEntity,
 } from '@mj-biz-apps/tasks-entities';
 import { OpenTaskRecord } from '../../open-task-record';
+import {
+    ApplyMyTimeQueryParams,
+    DefaultMyTimePreferences,
+    type MyTimePreferences,
+} from '../../preferences/tasks-user-preferences';
+import { TasksUserPreferencesService } from '../../preferences/tasks-user-preferences.service';
 
 /**
  * Lightweight representation of a single `TaskTimeEntry` inside a My Time grid cell.
@@ -1090,9 +1097,15 @@ interface TaskLookupItem {
         }
     `],
 })
-export class MyTimeComponent implements OnInit {
+export class MyTimeComponent implements OnInit, OnDestroy {
+    @Input() Provider: IMetadataProvider | null = null;
+    @Input() InitialQueryParams: Record<string, string> | null = null;
     private _personID = '';
     private timeTracking = new TimeTrackingService();
+    private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
+    private savedPrefs: MyTimePreferences = DefaultMyTimePreferences();
+    private userInteractedWithPrefs = false;
+    private destroyed = false;
 
     /**
      * Person ID whose weekly/period timesheet is shown.
@@ -1300,15 +1313,49 @@ export class MyTimeComponent implements OnInit {
     }
 
     public ngOnInit(): void {
+        this.savedPrefs = this.userPrefs.LoadMyTime(this.Provider);
+        const resolved = ApplyMyTimeQueryParams(this.savedPrefs, this.InitialQueryParams);
+        this.viewMode = resolved.Prefs.ViewMode;
         this.initialized = true;
+        if (!this.userPrefs.IsLoaded(this.Provider)) {
+            void this.userPrefs.EnsureReady(this.Provider).then((ready) => {
+                if (!ready || this.destroyed || this.userInteractedWithPrefs) return;
+                this.savedPrefs = this.userPrefs.LoadMyTime(this.Provider);
+                const nextResolved = ApplyMyTimeQueryParams(this.savedPrefs, this.InitialQueryParams);
+                if (nextResolved.Prefs.ViewMode !== this.viewMode) {
+                    this.viewMode = nextResolved.Prefs.ViewMode;
+                    this.cdr.markForCheck();
+                    void this.Refresh();
+                }
+            });
+        }
         void this.Refresh();
     }
 
+    public ngOnDestroy(): void {
+        this.destroyed = true;
+        this.userPrefs.FlushPending(this.Provider);
+    }
+
+    public ApplyQueryParams(params: Record<string, string>): void {
+        this.InitialQueryParams = { ...params };
+        const resolved = ApplyMyTimeQueryParams(this.savedPrefs, params);
+        const changed = resolved.Prefs.ViewMode !== this.viewMode;
+        this.viewMode = resolved.Prefs.ViewMode;
+        this.cdr.markForCheck();
+        if (changed && this.initialized) {
+            void this.Refresh();
+        }
+    }
+
     public setViewMode(mode: 'week' | 'period'): void {
+        this.userInteractedWithPrefs = true;
         if (this.viewMode === mode) {
             return;
         }
         this.viewMode = mode;
+        this.savedPrefs = { ViewMode: mode };
+        this.userPrefs.SaveMyTime(this.savedPrefs, this.Provider);
         void this.Refresh();
     }
 

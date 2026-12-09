@@ -1,0 +1,4 @@
+Meeting Decision: {{ Title }}{% if Meeting %} (Meeting: {{ Meeting }}){% endif %}
+Status: {{ Status }} | Scope: {{ Scope }}{% if OwnerPerson %} | Owner: {{ OwnerPerson }}{% endif %}{% if PassageRef %} | Ref: {{ PassageRef }}{% endif %}
+{% if DecisionText %}{{ DecisionText }}{% endif %}
+{% if Rationale %}Rationale: {{ Rationale }}{% endif %}

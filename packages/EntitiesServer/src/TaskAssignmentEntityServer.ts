@@ -46,7 +46,9 @@ import {
     ApprovalAssignmentManageRefusal,
     SELF_ASSIGN_REFUSAL,
 } from './ApprovalTaskAuthority.js';
+import { FindInFlightParentTaskForChild } from './composite-graph-scope.js';
 import { wakeAssigneesForTaskAssignment } from './cos-wake-helpers.js';
+import { CheckTaskChildAccess } from './TaskAccessGuard.js';
 
 export const TASK_ASSIGNMENT_ENTITY = 'MJ_BizApps_Tasks: Task Assignments';
 const TASK_ENTITY = 'MJ_BizApps_Tasks: Tasks';
@@ -93,6 +95,20 @@ export class TaskAssignmentEntityServer extends mjBizAppsTasksTaskAssignmentEnti
 
     public override async ValidateAsync(): Promise<ValidationResult> {
         const result = await super.ValidateAsync();
+        const user = this.ContextCurrentUser;
+        if (!this.approvalAssignmentAuthorized && !IsSystemActor(user)) {
+            const accessRefusal = await CheckTaskChildAccess({
+                Entity: this,
+                ChildEntityName: TASK_ASSIGNMENT_ENTITY,
+                Operation: this.IsSaved ? 'update' : 'create',
+                Source: `${SOURCE}.ValidateAsync`,
+            });
+            if (accessRefusal) {
+                result.Success = false;
+                result.Errors.push(new ValidationErrorInfo(SOURCE, accessRefusal, null));
+                return result;
+            }
+        }
         const reassigning = this.IsSaved && ASSIGNEE_FIELDS.some((name) => this.GetFieldByName(name)?.Dirty);
         if (this.IsSaved && !reassigning) return result;
         const refusal = await this.failClosed(() => (this.IsSaved ? this.reassignRefusal() : this.addRefusal()));
@@ -151,6 +167,15 @@ export class TaskAssignmentEntityServer extends mjBizAppsTasksTaskAssignmentEnti
     }
 
     public override async Delete(options?: EntityDeleteOptions): Promise<boolean> {
+        if (this.IsSaved) {
+            const accessRefusal = await CheckTaskChildAccess({
+                Entity: this,
+                ChildEntityName: TASK_ASSIGNMENT_ENTITY,
+                Operation: 'delete',
+                Source: `${SOURCE}.Delete`,
+            });
+            if (accessRefusal) return this.refuseDelete(accessRefusal);
+        }
         const refusal = this.IsSaved ? await this.failClosed(() => this.deleteRefusal()) : null;
         if (refusal) return this.refuseDelete(refusal);
         return super.Delete(options);
@@ -165,7 +190,7 @@ export class TaskAssignmentEntityServer extends mjBizAppsTasksTaskAssignmentEnti
         const user = this.ContextCurrentUser;
         // Both are accepted on any task, so neither needs the task read.
         if (this.approvalAssignmentAuthorized || IsSystemActor(user)) return null;
-        const task = (await this.loadTasks([this.TaskID], user))[0];
+        const task = await this.resolveTaskForAdd(user);
         if (!task) throw new Error('its task was not found, or you may not read it');
         if (!(await this.anyIsApproval([task], user))) return null;
         const actor = user ? this.actorFor(user) : null;
@@ -242,6 +267,34 @@ export class TaskAssignmentEntityServer extends mjBizAppsTasksTaskAssignmentEnti
             LogError(`TaskAssignmentEntityServer: checking assignment ${this.ID ?? '(new)'} on task ${this.TaskID} failed: ${msg}`);
             return `The assignment was not ${this.IsSaved ? 'changed' : 'saved'}: whether it is an approval could not be checked (${msg}).`;
         }
+    }
+
+    /**
+     * Resolves the parent task for a NEW assignment.
+     *
+     * During a composite graph create (`task.Assignments.Create()` + `task.Save()`),
+     * `BaseEntity._innerSave` runs companion `ValidateAsync()` before the brand-new parent Task
+     * row is inserted into the database. When `this` exact assignment instance is directly
+     * attached to that unsaved in-flight parent Task's collection, inspect the in-flight parent so
+     * approval checks evaluate against the Task being created rather than failing a DB read for a
+     * row that does not exist yet.
+     *
+     * Every other create (standalone assignment, saved parent Task where `IsSaved === true`, or an
+     * assignment pointing at a different TaskID) must load the task from the database under the
+     * acting user's RLS and fails closed if missing or unreadable.
+     */
+    private async resolveTaskForAdd(user: UserInfo | null): Promise<AssignedTask | undefined> {
+        const inFlightParent = FindInFlightParentTaskForChild(this.TaskID, this);
+        if (inFlightParent) {
+            return {
+                ID: inFlightParent.ID,
+                TypeID: inFlightParent.TypeID ?? null,
+                CreatedByPersonID: inFlightParent.CreatedByPersonID ?? null,
+                Status: inFlightParent.Status,
+                OrganizationID: inFlightParent.OrganizationID ?? null,
+            };
+        }
+        return (await this.loadTasks([this.TaskID], user))[0];
     }
 
     /** The tasks with these IDs that the user may read, with what the rules read from each. */

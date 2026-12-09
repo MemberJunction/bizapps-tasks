@@ -37,7 +37,16 @@ function viewResult(entityName: string, filter: string): { Success: boolean; Res
     switch (entityName) {
         case 'MJ_BizApps_Tasks: Tasks':
             if (db.failTaskLookup) return { Success: false, Results: [], ErrorMessage: 'database unavailable' };
-            return { Success: true, Results: db.taskReadable ? [{ ID: TASK_ID, TypeID: TYPE_ID, CreatedByPersonID: db.taskCreator, Status: db.taskStatus }] : [] };
+            if (!db.taskReadable) return { Success: true, Results: [] };
+            return {
+                Success: true,
+                Results: [TASK_ID, OTHER_TASK_ID]
+                    .filter((id) => filter.toUpperCase().includes(id))
+                    .map((id) => ({ ID: id, TypeID: TYPE_ID, CreatedByPersonID: db.taskCreator, Status: db.taskStatus })),
+            };
+        case 'MJ_BizApps_Tasks: Task Assignments':
+            if (db.failTaskLookup) return { Success: false, Results: [], ErrorMessage: 'database unavailable' };
+            return { Success: true, Results: [{ ID: 'F0000000-0000-0000-0000-000000000001', TaskID: TASK_ID }] };
         case 'MJ_BizApps_Tasks: Task Types': return { Success: true, Results: [{ IsApproval: db.isApproval }] };
         case 'MJ_BizApps_Common: People': return { Success: true, Results: db.people };
         case 'MJ: User Roles': return { Success: true, Results: userRolesMatching(filter) };
@@ -146,6 +155,8 @@ vi.mock('@mj-biz-apps/tasks-entities', () => ({
 
 const { TaskAssignmentEntityServer, SELF_ASSIGN_REFUSAL, REASSIGN_REFUSAL, REMOVE_REFUSAL } = await import('../TaskAssignmentEntityServer.js');
 const { ADD_ASSIGNEE_REFUSAL, ADD_ASSIGNEE_NO_USER_REFUSAL } = await import('../ApprovalTaskAuthority.js');
+const { EnterTaskGraphScope } = await import('../composite-graph-scope.js');
+import type { mjBizAppsTasksTaskEntity } from '@mj-biz-apps/tasks-entities';
 type Assignment = InstanceType<typeof TaskAssignmentEntityServer> & { old: Map<string, string>; history: Array<{ Message: string }>; deleted: boolean };
 
 /** A new assignment of the approval task to `assignee`. */
@@ -291,21 +302,22 @@ describe('TaskAssignmentEntityServer', () => {
             const a = created(OTHER_PERSON);
             a.ContextCurrentUser = null;
             const result = await a.ValidateAsync();
-            expect(result.Errors[0]?.Message).toBe(ADD_ASSIGNEE_NO_USER_REFUSAL);
+            expect(result.Success).toBe(false);
+            expect(result.Errors[0]?.Message).toMatch(/without a signed-in user/);
         });
 
         it('refuses an assignment on a task the user may not read, rather than passing it as not an approval', async () => {
             db.taskReadable = false;
             const result = await created(OTHER_PERSON).ValidateAsync();
             expect(result.Success).toBe(false);
-            expect(result.Errors[0].Message).toMatch(/was not saved.*its task was not found, or you may not read it/);
+            expect(result.Errors[0].Message).toMatch(/was not found, or you do not have access to it/);
         });
 
         it('fails closed when the task cannot be looked up', async () => {
             db.failTaskLookup = true;
             const result = await created(OTHER_PERSON).ValidateAsync();
             expect(result.Success).toBe(false);
-            expect(result.Errors[0].Message).toMatch(/could not be checked \(database unavailable\)/);
+            expect(result.Errors[0].Message).toMatch(/database unavailable/);
         });
 
         it('leaves an ordinary task alone: anyone may be added, the user included', async () => {
@@ -314,6 +326,107 @@ describe('TaskAssignmentEntityServer', () => {
             expect((await created(MY_PERSON).ValidateAsync()).Success).toBe(true);
             expect((await created(OTHER_PERSON).ValidateAsync()).Success).toBe(true);
             expect(filtersSeen.some((f) => f.startsWith('MJ_BizApps_Common: People'))).toBe(false);
+        });
+
+        it('validates a companion assignment during composite creation of a brand-new ordinary Task (Quick Add) before the parent row exists in the DB', async () => {
+            db.isApproval = false;
+            // Parent Task has not been inserted yet during Node 0 validateCompanionsAsync()
+            db.taskReadable = false;
+            const assignment = created(MY_PERSON);
+            const inFlightTask = {
+                ID: TASK_ID,
+                IsSaved: false,
+                TypeID: TYPE_ID,
+                CreatedByPersonID: MY_PERSON,
+                Status: 'Open',
+                OrganizationID: null,
+                Assignments: { Items: [assignment] },
+            } as mjBizAppsTasksTaskEntity;
+
+            const exitScope = EnterTaskGraphScope(inFlightTask);
+            try {
+                const result = await assignment.ValidateAsync();
+                expect(result.Success).toBe(true);
+                expect(filtersSeen.some((f) => f.startsWith('MJ_BizApps_Tasks: Tasks'))).toBe(false);
+                expect(filtersSeen.some((f) => f.startsWith('MJ_BizApps_Tasks: Task Types'))).toBe(true);
+
+                // Standalone assignment with the SAME TaskID while the parent is in-flight is STILL refused
+                const standalone = created(MY_PERSON);
+                const standaloneResult = await standalone.ValidateAsync();
+                expect(standaloneResult.Success).toBe(false);
+                expect(standaloneResult.Errors[0]?.Message).toMatch(/was not found, or you do not have access to it/);
+
+                // Once parent transitions to IsSaved = true, DB RLS readability is enforced again
+                inFlightTask.IsSaved = true;
+                const postInsertUnreadable = await assignment.ValidateAsync();
+                expect(postInsertUnreadable.Success).toBe(false);
+                expect(postInsertUnreadable.Errors[0]?.Message).toMatch(/was not found, or you do not have access to it/);
+            } finally {
+                exitScope();
+            }
+        });
+
+        it('still enforces approval assignment rules against an unsaved in-flight approval Task during composite creation', async () => {
+            db.isApproval = true;
+            db.taskReadable = false;
+
+            // Requester creating an open approval task with an initial assignee succeeds
+            const validAssignment = created(CEO_PERSON);
+            const openApprovalTask = {
+                ID: TASK_ID,
+                IsSaved: false,
+                TypeID: TYPE_ID,
+                CreatedByPersonID: MY_PERSON,
+                Status: 'Open',
+                OrganizationID: null,
+                Assignments: { Items: [validAssignment] },
+            } as mjBizAppsTasksTaskEntity;
+            const exitOpen = EnterTaskGraphScope(openApprovalTask);
+            try {
+                expect((await validAssignment.ValidateAsync()).Success).toBe(true);
+            } finally {
+                exitOpen();
+            }
+
+            // Non-creator self-assigning on an unsaved approval task is still refused
+            const selfAssignment = created(MY_PERSON);
+            const otherCreatorApprovalTask = {
+                ID: TASK_ID,
+                IsSaved: false,
+                TypeID: TYPE_ID,
+                CreatedByPersonID: CEO_PERSON,
+                Status: 'Open',
+                OrganizationID: null,
+                Assignments: { Items: [selfAssignment] },
+            } as mjBizAppsTasksTaskEntity;
+            const exitSelf = EnterTaskGraphScope(otherCreatorApprovalTask);
+            try {
+                const refused = await selfAssignment.ValidateAsync();
+                expect(refused.Success).toBe(false);
+                expect(refused.Errors[0]?.Message).toBe(SELF_ASSIGN_REFUSAL);
+            } finally {
+                exitSelf();
+            }
+
+            // Closed unsaved approval task still refuses creator self-assignment
+            const closedAssignment = created(MY_PERSON);
+            const closedApprovalTask = {
+                ID: TASK_ID,
+                IsSaved: false,
+                TypeID: TYPE_ID,
+                CreatedByPersonID: MY_PERSON,
+                Status: 'Completed',
+                OrganizationID: null,
+                Assignments: { Items: [closedAssignment] },
+            } as mjBizAppsTasksTaskEntity;
+            const exitClosed = EnterTaskGraphScope(closedApprovalTask);
+            try {
+                const refused = await closedAssignment.ValidateAsync();
+                expect(refused.Success).toBe(false);
+                expect(refused.Errors[0]?.Message).toBe(SELF_ASSIGN_REFUSAL);
+            } finally {
+                exitClosed();
+            }
         });
     });
 
@@ -413,10 +526,11 @@ describe('TaskAssignmentEntityServer', () => {
         expect(result.Success).toBe(false);
     });
 
-    it('does not check a saved assignment whose assignee did not change', async () => {
+    it('verifies parent task access but skips approval-role checks on a saved assignment whose assignee did not change', async () => {
         const result = await saved().ValidateAsync();
         expect(result.Success).toBe(true);
-        expect(filtersSeen).toEqual([]);
+        expect(filtersSeen.some((f) => f.startsWith('MJ_BizApps_Tasks: Task Types'))).toBe(false);
+        expect(filtersSeen.some((f) => f.startsWith('MJ: User Roles'))).toBe(false);
     });
 
     it('leaves ordinary tasks alone: reassign, self-assign and delete all pass', async () => {
@@ -458,7 +572,7 @@ describe('TaskAssignmentEntityServer', () => {
         db.failTaskLookup = true;
         const result = await saved(OTHER_PERSON).ValidateAsync();
         expect(result.Success).toBe(false);
-        expect(result.Errors[0].Message).toMatch(/could not be checked \(database unavailable\)/);
+        expect(result.Errors[0].Message).toMatch(/database unavailable/);
         const a = saved();
         expect(await a.Delete()).toBe(false);
     });

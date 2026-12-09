@@ -68,6 +68,7 @@ function viewResult(entityName: string, filter: string): { Success: boolean; Res
     if (db.fail === entityName) return { Success: false, Results: [], ErrorMessage: 'database unavailable' };
     const mentioned = <T extends { ID: string }>(rows: T[]): T[] => rows.filter((r) => filter.toUpperCase().includes(r.ID));
     switch (entityName) {
+        case 'MJ_BizApps_Tasks: Tasks': return { Success: true, Results: [{ ID: TASK_ID }] };
         case 'MJ_BizApps_Common: People': return { Success: true, Results: db.people };
         case 'MJ_BizApps_Tasks: Task Types': return { Success: true, Results: mentioned(TYPES) };
         case 'MJ_BizApps_Tasks: Task Decisions': return { Success: true, Results: db.latestOutcomeID ? [{ ID: 'decision-1', OutcomeID: db.latestOutcomeID }] : [] };
@@ -459,7 +460,7 @@ describe('TaskEntityServer — who may cancel an approval task that nobody rejec
     it('refuses a cancel with nobody signed in', async () => {
         const t = moveTo(approvalTask(), 'Cancelled');
         t.ContextCurrentUser = null;
-        expect(await refusalOf(t)).toBe(WITHDRAW_NO_USER_REFUSAL);
+        expect(await refusalOf(t)).toMatch(/without a signed-in user/);
     });
 
     it('treats cancelling an approved task as a withdrawal: the approval does not license it', async () => {
@@ -479,28 +480,31 @@ describe('TaskEntityServer — who may cancel an approval task that nobody rejec
 });
 
 describe('TaskEntityServer — ordinary tasks and ordinary saves are left alone', () => {
-    it('lets anyone complete or cancel a task that is not an approval, reading only its type', async () => {
+    it('lets anyone complete or cancel a task that is not an approval, reading only task access and its type', async () => {
         db.settings.set('ApprovalReassignRoles', 'Finance Admin');
         for (const status of ['Completed', 'Cancelled'] as const) {
             filtersSeen.length = 0;
             expect(await moveTo(approvalTask(ORDINARY_TYPE), status).Save()).toBe(true);
-            expect(filtersSeen).toEqual([`MJ_BizApps_Tasks: Task Types: ID IN ('${ORDINARY_TYPE}')`]);
+            expect(filtersSeen).toEqual([
+                `MJ_BizApps_Tasks: Tasks: ID IN ('${TASK_ID}')`,
+                `MJ_BizApps_Tasks: Task Types: ID IN ('${ORDINARY_TYPE}')`,
+            ]);
         }
     });
 
-    it('reads nothing for a save that neither closes the task nor changes its type', async () => {
+    it('reads only task access (no approval lookups) for a save that neither closes the task nor changes its type', async () => {
         const t = moveTo(approvalTask(), 'InProgress');
         change(t, 'Priority', 'Medium', 'High');
         expect(await t.Save()).toBe(true);
-        expect(filtersSeen).toEqual([]);
+        expect(filtersSeen).toEqual([`MJ_BizApps_Tasks: Tasks: ID IN ('${TASK_ID}')`]);
     });
 
-    it('does not check a closed approval task again when something else on it is edited', async () => {
+    it('does not re-run approval checks on a closed approval task when something else on it is edited', async () => {
         const t = approvalTask();
         t.Status = 'Completed';
         change(t, 'Description', null, 'typo fix');
         expect(await t.Save()).toBe(true);
-        expect(filtersSeen).toEqual([]);
+        expect(filtersSeen).toEqual([`MJ_BizApps_Tasks: Tasks: ID IN ('${TASK_ID}')`]);
     });
 });
 

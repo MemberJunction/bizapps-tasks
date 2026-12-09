@@ -3,14 +3,15 @@ import {
     ChangeDetectorRef,
     Component,
     HostListener,
+    Input,
+    OnDestroy,
     OnInit,
     ViewChild,
     inject,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { CompositeKey, LogError, Metadata } from '@memberjunction/core';
-import { UserInfoEngine } from '@memberjunction/core-entities';
+import { CompositeKey, LogError, Metadata, type IMetadataProvider } from '@memberjunction/core';
 import { EscapeSQLString } from '@memberjunction/global';
 import { SharedService } from '@memberjunction/ng-shared';
 import {
@@ -46,19 +47,20 @@ import { CreateTasksRunView, EnsureTasksEngineLoaded, RunViewsBatch } from '../t
 import { ApprovalDecisionPanelComponent, type DecisionRecordedEvent } from '../components/approval-decision-panel/approval-decision-panel.component';
 import { ApprovalTypePredicate } from '../components/approval-inbox/approval-type-predicate';
 import {
-    APPROVAL_INBOX_PREFS_SETTING,
     ComputeApprovalLatencyIndicator,
+    DefaultApprovalsPagePreferences,
     GroupApprovalsByOrganization,
     MatchesApprovalSearchQuery,
-    ParseApprovalInboxPreferences,
-    SerializeApprovalInboxPreferences,
     SortApprovalItems,
     StripRawMarkdownForExcerpt,
-    type ApprovalInboxPreferences,
     type ApprovalInboxSortMode,
+    type ApprovalInboxTabMode,
     type ApprovalLatencyIndicator,
+    type ApprovalsPagePreferences,
     type OrganizationApprovalGroup,
 } from '../components/approval-inbox/approval-inbox-grouping';
+import { ApplyApprovalsQueryParams } from '../preferences/tasks-user-preferences';
+import { TasksUserPreferencesService } from '../preferences/tasks-user-preferences.service';
 import { RunningTimerChipComponent } from '../components/running-timer-chip/running-timer-chip.component';
 
 export interface PendingApprovalItem extends TaskWidgetItem {
@@ -155,7 +157,7 @@ export function BuildApprovalsPendingFilter(
                     <mj-tab-nav
                         [Tabs]="Tabs"
                         [ActiveKey]="ActiveTab"
-                        (TabChange)="ActiveTab = $event; cdr.markForCheck()">
+                        (TabChange)="OnTabChange($event)">
                     </mj-tab-nav>
                 </div>
             </mj-page-header>
@@ -691,14 +693,16 @@ export function BuildApprovalsPendingFilter(
         }
     `],
 })
-export class ApprovalsPageComponent implements OnInit {
+export class ApprovalsPageComponent implements OnInit, OnDestroy {
+    @Input() Provider: IMetadataProvider | null = null;
+    @Input() InitialQueryParams: Record<string, string> | null = null;
     public PersonID: string | null = null;
     public PersonResolved = false;
     public PersonLookupFailed = false;
     public readonly NoPersonMessage = NO_PERSON_MESSAGE;
     public readonly LookupFailedMessage = PERSON_LOOKUP_FAILED_MESSAGE;
 
-    public ActiveTab = 'pending';
+    public ActiveTab: ApprovalInboxTabMode = 'pending';
     public readonly Tabs: TabConfig[] = [
         { key: 'pending', label: 'Pending Decisions', icon: 'fa-solid fa-hourglass-half' },
         { key: 'decided', label: 'Decided History', icon: 'fa-solid fa-clock-rotate-left' },
@@ -720,6 +724,8 @@ export class ApprovalsPageComponent implements OnInit {
     @ViewChild('approvalDecisionPanel') public decisionPanel?: ApprovalDecisionPanelComponent;
 
     public cdr = inject(ChangeDetectorRef);
+    private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
+    private savedPrefs: ApprovalsPagePreferences = DefaultApprovalsPagePreferences();
     private orchestration = new TaskOrchestrationService();
     private prefsLoaded = false;
 
@@ -768,25 +774,48 @@ export class ApprovalsPageComponent implements OnInit {
     }
 
     public ToggleGroupByOrganization(): void {
+        this.ensurePrefsLoaded();
         this.GroupByOrganization = !this.GroupByOrganization;
-        this.persistPreferences();
+        this.savedPrefs = {
+            ...this.savedPrefs,
+            groupByOrganization: this.GroupByOrganization,
+        };
+        this.userPrefs.SaveApprovalsPage(this.savedPrefs, this.Provider);
         this.rebuildViewModels();
         this.cdr.markForCheck();
     }
 
     public ToggleOrganizationGroup(orgKey: string): void {
+        this.ensurePrefsLoaded();
         const normalized = orgKey.trim().toLowerCase();
         if (this.CollapsedOrgKeys.has(normalized)) {
             this.CollapsedOrgKeys.delete(normalized);
         } else {
             this.CollapsedOrgKeys.add(normalized);
         }
-        this.persistPreferences();
+        this.savedPrefs = {
+            ...this.savedPrefs,
+            collapsedOrgKeys: [...this.CollapsedOrgKeys],
+        };
+        this.userPrefs.SaveApprovalsPage(this.savedPrefs, this.Provider);
         this.cdr.markForCheck();
     }
 
     public IsOrganizationCollapsed(orgKey: string): boolean {
         return this.CollapsedOrgKeys.has(orgKey.trim().toLowerCase());
+    }
+
+    public OnTabChange(tab: string): void {
+        this.ensurePrefsLoaded();
+        const next: ApprovalInboxTabMode = tab === 'decided' ? 'decided' : 'pending';
+        if (this.ActiveTab === next) return;
+        this.ActiveTab = next;
+        this.savedPrefs = {
+            ...this.savedPrefs,
+            activeTab: next,
+        };
+        this.userPrefs.SaveApprovalsPage(this.savedPrefs, this.Provider);
+        this.cdr.markForCheck();
     }
 
     public OnSearchChange(value: string): void {
@@ -795,9 +824,22 @@ export class ApprovalsPageComponent implements OnInit {
         this.cdr.markForCheck();
     }
 
+    public ApplyQueryParams(params: Record<string, string>): void {
+        this.ensurePrefsLoaded();
+        const resolved = ApplyApprovalsQueryParams(this.savedPrefs, params);
+        this.applyPreferencesState(resolved.Prefs, resolved.SearchText);
+        this.rebuildViewModels();
+        this.cdr.markForCheck();
+    }
+
     public OnSortChange(mode: ApprovalInboxSortMode): void {
+        this.ensurePrefsLoaded();
         this.SortBy = mode;
-        this.persistPreferences();
+        this.savedPrefs = {
+            ...this.savedPrefs,
+            sortBy: mode,
+        };
+        this.userPrefs.SaveApprovalsPage(this.savedPrefs, this.Provider);
         this.rebuildViewModels();
         this.cdr.markForCheck();
     }
@@ -811,6 +853,8 @@ export class ApprovalsPageComponent implements OnInit {
     }
 
     public async ngOnInit(): Promise<void> {
+        await this.userPrefs.EnsureReady(this.Provider);
+        this.prefsLoaded = false;
         this.ensurePrefsLoaded();
         try {
             this.PersonID = await ResolveCurrentPersonID();
@@ -831,7 +875,7 @@ export class ApprovalsPageComponent implements OnInit {
         this.Loading = true;
         this.cdr.markForCheck();
         try {
-            const provider = Metadata.Provider;
+            const provider = this.Provider ?? Metadata.Provider;
             const roleIDs = CurrentUserRoleIDs(provider?.CurrentUser);
             const rv = CreateTasksRunView(provider);
             const assignmentFilter = BuildTaskAssignmentPredicate(this.PersonID, roleIDs, provider);
@@ -957,27 +1001,24 @@ export class ApprovalsPageComponent implements OnInit {
         this.rebuildViewModels();
     }
 
+    public ngOnDestroy(): void {
+        this.userPrefs.FlushPending(this.Provider);
+    }
+
     private ensurePrefsLoaded(): void {
         if (this.prefsLoaded) return;
         this.prefsLoaded = true;
-        const parsed = ParseApprovalInboxPreferences(
-            UserInfoEngine.Instance.GetSetting(APPROVAL_INBOX_PREFS_SETTING),
-        );
-        this.GroupByOrganization = parsed.groupByOrganization;
-        this.SortBy = parsed.sortBy;
-        this.CollapsedOrgKeys = new Set(parsed.collapsedOrgKeys);
+        this.savedPrefs = this.userPrefs.LoadApprovalsPage(this.Provider);
+        const resolved = ApplyApprovalsQueryParams(this.savedPrefs, this.InitialQueryParams);
+        this.applyPreferencesState(resolved.Prefs, resolved.SearchText);
     }
 
-    private persistPreferences(): void {
-        const prefs: ApprovalInboxPreferences = {
-            groupByOrganization: this.GroupByOrganization,
-            collapsedOrgKeys: [...this.CollapsedOrgKeys],
-            sortBy: this.SortBy,
-        };
-        UserInfoEngine.Instance.SetSettingDebounced(
-            APPROVAL_INBOX_PREFS_SETTING,
-            SerializeApprovalInboxPreferences(prefs),
-        );
+    private applyPreferencesState(prefs: ApprovalsPagePreferences, searchText: string): void {
+        this.GroupByOrganization = prefs.groupByOrganization;
+        this.SortBy = prefs.sortBy;
+        this.CollapsedOrgKeys = new Set(prefs.collapsedOrgKeys);
+        this.ActiveTab = prefs.activeTab === 'decided' ? 'decided' : 'pending';
+        this.SearchText = searchText;
     }
 
     private rebuildViewModels(): void {

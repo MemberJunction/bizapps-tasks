@@ -18,6 +18,7 @@
       "Description": "Comprehensive task management, sub-task breakdowns, Kanban workflows, Gantt scheduling, multi-person assignments, and template automation across MemberJunction.",
       "Icon": "fa-solid fa-list-check",
       "DefaultForNewUser": true,
+      "DefaultSequence": 300,
       "DefaultNavItems": [
         {
           "Label": "My Work",

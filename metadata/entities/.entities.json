@@ -3,13 +3,30 @@
     "_comments": [
       "Tasks declares a SubtypeSelector over TaskType.ExtensionEntity so extension Open Apps",
       "(e.g. bizapps-tasks-github) automatically create and guard disjoint IS-A child rows",
-      "and fold their subtype fields into the Task form without Task-specific server code."
+      "and fold their subtype fields into the Task form without Task-specific server code.",
+      "Enable MJ core Comments + Field Suggestions and left-nav form layout on Tasks."
     ],
     "primaryKey": {
       "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Tasks"
     },
     "fields": {
       "SubtypeSelector": "{\"Path\": \"TypeID.ExtensionEntity\", \"AutoEnsureOnSave\": true, \"OnSubtypeChange\": \"Replace\", \"FoldIntoForm\": true}",
+      "Configuration": {
+        "UI": {
+          "Form": {
+            "Layout": "left-nav",
+            "RelatedRolePolicy": "smart",
+            "PrimaryRelatedBudget": 6
+          }
+        },
+        "Comments": {
+          "Enabled": true,
+          "AllowedCommentTypes": [
+            "COMMENT",
+            "FIELD_SUGGESTION"
+          ]
+        }
+      },
       "AllowUserSearchAPI": true,
       "AutoUpdateAllowUserSearchAPI": false
     },
@@ -540,11 +557,31 @@
       "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Notes"
     },
     "fields": {
-      "AllowUserSearchAPI": false,
+      "AllowUserSearchAPI": true,
       "AutoUpdateAllowUserSearchAPI": false
     },
     "relatedEntities": {
       "MJ: Entity Fields": [
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=Title&EntityID=@parent:ID"
+          },
+          "fields": {
+            "IncludeInUserSearchAPI": true,
+            "UserSearchPredicateAPI": "Contains",
+            "AutoUpdateIncludeInUserSearchAPI": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=Body&EntityID=@parent:ID"
+          },
+          "fields": {
+            "IncludeInUserSearchAPI": true,
+            "UserSearchPredicateAPI": "Contains",
+            "AutoUpdateIncludeInUserSearchAPI": false
+          }
+        },
         {
           "primaryKey": {
             "ID": "@lookup:MJ: Entity Fields.Name=ArtifactID&EntityID=@parent:ID"
@@ -552,6 +589,39 @@
           "fields": {
             "Description": "Optional foreign key to an MJ: Artifacts (MJ Doc) record storing published canonical meeting minutes. Enables Category B hybrid authoring while preserving live MeetingNote.Body scratchpad and ProposedTasks JSON.",
             "AutoUpdateDescription": false
+          }
+        }
+      ]
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Decisions"
+    },
+    "fields": {
+      "AllowUserSearchAPI": true,
+      "AutoUpdateAllowUserSearchAPI": false
+    },
+    "relatedEntities": {
+      "MJ: Entity Fields": [
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=Title&EntityID=@parent:ID"
+          },
+          "fields": {
+            "IncludeInUserSearchAPI": true,
+            "UserSearchPredicateAPI": "Contains",
+            "AutoUpdateIncludeInUserSearchAPI": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=DecisionText&EntityID=@parent:ID"
+          },
+          "fields": {
+            "IncludeInUserSearchAPI": true,
+            "UserSearchPredicateAPI": "Contains",
+            "AutoUpdateIncludeInUserSearchAPI": false
           }
         }
       ]

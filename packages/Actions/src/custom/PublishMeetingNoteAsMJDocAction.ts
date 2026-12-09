@@ -2,7 +2,7 @@ import { BaseEntity, Metadata, RunView, type IMetadataProvider, type IRunViewPro
 import type { MJArtifactEntity, MJArtifactVersionEntity } from '@memberjunction/core-entities';
 import type { ActionResultSimple, RunActionParams } from '@memberjunction/actions-base';
 import { BaseAction } from '@memberjunction/actions';
-import { EscapeSQLString, IsValidUUID, RegisterClass } from '@memberjunction/global';
+import { EscapeSQLString, IsValidUUID, RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import {
     DEFAULT_MARKDOWN_ARTIFACT_TYPE_ID,
     DEFAULT_MJ_ENVIRONMENT_ID,
@@ -20,6 +20,7 @@ import {
     failResult,
     getStringParam,
     MEETING_NOTES_ENTITY,
+    MEETINGS_ENTITY,
     setOutputParam,
     successResult,
 } from './action-helpers.js';
@@ -171,6 +172,9 @@ export async function PublishMeetingNoteAsMJDoc(
 
     const originalBody = typeof note.Body === 'string' ? note.Body : '';
     const originalProposedTasks = note.ProposedTasks ?? null;
+    if (note.Scope === 'Private' && (!note.OwnerUserID || !UUIDsEqual(note.OwnerUserID, contextUser.ID))) {
+        throw new Error('Only the owner of a private meeting note may publish it as an MJ Doc.');
+    }
     if (originalBody.trim().length === 0) {
         throw new Error('Meeting note body cannot be empty when publishing as an MJ Doc.');
     }
@@ -290,6 +294,18 @@ export async function PublishMeetingNoteAsMJDoc(
     artifact.UserID = contextUser.ID;
     artifact.Visibility = 'Always';
     artifact.Comments = resolvedComments ?? `Published from meeting note ${note.ID}`;
+    // Shared meeting notes bind the published MJ Doc to the Meeting via DelegateEntityID +
+    // DelegateRecordID so MJ Core Native RLS (__mj.RecordAccessGrant) tracks Private/Standard meeting audience.
+    if (note.Scope !== 'Private' && IsValidUUID(note.MeetingID)) {
+        const mdForLookup = provider ?? Metadata.Provider;
+        const meetingEntity = mdForLookup?.Entities?.find(
+            (e) => e.Name.toLowerCase() === MEETINGS_ENTITY.toLowerCase(),
+        );
+        if (meetingEntity?.ID) {
+            artifact.DelegateEntityID = meetingEntity.ID;
+            artifact.DelegateRecordID = note.MeetingID;
+        }
+    }
 
     if (!(await artifact.Save())) {
         throw new Error(`Failed to create MJ: Artifact: ${entityFailure(artifact)}`);

@@ -1,7 +1,7 @@
-import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { ActionParam, ActionResultSimple, RunActionParams } from '@memberjunction/actions-base';
 import type { IMetadataProvider, UserInfo } from '@memberjunction/core';
-import type { TranscriptSourceBase } from '@mj-biz-apps/tasks-core';
+import type { PersistedTranscriptResult } from '@memberjunction/core-actions';
 
 const {
     checkEntityAccessMock,
@@ -13,14 +13,11 @@ const {
     getSystemUserMock,
     runViewMock,
     getEntityObjectMock,
-    getCredentialMock,
-    credentialConfigMock,
-    resolveFileObjectMock,
-    fileStorageConfigMock,
-    readMeetingTranscriptFileMock,
     draftFromTranscriptMock,
     acceptProposedTaskMock,
-    resolveTranscriptSourceMock,
+    retrieveMeetingTranscriptMock,
+    readPrimaryMeetingTranscriptTextMock,
+    personIdForUserMock,
     entitiesList,
 } = vi.hoisted(() => ({
     checkEntityAccessMock: vi.fn(),
@@ -32,14 +29,11 @@ const {
     getSystemUserMock: vi.fn(),
     runViewMock: vi.fn(),
     getEntityObjectMock: vi.fn(),
-    getCredentialMock: vi.fn(),
-    credentialConfigMock: vi.fn(),
-    resolveFileObjectMock: vi.fn(),
-    fileStorageConfigMock: vi.fn(),
-    readMeetingTranscriptFileMock: vi.fn(),
     draftFromTranscriptMock: vi.fn(),
     acceptProposedTaskMock: vi.fn(),
-    resolveTranscriptSourceMock: vi.fn(),
+    retrieveMeetingTranscriptMock: vi.fn(),
+    readPrimaryMeetingTranscriptTextMock: vi.fn(),
+    personIdForUserMock: vi.fn(),
     entitiesList: [
         { ID: 'e0000010-0000-4000-8000-000000000010', Name: 'MJ_BizApps_Tasks: Meetings' },
         { ID: 'e0000011-0000-4000-8000-000000000011', Name: 'MJ_BizApps_Tasks: Tasks' },
@@ -77,6 +71,38 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
         },
     };
 });
+vi.mock('@memberjunction/core-actions', () => ({
+    RetrieveMeetingTranscript: retrieveMeetingTranscriptMock,
+    NormalizeTranscriptText: (text: string) => {
+        const speakers = Array.from(
+            new Set(
+                text
+                    .split(/\r?\n/)
+                    .map((line) => /^([A-Za-z][A-Za-z0-9 .'-]{0,40}):\s+/.exec(line.trim())?.[1] ?? null)
+                    .filter((s): s is string => Boolean(s)),
+            ),
+        );
+        return { Format: 'text', PlainText: text.trim(), Speakers: speakers, Segments: [] };
+    },
+    ExtractDecisionsFromText: (text: string) => {
+        const seen = new Set<string>();
+        const out: string[] = [];
+        for (const rawLine of text.split(/\r?\n/)) {
+            const cleaned = rawLine.trim().replace(/^[-*•]\s*/, '');
+            const stripped = /^(?:DECISION|DECIDED|AGREED|RESOLVED)\s*:/i.test(cleaned)
+                ? cleaned
+                : cleaned.replace(/^[A-Za-z][A-Za-z0-9 .'-]{0,40}:\s+/, '');
+            const match = /^(?:DECISION|DECIDED|AGREED|RESOLVED)\s*:\s*(.+)$/i.exec(stripped);
+            if (!match) continue;
+            const decision = match[1].trim();
+            if (decision && !seen.has(decision.toLowerCase())) {
+                seen.add(decision.toLowerCase());
+                out.push(decision);
+            }
+        }
+        return out;
+    },
+}));
 vi.mock('@memberjunction/ai-core-plus', () => ({
     TypedActionPolicyGuard: {
         CheckEntityAccess: checkEntityAccessMock,
@@ -90,24 +116,6 @@ vi.mock('@memberjunction/ai-agents', () => ({
 vi.mock('@memberjunction/generic-database-provider', () => ({
     UserCache: { Instance: { GetSystemUser: getSystemUserMock } },
 }));
-vi.mock('@memberjunction/credentials', () => ({
-    CredentialEngine: {
-        Instance: {
-            Config: credentialConfigMock,
-            GetCredential: getCredentialMock,
-        },
-    },
-}));
-vi.mock('@memberjunction/storage', () => ({
-    FileStorageEngine: {
-        Instance: {
-            Config: fileStorageConfigMock,
-            ResolveFileObject: resolveFileObjectMock,
-            GetAccountsByProviderID: vi.fn(() => []),
-            ResolveStorageAccount: vi.fn(() => null),
-        },
-    },
-}));
 vi.mock('@mj-biz-apps/common-entities', () => ({
     ResolveUserIDForPerson: resolveUserIDForPersonMock,
 }));
@@ -115,8 +123,8 @@ vi.mock('@mj-biz-apps/tasks-core', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@mj-biz-apps/tasks-core')>();
     return {
         ...actual,
-        ResolveTranscriptSource: resolveTranscriptSourceMock,
-        readMeetingTranscriptFile: readMeetingTranscriptFileMock,
+        personIdForUser: personIdForUserMock,
+        readPrimaryMeetingTranscriptText: readPrimaryMeetingTranscriptTextMock,
         WorkReportService: {
             Instance: {
                 ResolvePersonForUser: resolvePersonForUserMock,
@@ -129,12 +137,6 @@ vi.mock('@mj-biz-apps/tasks-core', async (importOriginal) => {
     };
 });
 
-import {
-    clearZoomTranscriptTokenCache,
-    extractZoomMeetingIdFromUrl,
-    ZoomTranscriptSource,
-} from '../meetings/ZoomTranscriptSource.js';
-import { AttachedFileTranscriptSource } from '../meetings/AttachedFileTranscriptSource.js';
 import { MeetingTranscriptService } from '../meetings/MeetingTranscriptService.js';
 import {
     AcceptMeetingCommitmentsAction,
@@ -160,6 +162,7 @@ const NOTE_1 = '33333333-3333-4333-8333-333333333301';
 const TASK_EXISTING = '44444444-4444-4444-8444-444444444401';
 const TASK_NEW = '44444444-4444-4444-8444-444444444402';
 const FILE_1 = '55555555-5555-4555-8555-555555555501';
+const TRANSCRIPT_1 = '66666666-6666-4666-8666-666666666601';
 
 const aliceUser = {
     ID: USER_ALICE,
@@ -179,222 +182,113 @@ function run(action: object, params: RunActionParams): Promise<ActionResultSimpl
     return (action as Invokable).InternalRunAction(params);
 }
 
-const originalFetch = globalThis.fetch;
-
 beforeEach(() => {
     vi.clearAllMocks();
-    clearZoomTranscriptTokenCache();
     checkEntityAccessMock.mockResolvedValue({ Allowed: true, Active: true, DeniedFieldPatterns: [] });
     resolvePersonForUserMock.mockResolvedValue({ ID: PERSON_ALICE, Email: 'alice@example.com' });
+    personIdForUserMock.mockResolvedValue(PERSON_ALICE);
     resolveUserIDForPersonMock.mockResolvedValue(null);
     getSystemUserMock.mockReturnValue({ ID: SYSTEM_USER_ID, Name: 'System', Email: 'system@mj.local' });
     triggerWakeMock.mockResolvedValue({ triggered: true, resultCode: 'WAKE_SCHEDULED' });
-});
-
-afterEach(() => {
-    globalThis.fetch = originalFetch;
-});
-
-describe('ZoomTranscriptSource', () => {
-    it('extracts Zoom meeting IDs from Zoom join URLs', () => {
-        expect(extractZoomMeetingIdFromUrl('https://us02web.zoom.us/j/98765432101?pwd=abc')).toBe('98765432101');
-        expect(extractZoomMeetingIdFromUrl('https://teams.microsoft.com/l/meetup-join/xyz')).toBeNull();
-    });
-
-    it('returns null when Zoom recordings endpoint returns 404 (not ready yet)', async () => {
-        getCredentialMock.mockResolvedValueOnce({
-            values: { client_id: 'cid', client_secret: 'csec', account_id: 'acct1' },
-        });
-        const fetchMock = vi
-            .fn()
-            .mockResolvedValueOnce({
-                ok: true,
-                status: 200,
-                json: async () => ({ access_token: 'tok-1', expires_in: 3600 }),
-            })
-            .mockResolvedValueOnce({
-                ok: false,
-                status: 404,
-                text: async () => 'Not Found',
-            });
-        globalThis.fetch = fetchMock as typeof globalThis.fetch;
-
-        const source = new ZoomTranscriptSource();
-        await source.Initialize({ CredentialID: 'cred-1' }, aliceUser);
-        expect(source.IsConfigured).toBe(true);
-
-        const ref = await source.FindTranscript(
-            {
-                Title: 'Weekly Sync',
-                StartsAt: new Date('2026-11-20T15:00:00Z'),
-                EndsAt: new Date('2026-11-20T15:30:00Z'),
-                ProviderMeetingID: '98765432101',
-            },
-            aliceUser,
-        );
-        expect(ref).toBeNull();
-    });
-
-    it('finds a completed Zoom audio_transcript and parses WebVTT into speaker-labeled PlainText', async () => {
-        getCredentialMock.mockResolvedValueOnce({
-            values: { client_id: 'cid', client_secret: 'csec', account_id: 'acct2' },
-        });
-        const sampleVtt = `WEBVTT\n\n1\n00:00:01.000 --> 00:00:04.000\n<v Alice>ACTION: Send Q4 board deck to Amith</v>\n`;
-        const fetchMock = vi
-            .fn()
-            .mockResolvedValueOnce({
-                ok: true,
-                status: 200,
-                json: async () => ({ access_token: 'tok-2', expires_in: 3600 }),
-            })
-            .mockResolvedValueOnce({
-                ok: true,
-                status: 200,
-                json: async () => ({
-                    topic: 'Leadership Sync',
-                    duration: 30,
-                    recording_files: [
-                        {
-                            id: 'rf-1',
-                            file_type: 'TRANSCRIPT',
-                            recording_type: 'audio_transcript',
-                            status: 'completed',
-                            download_url: 'https://zoom.us/rec/download/vtt-1',
-                        },
-                    ],
-                }),
-            })
-            .mockResolvedValueOnce({
-                ok: true,
-                status: 200,
-                text: async () => sampleVtt,
-            });
-        globalThis.fetch = fetchMock as typeof globalThis.fetch;
-
-        const source = new ZoomTranscriptSource();
-        await source.Initialize({ CredentialID: 'cred-2' }, aliceUser);
-
-        const ref = await source.FindTranscript(
-            {
-                Title: 'Leadership Sync',
-                StartsAt: new Date('2026-11-20T15:00:00Z'),
-                EndsAt: new Date('2026-11-20T15:30:00Z'),
-                VideoJoinURL: 'https://us02web.zoom.us/j/98765432101',
-            },
-            aliceUser,
-        );
-        expect(ref).not.toBeNull();
-        expect(ref?.SourceKey).toBe('ZoomTranscriptSource');
-
-        const fetched = await source.FetchTranscript(ref!, aliceUser);
-        expect(fetched.Speakers).toEqual(['Alice']);
-        expect(fetched.PlainText).toBe('Alice: ACTION: Send Q4 board deck to Amith');
-    });
-});
-
-describe('AttachedFileTranscriptSource', () => {
-    it('reads attached TranscriptFileID via FileStorageEngine fallback and normalizes WebVTT', async () => {
-        readMeetingTranscriptFileMock.mockResolvedValueOnce(null);
-        getEntityObjectMock.mockResolvedValueOnce({
-            Load: vi.fn().mockResolvedValue(true),
-            ProviderID: 'prov-1',
-            ProviderKey: 'transcripts/m1.vtt',
-            Name: 'm1.vtt',
-            ContentType: 'text/vtt',
-        });
-        resolveFileObjectMock.mockResolvedValueOnce({
-            ObjectKey: 'transcripts/m1.vtt',
-            Driver: {
-                GetObject: vi.fn().mockResolvedValue(
-                    new TextEncoder().encode('WEBVTT\n\n00:00:01.000 --> 00:00:03.000\nBob: DECISION: Ship Friday.\n'),
-                ),
-            },
-        });
-
-        const source = new AttachedFileTranscriptSource({
-            Entities: entitiesList,
-            GetEntityObject: getEntityObjectMock,
-        } as Partial<IMetadataProvider> as IMetadataProvider);
-        await source.Initialize({}, aliceUser);
-
-        const ref = await source.FindTranscript(
-            {
-                MeetingID: MEETING_1,
-                Title: 'Sync',
-                StartsAt: new Date(),
-                EndsAt: new Date(),
-                TranscriptFileID: FILE_1,
-            },
-            aliceUser,
-        );
-        expect(ref?.ExternalTranscriptID).toBe(FILE_1);
-
-        const fetched = await source.FetchTranscript(ref!, aliceUser);
-        expect(fetched.PlainText).toBe('Bob: DECISION: Ship Friday.');
-        expect(fetched.Speakers).toEqual(['Bob']);
-    });
+    readPrimaryMeetingTranscriptTextMock.mockResolvedValue(null);
 });
 
 describe('MeetingTranscriptService', () => {
-    it('returns TRANSCRIPT_NOT_READY when a configured source has no transcript yet', async () => {
+    it('returns TRANSCRIPT_NOT_READY when core RetrieveMeetingTranscript reports NotReady', async () => {
         const provider = {
             Entities: entitiesList,
             GetEntityObject: vi.fn().mockResolvedValue({
                 ID: MEETING_1,
                 Name: 'Zoom Sync',
+                OrganizerPersonID: PERSON_ALICE,
                 StartsAt: new Date('2026-11-20T15:00:00Z'),
                 EndsAt: new Date('2026-11-20T15:30:00Z'),
                 VideoJoinURL: 'https://us02web.zoom.us/j/12345678901',
-                TranscriptFileID: null,
-                VideoProviderID: null,
+                VideoMeetingID: '12345678901',
                 Load: vi.fn().mockResolvedValue(true),
             }),
         } as Partial<IMetadataProvider> as IMetadataProvider;
 
-        runViewMock
-            .mockResolvedValueOnce({ Success: true, Results: [] }) // attendees
-            .mockResolvedValueOnce({ Success: true, Results: [{ CredentialID: 'c1', Configuration: null }] }); // ZOOM provider
+        runViewMock.mockResolvedValueOnce({ Success: true, Results: [] }); // attendees
 
-        const fakeSource = {
-            Initialize: vi.fn().mockResolvedValue(undefined),
-            IsConfigured: true,
-            FindTranscript: vi.fn().mockResolvedValue(null),
-            FetchTranscript: vi.fn(),
-        } as Partial<TranscriptSourceBase> as TranscriptSourceBase;
+        const fakeRetriever = vi.fn().mockResolvedValue({
+            Status: 'NotReady',
+            TranscriptID: null,
+            TranscriptionRunID: null,
+            MeetingProviderID: null,
+            ExternalTranscriptKey: null,
+            CredentialMode: 'User',
+            Deduplicated: false,
+            SegmentCount: 0,
+            WordCount: 0,
+            DurationMs: null,
+            Speakers: [],
+            PlainText: null,
+            Attempts: 3,
+            Message: 'Transcript still processing on Zoom.',
+        } satisfies PersistedTranscriptResult);
 
-        const service = new MeetingTranscriptService(provider, () => fakeSource);
+        const service = new MeetingTranscriptService(provider, fakeRetriever);
         const result = await service.ProcessMeetingTranscript({ MeetingID: MEETING_1 }, aliceUser);
         expect(result.Status).toBe('TRANSCRIPT_NOT_READY');
+        expect(result.TranscriptID).toBeNull();
         expect(draftFromTranscriptMock).not.toHaveBeenCalled();
     });
 
-    it('processes attached transcript first, extracts decisions, and deduplicates commitments against 30-day tasks', async () => {
+    it('delegates to core RetrieveMeetingTranscript, links MeetingTranscript, extracts decisions, and deduplicates commitments against 30-day tasks', async () => {
+        const savedLinks: Array<Record<string, unknown>> = [];
         const provider = {
             Entities: entitiesList,
-            GetEntityObject: vi.fn().mockResolvedValue({
-                ID: MEETING_1,
-                Name: 'Exec Sync',
-                StartsAt: new Date('2026-11-20T15:00:00Z'),
-                EndsAt: new Date('2026-11-20T15:30:00Z'),
-                TranscriptFileID: FILE_1,
-                Load: vi.fn().mockResolvedValue(true),
+            GetEntityObject: vi.fn().mockImplementation(async (entityName: string) => {
+                if (entityName === 'MJ_BizApps_Tasks: Meetings') {
+                    return {
+                        ID: MEETING_1,
+                        Name: 'Exec Sync',
+                        OrganizerPersonID: PERSON_ALICE,
+                        StartsAt: new Date('2026-11-20T15:00:00Z'),
+                        EndsAt: new Date('2026-11-20T15:30:00Z'),
+                        VideoJoinURL: 'https://us02web.zoom.us/j/98765432101',
+                        Load: vi.fn().mockResolvedValue(true),
+                    };
+                }
+                if (entityName === 'MJ_BizApps_Tasks: Meeting Transcripts') {
+                    const linkObj: Record<string, unknown> = {
+                        NewRecord: vi.fn(),
+                        Save: vi.fn().mockImplementation(async () => {
+                            savedLinks.push({ ...linkObj });
+                            return true;
+                        }),
+                    };
+                    return linkObj;
+                }
+                if (entityName === 'MJ_BizApps_Tasks: Meeting Decisions') {
+                    return {
+                        ID: '88888888-8888-4888-8888-888888888801',
+                        NewRecord: vi.fn(),
+                        Save: vi.fn().mockResolvedValue(true),
+                    };
+                }
+                throw new Error(`Unexpected entity ${entityName}`);
             }),
         } as Partial<IMetadataProvider> as IMetadataProvider;
 
-        const attachedSource = {
-            Initialize: vi.fn().mockResolvedValue(undefined),
-            IsConfigured: true,
-            FindTranscript: vi.fn().mockResolvedValue({
-                SourceKey: 'AttachedFileTranscriptSource',
-                ExternalTranscriptID: FILE_1,
-                Format: 'text',
-            }),
-            FetchTranscript: vi.fn().mockResolvedValue({
-                Reference: { SourceKey: 'AttachedFileTranscriptSource', ExternalTranscriptID: FILE_1 },
-                PlainText: 'Alice: DECISION: Approve Q4 rollout.\nAlice: ACTION: Send Q4 board deck to Amith\nBob: ACTION: Book customer advisory call',
-                Speakers: ['Alice', 'Bob'],
-            }),
-        } as Partial<TranscriptSourceBase> as TranscriptSourceBase;
+        const fakeRetriever = vi.fn().mockResolvedValue({
+            Status: 'Ready',
+            TranscriptID: TRANSCRIPT_1,
+            TranscriptionRunID: '77777777-7777-4777-8777-777777777701',
+            MeetingProviderID: null,
+            ExternalTranscriptKey: `file:${FILE_1}`,
+            CredentialMode: 'LocalFile',
+            Deduplicated: false,
+            SegmentCount: 3,
+            WordCount: 25,
+            DurationMs: 12000,
+            Speakers: ['Alice', 'Bob'],
+            PlainText:
+                'Alice: DECISION: Approve Q4 rollout.\nAlice: ACTION: Send Q4 board deck to Amith\nBob: ACTION: Book customer advisory call',
+            Attempts: 1,
+            Message: 'Persisted transcript.',
+        } satisfies PersistedTranscriptResult);
 
         draftFromTranscriptMock.mockResolvedValueOnce({
             ID: NOTE_1,
@@ -407,6 +301,12 @@ describe('MeetingTranscriptService', () => {
 
         runViewMock
             .mockResolvedValueOnce({ Success: true, Results: [] }) // attendees
+            .mockResolvedValueOnce({ Success: true, Results: [] }) // existing MeetingTranscript links
+            .mockResolvedValueOnce({
+                Success: true,
+                Results: [{ ID: '99999999-1111-4111-8111-111111111101', StartMs: 12000, EndMs: 18000, Text: 'Alice: DECISION: Approve Q4 rollout.' }],
+            }) // transcript segments
+            .mockResolvedValueOnce({ Success: true, Results: [] }) // existing meeting decisions
             .mockResolvedValueOnce({
                 Success: true,
                 Results: [
@@ -415,16 +315,134 @@ describe('MeetingTranscriptService', () => {
             }) // recent tasks
             .mockResolvedValueOnce({ Success: true, Results: [] }); // task assignments
 
-        const service = new MeetingTranscriptService(provider, () => attachedSource);
-        const result = await service.ProcessMeetingTranscript({ MeetingID: MEETING_1 }, aliceUser);
+        const service = new MeetingTranscriptService(provider, fakeRetriever);
+        const result = await service.ProcessMeetingTranscript(
+            { MeetingID: MEETING_1, FileID: FILE_1, SourceDriver: 'AttachedFileTranscriptSource' },
+            aliceUser,
+        );
 
         expect(result.Status).toBe('PROCESSED');
+        expect(result.TranscriptID).toBe(TRANSCRIPT_1);
         expect(result.SourceKey).toBe('AttachedFileTranscriptSource');
+        expect(savedLinks).toHaveLength(1);
+        expect(savedLinks[0]).toMatchObject({
+            MeetingID: MEETING_1,
+            TranscriptID: TRANSCRIPT_1,
+            IsPrimary: true,
+            LinkedByUserID: USER_ALICE,
+        });
+        expect(draftFromTranscriptMock).toHaveBeenCalledWith(
+            MEETING_1,
+            expect.stringContaining('Approve Q4 rollout'),
+            aliceUser,
+            expect.objectContaining({ transcriptId: TRANSCRIPT_1 }),
+        );
         expect(result.Decisions).toEqual(['Approve Q4 rollout.']);
         expect(result.MatchedExistingTasks).toHaveLength(1);
         expect(result.MatchedExistingTasks[0].MatchedTask.TaskID).toBe(TASK_EXISTING);
         expect(result.ProposedNewCommitments).toHaveLength(1);
         expect(result.ProposedNewCommitments[0].ProposalID).toBe('proposal-2');
+    });
+
+    it('reuses an already-linked primary core transcript without calling RetrieveMeetingTranscript', async () => {
+        const provider = {
+            Entities: entitiesList,
+            GetEntityObject: vi.fn().mockImplementation(async (entityName: string) => {
+                if (entityName === 'MJ_BizApps_Tasks: Meeting Decisions') {
+                    return {
+                        ID: '88888888-8888-4888-8888-888888888802',
+                        NewRecord: vi.fn(),
+                        Save: vi.fn().mockResolvedValue(true),
+                    };
+                }
+                return {
+                    ID: MEETING_1,
+                    Name: 'Product Sync',
+                    OrganizerPersonID: PERSON_ALICE,
+                    StartsAt: new Date('2026-11-20T15:00:00Z'),
+                    EndsAt: new Date('2026-11-20T15:30:00Z'),
+                    Load: vi.fn().mockResolvedValue(true),
+                };
+            }),
+        } as Partial<IMetadataProvider> as IMetadataProvider;
+
+        readPrimaryMeetingTranscriptTextMock.mockResolvedValueOnce({
+            TranscriptID: TRANSCRIPT_1,
+            PlainText: 'Alice: DECISION: Launch beta on Monday.',
+        });
+        draftFromTranscriptMock.mockResolvedValueOnce({
+            ID: NOTE_1,
+            Body: 'Summary',
+            ProposedTasks: null,
+        });
+        runViewMock
+            .mockResolvedValueOnce({ Success: true, Results: [] }) // attendees
+            .mockResolvedValueOnce({ Success: true, Results: [] }) // transcript segments
+            .mockResolvedValueOnce({ Success: true, Results: [] }) // existing meeting decisions
+            .mockResolvedValueOnce({ Success: true, Results: [] }); // recent tasks
+
+        const fakeRetriever = vi.fn();
+        const service = new MeetingTranscriptService(provider, fakeRetriever);
+        const result = await service.ProcessMeetingTranscript({ MeetingID: MEETING_1 }, aliceUser);
+
+        expect(result.Status).toBe('PROCESSED');
+        expect(result.TranscriptID).toBe(TRANSCRIPT_1);
+        expect(result.SourceKey).toBe('LinkedTranscript');
+        expect(fakeRetriever).not.toHaveBeenCalled();
+        expect(result.Decisions).toEqual(['Launch beta on Monday.']);
+    });
+
+    it('throws when persisting the MeetingTranscript link fails (ADV-7)', async () => {
+        const provider = {
+            Entities: entitiesList,
+            GetEntityObject: vi.fn().mockImplementation(async (entityName: string) => {
+                if (entityName === 'MJ_BizApps_Tasks: Meetings') {
+                    return {
+                        ID: MEETING_1,
+                        Name: 'Exec Sync',
+                        OrganizerPersonID: PERSON_ALICE,
+                        StartsAt: new Date('2026-11-20T15:00:00Z'),
+                        EndsAt: new Date('2026-11-20T15:30:00Z'),
+                        VideoJoinURL: 'https://us02web.zoom.us/j/98765432101',
+                        Load: vi.fn().mockResolvedValue(true),
+                    };
+                }
+                if (entityName === 'MJ_BizApps_Tasks: Meeting Transcripts') {
+                    return {
+                        NewRecord: vi.fn(),
+                        LatestResult: { Message: 'Unique primary link violation' },
+                        Save: vi.fn().mockResolvedValue(false),
+                    };
+                }
+                throw new Error(`Unexpected entity ${entityName}`);
+            }),
+        } as Partial<IMetadataProvider> as IMetadataProvider;
+
+        const fakeRetriever = vi.fn().mockResolvedValue({
+            Status: 'Ready',
+            TranscriptID: TRANSCRIPT_1,
+            TranscriptionRunID: '77777777-7777-4777-8777-777777777701',
+            MeetingProviderID: null,
+            ExternalTranscriptKey: `zoom:${MEETING_1}`,
+            CredentialMode: 'User',
+            Deduplicated: false,
+            SegmentCount: 1,
+            WordCount: 5,
+            DurationMs: 5000,
+            Speakers: ['Alice'],
+            PlainText: 'Alice: DECISION: Ship Friday.',
+            Attempts: 1,
+            Message: 'OK',
+        } satisfies PersistedTranscriptResult);
+
+        runViewMock
+            .mockResolvedValueOnce({ Success: true, Results: [] }) // attendees
+            .mockResolvedValueOnce({ Success: true, Results: [] }); // existing MeetingTranscript links
+
+        const service = new MeetingTranscriptService(provider, fakeRetriever);
+        await expect(
+            service.ProcessMeetingTranscript({ MeetingID: MEETING_1 }, aliceUser),
+        ).rejects.toThrow(/Failed to link transcript.*Unique primary link violation/);
     });
 });
 
@@ -453,20 +471,20 @@ describe('6 Typed Meetings Actions', () => {
                         TimeZone: 'America/Chicago',
                         LocationType: 'Virtual',
                         Visibility: 'Standard',
-                        TranscriptFileID: null,
                     },
                 ],
             })
             .mockResolvedValueOnce({ Success: true, Results: [{ MeetingID: MEETING_1 }] }) // agenda
             .mockResolvedValueOnce({ Success: true, Results: [{ MeetingID: MEETING_1 }, { MeetingID: MEETING_1 }] }) // attendees
-            .mockResolvedValueOnce({ Success: true, Results: [] }); // notes
+            .mockResolvedValueOnce({ Success: true, Results: [] }) // notes
+            .mockResolvedValueOnce({ Success: true, Results: [] }); // meeting transcripts
 
         const params = makeParams({ DaysAhead: 7 });
         const res = await run(new GetMyUpcomingMeetingsAction(), makeRunParams(params));
         expect(res).toMatchObject({ Success: true, ResultCode: 'SUCCESS' });
         const meetings = JSON.parse(String(params.find((p) => p.Name === 'Meetings')?.Value));
         expect(meetings).toHaveLength(1);
-        expect(meetings[0]).toMatchObject({ HasAgenda: true, AttendeeCount: 2, HasNotes: false });
+        expect(meetings[0]).toMatchObject({ HasAgenda: true, AttendeeCount: 2, HasNotes: false, HasTranscript: false });
     });
 
     it('PrepareMeetingBriefAction returns live-calendar recheck metadata, attendees, and open tasks', async () => {
@@ -494,6 +512,7 @@ describe('6 Typed Meetings Actions', () => {
         getEntityObjectMock.mockResolvedValueOnce({
             ID: MEETING_1,
             Name: 'Design Review',
+            OrganizerPersonID: PERSON_ALICE,
             StartsAt: new Date('2026-11-20T15:00:00Z'),
             EndsAt: new Date('2026-11-20T15:30:00Z'),
             Load: vi.fn().mockResolvedValue(true),
@@ -520,6 +539,8 @@ describe('6 Typed Meetings Actions', () => {
         const noteEntity = {
             ID: NOTE_1,
             MeetingID: MEETING_1,
+            Scope: 'Private',
+            OwnerUserID: USER_ALICE,
             ProposedTasks: JSON.stringify([
                 { id: 'proposal-1', title: 'Send Q4 deck', status: 'Pending', taskId: null },
                 { id: 'proposal-2', title: 'Schedule vendor call', status: 'Pending', taskId: null },
@@ -534,7 +555,9 @@ describe('6 Typed Meetings Actions', () => {
         getEntityObjectMock
             .mockResolvedValueOnce(noteEntity)
             .mockResolvedValueOnce(linkEntity);
-        runViewMock.mockResolvedValueOnce({ Success: true, Results: [] }); // no existing link
+        runViewMock
+            .mockResolvedValueOnce({ Success: true, Results: [{ ID: TASK_EXISTING }] }) // readable existing task check
+            .mockResolvedValueOnce({ Success: true, Results: [] }); // no existing link
         acceptProposedTaskMock.mockResolvedValueOnce({
             task: { ID: TASK_NEW, Name: 'Schedule vendor call' },
             proposal: { id: 'proposal-2', title: 'Schedule vendor call' },
@@ -555,6 +578,8 @@ describe('6 Typed Meetings Actions', () => {
             .mockResolvedValueOnce({ Success: true, Results: [{ ID: MEETING_1, Name: 'Board Prep', Status: 'Completed', StartsAt: '2026-11-20T15:00:00Z', EndsAt: '2026-11-20T16:00:00Z' }] })
             .mockResolvedValueOnce({ Success: true, Results: [{ ID: NOTE_1, Kind: 'Summary', Title: 'Notes', Body: 'DECISION: Approve Q4 budget.', Source: 'AI', Status: 'Draft', ProposedTasks: null }] })
             .mockResolvedValueOnce({ Success: true, Results: [{ ID: 'ag-1', Sequence: 1, Name: 'Budget', Status: 'Done', Outcome: 'Approved unanimously' }] })
+            .mockResolvedValueOnce({ Success: true, Results: [{ ID: 'mt-1' }] }) // meeting transcripts
+            .mockResolvedValueOnce({ Success: true, Results: [] }) // persisted meeting decisions
             .mockResolvedValueOnce({ Success: true, Results: [{ TaskID: TASK_EXISTING }] })
             .mockResolvedValueOnce({ Success: true, Results: [{ ID: TASK_EXISTING, Name: 'Publish budget', Status: 'Open', DueAt: null }] });
 
@@ -562,6 +587,7 @@ describe('6 Typed Meetings Actions', () => {
         const res = await run(new GetMeetingNotesAction(), makeRunParams(params));
         expect(res).toMatchObject({ Success: true, ResultCode: 'SUCCESS' });
         const payload = JSON.parse(String(params.find((p) => p.Name === 'MeetingNotes')?.Value));
+        expect(payload.Meeting.HasTranscript).toBe(true);
         expect(payload.Notes).toHaveLength(1);
         expect(payload.Decisions).toContain('Approve Q4 budget.');
         expect(payload.Decisions).toContain('Budget: Approved unanimously');
@@ -569,10 +595,10 @@ describe('6 Typed Meetings Actions', () => {
     });
 
     it('routes other attendees commitments to their CoS via coalesced tasks-inbox wake in ProcessMeetingTranscriptAction & AcceptMeetingCommitmentsAction', async () => {
-        // 1. ProcessMeetingTranscriptAction routes Bob's commitment (skips Alice's own)
         getEntityObjectMock.mockResolvedValueOnce({
             ID: MEETING_1,
             Name: 'Sprint Planning',
+            OrganizerPersonID: PERSON_ALICE,
             StartsAt: new Date('2026-11-20T15:00:00Z'),
             EndsAt: new Date('2026-11-20T15:30:00Z'),
             Load: vi.fn().mockResolvedValue(true),
@@ -592,6 +618,7 @@ describe('6 Typed Meetings Actions', () => {
 
         const procParams = makeParams({
             MeetingID: MEETING_1,
+            Scope: 'Shared',
             TranscriptText: 'Alice: ACTION: Alice drafts spec\nBob: ACTION: Bob benchmarks API',
         });
         const procRes = await run(new ProcessMeetingTranscriptAction(), makeRunParams(procParams));
@@ -605,12 +632,13 @@ describe('6 Typed Meetings Actions', () => {
             }),
         );
 
-        // 2. AcceptMeetingCommitmentsAction routes accepted Bob commitment via tasks-inbox
         triggerWakeMock.mockClear();
         const noteEntity = {
             ID: NOTE_1,
             MeetingID: MEETING_1,
             Meeting: 'Sprint Planning',
+            Scope: 'Private',
+            OwnerUserID: USER_ALICE,
             ProposedTasks: JSON.stringify([
                 { id: 'p-2', title: 'Bob benchmarks API', assigneePersonId: PERSON_BOB, status: 'Pending', taskId: null },
             ]),
@@ -656,7 +684,6 @@ describe('6 Typed Meetings Actions', () => {
                         TimeZone: 'UTC',
                         LocationType: 'Virtual',
                         Visibility: 'Standard',
-                        TranscriptFileID: FILE_1,
                     },
                     {
                         ID: MEETING_2,
@@ -667,7 +694,6 @@ describe('6 Typed Meetings Actions', () => {
                         TimeZone: 'UTC',
                         LocationType: 'Virtual',
                         Visibility: 'Standard',
-                        TranscriptFileID: null,
                     },
                 ],
             }) // meetings
@@ -688,6 +714,7 @@ describe('6 Typed Meetings Actions', () => {
                     },
                 ],
             }) // notes
+            .mockResolvedValueOnce({ Success: true, Results: [{ MeetingID: MEETING_1 }] }) // meeting transcripts
             .mockResolvedValueOnce({ Success: true, Results: [{ TaskID: TASK_EXISTING, RecordID: MEETING_1 }] }) // task links
             .mockResolvedValueOnce({
                 Success: true,
@@ -716,9 +743,10 @@ describe('6 Typed Meetings Actions', () => {
             NeedingCommitmentAcceptance: 1,
             OpenMeetingFollowUpTasks: 1,
         });
-        expect(briefing.UpcomingMeetings[0]).toMatchObject({ ID: MEETING_2, HasAgenda: true });
+        expect(briefing.UpcomingMeetings[0]).toMatchObject({ ID: MEETING_2, HasAgenda: true, HasTranscript: false });
         expect(briefing.RecentCompletedMeetingsNeedingFollowUp[0]).toMatchObject({
             ID: MEETING_1,
+            HasTranscript: true,
             NeedsCommitmentAcceptance: true,
             PendingCommitmentsCount: 1,
         });

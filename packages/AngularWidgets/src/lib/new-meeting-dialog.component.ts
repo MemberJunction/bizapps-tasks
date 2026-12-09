@@ -4,13 +4,13 @@ import { MJButtonDirective } from '@memberjunction/ng-ui-components';
 import { isValidTimeZone } from '@mj-biz-apps/tasks-core';
 import { MEETING_TOKENS_CSS } from './tokens';
 import { fromLocalInputValue, toLocalInputValue, viewerTimeZone } from './format';
-import type { MeetingTypeOption, NewMeetingDraft, PersonOption, VideoProviderOption } from './types';
+import type { MeetingProviderOption, MeetingTypeOption, NewMeetingDraft, PersonOption } from './types';
 
 export function emptyMeetingDraft(timeZone: string): NewMeetingDraft {
     const starts = new Date();
     starts.setDate(starts.getDate() + 1);
     starts.setMinutes(0, 0, 0);
-    return { name: '', typeId: null, startsAt: starts, durationMinutes: 60, timeZone, locationType: 'Virtual', location: '', videoProviderId: null, joinUrl: '', visibility: 'Standard', description: '', attendeePersonIds: [], guestEmails: [], applyTemplate: true };
+    return { name: '', typeId: null, startsAt: starts, durationMinutes: 60, timeZone, locationType: 'Virtual', location: '', meetingProviderId: null, joinUrl: '', visibility: 'Standard', description: '', attendeePersonIds: [], guestEmails: [], applyTemplate: true };
 }
 
 /**
@@ -50,12 +50,12 @@ export function emptyMeetingDraft(timeZone: string): NewMeetingDraft {
                 @if (draft.locationType !== 'Virtual') { <label class="mjt-grow"><span class="mjt-label">Room or address</span><input class="mjt-input" name="location" [(ngModel)]="draft.location" /></label> }
                 @if (draft.locationType === 'Virtual' || draft.locationType === 'Hybrid') {
                     <label><span class="mjt-label">Video</span>
-                        <select class="mjt-select" name="provider" [(ngModel)]="draft.videoProviderId">
+                        <select class="mjt-select" name="provider" [(ngModel)]="draft.meetingProviderId">
                             <option [ngValue]="null">A link I type</option>
-                            @for (provider of VideoProviders; track provider.id) { <option [ngValue]="provider.id">{{ provider.name }}</option> }
+                            @for (provider of MeetingProviders; track provider.id) { <option [ngValue]="provider.id">{{ provider.name }}</option> }
                         </select>
                     </label>
-                    @if (!draft.videoProviderId) { <label class="mjt-grow"><span class="mjt-label">Join link</span><input class="mjt-input" name="joinUrl" type="url" [(ngModel)]="draft.joinUrl" placeholder="https://" /></label> }
+                    @if (!draft.meetingProviderId) { <label class="mjt-grow"><span class="mjt-label">Join link</span><input class="mjt-input" name="joinUrl" type="url" [(ngModel)]="draft.joinUrl" placeholder="https://" /></label> }
                 }
                 <label><span class="mjt-label">Who sees it</span>
                     <select class="mjt-select" name="visibility" [(ngModel)]="draft.visibility">
@@ -105,7 +105,7 @@ export class NewMeetingFormComponent implements OnChanges {
     @Input() Value: NewMeetingDraft = emptyMeetingDraft(viewerTimeZone());
     @Input() Types: MeetingTypeOption[] = [];
     @Input() People: PersonOption[] = [];
-    @Input() VideoProviders: VideoProviderOption[] = [];
+    @Input() MeetingProviders: MeetingProviderOption[] = [];
     /** The type ids that carry an agenda template, so the checkbox is offered. */
     @Input() TypesWithTemplate: string[] = [];
     @Input() Busy = false;

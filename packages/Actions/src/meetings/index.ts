@@ -1,3 +1,4 @@
-export * from './ZoomTranscriptSource.js';
-export * from './AttachedFileTranscriptSource.js';
 export * from './MeetingTranscriptService.js';
+export * from './MeetingTaskSuggestionService.js';
+export * from './TaskMeetingNotetaker.js';
+export * from './MJNotetakerTranscriptSource.js';

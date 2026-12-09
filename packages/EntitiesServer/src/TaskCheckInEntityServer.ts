@@ -1,11 +1,15 @@
 import {
     BaseEntity,
+    EntityDeleteOptions,
     EntitySaveOptions,
     EntityTransactionScope,
     IEntityDataProvider,
     IMetadataProvider,
     LogError,
     Metadata,
+    ValidationErrorInfo,
+    ValidationErrorType,
+    ValidationResult,
 } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
 import {
@@ -14,6 +18,10 @@ import {
 } from '@mj-biz-apps/tasks-entities';
 import { TaskService } from '@mj-biz-apps/tasks-core';
 import { IsCheckInInParentTaskGraph } from './composite-graph-scope.js';
+import { CheckTaskChildAccess, RecordEntityDeleteRefusal } from './TaskAccessGuard.js';
+
+const TASK_CHECK_IN_ENTITY = 'MJ_BizApps_Tasks: Task Check Ins';
+const SOURCE = 'TaskCheckInEntityServer';
 
 interface TransactionalEntityProvider extends IEntityDataProvider {
     SupportsEntityTransactions: true;
@@ -43,8 +51,42 @@ function resolveMetadataProvider(provider: IEntityDataProvider | null | undefine
  *      atomically inside `BeginEntityTransaction()` when saving standalone (skipping the
  *      recursive parent save when already executing inside a parent `Task.CheckIns` composite graph).
  */
-@RegisterClass(BaseEntity, 'MJ_BizApps_Tasks: Task Check Ins')
+@RegisterClass(BaseEntity, TASK_CHECK_IN_ENTITY)
 export class TaskCheckInEntityServer extends mjBizAppsTasksTaskCheckInEntity {
+    public override get DefaultSkipAsyncValidation(): boolean {
+        return false;
+    }
+
+    public override async ValidateAsync(): Promise<ValidationResult> {
+        const result = await super.ValidateAsync();
+        const refusal = await CheckTaskChildAccess({
+            Entity: this,
+            ChildEntityName: TASK_CHECK_IN_ENTITY,
+            Operation: this.IsSaved ? 'update' : 'create',
+            Source: `${SOURCE}.ValidateAsync`,
+        });
+        if (refusal) {
+            result.Success = false;
+            result.Errors.push(new ValidationErrorInfo('TaskID', refusal, null, ValidationErrorType.Failure));
+        }
+        return result;
+    }
+
+    public override async Delete(options?: EntityDeleteOptions): Promise<boolean> {
+        const refusal = this.IsSaved
+            ? await CheckTaskChildAccess({
+                  Entity: this,
+                  ChildEntityName: TASK_CHECK_IN_ENTITY,
+                  Operation: 'delete',
+                  Source: `${SOURCE}.Delete`,
+              })
+            : null;
+        if (refusal) {
+            return RecordEntityDeleteRefusal(this, `${SOURCE}.Delete`, refusal);
+        }
+        return super.Delete(options);
+    }
+
     public override async Save(options?: EntitySaveOptions): Promise<boolean> {
         // When saved inside a parent Task's composite `task.CheckIns` graph, TaskEntityServer
         // has already derived PreviousValue/PercentComplete and applied the latest check-in

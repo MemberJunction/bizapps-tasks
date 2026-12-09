@@ -4,6 +4,7 @@ import { ChangeDetectorRef, Injector, runInInjectionContext } from '@angular/cor
 import type { IMetadataProvider, IRunViewProvider, RunViewParams, UserInfo } from '@memberjunction/core';
 import { MyTasksComponent } from '../components/my-tasks/my-tasks.component';
 import { TaskListComponent } from '../components/task-list/task-list.component';
+import { MyTasksPageComponent } from '../pages/my-tasks.page';
 
 function createCdr(): ChangeDetectorRef {
     return {
@@ -29,12 +30,20 @@ function createTaskList(): TaskListComponent {
     return runInInjectionContext(injector, () => new TaskListComponent());
 }
 
+function createMyTasksPage(): MyTasksPageComponent {
+    const injector = Injector.create({
+        providers: [{ provide: ChangeDetectorRef, useValue: createCdr() }],
+    });
+    return runInInjectionContext(injector, () => new MyTasksPageComponent());
+}
+
 interface MockEntityPermission {
     CanRead: boolean;
 }
 
 function createMockProvider(options: {
     runView: ReturnType<typeof vi.fn>;
+    forwardBatch?: boolean;
     currentUser?: Partial<UserInfo>;
     readableEntities?: Record<string, boolean>;
     rolesEntityId?: string;
@@ -66,24 +75,35 @@ function createMockProvider(options: {
             };
         },
         RunView: options.runView,
-        RunViews: vi.fn(),
+        RunViews: options.forwardBatch
+            ? vi.fn((batch: RunViewParams[]) => Promise.all(batch.map((p) => options.runView(p))))
+            : vi.fn(),
     } as unknown as IMetadataProvider & IRunViewProvider;
 }
 
 describe('MyTasksComponent RLS-safe two-step lookup', () => {
-    it('resolves assigned TaskIDs via first-class Task Assignments RunView with zero vwTaskAssignments subqueries', async () => {
+    it('resolves assigned TaskIDs and unassigned self-created tasks via first-class RunViews with zero vwTaskAssignments subqueries', async () => {
         const personId = '11111111-1111-4111-8111-111111111111';
         const roleId = '22222222-2222-4222-8222-222222222222';
-        const runView = vi.fn().mockResolvedValue({
-            Success: true,
-            Results: [
-                { TaskID: 'AAAA0001-0000-4000-8000-000000000001' },
-                { TaskID: 'aaaa0001-0000-4000-8000-000000000001' },
-                { TaskID: 'AAAA0002-0000-4000-8000-000000000002' },
-            ],
+        const runView = vi.fn().mockImplementation(async (params: RunViewParams) => {
+            if (params.EntityName === 'MJ_BizApps_Tasks: Task Assignments') {
+                return {
+                    Success: true,
+                    Results: [
+                        { TaskID: 'AAAA0001-0000-4000-8000-000000000001' },
+                        { TaskID: 'aaaa0001-0000-4000-8000-000000000001' },
+                        { TaskID: 'AAAA0002-0000-4000-8000-000000000002' },
+                    ],
+                };
+            }
+            if (params.EntityName === 'MJ_BizApps_Tasks: Tasks') {
+                return { Success: true, Results: [] };
+            }
+            return { Success: true, Results: [] };
         });
         const provider = createMockProvider({
             runView,
+            forwardBatch: true,
             currentUser: { ID: 'u-1', UserRoles: [{ RoleID: roleId }] as UserInfo['UserRoles'] },
         });
 
@@ -98,14 +118,115 @@ describe('MyTasksComponent RLS-safe two-step lookup', () => {
             'AAAA0001-0000-4000-8000-000000000001',
             'AAAA0002-0000-4000-8000-000000000002',
         ]);
-        expect(runView).toHaveBeenCalledTimes(1);
-        const params = runView.mock.calls[0][0] as RunViewParams;
-        expect(params.EntityName).toBe('MJ_BizApps_Tasks: Task Assignments');
-        expect(params.Fields).toEqual(['TaskID']);
-        expect(params.ResultType).toBe('simple');
-        expect(params.ExtraFilter).toContain(`AssigneeRecordID = '${personId}'`);
-        expect(params.ExtraFilter).toContain(roleId.toUpperCase());
-        expect(params.ExtraFilter).not.toContain('vwTaskAssignments');
+        const assignmentCall = runView.mock.calls
+            .map(([p]) => p as RunViewParams)
+            .find((p) => p.EntityName === 'MJ_BizApps_Tasks: Task Assignments');
+        expect(assignmentCall).toBeDefined();
+        expect(assignmentCall?.Fields).toEqual(['TaskID']);
+        expect(assignmentCall?.ResultType).toBe('simple');
+        expect(assignmentCall?.ExtraFilter).toContain(`AssigneeRecordID = '${personId}'`);
+        expect(assignmentCall?.ExtraFilter).toContain(roleId.toUpperCase());
+        expect(assignmentCall?.ExtraFilter).not.toContain('vwTaskAssignments');
+    });
+
+    it('includes unassigned self-created tasks in MyTasksPageComponent.LoadMyWork while excluding delegated tasks and deduplicating assigned tasks', async () => {
+        const personId = '11111111-1111-4111-8111-111111111111';
+        const unassignedCreatedId = 'AAAA0010-0000-4000-8000-000000000010';
+        const delegatedCreatedId = 'AAAA0011-0000-4000-8000-000000000011';
+        const assignedSelfId = 'AAAA0012-0000-4000-8000-000000000012';
+
+        const taskRowsById: Record<string, Record<string, unknown>> = {
+            [unassignedCreatedId]: {
+                ID: unassignedCreatedId,
+                Name: 'CoS Follow-Up (Unassigned)',
+                Description: null,
+                Status: 'Open',
+                Priority: 'High',
+                DueAt: null,
+                StartedAt: null,
+                PercentComplete: 0,
+                ParentID: null,
+                TypeID: 'type-1',
+                Type: 'General',
+                CategoryID: null,
+                Category: null,
+                TaskTypeStatusID: null,
+                TaskTypeStatus: null,
+                BlockedReason: null,
+                PredictedSLARiskBand: null,
+                PredictedSLABreachProbability: null,
+            },
+            [assignedSelfId]: {
+                ID: assignedSelfId,
+                Name: 'Explicitly Assigned Task',
+                Description: null,
+                Status: 'InProgress',
+                Priority: 'Medium',
+                DueAt: null,
+                StartedAt: null,
+                PercentComplete: 50,
+                ParentID: null,
+                TypeID: 'type-1',
+                Type: 'General',
+                CategoryID: null,
+                Category: null,
+                TaskTypeStatusID: null,
+                TaskTypeStatus: null,
+                BlockedReason: null,
+                PredictedSLARiskBand: null,
+                PredictedSLABreachProbability: null,
+            },
+        };
+
+        const runView = vi.fn().mockImplementation(async (params: RunViewParams) => {
+            const filter = typeof params.ExtraFilter === 'string' ? params.ExtraFilter : '';
+            if (params.EntityName === 'MJ_BizApps_Tasks: Task Assignments' && filter.includes('AssigneeRecordID')) {
+                return {
+                    Success: true,
+                    Results: [{ TaskID: assignedSelfId }],
+                };
+            }
+            if (params.EntityName === 'MJ_BizApps_Tasks: Tasks' && filter.includes('CreatedByPersonID')) {
+                return {
+                    Success: true,
+                    Results: [
+                        { ID: unassignedCreatedId },
+                        { ID: delegatedCreatedId },
+                        { ID: assignedSelfId.toLowerCase() },
+                    ],
+                };
+            }
+            if (params.EntityName === 'MJ_BizApps_Tasks: Task Assignments' && filter.includes('TaskID IN')) {
+                // Only delegatedCreatedId has an assignment row (delegated to someone else)
+                return {
+                    Success: true,
+                    Results: [{ TaskID: delegatedCreatedId }],
+                };
+            }
+            if (params.EntityName === 'MJ_BizApps_Tasks: Tasks' && filter.includes('ID IN')) {
+                const matched = Object.entries(taskRowsById)
+                    .filter(([id]) => filter.toLowerCase().includes(id.toLowerCase()))
+                    .map(([, row]) => row);
+                return { Success: true, Results: matched };
+            }
+            return { Success: true, Results: [] };
+        });
+
+        const page = createMyTasksPage();
+        page.Provider = createMockProvider({
+            runView,
+            forwardBatch: true,
+            currentUser: { ID: 'u-amith', UserRoles: [] },
+        });
+        page.PersonID = personId;
+
+        await page.LoadMyWork(true);
+
+        const loadedIds = page.AllTasks.map((t) => t.ID);
+        expect(loadedIds).toContain(unassignedCreatedId);
+        expect(loadedIds).toContain(assignedSelfId);
+        expect(loadedIds).not.toContain(delegatedCreatedId);
+        expect(loadedIds).toHaveLength(2);
     });
 
     it('surfaces Task Assignments RunView failure instead of silently showing empty state', async () => {
@@ -115,7 +236,7 @@ describe('MyTasksComponent RLS-safe two-step lookup', () => {
             Results: [],
         });
         const component = createMyTasks();
-        component.Provider = createMockProvider({ runView });
+        component.Provider = createMockProvider({ runView, forwardBatch: true });
         component.PersonID = 'person-1';
         await component.Refresh();
 

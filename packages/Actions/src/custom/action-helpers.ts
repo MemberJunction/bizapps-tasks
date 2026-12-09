@@ -43,7 +43,9 @@ export const MEETINGS_ENTITY = 'MJ_BizApps_Tasks: Meetings';
 export const MEETING_ATTENDEES_ENTITY = 'MJ_BizApps_Tasks: Meeting Attendees';
 export const MEETING_AGENDA_ITEMS_ENTITY = 'MJ_BizApps_Tasks: Meeting Agenda Items';
 export const MEETING_NOTES_ENTITY = 'MJ_BizApps_Tasks: Meeting Notes';
-export const VIDEO_PROVIDERS_ENTITY = 'MJ_BizApps_Tasks: Video Providers';
+export const MEETING_TRANSCRIPTS_ENTITY = 'MJ_BizApps_Tasks: Meeting Transcripts';
+export const MEETING_DECISIONS_ENTITY = 'MJ_BizApps_Tasks: Meeting Decisions';
+export const MEETING_PROVIDERS_ENTITY = 'MJ: Meeting Providers';
 
 export const PLANNING_TASK_TYPE_CODES = new Set<string>([
     'PRIORITY_OBJECTIVE',

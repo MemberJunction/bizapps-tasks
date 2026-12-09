@@ -1,0 +1,862 @@
+[
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000001"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Tasks",
+      "Name": "Tasks: Creator (Private)",
+      "Description": "Projects direct Person owner grants for Private tasks with InheritUpHierarchy=0 so Private tasks stay hidden from supervisors and team peers while remaining readable by their creator.",
+      "PolicyKind": "Owner",
+      "TargetRecordField": "ID",
+      "PrincipalSourceType": "Person",
+      "PrincipalIDField": "CreatedByPersonID",
+      "DefaultMaxVisibilityTier": 0,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": true,
+      "CanShare": true,
+      "ConditionRulesJSON": "[{\"Field\":\"Visibility\",\"Op\":\"=\",\"Values\":[\"Private\"]}]",
+      "IsActive": true,
+      "Sequence": 10
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000002"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Tasks",
+      "Name": "Tasks: Creator (Team and Organization)",
+      "Description": "Projects Person owner grants for Team and Organization tasks with InheritUpHierarchy=1 so the creator and reporting-chain ancestors inherit read/write access and propagate to linked records.",
+      "PolicyKind": "Owner",
+      "TargetRecordField": "ID",
+      "PrincipalSourceType": "Person",
+      "PrincipalIDField": "CreatedByPersonID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": true,
+      "CanShare": true,
+      "ConditionRulesJSON": "[{\"Field\":\"Visibility\",\"Op\":\"IN\",\"Values\":[\"Team\",\"Organization\"]}]",
+      "IsActive": true,
+      "Sequence": 20
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000003"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Tasks",
+      "Name": "Tasks: Organization Scope",
+      "Description": "Projects Organization principal grants for tasks with Visibility='Organization' so members of Task.OrganizationID can read and collaborate on organization-scoped tasks.",
+      "PolicyKind": "Organization",
+      "TargetRecordField": "ID",
+      "PrincipalSourceType": "Organization",
+      "PrincipalIDField": "OrganizationID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "ConditionRulesJSON": "[{\"Field\":\"Visibility\",\"Op\":\"=\",\"Values\":[\"Organization\"]}]",
+      "IsActive": true,
+      "Sequence": 30
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000004"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Tasks",
+      "Name": "Tasks: Containment Parent Inheritance",
+      "Description": "Same-entity containment inheritance via Task.ParentID and __mj.RecordHierarchyClosure (InheritanceScope='Containment'). Paired with ClosureInheritanceCondition (Visibility <> 'Private') so Private subtasks suppress Depth > 0 ancestor edges and remain hidden from parent team peers.",
+      "PolicyKind": "ParentInherit",
+      "TargetRecordField": "ID",
+      "ParentEntityField": "ParentID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 40
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000005"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Tasks",
+      "Name": "Tasks: Assignee (People)",
+      "Description": "CustomProjector policy projecting parent-visibility-aware Person grants (SourceKind='Projector') onto Tasks for TaskAssignment rows targeting MJ_BizApps_Common: People (Private: MaxVisibilityTier=0, InheritUpHierarchy=0; Team/Organization: MaxVisibilityTier=1, InheritUpHierarchy=1).",
+      "PolicyKind": "CustomProjector",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Assignments",
+      "TargetRecordField": "ID",
+      "PrincipalSourceType": "Person",
+      "PrincipalIDField": "AssigneeRecordID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "ConditionRulesJSON": "[{\"Field\":\"AssigneeEntityID\",\"Op\":\"=\",\"Values\":[\"7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F\"]}]",
+      "IsActive": true,
+      "Sequence": 50
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000006"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Tasks",
+      "Name": "Tasks: Assignee (Users)",
+      "Description": "CustomProjector policy projecting parent-visibility-aware User grants (SourceKind='Projector') onto Tasks for TaskAssignment rows targeting MJ: Users (Private: MaxVisibilityTier=0, InheritUpHierarchy=0; Team/Organization: MaxVisibilityTier=1, InheritUpHierarchy=1).",
+      "PolicyKind": "CustomProjector",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Assignments",
+      "TargetRecordField": "ID",
+      "PrincipalSourceType": "User",
+      "PrincipalIDField": "AssigneeRecordID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "ConditionRulesJSON": "[{\"Field\":\"AssigneeEntityID\",\"Op\":\"=\",\"Values\":[\"E1238F34-2837-EF11-86D4-6045BDEE16E6\"]}]",
+      "IsActive": true,
+      "Sequence": 60
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000007"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Tasks",
+      "Name": "Tasks: Assignee (Roles)",
+      "Description": "Projects TeamJoin grants onto Tasks for TaskAssignment rows targeting MJ: Roles.",
+      "PolicyKind": "TeamJoin",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Assignments",
+      "TargetRecordField": "TaskID",
+      "PrincipalSourceType": "Role",
+      "PrincipalIDField": "AssigneeRecordID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "ConditionRulesJSON": "[{\"Field\":\"AssigneeEntityID\",\"Op\":\"=\",\"Values\":[\"DA238F34-2837-EF11-86D4-6045BDEE16E6\"]}]",
+      "IsActive": true,
+      "Sequence": 70
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000010"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Assignments",
+      "Name": "Tasks: Task Assignments Parent Inheritance",
+      "Description": "Inherits access grants from parent Task via TaskID.",
+      "PolicyKind": "ParentInherit",
+      "TargetRecordField": "ID",
+      "ParentEntityField": "TaskID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": true,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000011"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Comments",
+      "Name": "Tasks: Task Comments Parent Inheritance",
+      "Description": "Inherits access grants from parent Task via TaskID.",
+      "PolicyKind": "ParentInherit",
+      "TargetRecordField": "ID",
+      "ParentEntityField": "TaskID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000012"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Check Ins",
+      "Name": "Tasks: Task Check Ins Parent Inheritance",
+      "Description": "Inherits access grants from parent Task via TaskID.",
+      "PolicyKind": "ParentInherit",
+      "TargetRecordField": "ID",
+      "ParentEntityField": "TaskID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000013"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Links",
+      "Name": "Tasks: Task Links Parent Inheritance",
+      "Description": "Inherits access grants from parent Task via TaskID.",
+      "PolicyKind": "ParentInherit",
+      "TargetRecordField": "ID",
+      "ParentEntityField": "TaskID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": true,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000014"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Activities",
+      "Name": "Tasks: Task Activities Parent Inheritance",
+      "Description": "Inherits access grants from parent Task via TaskID.",
+      "PolicyKind": "ParentInherit",
+      "TargetRecordField": "ID",
+      "ParentEntityField": "TaskID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": false,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000015"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Decisions",
+      "Name": "Tasks: Task Decisions Parent Inheritance",
+      "Description": "Inherits access grants from parent Task via TaskID.",
+      "PolicyKind": "ParentInherit",
+      "TargetRecordField": "ID",
+      "ParentEntityField": "TaskID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": false,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000016"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Tag Links",
+      "Name": "Tasks: Task Tag Links Parent Inheritance",
+      "Description": "Inherits access grants from parent Task via TaskID.",
+      "PolicyKind": "ParentInherit",
+      "TargetRecordField": "ID",
+      "ParentEntityField": "TaskID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": false,
+      "CanDelete": true,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000017"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Risk Assessments",
+      "Name": "Tasks: Task Risk Assessments Parent Inheritance",
+      "Description": "Inherits access grants from parent Task via TaskID.",
+      "PolicyKind": "ParentInherit",
+      "TargetRecordField": "ID",
+      "ParentEntityField": "TaskID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000018"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Agent Runs",
+      "Name": "Tasks: Task Agent Runs Parent Inheritance",
+      "Description": "Inherits access grants from parent Task via TaskID.",
+      "PolicyKind": "ParentInherit",
+      "TargetRecordField": "ID",
+      "ParentEntityField": "TaskID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": true,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000019"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Notification Logs",
+      "Name": "Tasks: Task Notification Logs Parent Inheritance",
+      "Description": "Inherits access grants from parent Task via TaskID.",
+      "PolicyKind": "ParentInherit",
+      "TargetRecordField": "ID",
+      "ParentEntityField": "TaskID",
+      "DefaultMaxVisibilityTier": 1,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": false,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000020"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meetings",
+      "Name": "Meetings: Organizer (Private)",
+      "Description": "Projects direct Person owner grants for Private meetings with InheritUpHierarchy=0 and PropagatesToLinked=1 so the organizer reads the meeting and its delegated MJ Docs without exposing Private meetings up reporting chains.",
+      "PolicyKind": "Owner",
+      "TargetRecordField": "ID",
+      "PrincipalSourceType": "Person",
+      "PrincipalIDField": "OrganizerPersonID",
+      "DefaultMaxVisibilityTier": 0,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": true,
+      "CanShare": true,
+      "ConditionRulesJSON": "[{\"Field\":\"Visibility\",\"Op\":\"=\",\"Values\":[\"Private\"]}]",
+      "IsActive": true,
+      "Sequence": 10
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000021"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meetings",
+      "Name": "Meetings: Organizer (Standard)",
+      "Description": "Projects Person owner grants for Standard meetings with InheritUpHierarchy=1 so the organizer and reporting-chain ancestors inherit access.",
+      "PolicyKind": "Owner",
+      "TargetRecordField": "ID",
+      "PrincipalSourceType": "Person",
+      "PrincipalIDField": "OrganizerPersonID",
+      "DefaultMaxVisibilityTier": 2,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": true,
+      "CanShare": true,
+      "ConditionRulesJSON": "[{\"Field\":\"Visibility\",\"Op\":\"=\",\"Values\":[\"Standard\"]}]",
+      "IsActive": true,
+      "Sequence": 20
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000022"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meetings",
+      "Name": "Meetings: Creator (Private)",
+      "Description": "Projects direct Person creator grants for Private meetings with InheritUpHierarchy=0.",
+      "PolicyKind": "Owner",
+      "TargetRecordField": "ID",
+      "PrincipalSourceType": "Person",
+      "PrincipalIDField": "CreatedByPersonID",
+      "DefaultMaxVisibilityTier": 0,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "ConditionRulesJSON": "[{\"Field\":\"Visibility\",\"Op\":\"=\",\"Values\":[\"Private\"]}]",
+      "IsActive": true,
+      "Sequence": 30
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000023"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meetings",
+      "Name": "Meetings: Creator (Standard)",
+      "Description": "Projects Person creator grants for Standard meetings with InheritUpHierarchy=1.",
+      "PolicyKind": "Owner",
+      "TargetRecordField": "ID",
+      "PrincipalSourceType": "Person",
+      "PrincipalIDField": "CreatedByPersonID",
+      "DefaultMaxVisibilityTier": 2,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "ConditionRulesJSON": "[{\"Field\":\"Visibility\",\"Op\":\"=\",\"Values\":[\"Standard\"]}]",
+      "IsActive": true,
+      "Sequence": 40
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000024"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meetings",
+      "Name": "Meetings: Attendee (Person)",
+      "Description": "CustomProjector policy projecting parent-visibility-aware Person grants (SourceKind='Projector') onto Meetings for MeetingAttendee rows carrying PersonID (Private: MaxVisibilityTier=0, InheritUpHierarchy=0; Standard: MaxVisibilityTier=2, InheritUpHierarchy=1).",
+      "PolicyKind": "CustomProjector",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Attendees",
+      "TargetRecordField": "ID",
+      "PrincipalSourceType": "Person",
+      "PrincipalIDField": "PersonID",
+      "DefaultMaxVisibilityTier": 2,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": false,
+      "CanDelete": false,
+      "CanShare": false,
+      "ConditionRulesJSON": "[{\"Field\":\"PersonID\",\"Op\":\"IS NOT NULL\"}]",
+      "IsActive": true,
+      "Sequence": 50
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000025"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meetings",
+      "Name": "Meetings: Attendee (User)",
+      "Description": "CustomProjector policy projecting parent-visibility-aware User grants (SourceKind='Projector') onto Meetings for MeetingAttendee rows carrying UserID (Private: MaxVisibilityTier=0, InheritUpHierarchy=0; Standard: MaxVisibilityTier=2, InheritUpHierarchy=1).",
+      "PolicyKind": "CustomProjector",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Attendees",
+      "TargetRecordField": "ID",
+      "PrincipalSourceType": "User",
+      "PrincipalIDField": "UserID",
+      "DefaultMaxVisibilityTier": 2,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": false,
+      "CanDelete": false,
+      "CanShare": false,
+      "ConditionRulesJSON": "[{\"Field\":\"UserID\",\"Op\":\"IS NOT NULL\"}]",
+      "IsActive": true,
+      "Sequence": 60
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000026"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Attendees",
+      "Name": "Meetings: Meeting Attendees Parent Inheritance",
+      "Description": "Inherits access grants from parent Meeting via MeetingID.",
+      "PolicyKind": "ParentInherit",
+      "TargetRecordField": "ID",
+      "ParentEntityField": "MeetingID",
+      "DefaultMaxVisibilityTier": 2,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": true,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000027"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Agenda Items",
+      "Name": "Meetings: Meeting Agenda Items Parent Inheritance",
+      "Description": "Inherits access grants from parent Meeting via MeetingID.",
+      "PolicyKind": "ParentInherit",
+      "TargetRecordField": "ID",
+      "ParentEntityField": "MeetingID",
+      "DefaultMaxVisibilityTier": 2,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": true,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000028"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Notes",
+      "Name": "Meetings: Meeting Notes Parent Inheritance",
+      "Description": "Inherits read access from parent Meeting via MeetingID for Shared notes (Private notes remain restricted to OwnerUserID).",
+      "PolicyKind": "ParentInherit",
+      "TargetRecordField": "ID",
+      "ParentEntityField": "MeetingID",
+      "DefaultMaxVisibilityTier": 2,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": true,
+      "CanShare": false,
+      "ConditionRulesJSON": "[{\"Field\":\"Scope\",\"Op\":\"=\",\"Values\":[\"Shared\"]}]",
+      "IsActive": true,
+      "Sequence": 10
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000029"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Decisions",
+      "Name": "Meetings: Meeting Decisions Parent Inheritance",
+      "Description": "Inherits read access from parent Meeting via MeetingID for Shared decisions (Private decisions remain restricted to OwnerUserID).",
+      "PolicyKind": "ParentInherit",
+      "TargetRecordField": "ID",
+      "ParentEntityField": "MeetingID",
+      "DefaultMaxVisibilityTier": 2,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": true,
+      "CanShare": false,
+      "ConditionRulesJSON": "[{\"Field\":\"Scope\",\"Op\":\"=\",\"Values\":[\"Shared\"]}]",
+      "IsActive": true,
+      "Sequence": 10
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000030"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Transcripts",
+      "Name": "Meetings: Meeting Transcripts Parent Inheritance",
+      "Description": "Inherits access grants from parent Meeting via MeetingID.",
+      "PolicyKind": "ParentInherit",
+      "TargetRecordField": "ID",
+      "ParentEntityField": "MeetingID",
+      "DefaultMaxVisibilityTier": 2,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": true,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000031"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Series",
+      "Name": "Meeting Series: Organizer (Private)",
+      "Description": "Projects direct Person owner grants for Private meeting series with InheritUpHierarchy=0.",
+      "PolicyKind": "Owner",
+      "TargetRecordField": "ID",
+      "PrincipalSourceType": "Person",
+      "PrincipalIDField": "OrganizerPersonID",
+      "DefaultMaxVisibilityTier": 0,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": true,
+      "CanShare": true,
+      "ConditionRulesJSON": "[{\"Field\":\"Visibility\",\"Op\":\"=\",\"Values\":[\"Private\"]}]",
+      "IsActive": true,
+      "Sequence": 10
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000032"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Series",
+      "Name": "Meeting Series: Organizer (Standard)",
+      "Description": "Projects Person owner grants for Standard meeting series with InheritUpHierarchy=1.",
+      "PolicyKind": "Owner",
+      "TargetRecordField": "ID",
+      "PrincipalSourceType": "Person",
+      "PrincipalIDField": "OrganizerPersonID",
+      "DefaultMaxVisibilityTier": 2,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": true,
+      "CanShare": true,
+      "ConditionRulesJSON": "[{\"Field\":\"Visibility\",\"Op\":\"=\",\"Values\":[\"Standard\"]}]",
+      "IsActive": true,
+      "Sequence": 20
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000033"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Series",
+      "Name": "Meeting Series: Creator (Private)",
+      "Description": "Projects direct Person creator grants for Private meeting series with InheritUpHierarchy=0.",
+      "PolicyKind": "Owner",
+      "TargetRecordField": "ID",
+      "PrincipalSourceType": "Person",
+      "PrincipalIDField": "CreatedByPersonID",
+      "DefaultMaxVisibilityTier": 0,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "ConditionRulesJSON": "[{\"Field\":\"Visibility\",\"Op\":\"=\",\"Values\":[\"Private\"]}]",
+      "IsActive": true,
+      "Sequence": 30
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000034"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Series",
+      "Name": "Meeting Series: Creator (Standard)",
+      "Description": "Projects Person creator grants for Standard meeting series with InheritUpHierarchy=1.",
+      "PolicyKind": "Owner",
+      "TargetRecordField": "ID",
+      "PrincipalSourceType": "Person",
+      "PrincipalIDField": "CreatedByPersonID",
+      "DefaultMaxVisibilityTier": 2,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "ConditionRulesJSON": "[{\"Field\":\"Visibility\",\"Op\":\"=\",\"Values\":[\"Standard\"]}]",
+      "IsActive": true,
+      "Sequence": 40
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000035"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Series",
+      "Name": "Meeting Series: Attendee (Person)",
+      "Description": "CustomProjector policy projecting parent-visibility-aware Person grants (SourceKind='Projector') onto Meeting Series for MeetingSeriesAttendee rows carrying PersonID (Private: MaxVisibilityTier=0, InheritUpHierarchy=0; Standard: MaxVisibilityTier=2, InheritUpHierarchy=1).",
+      "PolicyKind": "CustomProjector",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Series Attendees",
+      "TargetRecordField": "ID",
+      "PrincipalSourceType": "Person",
+      "PrincipalIDField": "PersonID",
+      "DefaultMaxVisibilityTier": 2,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": false,
+      "CanDelete": false,
+      "CanShare": false,
+      "ConditionRulesJSON": "[{\"Field\":\"PersonID\",\"Op\":\"IS NOT NULL\"}]",
+      "IsActive": true,
+      "Sequence": 50
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000036"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Series",
+      "Name": "Meeting Series: Attendee (User)",
+      "Description": "CustomProjector policy projecting parent-visibility-aware User grants (SourceKind='Projector') onto Meeting Series for MeetingSeriesAttendee rows carrying UserID (Private: MaxVisibilityTier=0, InheritUpHierarchy=0; Standard: MaxVisibilityTier=2, InheritUpHierarchy=1).",
+      "PolicyKind": "CustomProjector",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Series Attendees",
+      "TargetRecordField": "ID",
+      "PrincipalSourceType": "User",
+      "PrincipalIDField": "UserID",
+      "DefaultMaxVisibilityTier": 2,
+      "InheritUpHierarchy": false,
+      "PropagatesToLinked": true,
+      "CanRead": true,
+      "CanUpdate": false,
+      "CanDelete": false,
+      "CanShare": false,
+      "ConditionRulesJSON": "[{\"Field\":\"UserID\",\"Op\":\"IS NOT NULL\"}]",
+      "IsActive": true,
+      "Sequence": 60
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000037"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Series Attendees",
+      "Name": "Meeting Series: Attendees Parent Inheritance",
+      "Description": "Inherits access grants from parent Meeting Series via SeriesID.",
+      "PolicyKind": "ParentInherit",
+      "TargetRecordField": "ID",
+      "ParentEntityField": "SeriesID",
+      "DefaultMaxVisibilityTier": 2,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": true,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000040"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Work Reports",
+      "Name": "Work Reports: Author",
+      "Description": "Projects Person owner grants for Work Reports with InheritUpHierarchy=1 so the author and reporting-chain ancestors can read and review work reports.",
+      "PolicyKind": "Owner",
+      "TargetRecordField": "ID",
+      "PrincipalSourceType": "Person",
+      "PrincipalIDField": "PersonID",
+      "DefaultMaxVisibilityTier": 0,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "A1B2C3D4-1001-4000-8000-000000000041"
+    },
+    "fields": {
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Work Report Items",
+      "Name": "Work Reports: Items Parent Inheritance",
+      "Description": "Inherits access grants from parent Work Report via WorkReportID.",
+      "PolicyKind": "ParentInherit",
+      "TargetRecordField": "ID",
+      "ParentEntityField": "WorkReportID",
+      "DefaultMaxVisibilityTier": 0,
+      "InheritUpHierarchy": true,
+      "PropagatesToLinked": false,
+      "CanRead": true,
+      "CanUpdate": true,
+      "CanDelete": false,
+      "CanShare": false,
+      "IsActive": true,
+      "Sequence": 10
+    }
+  }
+]

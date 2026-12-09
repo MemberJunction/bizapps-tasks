@@ -183,23 +183,23 @@ export const mjBizAppsTasksMeetingAgendaItemSchema = z.object({
         * * SQL Data Type: nvarchar(255)`),
     RootParentID: z.string().nullable().describe(`
         * * Field Name: RootParentID
-        * * Display Name: Root Parent
+        * * Display Name: Root Parent ID
         * * SQL Data Type: uniqueidentifier`),
     ParentIDDepth: z.number().nullable().describe(`
         * * Field Name: ParentIDDepth
-        * * Display Name: Depth
+        * * Display Name: Parent ID Depth
         * * SQL Data Type: int`),
     ParentIDPath: z.string().nullable().describe(`
         * * Field Name: ParentIDPath
-        * * Display Name: Path
+        * * Display Name: Parent ID Path
         * * SQL Data Type: nvarchar(MAX)`),
     ParentIDIsLeaf: z.boolean().nullable().describe(`
         * * Field Name: ParentIDIsLeaf
-        * * Display Name: Is Leaf
+        * * Display Name: Parent ID Is Leaf
         * * SQL Data Type: bit`),
     ParentIDChildCount: z.number().nullable().describe(`
         * * Field Name: ParentIDChildCount
-        * * Display Name: Child Count
+        * * Display Name: Parent ID Child Count
         * * SQL Data Type: int`),
 });
 
@@ -325,6 +325,133 @@ export const mjBizAppsTasksMeetingAttendeeSchema = z.object({
 });
 
 export type mjBizAppsTasksMeetingAttendeeEntityType = z.infer<typeof mjBizAppsTasksMeetingAttendeeSchema>;
+
+/**
+ * zod schema definition for the entity MJ_BizApps_Tasks: Meeting Decisions
+ */
+export const mjBizAppsTasksMeetingDecisionSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()
+        * * Description: Primary key.`),
+    MeetingID: z.string().describe(`
+        * * Field Name: MeetingID
+        * * Display Name: Meeting ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Tasks: Meetings (vwMeetings.ID)
+        * * Description: The meeting in which this decision was reached.`),
+    MeetingNoteID: z.string().nullable().describe(`
+        * * Field Name: MeetingNoteID
+        * * Display Name: Meeting Note ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Tasks: Meeting Notes (vwMeetingNotes.ID)
+        * * Description: Optional link to the meeting note from which this decision was extracted or published.`),
+    AgendaItemID: z.string().nullable().describe(`
+        * * Field Name: AgendaItemID
+        * * Display Name: Agenda Item ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Tasks: Meeting Agenda Items (vwMeetingAgendaItems.ID)
+        * * Description: Optional link to the specific agenda item this decision resolved.`),
+    TranscriptSegmentID: z.string().nullable().describe(`
+        * * Field Name: TranscriptSegmentID
+        * * Display Name: Transcript Segment ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Transcript Segments (vwTranscriptSegments.ID)
+        * * Description: Optional foreign key to the supporting MJ: Transcript Segments utterance (reference-only evidence citation governed by core transcript RLS).`),
+    Title: z.string().describe(`
+        * * Field Name: Title
+        * * Display Name: Title
+        * * SQL Data Type: nvarchar(255)
+        * * Description: Short scannable headline summarizing the decision.`),
+    DecisionText: z.string().describe(`
+        * * Field Name: DecisionText
+        * * Display Name: Decision Text
+        * * SQL Data Type: nvarchar(MAX)
+        * * Description: Full statement of what was decided.`),
+    Rationale: z.string().nullable().describe(`
+        * * Field Name: Rationale
+        * * Display Name: Rationale
+        * * SQL Data Type: nvarchar(MAX)
+        * * Description: Optional context, trade-offs, or reasoning behind the decision.`),
+    OwnerPersonID: z.string().nullable().describe(`
+        * * Field Name: OwnerPersonID
+        * * Display Name: Owner Person ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Common: People (vwPeople.ID)
+        * * Description: Optional BizApps Common Person accountable for executing or upholding this decision.`),
+    OwnerUserID: z.string().nullable().describe(`
+        * * Field Name: OwnerUserID
+        * * Display Name: Owner User ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+        * * Description: MJ: Users ID of the user who owns this private decision record or is accountable for it.`),
+    Scope: z.union([z.literal('Private'), z.literal('Shared')]).describe(`
+        * * Field Name: Scope
+        * * Display Name: Scope
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: Private
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Private
+    *   * Shared
+        * * Description: Visibility scope of this decision: Private (default for attendee-owned drafts) or Shared (visible to meeting attendees; RLS enforcement ships with the private-notes runtime).`),
+    Status: z.union([z.literal('Confirmed'), z.literal('Proposed'), z.literal('Revoked'), z.literal('Superseded')]).describe(`
+        * * Field Name: Status
+        * * Display Name: Status
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: Confirmed
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Confirmed
+    *   * Proposed
+    *   * Revoked
+    *   * Superseded
+        * * Description: Lifecycle status of the decision: Proposed, Confirmed, Superseded, or Revoked.`),
+    DecidedAt: z.date().nullable().describe(`
+        * * Field Name: DecidedAt
+        * * Display Name: Decided At
+        * * SQL Data Type: datetimeoffset
+        * * Description: UTC timestamp when the decision was made or confirmed.`),
+    PassageRef: z.string().nullable().describe(`
+        * * Field Name: PassageRef
+        * * Display Name: Passage Ref
+        * * SQL Data Type: nvarchar(500)
+        * * Description: Optional human-readable timestamp locator referencing the supporting transcript range (for example t=00:14:22-00:15:08).`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    Meeting: z.string().nullable().describe(`
+        * * Field Name: Meeting
+        * * Display Name: Meeting
+        * * SQL Data Type: nvarchar(255)`),
+    AgendaItem: z.string().nullable().describe(`
+        * * Field Name: AgendaItem
+        * * Display Name: Agenda Item
+        * * SQL Data Type: nvarchar(500)`),
+    TranscriptSegment: z.string().nullable().describe(`
+        * * Field Name: TranscriptSegment
+        * * Display Name: Transcript Segment
+        * * SQL Data Type: nvarchar(200)`),
+    OwnerPerson: z.string().nullable().describe(`
+        * * Field Name: OwnerPerson
+        * * Display Name: Owner Person
+        * * SQL Data Type: nvarchar(250)`),
+    OwnerUser: z.string().nullable().describe(`
+        * * Field Name: OwnerUser
+        * * Display Name: Owner User
+        * * SQL Data Type: nvarchar(100)`),
+});
+
+export type mjBizAppsTasksMeetingDecisionEntityType = z.infer<typeof mjBizAppsTasksMeetingDecisionSchema>;
 
 /**
  * zod schema definition for the entity MJ_BizApps_Tasks: Meeting Links
@@ -486,6 +613,39 @@ export const mjBizAppsTasksMeetingNoteSchema = z.object({
         * * SQL Data Type: uniqueidentifier
         * * Related Entity/Foreign Key: MJ: Artifacts (vwArtifacts.ID)
         * * Description: Optional foreign key to an MJ: Artifacts (MJ Doc) record storing published canonical meeting minutes. Enables Category B hybrid authoring while preserving live MeetingNote.Body scratchpad and ProposedTasks JSON.`),
+    Scope: z.union([z.literal('Private'), z.literal('Shared')]).describe(`
+        * * Field Name: Scope
+        * * Display Name: Scope
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: Private
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Private
+    *   * Shared
+        * * Description: Visibility scope of this meeting note: Private (default for new attendee-owned drafts) or Shared (visible to meeting attendees; RLS enforcement ships with the private-notes runtime).`),
+    OwnerUserID: z.string().nullable().describe(`
+        * * Field Name: OwnerUserID
+        * * Display Name: Owner User ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+        * * Description: MJ: Users ID of the attendee who owns this private meeting note (or drafted it prior to publication).`),
+    TranscriptID: z.string().nullable().describe(`
+        * * Field Name: TranscriptID
+        * * Display Name: Transcript ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Transcripts (vwTranscripts.ID)
+        * * Description: Optional foreign key to the MJ: Transcripts record from which this meeting note was drafted.`),
+    PublishedAt: z.date().nullable().describe(`
+        * * Field Name: PublishedAt
+        * * Display Name: Published At
+        * * SQL Data Type: datetimeoffset
+        * * Description: UTC timestamp when this meeting note was published to shared scope for meeting attendees.`),
+    PublishedByUserID: z.string().nullable().describe(`
+        * * Field Name: PublishedByUserID
+        * * Display Name: Published By User ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+        * * Description: MJ: Users ID of the organizer or administrator who published this meeting note to shared scope.`),
     Meeting: z.string().nullable().describe(`
         * * Field Name: Meeting
         * * Display Name: Meeting
@@ -506,6 +666,18 @@ export const mjBizAppsTasksMeetingNoteSchema = z.object({
         * * Field Name: Artifact
         * * Display Name: Artifact
         * * SQL Data Type: nvarchar(255)`),
+    OwnerUser: z.string().nullable().describe(`
+        * * Field Name: OwnerUser
+        * * Display Name: Owner User
+        * * SQL Data Type: nvarchar(100)`),
+    Transcript: z.string().nullable().describe(`
+        * * Field Name: Transcript
+        * * Display Name: Transcript
+        * * SQL Data Type: nvarchar(255)`),
+    PublishedByUser: z.string().nullable().describe(`
+        * * Field Name: PublishedByUser
+        * * Display Name: Published By User
+        * * SQL Data Type: nvarchar(100)`),
 });
 
 export type mjBizAppsTasksMeetingNoteEntityType = z.infer<typeof mjBizAppsTasksMeetingNoteSchema>;
@@ -579,12 +751,6 @@ export const mjBizAppsTasksMeetingSeriesSchema = z.object({
         * * Display Name: Location
         * * SQL Data Type: nvarchar(500)
         * * Description: The room or address each new occurrence starts with.`),
-    VideoProviderID: z.string().nullable().describe(`
-        * * Field Name: VideoProviderID
-        * * Display Name: Video Provider ID
-        * * SQL Data Type: uniqueidentifier
-        * * Related Entity/Foreign Key: MJ_BizApps_Tasks: Video Providers (vwVideoProviders.ID)
-        * * Description: The video provider each new virtual occurrence is hosted on.`),
     Visibility: z.union([z.literal('Private'), z.literal('Standard')]).describe(`
         * * Field Name: Visibility
         * * Display Name: Visibility
@@ -627,6 +793,12 @@ export const mjBizAppsTasksMeetingSeriesSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
+    MeetingProviderID: z.string().nullable().describe(`
+        * * Field Name: MeetingProviderID
+        * * Display Name: Meeting Provider ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Meeting Providers (vwMeetingProviders.ID)
+        * * Description: Optional MJ Core MeetingProvider used by occurrences generated from this series.`),
     Type: z.string().nullable().describe(`
         * * Field Name: Type
         * * Display Name: Type
@@ -635,14 +807,14 @@ export const mjBizAppsTasksMeetingSeriesSchema = z.object({
         * * Field Name: OrganizerPerson
         * * Display Name: Organizer Person
         * * SQL Data Type: nvarchar(250)`),
-    VideoProvider: z.string().nullable().describe(`
-        * * Field Name: VideoProvider
-        * * Display Name: Video Provider
-        * * SQL Data Type: nvarchar(100)`),
     CreatedByPerson: z.string().nullable().describe(`
         * * Field Name: CreatedByPerson
         * * Display Name: Created By Person
         * * SQL Data Type: nvarchar(250)`),
+    MeetingProvider: z.string().nullable().describe(`
+        * * Field Name: MeetingProvider
+        * * Display Name: Meeting Provider
+        * * SQL Data Type: nvarchar(100)`),
 });
 
 export type mjBizAppsTasksMeetingSeriesEntityType = z.infer<typeof mjBizAppsTasksMeetingSeriesSchema>;
@@ -722,6 +894,82 @@ export const mjBizAppsTasksMeetingSeriesAttendeeSchema = z.object({
 export type mjBizAppsTasksMeetingSeriesAttendeeEntityType = z.infer<typeof mjBizAppsTasksMeetingSeriesAttendeeSchema>;
 
 /**
+ * zod schema definition for the entity MJ_BizApps_Tasks: Meeting Transcripts
+ */
+export const mjBizAppsTasksMeetingTranscriptSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()
+        * * Description: Primary key.`),
+    MeetingID: z.string().describe(`
+        * * Field Name: MeetingID
+        * * Display Name: Meeting ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Tasks: Meetings (vwMeetings.ID)
+        * * Description: The BizApps Tasks Meeting linked to the core transcript.`),
+    TranscriptID: z.string().describe(`
+        * * Field Name: TranscriptID
+        * * Display Name: Transcript ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Transcripts (vwTranscripts.ID)
+        * * Description: Foreign key to the normalized MJ: Transcripts header holding runs, segments, ownership, and visibility.`),
+    NotetakerSessionID: z.string().nullable().describe(`
+        * * Field Name: NotetakerSessionID
+        * * Display Name: Notetaker Session ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Notetaker Sessions (vwNotetakerSessions.ID)
+        * * Description: Optional foreign key to the MJ: Notetaker Sessions record that produced this transcript.`),
+    IsPrimary: z.boolean().describe(`
+        * * Field Name: IsPrimary
+        * * Display Name: Is Primary
+        * * SQL Data Type: bit
+        * * Default Value: 0
+        * * Description: When 1, designates this linked transcript as the primary transcript for the meeting.`),
+    LinkedByUserID: z.string().nullable().describe(`
+        * * Field Name: LinkedByUserID
+        * * Display Name: Linked By User ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Users (vwUsers.ID)
+        * * Description: Optional MJ: Users ID of the user who linked this core transcript to the meeting.`),
+    LinkedAt: z.date().describe(`
+        * * Field Name: LinkedAt
+        * * Display Name: Linked At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: sysdatetimeoffset()
+        * * Description: UTC timestamp when this core transcript was linked to the meeting.`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()`),
+    Meeting: z.string().nullable().describe(`
+        * * Field Name: Meeting
+        * * Display Name: Meeting
+        * * SQL Data Type: nvarchar(255)`),
+    Transcript: z.string().nullable().describe(`
+        * * Field Name: Transcript
+        * * Display Name: Transcript
+        * * SQL Data Type: nvarchar(255)`),
+    NotetakerSession: z.string().nullable().describe(`
+        * * Field Name: NotetakerSession
+        * * Display Name: Notetaker Session
+        * * SQL Data Type: nvarchar(255)`),
+    LinkedByUser: z.string().nullable().describe(`
+        * * Field Name: LinkedByUser
+        * * Display Name: Linked By User
+        * * SQL Data Type: nvarchar(100)`),
+});
+
+export type mjBizAppsTasksMeetingTranscriptEntityType = z.infer<typeof mjBizAppsTasksMeetingTranscriptSchema>;
+
+/**
  * zod schema definition for the entity MJ_BizApps_Tasks: Meeting Types
  */
 export const mjBizAppsTasksMeetingTypeSchema = z.object({
@@ -767,12 +1015,6 @@ export const mjBizAppsTasksMeetingTypeSchema = z.object({
     *   * Phone
     *   * Virtual
         * * Description: The location a new meeting of this type starts with: Virtual, InPerson, Hybrid or Phone.`),
-    DefaultVideoProviderID: z.string().nullable().describe(`
-        * * Field Name: DefaultVideoProviderID
-        * * Display Name: Default Video Provider ID
-        * * SQL Data Type: uniqueidentifier
-        * * Related Entity/Foreign Key: MJ_BizApps_Tasks: Video Providers (vwVideoProviders.ID)
-        * * Description: The video provider a new virtual meeting of this type is hosted on.`),
     DefaultVisibility: z.union([z.literal('Private'), z.literal('Standard')]).nullable().describe(`
         * * Field Name: DefaultVisibility
         * * Display Name: Default Visibility
@@ -815,14 +1057,20 @@ export const mjBizAppsTasksMeetingTypeSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
-    DefaultVideoProvider: z.string().nullable().describe(`
-        * * Field Name: DefaultVideoProvider
-        * * Display Name: Default Video Provider
-        * * SQL Data Type: nvarchar(100)`),
+    DefaultMeetingProviderID: z.string().nullable().describe(`
+        * * Field Name: DefaultMeetingProviderID
+        * * Display Name: Default Meeting Provider ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Meeting Providers (vwMeetingProviders.ID)
+        * * Description: Default MJ Core MeetingProvider pre-selected when creating meetings of this type.`),
     NotesPrompt: z.string().nullable().describe(`
         * * Field Name: NotesPrompt
         * * Display Name: Notes Prompt
         * * SQL Data Type: nvarchar(255)`),
+    DefaultMeetingProvider: z.string().nullable().describe(`
+        * * Field Name: DefaultMeetingProvider
+        * * Display Name: Default Meeting Provider
+        * * SQL Data Type: nvarchar(100)`),
 });
 
 export type mjBizAppsTasksMeetingTypeEntityType = z.infer<typeof mjBizAppsTasksMeetingTypeSchema>;
@@ -910,12 +1158,6 @@ export const mjBizAppsTasksMeetingSchema = z.object({
         * * Display Name: Location
         * * SQL Data Type: nvarchar(500)
         * * Description: A room or an address, for an in-person or hybrid meeting.`),
-    VideoProviderID: z.string().nullable().describe(`
-        * * Field Name: VideoProviderID
-        * * Display Name: Video Provider ID
-        * * SQL Data Type: uniqueidentifier
-        * * Related Entity/Foreign Key: MJ_BizApps_Tasks: Video Providers (vwVideoProviders.ID)
-        * * Description: The video provider the meeting is hosted on, for a virtual or hybrid meeting.`),
     VideoMeetingID: z.string().nullable().describe(`
         * * Field Name: VideoMeetingID
         * * Display Name: Video Meeting ID
@@ -972,12 +1214,6 @@ export const mjBizAppsTasksMeetingSchema = z.object({
         * * Display Name: Video Recording URL
         * * SQL Data Type: nvarchar(1000)
         * * Description: Where the provider's recording can be watched.`),
-    TranscriptFileID: z.string().nullable().describe(`
-        * * Field Name: TranscriptFileID
-        * * Display Name: Transcript File ID
-        * * SQL Data Type: uniqueidentifier
-        * * Related Entity/Foreign Key: MJ: Files (vwFiles.ID)
-        * * Description: The MJ: Files record holding the transcript, uploaded by a person or saved there by the provider's driver. A transcript is a file in MemberJunction's storage, never a URL a user typed.`),
     CreatedByPersonID: z.string().nullable().describe(`
         * * Field Name: CreatedByPersonID
         * * Display Name: Created By Person ID
@@ -994,6 +1230,53 @@ export const mjBizAppsTasksMeetingSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
+    TranscriptFetchStatus: z.union([z.literal('Completed'), z.literal('Exhausted'), z.literal('Failed'), z.literal('Fetching'), z.literal('Not Started'), z.literal('Pending')]).describe(`
+        * * Field Name: TranscriptFetchStatus
+        * * Display Name: Transcript Fetch Status
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: Not Started
+    * * Value List Type: List
+    * * Possible Values 
+    *   * Completed
+    *   * Exhausted
+    *   * Failed
+    *   * Fetching
+    *   * Not Started
+    *   * Pending
+        * * Description: Code-level transcript acquisition status for this meeting: Not Started, Pending, Fetching, Completed, Exhausted, or Failed.`),
+    TranscriptFetchAttempts: z.number().describe(`
+        * * Field Name: TranscriptFetchAttempts
+        * * Display Name: Transcript Fetch Attempts
+        * * SQL Data Type: int
+        * * Default Value: 0
+        * * Description: Number of automated transcript fetch attempts completed for this meeting. Must be non-negative.`),
+    TranscriptNextRetryAt: z.date().nullable().describe(`
+        * * Field Name: TranscriptNextRetryAt
+        * * Display Name: Transcript Next Retry At
+        * * SQL Data Type: datetimeoffset
+        * * Description: Scheduled UTC timestamp for the next bounded transcript fetch retry when TranscriptFetchStatus is Pending.`),
+    TranscriptLastAttemptAt: z.date().nullable().describe(`
+        * * Field Name: TranscriptLastAttemptAt
+        * * Display Name: Transcript Last Attempt At
+        * * SQL Data Type: datetimeoffset
+        * * Description: UTC timestamp of the most recent transcript fetch attempt.`),
+    TranscriptLastError: z.string().nullable().describe(`
+        * * Field Name: TranscriptLastError
+        * * Display Name: Transcript Last Error
+        * * SQL Data Type: nvarchar(MAX)
+        * * Description: Diagnostic error message recorded when the most recent transcript fetch attempt failed.`),
+    NotetakerSessionID: z.string().nullable().describe(`
+        * * Field Name: NotetakerSessionID
+        * * Display Name: Notetaker Session ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Notetaker Sessions (vwNotetakerSessions.ID)
+        * * Description: Optional foreign key to the MJ: Notetaker Sessions record capturing audio and transcript for this meeting.`),
+    MeetingProviderID: z.string().nullable().describe(`
+        * * Field Name: MeetingProviderID
+        * * Display Name: Meeting Provider ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Meeting Providers (vwMeetingProviders.ID)
+        * * Description: Optional MJ Core MeetingProvider (Zoom, Teams, Google Meet) that provisions and maintains this meeting's platform join link.`),
     Type: z.string().nullable().describe(`
         * * Field Name: Type
         * * Display Name: Type
@@ -1002,22 +1285,22 @@ export const mjBizAppsTasksMeetingSchema = z.object({
         * * Field Name: Series
         * * Display Name: Series
         * * SQL Data Type: nvarchar(255)`),
-    VideoProvider: z.string().nullable().describe(`
-        * * Field Name: VideoProvider
-        * * Display Name: Video Provider
-        * * SQL Data Type: nvarchar(100)`),
     OrganizerPerson: z.string().nullable().describe(`
         * * Field Name: OrganizerPerson
         * * Display Name: Organizer Person
         * * SQL Data Type: nvarchar(250)`),
-    TranscriptFile: z.string().nullable().describe(`
-        * * Field Name: TranscriptFile
-        * * Display Name: Transcript File
-        * * SQL Data Type: nvarchar(500)`),
     CreatedByPerson: z.string().nullable().describe(`
         * * Field Name: CreatedByPerson
         * * Display Name: Created By Person
         * * SQL Data Type: nvarchar(250)`),
+    NotetakerSession: z.string().nullable().describe(`
+        * * Field Name: NotetakerSession
+        * * Display Name: Notetaker Session
+        * * SQL Data Type: nvarchar(255)`),
+    MeetingProvider: z.string().nullable().describe(`
+        * * Field Name: MeetingProvider
+        * * Display Name: Meeting Provider
+        * * SQL Data Type: nvarchar(100)`),
 });
 
 export type mjBizAppsTasksMeetingEntityType = z.infer<typeof mjBizAppsTasksMeetingSchema>;
@@ -1142,7 +1425,7 @@ export const mjBizAppsTasksTaskAgentRunSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
-    Task: z.string().describe(`
+    Task: z.string().nullable().describe(`
         * * Field Name: Task
         * * Display Name: Task
         * * SQL Data Type: nvarchar(255)`),
@@ -1858,6 +2141,107 @@ export const mjBizAppsTasksTaskNotificationLogSchema = z.object({
 export type mjBizAppsTasksTaskNotificationLogEntityType = z.infer<typeof mjBizAppsTasksTaskNotificationLogSchema>;
 
 /**
+ * zod schema definition for the entity MJ_BizApps_Tasks: Task Risk Assessments
+ */
+export const mjBizAppsTasksTaskRiskAssessmentSchema = z.object({
+    ID: z.string().describe(`
+        * * Field Name: ID
+        * * Display Name: ID
+        * * SQL Data Type: uniqueidentifier
+        * * Default Value: newsequentialid()
+        * * Description: Primary key for the task risk assessment.`),
+    TaskID: z.string().describe(`
+        * * Field Name: TaskID
+        * * Display Name: Task
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ_BizApps_Tasks: Tasks (vwTasks.ID)
+        * * Description: The project root task (or tracked task) evaluated by this risk assessment.`),
+    AssessedAt: z.date().describe(`
+        * * Field Name: AssessedAt
+        * * Display Name: Assessed At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: sysdatetimeoffset()
+        * * Description: Timestamp when this risk assessment was produced.`),
+    ForecastCompletionDate: z.date().nullable().describe(`
+        * * Field Name: ForecastCompletionDate
+        * * Display Name: Forecast Completion Date
+        * * SQL Data Type: datetimeoffset
+        * * Description: Forecasted completion timestamp estimated by the Project Risk Analyst.`),
+    ForecastConfidence: z.number().nullable().describe(`
+        * * Field Name: ForecastConfidence
+        * * Display Name: Forecast Confidence
+        * * SQL Data Type: int
+        * * Description: Confidence score (0-100) in the forecasted completion date and health status, synced onto Task.ConfidenceScore.`),
+    HealthStatus: z.union([z.literal('AtRisk'), z.literal('Completed'), z.literal('OffTrack'), z.literal('OnTrack'), z.literal('Paused')]).describe(`
+        * * Field Name: HealthStatus
+        * * Display Name: Health Status
+        * * SQL Data Type: nvarchar(20)
+        * * Default Value: OnTrack
+    * * Value List Type: List
+    * * Possible Values 
+    *   * AtRisk
+    *   * Completed
+    *   * OffTrack
+    *   * OnTrack
+    *   * Paused
+        * * Description: Assessed project health status: OnTrack, AtRisk, OffTrack, Completed, or Paused.`),
+    MLBreachProbability: z.number().nullable().describe(`
+        * * Field Name: MLBreachProbability
+        * * Display Name: ML Breach Probability
+        * * SQL Data Type: decimal(5, 4)
+        * * Description: ML model breach probability (0.0000 - 1.0000) consumed as one input to the risk assessment.`),
+    Risks: z.string().describe(`
+        * * Field Name: Risks
+        * * Display Name: Risks
+        * * SQL Data Type: nvarchar(MAX)
+        * * Default Value: []
+        * * Description: JSON array of structured risk items ({ kind, severity, evidenceLinks, suggestedMitigation }).`),
+    AgentRunID: z.string().nullable().describe(`
+        * * Field Name: AgentRunID
+        * * Display Name: Agent Run
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: AI Agent Runs (vwAIAgentRuns.ID)
+        * * Description: Optional MemberJunction AI Agent Run that generated this assessment.`),
+    PromptTokens: z.number().nullable().describe(`
+        * * Field Name: PromptTokens
+        * * Display Name: Prompt Tokens
+        * * SQL Data Type: int
+        * * Description: Input prompt token count consumed while generating this risk assessment.`),
+    CompletionTokens: z.number().nullable().describe(`
+        * * Field Name: CompletionTokens
+        * * Display Name: Completion Tokens
+        * * SQL Data Type: int
+        * * Description: Output completion token count generated for this risk assessment.`),
+    TotalCostUSD: z.number().nullable().describe(`
+        * * Field Name: TotalCostUSD
+        * * Display Name: Total Cost USD
+        * * SQL Data Type: decimal(19, 8)
+        * * Description: Total LLM inference cost in USD attributed to this risk assessment.`),
+    __mj_CreatedAt: z.date().describe(`
+        * * Field Name: __mj_CreatedAt
+        * * Display Name: Created At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()
+        * * Description: Record creation timestamp in UTC.`),
+    __mj_UpdatedAt: z.date().describe(`
+        * * Field Name: __mj_UpdatedAt
+        * * Display Name: Updated At
+        * * SQL Data Type: datetimeoffset
+        * * Default Value: getutcdate()
+        * * Description: Record last-updated timestamp in UTC.`),
+    Task: z.string().nullable().describe(`
+        * * Field Name: Task
+        * * Display Name: Task Name
+        * * SQL Data Type: nvarchar(255)`),
+    AgentRun: z.string().nullable().describe(`
+        * * Field Name: AgentRun
+        * * Display Name: Agent Run Name
+        * * SQL Data Type: nvarchar(255)`),
+});
+
+export type mjBizAppsTasksTaskRiskAssessmentEntityType = z.infer<typeof mjBizAppsTasksTaskRiskAssessmentSchema>;
+
+/**
  * zod schema definition for the entity MJ_BizApps_Tasks: Task Roles
  */
 export const mjBizAppsTasksTaskRoleSchema = z.object({
@@ -2300,11 +2684,11 @@ export const mjBizAppsTasksTaskTimeEntrySchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
-    Task: z.string().describe(`
+    Task: z.string().nullable().describe(`
         * * Field Name: Task
         * * Display Name: Task
         * * SQL Data Type: nvarchar(255)`),
-    Person: z.string().describe(`
+    Person: z.string().nullable().describe(`
         * * Field Name: Person
         * * Display Name: Person
         * * SQL Data Type: nvarchar(250)`),
@@ -2362,7 +2746,7 @@ export const mjBizAppsTasksTaskTimeEntryLinkSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
-    Entity: z.string().describe(`
+    Entity: z.string().nullable().describe(`
         * * Field Name: Entity
         * * Display Name: Entity
         * * SQL Data Type: nvarchar(255)`),
@@ -2419,11 +2803,11 @@ export const mjBizAppsTasksTaskTimerSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
-    Task: z.string().describe(`
+    Task: z.string().nullable().describe(`
         * * Field Name: Task
         * * Display Name: Task
         * * SQL Data Type: nvarchar(255)`),
-    Person: z.string().describe(`
+    Person: z.string().nullable().describe(`
         * * Field Name: Person
         * * Display Name: Person
         * * SQL Data Type: nvarchar(250)`),
@@ -2937,12 +3321,14 @@ export const mjBizAppsTasksTaskSchema = z.object({
         * * Field Name: RecurrenceTemplateID
         * * Display Name: Recurrence Template ID
         * * SQL Data Type: uniqueidentifier
-        * * Related Entity/Foreign Key: MJ_BizApps_Tasks: Task Templates (vwTaskTemplates.ID)`),
+        * * Related Entity/Foreign Key: MJ_BizApps_Tasks: Task Templates (vwTaskTemplates.ID)
+        * * Description: Template ID stamped on the root task of a recurring playbook run; combined with OrganizationID and RecurrencePeriodKey in UX_Task_RecurringPlaybook_Org_Period to guarantee atomic idempotency.`),
     RecurrencePeriodKey: z.string().nullable().describe(`
         * * Field Name: RecurrencePeriodKey
         * * Display Name: Recurrence Period Key
-        * * SQL Data Type: nvarchar(40)`),
-    Type: z.string().describe(`
+        * * SQL Data Type: nvarchar(40)
+        * * Description: Fiscal or recurrence period key (e.g., 2026-12 or 2026-Q4) stamped on the root task of a recurring playbook run for database-enforced uniqueness per organization and template.`),
+    Type: z.string().nullable().describe(`
         * * Field Name: Type
         * * Display Name: Type
         * * SQL Data Type: nvarchar(100)`),
@@ -3086,7 +3472,7 @@ export const mjBizAppsTasksTimeApproverSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
-    ApproverPerson: z.string().describe(`
+    ApproverPerson: z.string().nullable().describe(`
         * * Field Name: ApproverPerson
         * * Display Name: Approver Person
         * * SQL Data Type: nvarchar(250)`),
@@ -3205,7 +3591,7 @@ export const mjBizAppsTasksTimesheetApprovalSchema = z.object({
         * * Field Name: ScopeTask
         * * Display Name: Scope Task
         * * SQL Data Type: nvarchar(255)`),
-    ApprovalTask: z.string().describe(`
+    ApprovalTask: z.string().nullable().describe(`
         * * Field Name: ApprovalTask
         * * Display Name: Approval Task
         * * SQL Data Type: nvarchar(255)`),
@@ -3266,7 +3652,7 @@ export const mjBizAppsTasksTimesheetLinkSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
-    Entity: z.string().describe(`
+    Entity: z.string().nullable().describe(`
         * * Field Name: Entity
         * * Display Name: Entity
         * * SQL Data Type: nvarchar(255)`),
@@ -3442,7 +3828,7 @@ export const mjBizAppsTasksTimesheetSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
-    Person: z.string().describe(`
+    Person: z.string().nullable().describe(`
         * * Field Name: Person
         * * Display Name: Person
         * * SQL Data Type: nvarchar(250)`),
@@ -3453,88 +3839,6 @@ export const mjBizAppsTasksTimesheetSchema = z.object({
 });
 
 export type mjBizAppsTasksTimesheetEntityType = z.infer<typeof mjBizAppsTasksTimesheetSchema>;
-
-/**
- * zod schema definition for the entity MJ_BizApps_Tasks: Video Providers
- */
-export const mjBizAppsTasksVideoProviderSchema = z.object({
-    ID: z.string().describe(`
-        * * Field Name: ID
-        * * Display Name: ID
-        * * SQL Data Type: uniqueidentifier
-        * * Default Value: newsequentialid()
-        * * Description: Primary key.`),
-    Name: z.string().describe(`
-        * * Field Name: Name
-        * * Display Name: Name
-        * * SQL Data Type: nvarchar(100)
-        * * Description: The provider's display name. Unique.`),
-    Code: z.string().describe(`
-        * * Field Name: Code
-        * * Display Name: Code
-        * * SQL Data Type: nvarchar(50)
-        * * Description: A stable code apps refer to: ZOOM, TEAMS or GOOGLE_MEET. Unique.`),
-    DriverClass: z.string().describe(`
-        * * Field Name: DriverClass
-        * * Display Name: Driver Class
-        * * SQL Data Type: nvarchar(255)
-        * * Description: The class the driver registers with MemberJunction's class factory under VideoProviderBase.`),
-    Description: z.string().nullable().describe(`
-        * * Field Name: Description
-        * * Display Name: Description
-        * * SQL Data Type: nvarchar(MAX)
-        * * Description: What this provider is and when to use it.`),
-    IconClass: z.string().nullable().describe(`
-        * * Field Name: IconClass
-        * * Display Name: Icon Class
-        * * SQL Data Type: nvarchar(100)
-        * * Description: Font Awesome icon class shown beside the provider.`),
-    CredentialID: z.string().nullable().describe(`
-        * * Field Name: CredentialID
-        * * Display Name: Credential ID
-        * * SQL Data Type: uniqueidentifier
-        * * Related Entity/Foreign Key: MJ: Credentials (vwCredentials.ID)
-        * * Description: The MJ: Credentials record holding the provider's secrets, decrypted through CredentialEngine. Never stored here.`),
-    Configuration: z.string().nullable().describe(`
-        * * Field Name: Configuration
-        * * Display Name: Configuration
-        * * SQL Data Type: nvarchar(MAX)
-        * * Description: JSON: settings that are not secret, such as the organizer account or default meeting options.`),
-    SupportsTranscripts: z.boolean().describe(`
-        * * Field Name: SupportsTranscripts
-        * * Display Name: Supports Transcripts
-        * * SQL Data Type: bit
-        * * Default Value: 0
-        * * Description: When true, the driver can fetch a transcript of a recorded meeting.`),
-    IsDefault: z.boolean().describe(`
-        * * Field Name: IsDefault
-        * * Display Name: Is Default
-        * * SQL Data Type: bit
-        * * Default Value: 0
-        * * Description: When true, this is the provider a new virtual meeting uses unless its type says otherwise. One provider at most.`),
-    IsActive: z.boolean().describe(`
-        * * Field Name: IsActive
-        * * Display Name: Is Active
-        * * SQL Data Type: bit
-        * * Default Value: 0
-        * * Description: When true, the provider is configured and offered. Ships as 0.`),
-    __mj_CreatedAt: z.date().describe(`
-        * * Field Name: __mj_CreatedAt
-        * * Display Name: Created At
-        * * SQL Data Type: datetimeoffset
-        * * Default Value: getutcdate()`),
-    __mj_UpdatedAt: z.date().describe(`
-        * * Field Name: __mj_UpdatedAt
-        * * Display Name: Updated At
-        * * SQL Data Type: datetimeoffset
-        * * Default Value: getutcdate()`),
-    Credential: z.string().nullable().describe(`
-        * * Field Name: Credential
-        * * Display Name: Credential
-        * * SQL Data Type: nvarchar(200)`),
-});
-
-export type mjBizAppsTasksVideoProviderEntityType = z.infer<typeof mjBizAppsTasksVideoProviderSchema>;
 
 /**
  * zod schema definition for the entity MJ_BizApps_Tasks: Work Report Items
@@ -3591,6 +3895,10 @@ export const mjBizAppsTasksWorkReportItemSchema = z.object({
         * * Display Name: Updated At
         * * SQL Data Type: datetimeoffset
         * * Default Value: getutcdate()`),
+    WorkReport: z.string().nullable().describe(`
+        * * Field Name: WorkReport
+        * * Display Name: Work Report
+        * * SQL Data Type: nvarchar(255)`),
     Task: z.string().nullable().describe(`
         * * Field Name: Task
         * * Display Name: Task Description
@@ -3628,7 +3936,7 @@ export const mjBizAppsTasksWorkReportSchema = z.object({
         * * Field Name: Title
         * * Display Name: Title
         * * SQL Data Type: nvarchar(255)
-        * * Description: Optional concise headline for the report (e.g., Daily Work Report — 2026-11-09).`),
+        * * Description: Optional concise headline for the report (e.g., Daily weekly check-in — 2026-11-09).`),
     Body: z.string().describe(`
         * * Field Name: Body
         * * Display Name: Body
@@ -3702,102 +4010,3 @@ export const mjBizAppsTasksWorkReportSchema = z.object({
 });
 
 export type mjBizAppsTasksWorkReportEntityType = z.infer<typeof mjBizAppsTasksWorkReportSchema>;
-
-/**
- * zod schema definition for the entity MJ_BizApps_Tasks: Task Risk Assessments
- */
-export const mjBizAppsTasksTaskRiskAssessmentSchema = z.object({
-    ID: z.string().describe(`
-        * * Field Name: ID
-        * * Display Name: ID
-        * * SQL Data Type: uniqueidentifier
-        * * Default Value: newsequentialid()
-        * * Description: Primary key for the task risk assessment.`),
-    TaskID: z.string().describe(`
-        * * Field Name: TaskID
-        * * Display Name: Task
-        * * SQL Data Type: uniqueidentifier
-        * * Related Entity/Foreign Key: MJ_BizApps_Tasks: Tasks (vwTasks.ID)
-        * * Description: The project root task (or tracked task) evaluated by this risk assessment.`),
-    AssessedAt: z.date().describe(`
-        * * Field Name: AssessedAt
-        * * Display Name: Assessed At
-        * * SQL Data Type: datetimeoffset
-        * * Default Value: sysdatetimeoffset()
-        * * Description: Timestamp when this risk assessment was produced.`),
-    ForecastCompletionDate: z.date().nullable().describe(`
-        * * Field Name: ForecastCompletionDate
-        * * Display Name: Forecast Completion Date
-        * * SQL Data Type: datetimeoffset
-        * * Description: Forecasted completion timestamp estimated by the Project Risk Analyst.`),
-    ForecastConfidence: z.number().nullable().describe(`
-        * * Field Name: ForecastConfidence
-        * * Display Name: Forecast Confidence
-        * * SQL Data Type: int
-        * * Description: Confidence score (0-100) in the forecasted completion date and health status, synced onto Task.ConfidenceScore.`),
-    HealthStatus: z.union([z.literal('AtRisk'), z.literal('Completed'), z.literal('OffTrack'), z.literal('OnTrack'), z.literal('Paused')]).describe(`
-        * * Field Name: HealthStatus
-        * * Display Name: Health Status
-        * * SQL Data Type: nvarchar(20)
-        * * Default Value: OnTrack
-    * * Value List Type: List
-    * * Possible Values 
-    *   * AtRisk
-    *   * Completed
-    *   * OffTrack
-    *   * OnTrack
-    *   * Paused
-        * * Description: Assessed project health status: OnTrack, AtRisk, OffTrack, Completed, or Paused.`),
-    MLBreachProbability: z.number().nullable().describe(`
-        * * Field Name: MLBreachProbability
-        * * Display Name: ML Breach Probability
-        * * SQL Data Type: decimal(5, 4)
-        * * Description: ML model breach probability (0.0000 - 1.0000) consumed as one input to the risk assessment.`),
-    Risks: z.string().describe(`
-        * * Field Name: Risks
-        * * Display Name: Risks
-        * * SQL Data Type: nvarchar(MAX)
-        * * Default Value: []
-        * * Description: JSON array of structured risk items ({ kind, severity, evidenceLinks, suggestedMitigation }).`),
-    AgentRunID: z.string().nullable().describe(`
-        * * Field Name: AgentRunID
-        * * Display Name: Agent Run
-        * * SQL Data Type: uniqueidentifier
-        * * Related Entity/Foreign Key: MJ: AI Agent Runs (vwAIAgentRuns.ID)
-        * * Description: Optional MemberJunction AI Agent Run that generated this assessment.`),
-    PromptTokens: z.number().nullable().describe(`
-        * * Field Name: PromptTokens
-        * * Display Name: Prompt Tokens
-        * * SQL Data Type: int
-        * * Description: Input prompt token count consumed while generating this risk assessment.`),
-    CompletionTokens: z.number().nullable().describe(`
-        * * Field Name: CompletionTokens
-        * * Display Name: Completion Tokens
-        * * SQL Data Type: int
-        * * Description: Output completion token count generated for this risk assessment.`),
-    TotalCostUSD: z.number().nullable().describe(`
-        * * Field Name: TotalCostUSD
-        * * Display Name: Total Cost USD
-        * * SQL Data Type: decimal(19, 8)
-        * * Description: Total LLM inference cost in USD attributed to this risk assessment.`),
-    __mj_CreatedAt: z.date().describe(`
-        * * Field Name: __mj_CreatedAt
-        * * Display Name: Created At
-        * * SQL Data Type: datetimeoffset
-        * * Default Value: getutcdate()`),
-    __mj_UpdatedAt: z.date().describe(`
-        * * Field Name: __mj_UpdatedAt
-        * * Display Name: Updated At
-        * * SQL Data Type: datetimeoffset
-        * * Default Value: getutcdate()`),
-    Task: z.string().nullable().describe(`
-        * * Field Name: Task
-        * * Display Name: Task Name
-        * * SQL Data Type: nvarchar(255)`),
-    AgentRun: z.string().nullable().describe(`
-        * * Field Name: AgentRun
-        * * Display Name: Agent Run Name
-        * * SQL Data Type: nvarchar(255)`),
-});
-
-export type mjBizAppsTasksTaskRiskAssessmentEntityType = z.infer<typeof mjBizAppsTasksTaskRiskAssessmentSchema>;

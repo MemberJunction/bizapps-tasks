@@ -12,11 +12,13 @@
  *
  * Links to any other entity are unaffected.
  */
-import { BaseEntity, EntitySaveOptions, Metadata, ValidationErrorInfo, ValidationErrorType, ValidationResult } from '@memberjunction/core';
+import { BaseEntity, EntityDeleteOptions, EntitySaveOptions, Metadata, ValidationErrorInfo, ValidationErrorType, ValidationResult } from '@memberjunction/core';
 import { RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import { mjBizAppsTasksTaskLinkEntity } from '@mj-biz-apps/tasks-entities';
+import { CheckTaskChildAccess, RecordEntityDeleteRefusal } from './TaskAccessGuard.js';
 
 export const TASK_LINK_ENTITY = 'MJ_BizApps_Tasks: Task Links';
+const SOURCE = 'TaskLinkEntityServer';
 
 /** The entity a workflow step lives in. A link to it is what lets a task complete the step. */
 export const WORKFLOW_STEP_ENTITY = 'MJ: Tasks';
@@ -43,6 +45,10 @@ export class TaskLinkEntityServer extends mjBizAppsTasksTaskLinkEntity {
         this.askLinkAuthorized = true;
     }
 
+    public override get DefaultSkipAsyncValidation(): boolean {
+        return false;
+    }
+
     public override Validate(): ValidationResult {
         const result = super.Validate();
         if (this.touchesHumanAsk() && !this.askLinkAuthorized) {
@@ -50,6 +56,38 @@ export class TaskLinkEntityServer extends mjBizAppsTasksTaskLinkEntity {
             result.Success = false;
         }
         return result;
+    }
+
+    public override async ValidateAsync(): Promise<ValidationResult> {
+        const result = await super.ValidateAsync();
+        if (!this.askLinkAuthorized) {
+            const refusal = await CheckTaskChildAccess({
+                Entity: this,
+                ChildEntityName: TASK_LINK_ENTITY,
+                Operation: this.IsSaved ? 'update' : 'create',
+                Source: `${SOURCE}.ValidateAsync`,
+            });
+            if (refusal) {
+                result.Errors.push(new ValidationErrorInfo('TaskID', refusal, null, ValidationErrorType.Failure));
+                result.Success = false;
+            }
+        }
+        return result;
+    }
+
+    public override async Delete(options?: EntityDeleteOptions): Promise<boolean> {
+        const refusal = this.IsSaved
+            ? await CheckTaskChildAccess({
+                  Entity: this,
+                  ChildEntityName: TASK_LINK_ENTITY,
+                  Operation: 'delete',
+                  Source: `${SOURCE}.Delete`,
+              })
+            : null;
+        if (refusal) {
+            return RecordEntityDeleteRefusal(this, `${SOURCE}.Delete`, refusal);
+        }
+        return super.Delete(options);
     }
 
     public override async Save(options?: EntitySaveOptions): Promise<boolean> {

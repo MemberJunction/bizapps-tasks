@@ -18,6 +18,7 @@ import type {
 import {
     ArtifactDualReadResolver,
     GetResolvedArtifactContent,
+    CORE_MEETING_PROVIDER_ENTITY,
     MEETING_AGENDA_ITEM_ENTITY,
     MEETING_AGENDA_ITEM_TYPE_ENTITY,
     MEETING_ATTENDEE_ENTITY,
@@ -25,6 +26,7 @@ import {
     MEETING_LINK_ENTITY,
     MEETING_NOTE_ENTITY,
     MEETING_SERIES_ENTITY,
+    MEETING_TRANSCRIPT_ENTITY,
     MEETING_TYPE_ENTITY,
     MeetingAgendaService,
     MeetingCalendarFile,
@@ -32,7 +34,6 @@ import {
     MeetingService,
     PUBLISH_MEETING_NOTE_AS_MJ_DOC_ACTION_ID,
     TaskAssignmentService,
-    VIDEO_PROVIDER_ENTITY,
     callerAdministersMeetings,
     entityFailure,
     parseAgendaTemplate,
@@ -58,7 +59,7 @@ import type {
     ResponseStatus,
     SeriesModel,
     TranscriptDraft,
-    VideoProviderOption,
+    MeetingProviderOption,
 } from '@mj-biz-apps/tasks-ng-widgets';
 import type { SeriesDraft } from '@mj-biz-apps/tasks-ng-widgets';
 import { ResolveCurrentPersonID, PEOPLE_ENTITY } from '../current-person';
@@ -88,8 +89,6 @@ interface MeetingRecordRow {
     SeriesID: string | null;
     CancellationReason: string | null;
     ActualStartedAt: string | null;
-    TranscriptFileID: string | null;
-    TranscriptFile: string | null;
 }
 
 interface AttendeeRecordRow {
@@ -113,7 +112,7 @@ interface PersonRow {
     Email: string | null;
 }
 
-const MEETING_FIELDS = ['ID', 'Name', 'Description', 'Status', 'Visibility', 'Type', 'TypeID', 'StartsAt', 'EndsAt', 'TimeZone', 'LocationType', 'Location', 'VideoJoinURL', 'OrganizerPersonID', 'OrganizerPerson', 'SeriesID', 'CancellationReason', 'ActualStartedAt', 'TranscriptFileID', 'TranscriptFile'];
+const MEETING_FIELDS = ['ID', 'Name', 'Description', 'Status', 'Visibility', 'Type', 'TypeID', 'StartsAt', 'EndsAt', 'TimeZone', 'LocationType', 'Location', 'VideoJoinURL', 'OrganizerPersonID', 'OrganizerPerson', 'SeriesID', 'CancellationReason', 'ActualStartedAt'];
 const ATTENDEE_FIELDS = ['ID', 'MeetingID', 'PersonID', 'UserID', 'Email', 'DisplayName', 'Person', 'Role', 'ResponseStatus', 'AttendanceStatus'];
 
 const same = (a: string | null | undefined, b: string | null | undefined): boolean => !!a && !!b && a.toLowerCase() === b.toLowerCase();
@@ -137,8 +136,8 @@ export interface MeetingDetail {
     startedAt: Date | null;
     typeId: string | null;
     typeHasTemplate: boolean;
-    transcriptFileId: string | null;
-    transcriptFileName: string | null;
+    transcriptId: string | null;
+    transcriptTitle: string | null;
     attendees: AttendeeModel[];
     agenda: AgendaItemModel[];
     notes: NoteModel[];
@@ -202,8 +201,8 @@ export class MeetingData {
         return rows.map((r) => ({ id: r.ID, name: r.Name, code: r.Code, defaultDurationMinutes: r.DefaultDurationMinutes }));
     }
 
-    async LoadVideoProviders(): Promise<VideoProviderOption[]> {
-        const rows = await this.rows<{ ID: string; Name: string; Code: string }>(VIDEO_PROVIDER_ENTITY, 'IsActive = 1', ['ID', 'Name', 'Code'], 'Name ASC');
+    async LoadMeetingProviders(): Promise<MeetingProviderOption[]> {
+        const rows = await this.rows<{ ID: string; Name: string; Code: string }>(CORE_MEETING_PROVIDER_ENTITY, 'IsActive = 1', ['ID', 'Name', 'Code'], 'Name ASC');
         return rows.map((r) => ({ id: r.ID, name: r.Name, code: r.Code }));
     }
 
@@ -332,12 +331,27 @@ export class MeetingData {
         const attendees = attendeeRows.map((a): AttendeeModel => ({
             id: a.ID, personId: a.PersonID, userId: a.UserID, email: a.Email, name: a.DisplayName || a.Person || a.Email || 'Guest', role: a.Role, responseStatus: a.ResponseStatus, attendanceStatus: a.AttendanceStatus, isMe: !!myRow && same(a.ID, myRow.ID),
         }));
-        const [agenda, notes, links] = await Promise.all([this.LoadAgenda(meetingId), this.LoadNotes(meetingId), this.LoadLinks(meetingId)]);
+        const [agenda, notes, links, transcriptLinks] = await Promise.all([
+            this.LoadAgenda(meetingId),
+            this.LoadNotes(meetingId),
+            this.LoadLinks(meetingId),
+            this.rows<{ TranscriptID: string; Transcript: string | null }>(
+                MEETING_TRANSCRIPT_ENTITY,
+                `MeetingID = '${quote(meetingId)}'`,
+                ['TranscriptID', 'Transcript'],
+                'IsPrimary DESC, LinkedAt DESC',
+                1,
+            ).catch((error: unknown) => {
+                LogError(`Meetings: linked transcript could not be read: ${MeetingData.Message(error)}`);
+                return [];
+            }),
+        ]);
+        const primaryTranscript = transcriptLinks[0] ?? null;
         const followUps = await this.LoadFollowUps(meetingId, agenda.map((a) => a.id));
         const permissions = meetingPermissions(row.isMine, !!myRow, this.Administers());
         return {
             row, description: record.Description, cancellationReason: record.CancellationReason, startedAt: record.ActualStartedAt ? new Date(record.ActualStartedAt) : null, typeId: record.TypeID,
-            typeHasTemplate: !!record.TypeID && this.typeTemplates.has(record.TypeID.toLowerCase()), transcriptFileId: record.TranscriptFileID ?? null, transcriptFileName: record.TranscriptFile ?? null, attendees, agenda, notes, followUps, links, permissions, myAttendeeId: myRow?.ID ?? null,
+            typeHasTemplate: !!record.TypeID && this.typeTemplates.has(record.TypeID.toLowerCase()), transcriptId: primaryTranscript?.TranscriptID ?? null, transcriptTitle: primaryTranscript?.Transcript ?? null, attendees, agenda, notes, followUps, links, permissions, myAttendeeId: myRow?.ID ?? null,
         };
     }
 
@@ -446,12 +460,12 @@ export class MeetingData {
             const meeting = await service.createMeeting(
                 {
                     name: draft.name, typeId: draft.typeId, organizerPersonId: personId, startsAt: draft.startsAt, endsAt: new Date(draft.startsAt.getTime() + draft.durationMinutes * 60000), timeZone: draft.timeZone,
-                    locationType: draft.locationType, location: draft.location || null, videoProviderId: draft.videoProviderId, visibility: draft.visibility, description: draft.description || null, applyTemplate: draft.applyTemplate, createdByPersonId: personId,
+                    locationType: draft.locationType, location: draft.location || null, meetingProviderId: draft.meetingProviderId, visibility: draft.visibility, description: draft.description || null, applyTemplate: draft.applyTemplate, createdByPersonId: personId,
                     attendees: [...draft.attendeePersonIds.map((id) => ({ personId: id })), ...draft.guestEmails.map((email) => ({ email }))],
                 },
                 this.user,
             );
-            if (draft.joinUrl && !draft.videoProviderId) {
+            if (draft.joinUrl && !draft.meetingProviderId) {
                 meeting.VideoJoinURL = draft.joinUrl;
                 if (!(await meeting.Save())) throw new Error(entityFailure(meeting));
             }
@@ -843,7 +857,7 @@ export class MeetingData {
             series.DurationMinutes = draft.durationMinutes;
             series.LocationType = draft.locationType;
             series.Location = draft.location || null;
-            series.VideoProviderID = draft.videoProviderId;
+            series.MeetingProviderID = draft.meetingProviderId;
             series.Visibility = draft.visibility;
             if (!(await series.Save())) throw new Error(entityFailure(series));
             return series;

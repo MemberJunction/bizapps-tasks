@@ -139,6 +139,29 @@
   },
   {
     "_comments": [
+      "Polymorphic foreign key declaration(s) on MJ_BizApps_Tasks: Meeting Links: RecordID sets EntityIDFieldName to EntityID."
+    ],
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Meeting Links"
+    },
+    "relatedEntities": {
+      "MJ: Entity Fields": [
+        {
+          "fields": {
+            "EntityIDFieldName": "EntityID"
+          },
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Links&Name=RecordID"
+          }
+        }
+      ]
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Links"
+    }
+  },
+  {
+    "_comments": [
       "Task Timers are transient stopwatch rows deleted on stop; TrackRecordChanges is disabled per §5.11."
     ],
     "fields": {
