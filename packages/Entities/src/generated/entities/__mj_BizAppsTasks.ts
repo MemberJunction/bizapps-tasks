@@ -80,7 +80,7 @@ export class mjBizAppsTasksMeetingAgendaItemTypeEntity extends BaseEntity<mjBizA
 
     /**
     * Validate() method override for MJ_BizApps_Tasks: Meeting Agenda Item Types entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * DefaultDurationMinutes: Default duration in minutes must be greater than zero when provided
+    * * DefaultDurationMinutes: Default duration in minutes, when provided, must be greater than 0 to ensure valid positive durations.
     * @public
     * @method
     * @override
@@ -94,7 +94,7 @@ export class mjBizAppsTasksMeetingAgendaItemTypeEntity extends BaseEntity<mjBizA
     }
 
     /**
-    * Default duration in minutes must be greater than zero when provided
+    * Default duration in minutes, when provided, must be greater than 0 to ensure valid positive durations.
     * @param result - the ValidationResult object to add any errors or warnings to
     * @public
     * @method
@@ -103,7 +103,7 @@ export class mjBizAppsTasksMeetingAgendaItemTypeEntity extends BaseEntity<mjBizA
     	if (this.DefaultDurationMinutes != null && this.DefaultDurationMinutes <= 0) {
     		result.Errors.push(new ValidationErrorInfo(
     			"DefaultDurationMinutes",
-    			"Default duration in minutes must be greater than zero.",
+    			"Default duration in minutes must be greater than 0.",
     			this.DefaultDurationMinutes,
     			ValidationErrorType.Failure
     		));
@@ -271,7 +271,7 @@ export class mjBizAppsTasksMeetingAgendaItemEntity extends BaseEntity<mjBizAppsT
 
     /**
     * Validate() method override for MJ_BizApps_Tasks: Meeting Agenda Items entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * DurationMinutes: Duration in minutes must be zero or greater when specified.
+    * * DurationMinutes: Duration in minutes must be zero or greater when specified
     * @public
     * @method
     * @override
@@ -285,7 +285,7 @@ export class mjBizAppsTasksMeetingAgendaItemEntity extends BaseEntity<mjBizAppsT
     }
 
     /**
-    * Duration in minutes must be zero or greater when specified.
+    * Duration in minutes must be zero or greater when specified
     * @param result - the ValidationResult object to add any errors or warnings to
     * @public
     * @method
@@ -294,7 +294,7 @@ export class mjBizAppsTasksMeetingAgendaItemEntity extends BaseEntity<mjBizAppsT
     	if (this.DurationMinutes != null && this.DurationMinutes < 0) {
     		result.Errors.push(new ValidationErrorInfo(
     			"DurationMinutes",
-    			"Duration in minutes must be 0 or greater.",
+    			"Duration minutes must be zero or greater.",
     			this.DurationMinutes,
     			ValidationErrorType.Failure
     		));
@@ -642,7 +642,7 @@ export class mjBizAppsTasksMeetingAttendeeEntity extends BaseEntity<mjBizAppsTas
 
     /**
     * Validate() method override for MJ_BizApps_Tasks: Meeting Attendees entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * Table-Level: Each record must have either a Person ID or an Email address specified so the participant can be identified
+    * * Table-Level: Either a person or an email address must be provided for each participant
     * @public
     * @method
     * @override
@@ -656,7 +656,7 @@ export class mjBizAppsTasksMeetingAttendeeEntity extends BaseEntity<mjBizAppsTas
     }
 
     /**
-    * Each record must have either a Person ID or an Email address specified so the participant can be identified
+    * Either a person or an email address must be provided for each participant
     * @param result - the ValidationResult object to add any errors or warnings to
     * @public
     * @method
@@ -665,7 +665,7 @@ export class mjBizAppsTasksMeetingAttendeeEntity extends BaseEntity<mjBizAppsTas
     	if (this.PersonID == null && this.Email == null) {
     		result.Errors.push(new ValidationErrorInfo(
     			"PersonID",
-    			"Either Person ID or Email must be provided.",
+    			"Either a Person or an Email address must be provided.",
     			this.PersonID,
     			ValidationErrorType.Failure
     		));
@@ -1246,32 +1246,32 @@ export class mjBizAppsTasksMeetingLinkEntity extends BaseEntity<mjBizAppsTasksMe
 
     /**
     * Validate() method override for MJ_BizApps_Tasks: Meeting Links entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * Table-Level: Each record must be associated with either a meeting or a series, but not both and not neither.
+    * * Table-Level: Each record must be associated with either a meeting or a series, but not both.
     * @public
     * @method
     * @override
     */
     public override Validate(): ValidationResult {
         const result = super.Validate();
-        this.ValidateMeetingIDOrSeriesID(result);
+        this.ValidateMeetingOrSeriesExclusive(result);
         result.Success = result.Success && (result.Errors.length === 0);
 
         return result;
     }
 
     /**
-    * Each record must be associated with either a meeting or a series, but not both and not neither.
+    * Each record must be associated with either a meeting or a series, but not both.
     * @param result - the ValidationResult object to add any errors or warnings to
     * @public
     * @method
     */
-    public ValidateMeetingIDOrSeriesID(result: ValidationResult) {
+    public ValidateMeetingOrSeriesExclusive(result: ValidationResult) {
     	const hasMeeting = this.MeetingID != null;
     	const hasSeries = this.SeriesID != null;
     	if (hasMeeting === hasSeries) {
     		result.Errors.push(new ValidationErrorInfo(
     			"MeetingID",
-    			"Either Meeting or Series must be specified, but not both.",
+    			"Either MeetingID or SeriesID must be provided, but not both.",
     			this.MeetingID,
     			ValidationErrorType.Failure
     		));
@@ -1826,7 +1826,7 @@ export class mjBizAppsTasksMeetingSeriesEntity extends BaseEntity<mjBizAppsTasks
 
     /**
     * Validate() method override for MJ_BizApps_Tasks: Meeting Series entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * DurationMinutes: Duration in minutes must be greater than zero
+    * * DurationMinutes: Duration in minutes must be greater than zero.
     * @public
     * @method
     * @override
@@ -1840,7 +1840,7 @@ export class mjBizAppsTasksMeetingSeriesEntity extends BaseEntity<mjBizAppsTasks
     }
 
     /**
-    * Duration in minutes must be greater than zero
+    * Duration in minutes must be greater than zero.
     * @param result - the ValidationResult object to add any errors or warnings to
     * @public
     * @method
@@ -1849,7 +1849,7 @@ export class mjBizAppsTasksMeetingSeriesEntity extends BaseEntity<mjBizAppsTasks
     	if (this.DurationMinutes <= 0) {
     		result.Errors.push(new ValidationErrorInfo(
     			"DurationMinutes",
-    			"Duration minutes must be greater than 0.",
+    			"Duration in minutes must be greater than zero.",
     			this.DurationMinutes,
     			ValidationErrorType.Failure
     		));
@@ -2177,7 +2177,7 @@ export class mjBizAppsTasksMeetingSeriesAttendeeEntity extends BaseEntity<mjBizA
 
     /**
     * Validate() method override for MJ_BizApps_Tasks: Meeting Series Attendees entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * Table-Level: Either a person or an email address must be specified.
+    * * Table-Level: Either a person or an email address must be provided
     * @public
     * @method
     * @override
@@ -2191,7 +2191,7 @@ export class mjBizAppsTasksMeetingSeriesAttendeeEntity extends BaseEntity<mjBizA
     }
 
     /**
-    * Either a person or an email address must be specified.
+    * Either a person or an email address must be provided
     * @param result - the ValidationResult object to add any errors or warnings to
     * @public
     * @method
@@ -2200,7 +2200,7 @@ export class mjBizAppsTasksMeetingSeriesAttendeeEntity extends BaseEntity<mjBizA
     	if (this.PersonID == null && this.Email == null) {
     		result.Errors.push(new ValidationErrorInfo(
     			"PersonID",
-    			"Either Person or Email must be provided.",
+    			"Either a person or an email address must be provided.",
     			this.PersonID,
     			ValidationErrorType.Failure
     		));
@@ -2574,7 +2574,7 @@ export class mjBizAppsTasksMeetingTypeEntity extends BaseEntity<mjBizAppsTasksMe
 
     /**
     * Validate() method override for MJ_BizApps_Tasks: Meeting Types entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * DefaultDurationMinutes: Default duration in minutes must be greater than zero when specified, ensuring a valid positive duration.
+    * * DefaultDurationMinutes: Default duration in minutes must be greater than zero when specified
     * @public
     * @method
     * @override
@@ -2588,7 +2588,7 @@ export class mjBizAppsTasksMeetingTypeEntity extends BaseEntity<mjBizAppsTasksMe
     }
 
     /**
-    * Default duration in minutes must be greater than zero when specified, ensuring a valid positive duration.
+    * Default duration in minutes must be greater than zero when specified
     * @param result - the ValidationResult object to add any errors or warnings to
     * @public
     * @method
@@ -2597,7 +2597,7 @@ export class mjBizAppsTasksMeetingTypeEntity extends BaseEntity<mjBizAppsTasksMe
     	if (this.DefaultDurationMinutes != null && this.DefaultDurationMinutes <= 0) {
     		result.Errors.push(new ValidationErrorInfo(
     			"DefaultDurationMinutes",
-    			"Default duration minutes must be greater than 0.",
+    			"Default duration in minutes must be greater than zero.",
     			this.DefaultDurationMinutes,
     			ValidationErrorType.Failure
     		));
@@ -2860,9 +2860,9 @@ export class mjBizAppsTasksMeetingEntity extends BaseEntity<mjBizAppsTasksMeetin
 
     /**
     * Validate() method override for MJ_BizApps_Tasks: Meetings entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * TranscriptFetchAttempts: Transcript fetch attempts must be zero or greater to ensure a valid attempt count
-    * * Table-Level: End time must be after start time
-    * * Table-Level: A meeting must either have both a Series and an Occurrence Start Time (if it is part of a recurring series), or neither (if it is a standalone meeting).
+    * * TranscriptFetchAttempts: The number of transcript fetch attempts must be zero or greater.
+    * * Table-Level: End time must be after start time to ensure the event has a valid positive duration
+    * * Table-Level: A meeting must either have both a Series and an Occurrence Start time, or neither. If a meeting belongs to a series, it must specify when that occurrence starts, and standalone meetings cannot have an occurrence start time.
     * @public
     * @method
     * @override
@@ -2871,14 +2871,14 @@ export class mjBizAppsTasksMeetingEntity extends BaseEntity<mjBizAppsTasksMeetin
         const result = super.Validate();
         this.ValidateTranscriptFetchAttemptsNonNegative(result);
         this.ValidateEndsAtAfterStartsAt(result);
-        this.ValidateSeriesIDAndOccurrenceStartsAt(result);
+        this.ValidateSeriesIDAndOccurrenceStartsAtConsistency(result);
         result.Success = result.Success && (result.Errors.length === 0);
 
         return result;
     }
 
     /**
-    * Transcript fetch attempts must be zero or greater to ensure a valid attempt count
+    * The number of transcript fetch attempts must be zero or greater.
     * @param result - the ValidationResult object to add any errors or warnings to
     * @public
     * @method
@@ -2887,7 +2887,7 @@ export class mjBizAppsTasksMeetingEntity extends BaseEntity<mjBizAppsTasksMeetin
     	if (this.TranscriptFetchAttempts < 0) {
     		result.Errors.push(new ValidationErrorInfo(
     			"TranscriptFetchAttempts",
-    			"Transcript fetch attempts must be 0 or greater.",
+    			"Transcript fetch attempts cannot be negative.",
     			this.TranscriptFetchAttempts,
     			ValidationErrorType.Failure
     		));
@@ -2895,7 +2895,7 @@ export class mjBizAppsTasksMeetingEntity extends BaseEntity<mjBizAppsTasksMeetin
     }
 
     /**
-    * End time must be after start time
+    * End time must be after start time to ensure the event has a valid positive duration
     * @param result - the ValidationResult object to add any errors or warnings to
     * @public
     * @method
@@ -2912,18 +2912,18 @@ export class mjBizAppsTasksMeetingEntity extends BaseEntity<mjBizAppsTasksMeetin
     }
 
     /**
-    * A meeting must either have both a Series and an Occurrence Start Time (if it is part of a recurring series), or neither (if it is a standalone meeting).
+    * A meeting must either have both a Series and an Occurrence Start time, or neither. If a meeting belongs to a series, it must specify when that occurrence starts, and standalone meetings cannot have an occurrence start time.
     * @param result - the ValidationResult object to add any errors or warnings to
     * @public
     * @method
     */
-    public ValidateSeriesIDAndOccurrenceStartsAt(result: ValidationResult) {
+    public ValidateSeriesIDAndOccurrenceStartsAtConsistency(result: ValidationResult) {
     	const hasSeriesID = this.SeriesID != null;
     	const hasOccurrenceStartsAt = this.OccurrenceStartsAt != null;
     	if (hasSeriesID !== hasOccurrenceStartsAt) {
     		result.Errors.push(new ValidationErrorInfo(
     			"SeriesID",
-    			"Series and Occurrence Start Time must either both be provided or both be empty.",
+    			"Series and Occurrence Start time must either both be provided or both be empty.",
     			this.SeriesID,
     			ValidationErrorType.Failure
     		));
@@ -5693,12 +5693,12 @@ export class mjBizAppsTasksTaskRiskAssessmentEntity extends BaseEntity<mjBizApps
 
     /**
     * Validate() method override for MJ_BizApps_Tasks: Task Risk Assessments entity. This is an auto-generated method that invokes the generated validators for this entity for the following fields:
-    * * CompletionTokens: Completion tokens, when provided, must be zero or greater to ensure valid token counts
+    * * CompletionTokens: Completion tokens cannot be negative when specified.
     * * ForecastConfidence: Forecast confidence must be between 0 and 100 when provided
-    * * MLBreachProbability: ML breach probability, when provided, must be between 0 and 1
-    * * PromptTokens: Prompt tokens must be zero or a positive number when provided
-    * * Risks: Risks must be a valid JSON string so that risk information can be properly stored and processed.
-    * * TotalCostUSD: Total cost in USD must be zero or greater when specified
+    * * MLBreachProbability: ML breach probability must be between 0 and 1 when provided, representing a valid probability value.
+    * * PromptTokens: Prompt tokens must be zero or greater when specified, ensuring token counts cannot be negative.
+    * * Risks: Risks must contain valid JSON data
+    * * TotalCostUSD: Total cost in USD must be zero or greater when specified.
     * @public
     * @method
     * @override
@@ -5717,7 +5717,7 @@ export class mjBizAppsTasksTaskRiskAssessmentEntity extends BaseEntity<mjBizApps
     }
 
     /**
-    * Completion tokens, when provided, must be zero or greater to ensure valid token counts
+    * Completion tokens cannot be negative when specified.
     * @param result - the ValidationResult object to add any errors or warnings to
     * @public
     * @method
@@ -5751,7 +5751,7 @@ export class mjBizAppsTasksTaskRiskAssessmentEntity extends BaseEntity<mjBizApps
     }
 
     /**
-    * ML breach probability, when provided, must be between 0 and 1
+    * ML breach probability must be between 0 and 1 when provided, representing a valid probability value.
     * @param result - the ValidationResult object to add any errors or warnings to
     * @public
     * @method
@@ -5768,24 +5768,24 @@ export class mjBizAppsTasksTaskRiskAssessmentEntity extends BaseEntity<mjBizApps
     }
 
     /**
-    * Prompt tokens must be zero or a positive number when provided
+    * Prompt tokens must be zero or greater when specified, ensuring token counts cannot be negative.
     * @param result - the ValidationResult object to add any errors or warnings to
     * @public
     * @method
     */
-    public ValidatePromptTokensNonNegative(result: ValidationResult) {
-    	if (this.PromptTokens != null && this.PromptTokens < 0) {
-    		result.Errors.push(new ValidationErrorInfo(
-    			"PromptTokens",
-    			"Prompt tokens must be zero or greater.",
-    			this.PromptTokens,
-    			ValidationErrorType.Failure
-    		));
+    	public ValidatePromptTokensNonNegative(result: ValidationResult) {
+    		if (this.PromptTokens != null && this.PromptTokens < 0) {
+    			result.Errors.push(new ValidationErrorInfo(
+    				"PromptTokens",
+    				"Prompt tokens must be 0 or greater.",
+    				this.PromptTokens,
+    				ValidationErrorType.Failure
+    			));
+    		}
     	}
-    }
 
     /**
-    * Risks must be a valid JSON string so that risk information can be properly stored and processed.
+    * Risks must contain valid JSON data
     * @param result - the ValidationResult object to add any errors or warnings to
     * @public
     * @method
@@ -5806,7 +5806,7 @@ export class mjBizAppsTasksTaskRiskAssessmentEntity extends BaseEntity<mjBizApps
     }
 
     /**
-    * Total cost in USD must be zero or greater when specified
+    * Total cost in USD must be zero or greater when specified.
     * @param result - the ValidationResult object to add any errors or warnings to
     * @public
     * @method
@@ -5815,7 +5815,7 @@ export class mjBizAppsTasksTaskRiskAssessmentEntity extends BaseEntity<mjBizApps
     	if (this.TotalCostUSD != null && this.TotalCostUSD < 0) {
     		result.Errors.push(new ValidationErrorInfo(
     			"TotalCostUSD",
-    			"Total cost in USD cannot be negative.",
+    			"Total cost in USD must be zero or greater.",
     			this.TotalCostUSD,
     			ValidationErrorType.Failure
     		));

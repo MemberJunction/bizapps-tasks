@@ -15,9 +15,7 @@ export class mjBizAppsTasksMeetingLinkFormComponent extends BaseFormComponent {
     override async ngOnInit() {
         await super.ngOnInit();
         this.initSections([
-            { sectionKey: 'meetingInformation', sectionName: 'Meeting Information', isExpanded: true },
-            { sectionKey: 'linkedRecord', sectionName: 'Linked Record', isExpanded: true },
-            { sectionKey: 'systemMetadata', sectionName: 'System Metadata', isExpanded: false }
+            { sectionKey: 'details', sectionName: 'Details', isExpanded: true }
         ]);
     }
 }

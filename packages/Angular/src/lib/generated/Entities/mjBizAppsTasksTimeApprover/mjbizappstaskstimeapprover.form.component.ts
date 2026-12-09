@@ -15,10 +15,7 @@ export class mjBizAppsTasksTimeApproverFormComponent extends BaseFormComponent {
     override async ngOnInit() {
         await super.ngOnInit();
         this.initSections([
-            { sectionKey: 'approverAndWorker', sectionName: 'Approver and Worker', isExpanded: true },
-            { sectionKey: 'scopeAndEntity', sectionName: 'Scope and Entity', isExpanded: true },
-            { sectionKey: 'ruleStatusAndTimeline', sectionName: 'Rule Status and Timeline', isExpanded: true },
-            { sectionKey: 'systemMetadata', sectionName: 'System Metadata', isExpanded: false }
+            { sectionKey: 'details', sectionName: 'Details', isExpanded: true }
         ]);
     }
 }

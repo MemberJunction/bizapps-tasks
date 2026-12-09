@@ -17,7 +17,8 @@ export class mjBizAppsTasksTaskAssignmentFormComponent extends BaseFormComponent
         await super.ngOnInit();
         this.initSections([
             { sectionKey: 'assignmentDetails', sectionName: 'Assignment Details', isExpanded: true },
-            { sectionKey: 'timelineAndAssignment', sectionName: 'Timeline and Assignment', isExpanded: true },
+            { sectionKey: 'assigneeInformation', sectionName: 'Assignee Information', isExpanded: true },
+            { sectionKey: 'roleAndContext', sectionName: 'Role and Context', isExpanded: true },
             { sectionKey: 'systemMetadata', sectionName: 'System Metadata', isExpanded: false },
             { sectionKey: 'mJBizAppsTasksTaskDecisions', sectionName: 'Task Decisions', isExpanded: false }
         ]);
