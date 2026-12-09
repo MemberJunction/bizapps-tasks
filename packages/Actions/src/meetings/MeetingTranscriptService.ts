@@ -6,7 +6,7 @@ import {
     type PersistedTranscriptResult,
     type TranscriptMeetingRequest,
     type TranscriptRetrievalOptions,
-} from '@memberjunction/core-actions';
+} from '@memberjunction/meeting-providers';
 import { EscapeSQLString, IsValidUUID } from '@memberjunction/global';
 import {
     CORE_TRANSCRIPT_SEGMENT_ENTITY,
@@ -166,7 +166,7 @@ interface RawCandidateAssignmentRow {
 /**
  * Orchestrates meeting transcript ingestion on top of MJ Core's unified transcript framework:
  * 1. Reuses an already-linked primary `MJ: Transcripts` row when present, or delegates retrieval and
- *    persistence to `@memberjunction/core-actions`'s `RetrieveMeetingTranscript` and links the
+ *    persistence to `@memberjunction/meeting-providers`'s `RetrieveMeetingTranscript` and links the
  *    persisted `TranscriptID` via `MJ_BizApps_Tasks: Meeting Transcripts`.
  * 2. Drafts a structured private `MeetingNote` via `MeetingNotesService.draftFromTranscript` (falling back
  *    to `defaultMeetingNotesPromptRunner` when no AI prompt runtime is reachable and fallback is enabled).
