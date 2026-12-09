@@ -28,6 +28,7 @@ import { FindRows, Quote, RequireSave, View } from '../wire.js';
 const ASSIGNEE = 'Tasks Assignee';
 const MANAGER = 'Tasks Organization Manager';
 const VIEWER = 'Tasks Organization Viewer';
+const UI = 'UI';
 const MEMBERSHIP_TYPES = `'Member', 'Employee', 'Board Member', 'Volunteer'`;
 
 interface IDRow { ID: string; }
@@ -63,13 +64,16 @@ function provider(ctx: IntegrationCheckContext): IMetadataProvider {
     return ctx.Provider as IMetadataProvider;
 }
 
-/** The real user with only `roleName`: that role's row filters, nothing from UI. */
-function holderOf(ctx: IntegrationCheckContext, who: PersonUser, roleName: string): UserInfo {
-    const role = provider(ctx).Roles.find((r) => r.Name === roleName);
-    Assert(!!role, `MJ role ${roleName} exists (push the metadata first)`);
+/** The real user with only the named roles: those roles' row filters and nothing else. */
+function holderOf(ctx: IntegrationCheckContext, who: PersonUser, ...roleNames: string[]): UserInfo {
+    const roles = roleNames.map((roleName) => {
+        const role = provider(ctx).Roles.find((r) => r.Name === roleName);
+        Assert(!!role, `MJ role ${roleName} exists (push the metadata first)`);
+        return role!;
+    });
     const u = who.User;
     const info = new UserInfo(provider(ctx), { ID: u.ID, Name: u.Name, FirstName: u.FirstName, LastName: u.LastName, Email: u.Email, Type: u.Type, IsActive: u.IsActive, LinkedEntityID: u.LinkedEntityID, LinkedEntityRecordID: u.LinkedEntityRecordID });
-    Object.defineProperty(info, 'UserRoles', { value: [new UserRoleInfo({ UserID: u.ID, RoleID: role!.ID, Role: roleName })], writable: true, configurable: true, enumerable: true });
+    Object.defineProperty(info, 'UserRoles', { value: roles.map((role) => new UserRoleInfo({ UserID: u.ID, RoleID: role.ID, Role: role.Name })), writable: true, configurable: true, enumerable: true });
     return info;
 }
 
@@ -86,6 +90,21 @@ async function peopleWithUsers(ctx: IntegrationCheckContext, extraPersonFilter: 
         if (found.length >= 3) break;
     }
     return found;
+}
+
+/**
+ * A person whose `LinkedUserID` names an active MJ user. Record Access gives a user their Person
+ * principal from that column, and a UI user reads and writes tasks only through grants to it.
+ */
+async function personWithLinkedUser(ctx: IntegrationCheckContext): Promise<PersonUser> {
+    const people = await FindRows<{ ID: string; LinkedUserID: string }>(ctx, PERSON_ENTITY, 'LinkedUserID IS NOT NULL', ['ID', 'LinkedUserID']);
+    for (const person of people) {
+        const [user] = await FindRows<UserRow>(ctx, 'MJ: Users', `IsActive = 1 AND ID = '${Quote(person.LinkedUserID)}'`,
+            ['ID', 'Name', 'FirstName', 'LastName', 'Email', 'Type', 'IsActive', 'LinkedEntityID', 'LinkedEntityRecordID']);
+        if (user) return { PersonID: person.ID, User: user };
+    }
+    Assert(false, 'a person whose LinkedUserID names an active MJ user exists');
+    throw new Error('unreachable');
 }
 
 async function findStaff(ctx: IntegrationCheckContext): Promise<{ Staff: PersonUser; Organization: string }> {
@@ -280,6 +299,30 @@ export const TaskScopedRolesChecks: NamedCheck[] = [
             const f = F();
             const r = await assigneesAs(ctx, holderOf(ctx, f.Visible, ASSIGNEE), f.TaskFree);
             Assert(!r.Success && r.ResultCode === 'NOT_FOUND', `got ${r.ResultCode}`);
+        },
+    },
+    {
+        Id: 'task-scoped-roles.SR6',
+        Name: 'SR6 — a UI user with no scoped role changes their task\'s organization as before; with a scoped role as well, the organization rule refuses',
+        RequiresMutation: true,
+        Fn: async (ctx) => {
+            const f = F();
+            const who = await personWithLinkedUser(ctx);
+            const uiOnly = holderOf(ctx, who, UI);
+            const task = await createTask(ctx, `Scoped roles UI ${Date.now()}`, f.InOrganizationID, uiOnly);
+            await RequireSave(task, 'a UI user creates a task');
+            f.Extra.push(task.ID);
+            task.OrganizationID = f.OutOrganizationID;
+            const moved = await task.Save();
+            Assert(moved, `a UI user with no scoped role changes the organization of their own task: ${task.LatestResult?.CompleteMessage ?? ''}`);
+
+            const both = await provider(ctx).GetEntityObject<mjBizAppsTasksTaskEntity>(TASK_ENTITY, holderOf(ctx, who, UI, ASSIGNEE));
+            Assert(await both.InnerLoad(CompositeKey.FromID(task.ID)), 'the same user, holding Tasks Assignee as well, loads the task');
+            both.OrganizationID = f.InOrganizationID;
+            const savedAsBoth = await both.Save();
+            const refusal = both.LatestResult?.CompleteMessage ?? '';
+            Assert(!savedAsBoth, 'a holder of UI and Tasks Assignee cannot change the organization');
+            Assert(/cannot change this task's organization/i.test(refusal), `refused by the organization rule: ${refusal}`);
         },
     },
 ];

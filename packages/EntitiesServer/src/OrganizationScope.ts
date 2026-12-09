@@ -10,10 +10,13 @@
  * decision is about:
  *   - a caller whose update grant on the entity is unfiltered (an administrator, the system user, or
  *     any role granting update without a row filter) may make the change;
+ *   - a caller who holds none of the scoped roles is not decided here: nothing widens their own
+ *     roles' row filters (the `UI` role's `Tasks: Writable Tasks`), so MJ's check of those filters
+ *     is the whole decision, as it was before the scoped roles existed;
  *   - a holder of Tasks Organization Manager may, when every organization the change touches is one
  *     of their own (an Active, unended Member, Employee, Board Member or Volunteer relationship of
  *     their BizApps Common person, the same rule as the role's row filters);
- *   - anyone else may not.
+ *   - any other holder of a scoped role may not.
  *
  * CONNECTS TO:
  *   READS: MJ_BizApps_Common: People · MJ_BizApps_Common: Relationships (as the system user)
@@ -34,6 +37,10 @@ import { GuidLiteral } from '@mj-biz-apps/tasks-core';
 import { PeopleForUser } from './UserPeople.js';
 
 export const TASKS_ORGANIZATION_MANAGER_ROLE = 'Tasks Organization Manager';
+export const TASKS_ORGANIZATION_VIEWER_ROLE = 'Tasks Organization Viewer';
+export const TASKS_ASSIGNEE_ROLE = 'Tasks Assignee';
+/** The row-filtered Tasks roles whose filters are OR'd together, which is what this guard exists for. */
+export const SCOPED_TASKS_ROLES = [TASKS_ASSIGNEE_ROLE, TASKS_ORGANIZATION_MANAGER_ROLE, TASKS_ORGANIZATION_VIEWER_ROLE] as const;
 export const RELATIONSHIPS_ENTITY = 'MJ_BizApps_Common: Relationships';
 /** The relationship types that make a person part of an organization, as the scoped roles' row filters read them. */
 export const ORGANIZATION_RELATIONSHIP_TYPES = ['Member', 'Employee', 'Board Member', 'Volunteer'] as const;
@@ -111,8 +118,9 @@ export async function OrganizationsOfUser(
 /**
  * Whether the caller may make an update that touches every organization `organizationsTouched` resolves
  * (a task's old and new organization, or the organizations of an assignment's old and new task). It is
- * resolved only when the answer depends on it. A null entry is a row of no organization, which only an
- * unfiltered grant reaches.
+ * resolved only when the answer depends on it. A null entry is a row of no organization, which a holder
+ * of a scoped role reaches only through an unfiltered grant. A caller who holds no scoped role gets
+ * true: their own roles' row filters decide the update.
  * @throws when a lookup fails, so the caller can fail closed.
  */
 export async function MayUpdateAcrossOrganizations(
@@ -120,6 +128,7 @@ export async function MayUpdateAcrossOrganizations(
     organizationsTouched: () => Promise<Array<string | null>>,
 ): Promise<boolean> {
     if (ctx.Entity.UserExemptFromRowLevelSecurity(ctx.User, EntityPermissionType.Update)) return true;
+    if (!SCOPED_TASKS_ROLES.some((role) => HoldsRole(ctx.Provider, ctx.User, role))) return true;
     if (!HoldsRole(ctx.Provider, ctx.User, TASKS_ORGANIZATION_MANAGER_ROLE)) return false;
     const organizationIDs = await organizationsTouched();
     if (organizationIDs.length === 0 || organizationIDs.some((id) => !id)) return false;

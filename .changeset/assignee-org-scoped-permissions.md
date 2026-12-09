@@ -14,4 +14,4 @@ Assignee- and organization-scoped access for apps that do not give their users `
 - Standalone component `<bizapps-task-assignees [TaskID] [Provider]>` that shows that list and reads nothing else.
 - Integration bundle `task-scoped-roles` (SR1–SR5); `test-harnesses/integration.mjs` now refreshes the user cache through the provider.
 
-See `docs/scoped-roles-and-private-assignees.md`. The PostgreSQL counterpart of the migration is left to the release build.
+See `docs/scoped-roles-and-private-assignees.md`. The PostgreSQL counterparts are under `migrations-pg/`, stamped `needs-hand-rebaked` and not yet applied to PostgreSQL.

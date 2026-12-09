@@ -14,7 +14,7 @@
     <mj-collapsible-panel
         SectionKey="reportInformation"
         SectionName="Report Information"
-        Icon="fa-solid fa-file-alt"
+        Icon="fa fa-file-alt"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -65,7 +65,7 @@
     <mj-collapsible-panel
         SectionKey="reportContent"
         SectionName="Report Content"
-        Icon="fa-solid fa-align-left"
+        Icon="fa fa-align-left"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -83,7 +83,7 @@
     <mj-collapsible-panel
         SectionKey="automationReview"
         SectionName="Automation & Review"
-        Icon="fa-solid fa-user-check"
+        Icon="fa fa-user-check"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -123,30 +123,11 @@
 
     </mj-collapsible-panel>
 
-    <!-- Details Section -->
-    <mj-collapsible-panel
-        SectionKey="details"
-        SectionName="Details"
-        Icon="fa-solid fa-align-left"
-        [Form]="this"
-        [FormContext]="formContext">
-        <mj-form-field 
-            [Record]="record"
-            [ShowLabel]="false"
-            FieldName="ArtifactID"
-            Type="textbox"
-            [EditMode]="EditMode"
-            [FormContext]="formContext"
-            LinkType="Record"
-        ></mj-form-field>
-
-    </mj-collapsible-panel>
-
     <!-- System Metadata Section -->
     <mj-collapsible-panel
         SectionKey="systemMetadata"
         SectionName="System Metadata"
-        Icon="fa-solid fa-gear"
+        Icon="fa fa-cog"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -178,7 +159,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksWorkReportItems"
         SectionName="Work Report Items"
-        Icon="fa-solid fa-tasks"
+        Icon="fa fa-tasks"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"

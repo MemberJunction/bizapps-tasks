@@ -2,6 +2,7 @@ import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, In
 import { CommonModule } from '@angular/common';
 import { Metadata, type IMetadataProvider } from '@memberjunction/core';
 import { IsValidUUID } from '@memberjunction/global';
+import { SharedGenericModule } from '@memberjunction/ng-shared-generic';
 import { BizAppsTasksGetTaskAssigneesOperation, type TaskAssigneeView } from '@mj-biz-apps/tasks-entities';
 
 /**
@@ -13,10 +14,12 @@ import { BizAppsTasksGetTaskAssigneesOperation, type TaskAssigneeView } from '@m
 @Component({
     selector: 'bizapps-task-assignees',
     standalone: true,
-    imports: [CommonModule],
+    imports: [CommonModule, SharedGenericModule],
     changeDetection: ChangeDetectionStrategy.OnPush,
     template: `
-        @if (ErrorMessage) {
+        @if (IsLoading) {
+            <mj-loading text="Loading assignees..." size="small"></mj-loading>
+        } @else if (ErrorMessage) {
             <span class="mjta-error">{{ ErrorMessage }}</span>
         } @else {
             <ul class="mjta-list">
@@ -62,6 +65,8 @@ export class TaskAssigneesComponent {
 
     Assignees: TaskAssigneeView[] = [];
     ErrorMessage = '';
+    /** True while the operation runs. */
+    IsLoading = false;
 
     /** Reloads the assignees (after the host changed them). */
     public async Refresh(): Promise<void> {
@@ -73,14 +78,18 @@ export class TaskAssigneesComponent {
         this.Assignees = [];
         this.ErrorMessage = '';
         if (!IsValidUUID(this._taskID)) {
+            this.IsLoading = false;
             this.cdr.markForCheck();
             return;
         }
+        this.IsLoading = true;
+        this.cdr.markForCheck();
         const result = await new BizAppsTasksGetTaskAssigneesOperation().Execute(
             { TaskID: this._taskID! },
             { provider: this.Provider ?? Metadata.Provider },
         );
         if (version !== this.loadVersion) return;
+        this.IsLoading = false;
         if (result.Success && result.Output) {
             this.Assignees = result.Output.Assignees;
             this.Loaded.emit(this.Assignees);

@@ -1,9 +1,13 @@
 # Scoped roles and private assignees
 
-BizApps Tasks grants its tables to the `UI` role with no row filter, and one unfiltered grant exempts its holder
-from every row filter on that entity. An app that isolates organizations from one another, or hides who reviews
-what (BizApps Credentialing, for one), cannot give its users `UI`. These roles give such an app's users Tasks
-without it. Every grant on a task table carries a row filter.
+BizApps Tasks grants its tables to the `UI` role. Since Record Access those grants carry row filters of their own
+(`Tasks: Writable Tasks` on a task update, for one), written for a host whose users all work in one place: they do
+not separate organizations, and they do not hide an assignee. An app that isolates organizations from one another,
+or hides who reviews what (BizApps Credentialing, for one), cannot give its users `UI`. These roles give such an
+app's users Tasks without it. Every grant on a task table carries a row filter.
+
+A user who holds `UI` and none of these roles is unaffected by them: the organization rules below apply only to a
+holder of a scoped role, and such a user's own roles' filters decide what they may change, as before.
 
 ## Roles
 
@@ -58,7 +62,9 @@ it to the bare view, and on writes to a synthetic row), and every test of the ca
 
 MJ screens a role filter's text when it is saved (`ScreenRoleRowFilterText`, through `SQLExpressionValidator`), and
 `mj sync push` rolls back on a refusal. The screen allows subqueries and function calls but refuses `UNION`,
-`INTERSECT`, `EXCEPT`, `EXISTS`, `ANY`, `ALL`, `SOME`, `IF` and `FOR`. So the filters write "the caller's person" as
+`INTERSECT`, `EXCEPT`, `IF` and `FOR`. (It also refused `EXISTS`, `ANY`, `ALL` and `SOME` when these filters were
+written; MJ `next` allows them wherever subqueries are allowed. The `COUNT(*)` form below predates that and is
+equivalent.) The filters write "the caller's person" as
 `(X IN (SELECT <the user's People link>) OR X IN (SELECT <People linked back to the user>))`, and an existence test as
 `(SELECT COUNT(*) FROM … WHERE …) > 0` (or `= 0` for its negation). `scoped-roles-rls-filters.test.ts` runs the
 same screen on every filter.

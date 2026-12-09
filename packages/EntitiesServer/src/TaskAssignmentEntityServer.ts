@@ -313,7 +313,15 @@ export class TaskAssignmentEntityServer extends mjBizAppsTasksTaskAssignmentEnti
      */
     private async tasksTouchedAsSystem(): Promise<AssignedTask[]> {
         const oldTaskID = this.GetFieldByName('TaskID')?.OldValue as string | null | undefined;
-        return this.loadTasks([this.TaskID, oldTaskID], await SystemUserFor(this.metadataProvider));
+        const asked = new Set([this.TaskID, oldTaskID].filter((id): id is string => !!id).map((id) => id.toUpperCase()));
+        const tasks = await this.loadTasks([...asked], await SystemUserFor(this.metadataProvider));
+        // A saved assignment's task exists (the foreign key holds it), so a task that does not come back was
+        // hidden from the system user by a row filter on one of its roles. The approval rules cannot be decided
+        // without it, and an empty answer would read as "not an approval task".
+        if (tasks.length < asked.size) {
+            throw new Error('a task this assignment is on could not be read as the system user');
+        }
+        return tasks;
     }
 
     /**

@@ -2,8 +2,9 @@
  * Every row filter this app ships must pass the screen MJ runs when a role filter is saved
  * (`ScreenRoleRowFilterText` in `@memberjunction/core-entities-server`): `SQLExpressionValidator` in the
  * `where_clause` context with subqueries allowed and every called function allowed. It refuses UNION,
- * INTERSECT, EXCEPT, EXISTS, ANY, ALL, SOME, IF and FOR among others, and `mj sync push` rolls back on the
- * first refusal. That package is not a dependency of this one, so the test makes the same validator call.
+ * INTERSECT, EXCEPT, IF and FOR among others (EXISTS, ANY, ALL and SOME are allowed where subqueries are), and
+ * `mj sync push` rolls back on the first refusal. That package is not a dependency of this one, so the test
+ * makes the same validator call.
  */
 import { readdirSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';

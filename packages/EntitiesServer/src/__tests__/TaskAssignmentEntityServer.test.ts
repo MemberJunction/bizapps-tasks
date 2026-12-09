@@ -43,6 +43,8 @@ const db = {
     taskStatus: 'Open',
     /** False when the signed-in user may not read the task (row-level security hides it). */
     taskReadable: true,
+    /** True when a row filter on one of the system user's roles hides the task from the system user. */
+    taskHiddenFromSystem: false,
     systemUser: false,
 };
 const filtersSeen: string[] = [];
@@ -56,6 +58,7 @@ function viewResult(entityName: string, filter: string, userID?: string): { Succ
             if (db.failTaskLookup) return { Success: false, Results: [], ErrorMessage: 'database unavailable' };
             // Row-level security hides an unreadable task from the caller, never from the system user.
             if (!db.taskReadable && userID !== SYSTEM_USER_ID) return { Success: true, Results: [] };
+            if (db.taskHiddenFromSystem && userID === SYSTEM_USER_ID) return { Success: true, Results: [] };
             return {
                 Success: true,
                 Results: Object.keys(db.taskOrgs)
@@ -211,6 +214,7 @@ describe('TaskAssignmentEntityServer', () => {
         db.settings = new Map();
         db.isApproval = true;
         db.people = [{ ID: MY_PERSON }];
+        db.taskHiddenFromSystem = false;
         db.userRoles = [];
         db.roles = ['Finance Admin', 'Integration'];
         logError.mockClear();
@@ -539,6 +543,17 @@ describe('TaskAssignmentEntityServer', () => {
         expect(a.deleted).toBe(false);
     });
 
+    it('refuses a reassignment or delete when the task does not come back to the system user', async () => {
+        // An empty read would otherwise say "not an approval task" and let the change through.
+        db.taskHiddenFromSystem = true;
+        const result = await saved(OTHER_PERSON).ValidateAsync();
+        expect(result.Success).toBe(false);
+        expect(result.Errors[0]?.Message).toMatch(/could not be checked \(a task this assignment is on could not be read as the system user\)/);
+        const a = saved();
+        expect(await a.Delete()).toBe(false);
+        expect(a.deleted).toBe(false);
+    });
+
     describe('moving an assignment onto another task', () => {
         /** A saved assignment on TASK_ID, moved to OTHER_TASK_ID, saved by a caller holding `roles`. */
         function moved(roles: string[] = []): Assignment {
@@ -557,6 +572,19 @@ describe('TaskAssignmentEntityServer', () => {
 
         it('refuses a caller whose update grant is row-filtered to their own assignment (Tasks Assignee)', async () => {
             const result = await moved(['Tasks Assignee']).ValidateAsync();
+            expect(result.Success).toBe(false);
+            expect(result.Errors[0].Message).toBe(MOVE_REFUSAL);
+        });
+
+        it('leaves a caller who holds no scoped role to their own roles\' row filters (a UI user moving an assignment)', async () => {
+            // The UI role's update grant is row-filtered, so this caller is not exempt; MJ's check of that filter decides.
+            db.taskOrgs[OTHER_TASK_ID] = OTHER_ORG;
+            expect((await moved(['UI']).ValidateAsync()).Success).toBe(true);
+            expect((await moved([]).ValidateAsync()).Success).toBe(true);
+        });
+
+        it('still refuses a caller who holds UI and a scoped role', async () => {
+            const result = await moved(['UI', 'Tasks Organization Viewer']).ValidateAsync();
             expect(result.Success).toBe(false);
             expect(result.Errors[0].Message).toBe(MOVE_REFUSAL);
         });

@@ -11,6 +11,8 @@ const SYSTEM_USER_ID = 'B0000000-0000-0000-0000-0000000000FF';
 const PERSON_ID = 'C0000000-0000-0000-0000-000000000001';
 const MANAGER_ROLE_ID = '90000000-0000-0000-0000-000000000001';
 const ASSIGNEE_ROLE_ID = '90000000-0000-0000-0000-000000000002';
+const UI_ROLE_ID = '90000000-0000-0000-0000-000000000003';
+const ROLE_IDS: Record<string, string> = { 'Tasks Organization Manager': MANAGER_ROLE_ID, 'Tasks Assignee': ASSIGNEE_ROLE_ID, UI: UI_ROLE_ID };
 const MY_ORG = '0A000000-0000-0000-0000-000000000001';
 const MY_OTHER_ORG = '0A000000-0000-0000-0000-000000000002';
 const FOREIGN_ORG = '0A000000-0000-0000-0000-000000000003';
@@ -34,7 +36,11 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
     class ValidationResult { Success = true; Errors: ValidationErrorInfo[] = []; }
     const provider = {
         EntityByID: () => null,
-        Roles: [{ ID: MANAGER_ROLE_ID, Name: 'Tasks Organization Manager' }, { ID: ASSIGNEE_ROLE_ID, Name: 'Tasks Assignee' }],
+        Roles: [
+            { ID: MANAGER_ROLE_ID, Name: 'Tasks Organization Manager' },
+            { ID: ASSIGNEE_ROLE_ID, Name: 'Tasks Assignee' },
+            { ID: UI_ROLE_ID, Name: 'UI' },
+        ],
     };
     return {
         ...actual,
@@ -115,7 +121,7 @@ function moved(from: string | null, to: string | null, roles: string[] = ['Tasks
     t.fieldState.set('OrganizationID', { Value: to, OldValue: from });
     t.ContextCurrentUser = {
         ID: USER_ID,
-        UserRoles: roles.map((Role) => ({ RoleID: Role === 'Tasks Organization Manager' ? MANAGER_ROLE_ID : ASSIGNEE_ROLE_ID, Role })),
+        UserRoles: roles.map((Role) => ({ RoleID: ROLE_IDS[Role], Role })),
     };
     return t;
 }
@@ -141,6 +147,21 @@ describe('TaskEntityServer — the organization of a saved task', () => {
     it('refuses a Tasks Assignee clearing or setting the organization', async () => {
         expect((await moved(MY_ORG, null).ValidateAsync()).Success).toBe(false);
         expect((await moved(null, MY_ORG).ValidateAsync()).Success).toBe(false);
+    });
+
+    it('leaves a caller who holds no scoped role to their own roles\' row filters (a UI user changing the organization)', async () => {
+        // The UI role's update grant is row-filtered, so this caller is not exempt; MJ's check of that filter decides.
+        expect((await moved(MY_ORG, FOREIGN_ORG, ['UI']).ValidateAsync()).Success).toBe(true);
+        expect((await moved(MY_ORG, null, ['UI']).ValidateAsync()).Success).toBe(true);
+        expect((await moved(null, MY_ORG, []).ValidateAsync()).Success).toBe(true);
+        // Nothing was read for the organization rule: only the access guard's reads of the task itself.
+        expect(db.readsAs.filter((r) => !r.startsWith('MJ_BizApps_Tasks: Tasks: '))).toEqual([]);
+    });
+
+    it('still refuses a caller who holds UI and a scoped role', async () => {
+        const result = await moved(MY_ORG, FOREIGN_ORG, ['UI', 'Tasks Assignee']).ValidateAsync();
+        expect(result.Success).toBe(false);
+        expect(result.Errors.map((e) => e.Message)).toContain(ORGANIZATION_CHANGE_REFUSAL);
     });
 
     it('lets a caller with an unfiltered update grant change it', async () => {

@@ -19,7 +19,6 @@ export class mjBizAppsTasksWorkReportFormComponent extends BaseFormComponent {
             { sectionKey: 'reportInformation', sectionName: 'Report Information', isExpanded: true },
             { sectionKey: 'reportContent', sectionName: 'Report Content', isExpanded: true },
             { sectionKey: 'automationReview', sectionName: 'Automation & Review', isExpanded: true },
-            { sectionKey: 'details', sectionName: 'Details', isExpanded: true },
             { sectionKey: 'systemMetadata', sectionName: 'System Metadata', isExpanded: false },
             { sectionKey: 'mJBizAppsTasksWorkReportItems', sectionName: 'Work Report Items', isExpanded: false }
         ]);
