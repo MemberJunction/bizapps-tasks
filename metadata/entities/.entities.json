@@ -3,7 +3,8 @@
     "_comments": [
       "Tasks declares a SubtypeSelector over TaskType.ExtensionEntity so extension Open Apps",
       "(e.g. bizapps-tasks-github) automatically create and guard disjoint IS-A child rows",
-      "and fold their subtype fields into the Task form without Task-specific server code."
+      "and fold their subtype fields into the Task form without Task-specific server code.",
+      "Enable MJ core Comments + Field Suggestions and left-nav form layout on Tasks."
     ],
     "primaryKey": {
       "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Tasks"

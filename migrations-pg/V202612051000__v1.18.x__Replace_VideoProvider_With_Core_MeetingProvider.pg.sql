@@ -1,4 +1,4 @@
--- @mj-pg-provenance: split-bake v1 source=V202612051000__v1.18.x__Replace_VideoProvider_With_Core_MeetingProvider.sql source-sha256=f2d10b09fbee172890bda2799e686f9ee12c950400435c73a57fe6e158bade1e mode=baked
+-- @mj-pg-provenance: split-bake v1 source=V202612051000__v1.18.x__Replace_VideoProvider_With_Core_MeetingProvider.sql source-sha256=a9df2848c3d44e5a4863da1491ddf69c8412e51517eea6e6304967ba184535b2 mode=baked
 -- ============================================================================
 -- MemberJunction PostgreSQL Migration
 -- Converted from SQL Server using TypeScript conversion pipeline
@@ -7677,6 +7677,27 @@ DELETE FROM ${mjSchema}."EntityRelationship"
 WHERE "EntityID" = '79634853-B251-4DD5-B1D3-35001E4A0824'
    OR "RelatedEntityID" = '79634853-B251-4DD5-B1D3-35001E4A0824';
 
+DELETE FROM ${mjSchema}."EntityIndexField"
+WHERE "EntityFieldID" IN (
+    SELECT "ID"
+    FROM ${mjSchema}."EntityField"
+    WHERE ("EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND "Name" IN ('VideoProviderID', 'VideoProvider'))
+       OR ("EntityID" = '02B53C81-832E-428A-8CE8-493189EE4B28' AND "Name" IN ('VideoProviderID', 'VideoProvider'))
+       OR ("EntityID" = '6AAF3FEB-AC7F-4B1A-AC08-A9AA43AE5AA4' AND "Name" IN ('DefaultVideoProviderID', 'DefaultVideoProvider'))
+       OR "EntityID" = '79634853-B251-4DD5-B1D3-35001E4A0824'
+)
+   OR "EntityIndexID" IN (
+    SELECT "ID"
+    FROM ${mjSchema}."EntityIndex"
+    WHERE "EntityID" = '79634853-B251-4DD5-B1D3-35001E4A0824'
+);
+
+DELETE FROM ${mjSchema}."EntityIndex"
+WHERE "EntityID" = '79634853-B251-4DD5-B1D3-35001E4A0824';
+
+DELETE FROM ${mjSchema}."EntityUniqueKey"
+WHERE "EntityID" = '79634853-B251-4DD5-B1D3-35001E4A0824';
+
 DELETE FROM ${mjSchema}."EntityFieldValue"
 WHERE "EntityFieldID" IN (
     SELECT "ID"
@@ -7693,16 +7714,74 @@ WHERE ("EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND "Name" IN ('Video
    OR ("EntityID" = '6AAF3FEB-AC7F-4B1A-AC08-A9AA43AE5AA4' AND "Name" IN ('DefaultVideoProviderID', 'DefaultVideoProvider'))
    OR "EntityID" = '79634853-B251-4DD5-B1D3-35001E4A0824';
 
+UPDATE ${mjSchema}."EntityField"
+SET "RelatedEntityID" = NULL
+WHERE "RelatedEntityID" = '79634853-B251-4DD5-B1D3-35001E4A0824';
+
 DELETE FROM ${mjSchema}."EntityPermission"
 WHERE "EntityID" = '79634853-B251-4DD5-B1D3-35001E4A0824';
 
 DELETE FROM ${mjSchema}."ApplicationEntity"
 WHERE "EntityID" = '79634853-B251-4DD5-B1D3-35001E4A0824';
 
+DELETE FROM ${mjSchema}."UserApplicationEntity"
+WHERE "EntityID" = '79634853-B251-4DD5-B1D3-35001E4A0824';
+
+DELETE FROM ${mjSchema}."UserFavorite"
+WHERE "EntityID" = '79634853-B251-4DD5-B1D3-35001E4A0824';
+
+DELETE FROM ${mjSchema}."UserRecordLog"
+WHERE "EntityID" = '79634853-B251-4DD5-B1D3-35001E4A0824';
+
+UPDATE ${mjSchema}."AuditLog"
+SET "EntityID" = NULL
+WHERE "EntityID" = '79634853-B251-4DD5-B1D3-35001E4A0824';
+
+DELETE FROM ${mjSchema}."VersionLabelItem"
+WHERE "EntityID" = '79634853-B251-4DD5-B1D3-35001E4A0824'
+   OR "RecordChangeID" IN (
+       SELECT "ID"
+       FROM ${mjSchema}."RecordChange"
+       WHERE "EntityID" = '79634853-B251-4DD5-B1D3-35001E4A0824'
+   );
+
+UPDATE ${mjSchema}."RecordChange"
+SET "RestoredFromID" = NULL
+WHERE "RestoredFromID" IN (
+    SELECT "ID"
+    FROM ${mjSchema}."RecordChange"
+    WHERE "EntityID" = '79634853-B251-4DD5-B1D3-35001E4A0824'
+);
+
 DELETE FROM ${mjSchema}."RecordChange"
 WHERE "EntityID" = '79634853-B251-4DD5-B1D3-35001E4A0824';
 
+DELETE FROM ${mjSchema}."UserViewRunDetail"
+WHERE "UserViewRunID" IN (
+    SELECT "ID"
+    FROM ${mjSchema}."UserViewRun"
+    WHERE "UserViewID" IN (
+        SELECT "ID"
+        FROM ${mjSchema}."UserView"
+        WHERE "EntityID" = '79634853-B251-4DD5-B1D3-35001E4A0824'
+    )
+);
+
+DELETE FROM ${mjSchema}."UserViewRun"
+WHERE "UserViewID" IN (
+    SELECT "ID"
+    FROM ${mjSchema}."UserView"
+    WHERE "EntityID" = '79634853-B251-4DD5-B1D3-35001E4A0824'
+);
+
 DELETE FROM ${mjSchema}."UserView"
+WHERE "EntityID" = '79634853-B251-4DD5-B1D3-35001E4A0824';
+
+UPDATE ${mjSchema}."UserViewCategory"
+SET "ParentID" = NULL
+WHERE "EntityID" = '79634853-B251-4DD5-B1D3-35001E4A0824';
+
+DELETE FROM ${mjSchema}."UserViewCategory"
 WHERE "EntityID" = '79634853-B251-4DD5-B1D3-35001E4A0824';
 
 DELETE FROM ${mjSchema}."EntitySetting"

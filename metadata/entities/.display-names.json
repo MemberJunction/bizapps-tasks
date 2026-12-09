@@ -206,10 +206,6 @@
     },
     "primaryKey": {
       "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Tasks"
-    },
-    "sync": {
-      "lastModified": "2026-12-08T13:53:57.584Z",
-      "checksum": "0d52b20085f89070e999dc1db968076a74a454035fef4b1e4791850a24a472e8"
     }
   },
   {
