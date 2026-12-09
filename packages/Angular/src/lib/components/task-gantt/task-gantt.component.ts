@@ -16,7 +16,6 @@ import {
 } from '@angular/core';
 import { CompositeKey, Metadata, RunView, type IMetadataProvider, type IRunViewProvider } from '@memberjunction/core';
 import { EscapeSQLString, IsValidUUID, UUIDsEqual } from '@memberjunction/global';
-import { UserInfoEngine } from '@memberjunction/core-entities';
 import {
     AfterColumnResizeEventArgs,
     AfterGridResizeEventArgs,
@@ -55,13 +54,10 @@ import { CurrentUserRoleIDs, RoleAssigneeName } from '../../role-assignees';
 import { RunViewsBatch } from '../../tasks-engine.helper';
 import {
     DefaultTasksGanttPref,
-    ParseTasksGanttPref,
-    SerializeTasksGanttPref,
     TASKS_GANTT_DEFAULT_ZOOM,
-    TASKS_GANTT_PREF_SETTING,
-    TASKS_GANTT_ZOOM_SETTING,
     type TasksGanttPref,
 } from './gantt-zoom-pref';
+import { TasksUserPreferencesService } from '../../preferences/tasks-user-preferences.service';
 import type { TaskClickRow } from '../task-kanban/task-kanban.component';
 
 const TASK_ID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
@@ -351,6 +347,7 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
     @Output() AfterZoomChange = new EventEmitter<AfterZoomChangeEventArgs>();
     @Output() SelectedIDsChange = new EventEmitter<string[]>();
     @Output() VisibleTaskIDsChange = new EventEmitter<string[]>();
+    @Output() AfterStatusChange = new EventEmitter<{ TaskID: string; NewStatus: TaskStatusValue }>();
 
     @ViewChild('chart') private chart?: MjGanttChartComponent;
 
@@ -379,6 +376,11 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
     private captureClickListener: ((event: Event) => void) | null = null;
     private hostRef = inject(ElementRef, { optional: true });
     private cdr = inject(ChangeDetectorRef);
+    private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
+    private userInteractedWithPrefs = false;
+    private initialized = false;
+    private destroyed = false;
+    private lastEmittedVisibleIds: string[] | null = null;
 
     private readonly selectColumn: GanttColumnDef = {
         Name: 'mjt_select',
@@ -562,6 +564,7 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
 
     public ToggleCriticalPath(): void {
         this.HighlightCriticalPath = !this.HighlightCriticalPath;
+        this.persistPref({ highlightCriticalPath: this.HighlightCriticalPath });
         this.rebuildViewModels();
     }
 
@@ -588,6 +591,7 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
     }
 
     public ngOnInit(): void {
+        this.initialized = true;
         this.IsPhone = IsPhoneViewport();
         this.stopWatchingPhone = WatchPhoneViewport(() => {
             const next = IsPhoneViewport();
@@ -597,14 +601,18 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
             }
         });
 
-        try {
-            this.Pref = ParseTasksGanttPref(
-                UserInfoEngine.Instance.GetSetting(TASKS_GANTT_PREF_SETTING),
-                UserInfoEngine.Instance.GetSetting(TASKS_GANTT_ZOOM_SETTING),
-            );
-            this.ZoomLevel = this.Pref.zoomLevel;
-        } catch {
-            // UserInfoEngine may not be initialized in isolated unit tests
+        this.Pref = this.userPrefs.LoadGantt(this.Provider);
+        this.ZoomLevel = this.Pref.zoomLevel;
+        this.HighlightCriticalPath = this.Pref.highlightCriticalPath;
+        if (!this.userPrefs.IsLoaded(this.Provider)) {
+            void this.userPrefs.EnsureReady(this.Provider).then((ready) => {
+                if (!ready || this.destroyed || this.userInteractedWithPrefs) return;
+                this.Pref = this.userPrefs.LoadGantt(this.Provider);
+                this.ZoomLevel = this.Pref.zoomLevel;
+                this.HighlightCriticalPath = this.Pref.highlightCriticalPath;
+                this.rebuildViewModels();
+                this.cdr.markForCheck();
+            });
         }
         if (this.Tasks !== null) {
             this.applyControlledData();
@@ -634,6 +642,7 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
     }
 
     public ngOnDestroy(): void {
+        this.destroyed = true;
         const root = this.hostRef?.nativeElement as HTMLElement | undefined;
         if (root && this.captureClickListener) {
             root.removeEventListener('click', this.captureClickListener, true);
@@ -642,17 +651,19 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
         this.stopWatchingPhone?.();
         this.barObserver?.disconnect();
         if (this.decorateTimer) clearTimeout(this.decorateTimer);
+        this.userPrefs.FlushPending(this.Provider);
     }
 
     private persistPref(partial: Partial<TasksGanttPref>): void {
+        this.userInteractedWithPrefs = true;
         this.Pref = { ...this.Pref, ...partial };
-        UserInfoEngine.Instance.SetSettingDebounced(
-            TASKS_GANTT_PREF_SETTING,
-            SerializeTasksGanttPref(this.Pref),
-        );
+        this.userPrefs.SaveGantt(this.Pref, this.Provider);
     }
 
     public ngOnChanges(changes: SimpleChanges): void {
+        if (!this.initialized) {
+            return;
+        }
         if (changes['SelectedIDs'] && !changes['SelectedIDs'].firstChange) {
             this.syncCheckboxStatesInDom();
             this.scheduleBarDecoration();
@@ -1043,9 +1054,26 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
             DependencyCount: depCountByTask.get(t.ID.toLowerCase()) ?? 0,
         }));
 
-        this.VisibleTaskIDsChange.emit(filteredTasks.map((t) => t.ID));
+        this.emitVisibleTaskIDs(filteredTasks.map((t) => t.ID));
         this.scheduleBarDecoration();
         this.cdr.markForCheck();
+    }
+
+    private emitVisibleTaskIDs(ids: string[]): void {
+        if (
+            this.lastEmittedVisibleIds !== null &&
+            this.lastEmittedVisibleIds.length === ids.length &&
+            this.lastEmittedVisibleIds.every((id, i) => UUIDsEqual(id, ids[i]))
+        ) {
+            return;
+        }
+        this.lastEmittedVisibleIds = [...ids];
+        const snapshot = [...ids];
+        queueMicrotask(() => {
+            if (!this.destroyed) {
+                this.VisibleTaskIDsChange.emit(snapshot);
+            }
+        });
     }
 
     private scheduleBarDecoration(): void {
@@ -1118,7 +1146,19 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
         entity.Status = event.NewStatus;
         entity.PercentComplete = event.NewStatus === 'Completed' ? 100 : 0;
         if (await entity.Save()) {
-            await this.LoadData();
+            this.AfterStatusChange.emit(event);
+            if (this.Tasks === null) {
+                await this.LoadData();
+            } else {
+                const nextPct = entity.PercentComplete;
+                this.rawTasks = this.rawTasks.map((t) =>
+                    UUIDsEqual(t.ID, event.TaskID)
+                        ? { ...t, Status: event.NewStatus, PercentComplete: nextPct }
+                        : t,
+                );
+                this.statusByTask.set(event.TaskID.toLowerCase(), event.NewStatus);
+                this.rebuildViewModels();
+            }
         }
     }
 

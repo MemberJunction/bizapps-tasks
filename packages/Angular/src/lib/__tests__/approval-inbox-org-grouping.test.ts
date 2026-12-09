@@ -26,6 +26,7 @@ import {
 } from '../components/approval-inbox/approval-inbox-grouping';
 import { ApprovalDecisionPanelComponent } from '../components/approval-decision-panel/approval-decision-panel.component';
 import { ApprovalsPageComponent, BuildApprovalsPendingFilter } from '../pages/approvals.page';
+import { TASKS_USER_PREF_KEYS } from '../preferences/tasks-user-preferences';
 import { TaskGanttComponent } from '../components/task-gantt/task-gantt.component';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -213,7 +214,7 @@ describe('ApprovalsPageComponent & ApprovalInboxComponent — Org Grouping, OnPu
             page.ToggleOrganizationGroup('org-us');
             expect(page.IsOrganizationCollapsed('org-us')).toBe(true);
             expect(setSpy).toHaveBeenCalledWith(
-                APPROVAL_INBOX_PREFS_SETTING,
+                TASKS_USER_PREF_KEYS.ApprovalsPage,
                 expect.stringContaining('"org-us"'),
             );
 
@@ -224,7 +225,7 @@ describe('ApprovalsPageComponent & ApprovalInboxComponent — Org Grouping, OnPu
             expect(page.GroupByOrganization).toBe(false);
             expect(page.OrganizationGroups).toEqual([]);
             expect(setSpy).toHaveBeenCalledWith(
-                APPROVAL_INBOX_PREFS_SETTING,
+                TASKS_USER_PREF_KEYS.ApprovalsPage,
                 expect.stringContaining('"groupByOrganization":false'),
             );
         } finally {

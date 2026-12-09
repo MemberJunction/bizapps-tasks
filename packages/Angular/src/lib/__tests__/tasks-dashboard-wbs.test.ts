@@ -261,13 +261,21 @@ describe('Tasks App WBS Hierarchy Integration (TasksDashboardPageComponent & MyT
         page.Provider = provider;
         await page.LoadWbsTasks();
 
-        // Single batched RunViews call for Task Assignments + Task Dependencies
+        // Single batched RunViews call for Task Assignments + Task Dependencies + Task Tag Links + Task Links
         expect(batchCalls).toHaveLength(1);
         expect(batchCalls[0]).toEqual([
             TASKS_ENGINE_ENTITIES.TaskAssignments,
             TASKS_ENGINE_ENTITIES.TaskDependencies,
+            'MJ_BizApps_Tasks: Task Tag Links',
+            'MJ_BizApps_Tasks: Task Links',
         ]);
         expect(singleCalls).toEqual([TASKS_ENGINE_ENTITIES.Tasks]);
+        expect(page.SharedDependencies).toHaveLength(1);
+        expect(page.SharedDependencies[0]).toMatchObject({
+            TaskID: CHILD_ID,
+            DependsOnTaskID: PHASE_ID,
+            DependencyType: 'FinishToStart',
+        });
 
         expect(page.WbsAllTasks).toHaveLength(2);
         const phaseItem = page.WbsAllTasks.find((t) => t.ID === PHASE_ID)!;
