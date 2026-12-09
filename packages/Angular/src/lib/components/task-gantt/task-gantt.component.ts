@@ -347,6 +347,7 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
     @Output() AfterZoomChange = new EventEmitter<AfterZoomChangeEventArgs>();
     @Output() SelectedIDsChange = new EventEmitter<string[]>();
     @Output() VisibleTaskIDsChange = new EventEmitter<string[]>();
+    @Output() AfterStatusChange = new EventEmitter<{ TaskID: string; NewStatus: TaskStatusValue }>();
 
     @ViewChild('chart') private chart?: MjGanttChartComponent;
 
@@ -1122,7 +1123,19 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
         entity.Status = event.NewStatus;
         entity.PercentComplete = event.NewStatus === 'Completed' ? 100 : 0;
         if (await entity.Save()) {
-            await this.LoadData();
+            this.AfterStatusChange.emit(event);
+            if (this.Tasks === null) {
+                await this.LoadData();
+            } else {
+                const nextPct = entity.PercentComplete;
+                this.rawTasks = this.rawTasks.map((t) =>
+                    UUIDsEqual(t.ID, event.TaskID)
+                        ? { ...t, Status: event.NewStatus, PercentComplete: nextPct }
+                        : t,
+                );
+                this.statusByTask.set(event.TaskID.toLowerCase(), event.NewStatus);
+                this.rebuildViewModels();
+            }
         }
     }
 

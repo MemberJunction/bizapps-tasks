@@ -64,6 +64,22 @@ export class BeforeKanbanStatusChangeEvent {
     ) {}
 }
 
+export interface TaskKanbanControlledItem extends TaskWidgetItem {
+    LoggedMinutes?: number | null;
+    PendingSuggestionCount?: number;
+    PendingSuggestionFields?: string[];
+    PendingSuggestionTooltip?: string;
+}
+
+export interface KanbanTaskMutatedEvent {
+    TaskID: string;
+    Status?: TaskStatusValue;
+    Priority?: TaskPriorityValue;
+    TaskTypeStatusID?: string | null;
+    TaskTypeStatusName?: string | null;
+    PercentComplete?: number;
+}
+
 export interface KanbanTaskData {
     ID: string;
     Name: string;
@@ -531,7 +547,11 @@ const PRIORITY_COLUMNS: KanbanColumnDef[] = [
 export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
     @Input() Provider: IMetadataProvider | null = null;
     /** Optional pre-loaded controlled tasks. When non-null, zero internal RunView queries fire. */
-    @Input() Tasks: readonly TaskWidgetItem[] | null = null;
+    @Input() Tasks: readonly TaskKanbanControlledItem[] | null = null;
+    /** Optional pre-loaded workflow stage definitions paired with `[Tasks]` for `GroupBy === 'workflow'`. */
+    @Input() WorkflowStatuses: readonly TaskWidgetTypeStatus[] | null = null;
+    /** Optional pre-loaded pending field suggestions map paired with `[Tasks]`. */
+    @Input() PendingSuggestionsByTask: ReadonlyMap<string, TaskPendingSuggestionsSummary> | null = null;
     /** Optional project root TaskID to share {@link TasksEngineBase.LoadProjectSubtree} across WBS/Kanban/Gantt. */
     @Input() ParentTaskID: string | null = null;
     @Input() CategoryID: string | null = null;
@@ -585,6 +605,7 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
 
     @Output() BeforeStatusChange = new EventEmitter<BeforeKanbanStatusChangeEvent>();
     @Output() AfterStatusChange = new EventEmitter<AfterKanbanStatusChangeEvent>();
+    @Output() AfterTaskMutated = new EventEmitter<KanbanTaskMutatedEvent>();
     @Output() TaskClicked = new EventEmitter<string>();
     @Output() TaskRowClicked = new EventEmitter<TaskClickRow>();
     @Output() TaskDoubleClicked = new EventEmitter<string>();
@@ -658,11 +679,14 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
     }
 
     public ngOnChanges(changes: SimpleChanges): void {
-        if (changes['Tasks']) {
+        if (
+            changes['Tasks'] ||
+            (this.Tasks !== null && (changes['WorkflowStatuses'] || changes['PendingSuggestionsByTask']))
+        ) {
             if (this.Tasks !== null) {
                 this.applyControlledTasks();
                 return;
-            } else if (!changes['Tasks'].firstChange) {
+            } else if (changes['Tasks'] && !changes['Tasks'].firstChange) {
                 void this.LoadTasks();
                 return;
             }
@@ -857,9 +881,19 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
 
     private applyControlledTasks(): void {
         const inputTasks = this.Tasks ?? [];
-        this.fieldSuggestionsAvailable = false;
-        this.pendingSuggestionsByTask.clear();
-        this.workflowStatuses = [];
+        if (this.PendingSuggestionsByTask !== null) {
+            this.pendingSuggestionsByTask = new Map(this.PendingSuggestionsByTask);
+            this.fieldSuggestionsAvailable = this.pendingSuggestionsByTask.size > 0;
+        } else {
+            this.fieldSuggestionsAvailable = false;
+            this.pendingSuggestionsByTask.clear();
+        }
+        if (this.WorkflowStatuses !== null) {
+            this.workflowStatuses = [...this.WorkflowStatuses];
+        } else {
+            const cachedStatuses = TasksEngineBase.Instance.ActiveTypeStatuses;
+            this.workflowStatuses = cachedStatuses.length > 0 ? MapTaskTypeStatusesToWidget(cachedStatuses) : [];
+        }
         this.assigneeByTask.clear();
         this.assigneesByTask.clear();
 
@@ -869,6 +903,7 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
                 const dueRaw = t.DueAt ?? t.DueDate ?? null;
                 const dueIso = dueRaw instanceof Date ? dueRaw.toISOString() : (dueRaw ?? null);
                 const key = t.ID.toLowerCase();
+                const summary = this.pendingSuggestionsByTask.get(NormalizeUUID(t.ID)) ?? null;
 
                 if (t.Assignees && t.Assignees.length > 0) {
                     const list = t.Assignees.map((a) => ({
@@ -896,6 +931,7 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
                     DueAt: dueIso,
                     PercentComplete: t.PercentComplete ?? 0,
                     HoursEstimated: t.HoursEstimated ?? null,
+                    LoggedMinutes: t.LoggedMinutes ?? null,
                     ParentID: t.ParentID ?? null,
                     TypeID: t.TypeID,
                     Type: t.TaskTypeName ?? t.TypeName ?? null,
@@ -903,10 +939,15 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
                     TaskTypeStatus: t.TaskTypeStatusName ?? null,
                     OrganizationID: t.OrganizationID ?? null,
                     Organization: t.OrganizationName ?? null,
+                    PendingSuggestionCount: summary?.pendingCount ?? t.PendingSuggestionCount ?? 0,
+                    PendingSuggestionFields: summary?.fieldNames ?? t.PendingSuggestionFields ?? [],
+                    PendingSuggestionTooltip: summary
+                        ? FormatPendingSuggestionTooltip(summary)
+                        : t.PendingSuggestionTooltip,
                 };
             });
 
-        if (this.GroupBy === 'workflow') {
+        if (this.GroupBy === 'workflow' && this.workflowStatuses.length === 0) {
             this.GroupBy = 'status';
         }
         this.rebuildBoard();
@@ -1077,7 +1118,13 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
             }
             return true;
         });
-        visible = FilterTasksByPendingSuggestions(visible, this._pendingSuggestionsOnly, this.pendingSuggestionsByTask);
+        if (this._pendingSuggestionsOnly) {
+            if (this.pendingSuggestionsByTask.size > 0) {
+                visible = FilterTasksByPendingSuggestions(visible, true, this.pendingSuggestionsByTask);
+            } else {
+                visible = visible.filter((t) => (t.PendingSuggestionCount ?? 0) > 0);
+            }
+        }
 
         if (this.GroupBy === 'workflow' && this.workflowStatuses.length > 0) {
             this.columns = [
@@ -1153,29 +1200,44 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
 
     public async onCardMoved(event: KanbanCardMovedEvent): Promise<void> {
         if (this.GroupBy === 'assignee' || this.GroupBy === 'organization') return;
+        const provider = this.ProviderToUse;
 
         if (this.GroupBy === 'priority') {
-            const entity = await Metadata.Provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
+            const nextPriority = event.ToColumn as TaskPriorityValue;
+            const entity = await provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
             await entity.InnerLoad(CompositeKey.FromID(event.Card.ID));
-            entity.Priority = event.ToColumn as TaskPriorityValue;
+            entity.Priority = nextPriority;
             const saved = await entity.Save();
             if (!saved) {
                 this.moveError = entity.LatestResult?.CompleteMessage || 'Priority update was refused.';
-            } else {
-                this.moveError = '';
+                if (this.Tasks === null) {
+                    await this.LoadTasks(true);
+                } else {
+                    this.rebuildBoard();
+                }
+                return;
             }
-            await this.LoadTasks(true);
+            this.moveError = '';
+            this.AfterTaskMutated.emit({ TaskID: event.Card.ID, Priority: nextPriority });
+            if (this.Tasks === null) {
+                await this.LoadTasks(true);
+            } else {
+                this.rawTasks = this.rawTasks.map((t) =>
+                    UUIDsEqual(t.ID, event.Card.ID) ? { ...t, Priority: nextPriority } : t,
+                );
+                this.rebuildBoard();
+            }
             return;
         }
 
         if (this.GroupBy === 'workflow') {
-            const stage = this.workflowStatuses.find((s) => s.ID === event.ToColumn);
+            const stage = this.workflowStatuses.find((s) => UUIDsEqual(s.ID, event.ToColumn));
             const targetMacro: TaskStatusValue = stage ? stage.MacroStatus : 'Open';
             const before = new BeforeKanbanStatusChangeEvent(event.Card.ID, event.FromColumn, targetMacro, event.Card);
             this.BeforeStatusChange.emit(before);
             if (before.Cancel) return;
 
-            const entity = await Metadata.Provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
+            const entity = await provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
             await entity.InnerLoad(CompositeKey.FromID(event.Card.ID));
             entity.TaskTypeStatusID = stage ? stage.ID : null;
             entity.Status = targetMacro;
@@ -1183,32 +1245,71 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
             const saved = await entity.Save();
             if (!saved) {
                 this.moveError = entity.LatestResult?.CompleteMessage || 'The stage change was refused.';
-                await this.LoadTasks(true);
+                if (this.Tasks === null) {
+                    await this.LoadTasks(true);
+                } else {
+                    this.rebuildBoard();
+                }
                 return;
             }
             this.moveError = '';
             this.AfterStatusChange.emit({ TaskID: event.Card.ID, NewStatus: targetMacro, Card: event.Card });
-            await this.LoadTasks(true);
+            this.AfterTaskMutated.emit({
+                TaskID: event.Card.ID,
+                Status: targetMacro,
+                TaskTypeStatusID: stage ? stage.ID : null,
+                TaskTypeStatusName: stage ? stage.Name : null,
+                PercentComplete: targetMacro === 'Completed' ? 100 : undefined,
+            });
+            if (this.Tasks === null) {
+                await this.LoadTasks(true);
+            } else {
+                this.rawTasks = this.rawTasks.map((t) =>
+                    UUIDsEqual(t.ID, event.Card.ID)
+                        ? {
+                              ...t,
+                              Status: targetMacro,
+                              TaskTypeStatusID: stage ? stage.ID : null,
+                              TaskTypeStatus: stage ? stage.Name : null,
+                              PercentComplete: targetMacro === 'Completed' ? 100 : t.PercentComplete,
+                          }
+                        : t,
+                );
+                this.rebuildBoard();
+            }
             return;
         }
 
-        const before = new BeforeKanbanStatusChangeEvent(event.Card.ID, event.FromColumn, event.ToColumn, event.Card);
+        const nextStatus = event.ToColumn as TaskStatusValue;
+        const before = new BeforeKanbanStatusChangeEvent(event.Card.ID, event.FromColumn, nextStatus, event.Card);
         this.BeforeStatusChange.emit(before);
         if (before.Cancel) return;
 
-        const entity = await Metadata.Provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
+        const entity = await provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
         await entity.InnerLoad(CompositeKey.FromID(event.Card.ID));
-        entity.Status = event.ToColumn as TaskStatusValue;
+        entity.Status = nextStatus;
         const saved = await entity.Save();
         if (!saved) {
             this.moveError = entity.LatestResult?.CompleteMessage || 'The status change was refused.';
-            await this.LoadTasks(true);
+            if (this.Tasks === null) {
+                await this.LoadTasks(true);
+            } else {
+                this.rebuildBoard();
+            }
             return;
         }
         this.moveError = '';
 
-        this.AfterStatusChange.emit({ TaskID: event.Card.ID, NewStatus: event.ToColumn, Card: event.Card });
-        await this.LoadTasks(true);
+        this.AfterStatusChange.emit({ TaskID: event.Card.ID, NewStatus: nextStatus, Card: event.Card });
+        this.AfterTaskMutated.emit({ TaskID: event.Card.ID, Status: nextStatus });
+        if (this.Tasks === null) {
+            await this.LoadTasks(true);
+        } else {
+            this.rawTasks = this.rawTasks.map((t) =>
+                UUIDsEqual(t.ID, event.Card.ID) ? { ...t, Status: nextStatus } : t,
+            );
+            this.rebuildBoard();
+        }
     }
 
     public onCardClicked(card: KanbanCardData): void {
