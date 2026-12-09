@@ -283,6 +283,30 @@ WHERE [EntityID] = '79634853-B251-4DD5-B1D3-35001E4A0824'
    OR [RelatedEntityID] = '79634853-B251-4DD5-B1D3-35001E4A0824';
 GO
 
+DELETE FROM [${mjSchema}].[EntityIndexField]
+WHERE [EntityFieldID] IN (
+    SELECT [ID]
+    FROM [${mjSchema}].[EntityField]
+    WHERE ([EntityID] = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND [Name] IN (N'VideoProviderID', N'VideoProvider'))
+       OR ([EntityID] = '02B53C81-832E-428A-8CE8-493189EE4B28' AND [Name] IN (N'VideoProviderID', N'VideoProvider'))
+       OR ([EntityID] = '6AAF3FEB-AC7F-4B1A-AC08-A9AA43AE5AA4' AND [Name] IN (N'DefaultVideoProviderID', N'DefaultVideoProvider'))
+       OR [EntityID] = '79634853-B251-4DD5-B1D3-35001E4A0824'
+)
+   OR [EntityIndexID] IN (
+    SELECT [ID]
+    FROM [${mjSchema}].[EntityIndex]
+    WHERE [EntityID] = '79634853-B251-4DD5-B1D3-35001E4A0824'
+);
+GO
+
+DELETE FROM [${mjSchema}].[EntityIndex]
+WHERE [EntityID] = '79634853-B251-4DD5-B1D3-35001E4A0824';
+GO
+
+DELETE FROM [${mjSchema}].[EntityUniqueKey]
+WHERE [EntityID] = '79634853-B251-4DD5-B1D3-35001E4A0824';
+GO
+
 DELETE FROM [${mjSchema}].[EntityFieldValue]
 WHERE [EntityFieldID] IN (
     SELECT [ID]
@@ -301,6 +325,11 @@ WHERE ([EntityID] = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND [Name] IN (N'Vide
    OR [EntityID] = '79634853-B251-4DD5-B1D3-35001E4A0824';
 GO
 
+UPDATE [${mjSchema}].[EntityField]
+SET [RelatedEntityID] = NULL
+WHERE [RelatedEntityID] = '79634853-B251-4DD5-B1D3-35001E4A0824';
+GO
+
 DELETE FROM [${mjSchema}].[EntityPermission]
 WHERE [EntityID] = '79634853-B251-4DD5-B1D3-35001E4A0824';
 GO
@@ -309,11 +338,75 @@ DELETE FROM [${mjSchema}].[ApplicationEntity]
 WHERE [EntityID] = '79634853-B251-4DD5-B1D3-35001E4A0824';
 GO
 
+DELETE FROM [${mjSchema}].[UserApplicationEntity]
+WHERE [EntityID] = '79634853-B251-4DD5-B1D3-35001E4A0824';
+GO
+
+DELETE FROM [${mjSchema}].[UserFavorite]
+WHERE [EntityID] = '79634853-B251-4DD5-B1D3-35001E4A0824';
+GO
+
+DELETE FROM [${mjSchema}].[UserRecordLog]
+WHERE [EntityID] = '79634853-B251-4DD5-B1D3-35001E4A0824';
+GO
+
+UPDATE [${mjSchema}].[AuditLog]
+SET [EntityID] = NULL
+WHERE [EntityID] = '79634853-B251-4DD5-B1D3-35001E4A0824';
+GO
+
+DELETE FROM [${mjSchema}].[VersionLabelItem]
+WHERE [EntityID] = '79634853-B251-4DD5-B1D3-35001E4A0824'
+   OR [RecordChangeID] IN (
+       SELECT [ID]
+       FROM [${mjSchema}].[RecordChange]
+       WHERE [EntityID] = '79634853-B251-4DD5-B1D3-35001E4A0824'
+   );
+GO
+
+UPDATE [${mjSchema}].[RecordChange]
+SET [RestoredFromID] = NULL
+WHERE [RestoredFromID] IN (
+    SELECT [ID]
+    FROM [${mjSchema}].[RecordChange]
+    WHERE [EntityID] = '79634853-B251-4DD5-B1D3-35001E4A0824'
+);
+GO
+
 DELETE FROM [${mjSchema}].[RecordChange]
 WHERE [EntityID] = '79634853-B251-4DD5-B1D3-35001E4A0824';
 GO
 
+DELETE FROM [${mjSchema}].[UserViewRunDetail]
+WHERE [UserViewRunID] IN (
+    SELECT [ID]
+    FROM [${mjSchema}].[UserViewRun]
+    WHERE [UserViewID] IN (
+        SELECT [ID]
+        FROM [${mjSchema}].[UserView]
+        WHERE [EntityID] = '79634853-B251-4DD5-B1D3-35001E4A0824'
+    )
+);
+GO
+
+DELETE FROM [${mjSchema}].[UserViewRun]
+WHERE [UserViewID] IN (
+    SELECT [ID]
+    FROM [${mjSchema}].[UserView]
+    WHERE [EntityID] = '79634853-B251-4DD5-B1D3-35001E4A0824'
+);
+GO
+
 DELETE FROM [${mjSchema}].[UserView]
+WHERE [EntityID] = '79634853-B251-4DD5-B1D3-35001E4A0824';
+GO
+
+UPDATE [${mjSchema}].[UserViewCategory]
+SET [ParentID] = NULL
+WHERE [EntityID] = '79634853-B251-4DD5-B1D3-35001E4A0824';
+GO
+
+DELETE FROM [${mjSchema}].[UserViewCategory]
 WHERE [EntityID] = '79634853-B251-4DD5-B1D3-35001E4A0824';
 GO
 
