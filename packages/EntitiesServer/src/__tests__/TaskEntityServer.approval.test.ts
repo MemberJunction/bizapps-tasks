@@ -49,6 +49,8 @@ const db = {
     fail: null as string | null,
 };
 const filtersSeen: string[] = [];
+/** The user each view ran as, keyed `entity: user ID`. */
+const readsAs: string[] = [];
 const written = vi.fn(async () => true);
 const applyTimesheetOutcome = vi.hoisted(() => vi.fn(async () => ({ Applied: true })));
 
@@ -158,14 +160,21 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
             public async GetEntityObject(entityName?: string) { return loadable(entityName); }
         },
         RunView: class {
-            public async RunView(p: { EntityName: string; ExtraFilter?: string }) {
+            public async RunView(p: { EntityName: string; ExtraFilter?: string }, user?: { ID: string }) {
+                readsAs.push(`${p.EntityName}: ${user?.ID ?? '(none)'}`);
                 return viewResult(p.EntityName, p.ExtraFilter ?? '');
             }
         },
         UserInfo: class {},
         ValidationErrorInfo,
         ValidationErrorType: { Failure: 'Failure', Warning: 'Warning' },
-        WellKnownUserSource: { Instance: { IsSystemUser: () => db.systemUser } },
+        WellKnownUserSource: {
+            Instance: {
+                IsSystemUser: () => db.systemUser,
+                // The creator stamp reads People as the system user (scoped roles hold no read on People).
+                GetSystemUser: async () => ({ ID: 'B0000000-0000-0000-0000-0000000000FF', UserRoles: [] }),
+            },
+        },
     };
 });
 
@@ -237,6 +246,7 @@ beforeEach(() => {
     db.systemUser = false;
     db.fail = null;
     filtersSeen.length = 0;
+    readsAs.length = 0;
     written.mockClear();
     applyTimesheetOutcome.mockClear();
 });
@@ -553,6 +563,12 @@ describe('TaskEntityServer — a task is created as its creator', () => {
     it('accepts a caller naming one of their own People', async () => {
         db.people = [{ ID: MY_PERSON }, { ID: REQUESTER.toLowerCase() }];
         expect(await newTask(REQUESTER).Save()).toBe(true);
+    });
+
+    it('reads the caller\'s People as the system user to record the creator', async () => {
+        // A scoped role holds no read on People, so a read as the caller would find no one to record.
+        expect(await newTask().Save()).toBe(true);
+        expect(readsAs.filter((r) => r.startsWith('MJ_BizApps_Common: People'))).toEqual(['MJ_BizApps_Common: People: B0000000-0000-0000-0000-0000000000FF']);
     });
 
     it('does not look the creator up again when this class recorded it', async () => {

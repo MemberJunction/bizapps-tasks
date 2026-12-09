@@ -43,16 +43,20 @@ export function PeopleFilterForUser(provider: IMetadataProvider, user: UserInfo)
  * The one Person to record for the user: their own People link when it resolves, else the first
  * Person linked back to them. Null when the user has no Person (a service account, say).
  *
+ * `readAs` reads People as another user (the system user) when the caller may not read People
+ * themselves (a role confined to its own tasks); the filter still matches only the caller's own People.
+ *
  * @throws when the People lookup fails, so a caller recording identity can fail closed.
  */
 export async function PeopleForUser(
     provider: IMetadataProvider,
     runViewProvider: IRunViewProvider | undefined,
     user: UserInfo,
+    readAs?: UserInfo,
 ): Promise<string[]> {
     const res = await new RunView(runViewProvider).RunView<{ ID: string }>(
         { EntityName: PEOPLE_ENTITY, ExtraFilter: PeopleFilterForUser(provider, user), Fields: ['ID'], OrderBy: 'ID', ResultType: 'simple', BypassCache: true },
-        user,
+        readAs ?? user,
     );
     if (!res?.Success) throw new Error(res?.ErrorMessage ?? 'the People lookup returned no result');
     const ids = (res.Results ?? []).map((p) => p.ID);
@@ -71,7 +75,8 @@ export async function PrimaryPersonIDForUser(
     provider: IMetadataProvider,
     runViewProvider: IRunViewProvider | undefined,
     user: UserInfo,
+    readAs?: UserInfo,
 ): Promise<string | null> {
-    const ids = await PeopleForUser(provider, runViewProvider, user);
+    const ids = await PeopleForUser(provider, runViewProvider, user, readAs);
     return ids[0] ?? null;
 }

@@ -47,6 +47,7 @@ import {
     StopTimerOperationServer,
 } from './remote-operations/TimerOperationsServer.js';
 import { GetTaskEffortOperationServer } from './remote-operations/GetTaskEffortOperationServer.js';
+import { GetTaskAssigneesOperationServer } from './remote-operations/GetTaskAssigneesOperationServer.js';
 import {
     ReopenTimesheetOperationServer,
     SubmitTimesheetOperationServer,
@@ -66,6 +67,7 @@ export {
     ConvertTimerToEntriesInTransaction,
     ResolveBusinessTimeZone,
     GetTaskEffortOperationServer,
+    GetTaskAssigneesOperationServer,
     SubmitTimesheetOperationServer,
     WithdrawTimesheetOperationServer,
     ReopenTimesheetOperationServer,
@@ -92,6 +94,7 @@ const SERVER_REGISTERED_CLASSES = [
     StartTimerOperationServer,
     StopTimerOperationServer,
     GetTaskEffortOperationServer,
+    GetTaskAssigneesOperationServer,
     SubmitTimesheetOperationServer,
     WithdrawTimesheetOperationServer,
     ReopenTimesheetOperationServer,

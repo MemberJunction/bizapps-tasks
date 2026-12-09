@@ -16,6 +16,7 @@ import {
     ValidationErrorInfo,
     ValidationErrorType,
     ValidationResult,
+    WellKnownUserSource,
 } from '@memberjunction/core';
 import { RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import { ActionEngineServer } from '@memberjunction/actions';
@@ -39,6 +40,7 @@ import {
 } from './ApprovalTaskAuthority.js';
 import { ACTIVE_ASSIGNMENT_STATUSES, TaskDecisionRefusal, type DecisionAssignmentFact } from './TaskDecisionAuthority.js';
 import { IsPeopleEntity, PrimaryPersonIDForUser } from './UserPeople.js';
+import { MayUpdateAcrossOrganizations, MetadataProviderOf } from './OrganizationScope.js';
 import {
     ApplyTimesheetApprovalOutcomeForTask,
     TIMESHEET_APPROVAL_TASK_TYPE_CODE,
@@ -67,6 +69,9 @@ export type TaskActionHookType =
  * OnReject/OnCancel routing even when no TaskDecision row was recorded.
  */
 export const REJECTED_STAGE_CODE = 'REJECTED';
+
+export const ORGANIZATION_CHANGE_REFUSAL = "You cannot change this task's organization: that needs permission to manage the tasks of both organizations.";
+const ORGANIZATION_CHANGE_NO_USER_REFUSAL = "A task's organization cannot be changed without a signed-in user.";
 
 /**
  * Lifecycle snapshot captured pre-save to drive post-save audit logging and action triggers.
@@ -449,6 +454,34 @@ export class TaskEntityServer extends TaskEntity {
         );
     }
 
+    /**
+     * Why this task's organization change must not be saved, or null (it is not changing, or may).
+     *
+     * Refuses moving a saved task to another organization (or out of one) unless the caller holds an
+     * organization-wide update: an unfiltered update grant on Tasks, or Tasks Organization Manager over
+     * both the old and the new organization. Tasks Assignee's update filter is the caller's assignment,
+     * which says nothing about the organization, so without this an assignee could move their task
+     * into any organization. Fails closed when the check cannot be completed.
+     */
+    private async organizationChangeRefusal(): Promise<string | null> {
+        const field = this.Fields.find((f) => f.CodeName === 'OrganizationID');
+        const oldOrganizationID = (field?.OldValue as string | null | undefined) ?? null;
+        if (!this.IsSaved || !field?.Dirty || UUIDsEqual(oldOrganizationID, this.OrganizationID)) return null;
+        const user = this.ContextCurrentUser;
+        if (!user) return ORGANIZATION_CHANGE_NO_USER_REFUSAL;
+        try {
+            const may = await MayUpdateAcrossOrganizations(
+                { Entity: this.EntityInfo, User: user, Provider: MetadataProviderOf(this.ProviderToUse), RunViewProvider: this.RunViewProviderToUse },
+                async () => [oldOrganizationID, this.OrganizationID],
+            );
+            return may ? null : ORGANIZATION_CHANGE_REFUSAL;
+        } catch (e: unknown) {
+            const msg = e instanceof Error ? e.message : String(e);
+            LogError(`TaskEntityServer: checking the organization change of task ${this.ID} failed: ${msg}`);
+            return `The task was not saved: whether you may change its organization could not be checked (${msg}).`;
+        }
+    }
+
     /** Refuses changing a recorded creator, on top of the client-safe field rules. */
     public override Validate(): ValidationResult {
         const result = super.Validate();
@@ -466,9 +499,10 @@ export class TaskEntityServer extends TaskEntity {
     }
 
     /**
-     * The rules that need a read: who a task's creator may be, and how an approval task may close
-     * (./ApprovalTaskAuthority.ts). Runs after the status sync in {@link Save}, so it sees the status
-     * the task will be saved with. A check that cannot be completed refuses the save.
+     * The rules that need a read: who a task's creator may be, how an approval task may close
+     * (./ApprovalTaskAuthority.ts), and who may move a task across organizations
+     * ({@link organizationChangeRefusal}). Runs after the status sync in {@link Save}, so it sees the
+     * status the task will be saved with. A check that cannot be completed refuses the save.
      */
     public override async ValidateAsync(): Promise<ValidationResult> {
         const exitTaskScope = !this.IsSaved ? EnterTaskGraphScope(this) : () => {};
@@ -492,6 +526,11 @@ export class TaskEntityServer extends TaskEntity {
             const msg = e instanceof Error ? e.message : String(e);
             LogError(`TaskEntityServer: checking who may save task ${this.ID ?? '(new)'} failed: ${msg}`);
             this.addRefusal(result, `The task was not saved: whether this change is allowed could not be checked (${msg}).`);
+        }
+        const organizationRefusal = await this.organizationChangeRefusal();
+        if (organizationRefusal) {
+            result.Success = false;
+            result.Errors.push(new ValidationErrorInfo('OrganizationID', organizationRefusal, this.OrganizationID, ValidationErrorType.Failure));
         }
         return result;
     }
@@ -789,16 +828,16 @@ export class TaskEntityServer extends TaskEntity {
         // Server code that vouched for the creator decided it, an empty one included.
         if (this.IsSaved || this.CreatedByPersonID || !user || this.creatorOnBehalfAuthorized) return;
         try {
-            const candidate = this.ProviderToUse as Partial<IMetadataProvider> | undefined;
-            const metadataProvider = typeof candidate?.EntityByID === 'function'
-                ? (candidate as IMetadataProvider)
-                : Metadata.Provider;
-            const personID = await PrimaryPersonIDForUser(metadataProvider, this.RunViewProviderToUse, user);
+            const metadataProvider = MetadataProviderOf(this.ProviderToUse);
+            // The People read runs as the system user: a role confined to its own tasks (Tasks Organization
+            // Manager, Tasks Assignee) holds no read on People, and the filter names only the caller's own People.
+            const system = await WellKnownUserSource.Instance.GetSystemUser(metadataProvider);
+            const personID = await PrimaryPersonIDForUser(metadataProvider, this.RunViewProviderToUse, user, system ?? undefined);
             if (personID) {
                 this.CreatedByPersonID = personID;
                 this.stampedCreatorPersonID = personID;
             }
-        } catch (e) {
+        } catch (e: unknown) {
             const msg = e instanceof Error ? e.message : String(e);
             LogError(`TaskEntityServer: could not record the creator of task "${this.Name}": ${msg}`);
             throw new Error(`The task was not created: its creator could not be recorded (${msg}).`);

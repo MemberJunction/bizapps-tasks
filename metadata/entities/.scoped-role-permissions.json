@@ -1,0 +1,533 @@
+[
+  {
+    "_comments": [
+      "Entity permissions of the Tasks Assignee, Tasks Organization Manager and Tasks Organization Viewer roles. Every grant on a task table is row-filtered (row filters in row-level-security-filters/.scoped-roles-rls-filters.json); the catalogs are read unfiltered. Push them with mj sync push; do not copy them into a SQL migration."
+    ],
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Tasks"
+    },
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Tasks"
+    },
+    "relatedEntities": {
+      "MJ: Entity Permissions": [
+        {
+          "primaryKey": {
+            "ID": "71BEB3E6-661C-4DF5-936C-A6DC67F2A158"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Tasks",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Assignee",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": false,
+            "CanUpdate": true,
+            "CanDelete": false,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Assigned To Me",
+            "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Assigned To Me"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "84EE85CA-E511-48D8-8612-10CB7F38D30F"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Tasks",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Organization Manager",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": true,
+            "CanUpdate": true,
+            "CanDelete": true,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Tasks",
+            "CreateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Tasks",
+            "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Tasks",
+            "DeleteRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Tasks"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "712DE6B3-4E08-4F67-ACB9-D0F3DEB2151E"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Tasks",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Organization Viewer",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": false,
+            "CanUpdate": false,
+            "CanDelete": false,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Tasks"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Assignments"
+    },
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Task Assignments"
+    },
+    "relatedEntities": {
+      "MJ: Entity Permissions": [
+        {
+          "primaryKey": {
+            "ID": "5F1A98AC-0AD4-416F-A7BE-188E06D79B69"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Assignments",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Assignee",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": false,
+            "CanUpdate": true,
+            "CanDelete": false,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: My Assignments",
+            "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: My Assignments"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "F80F5EBE-1794-40D0-BBBF-005D25B3C79B"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Assignments",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Organization Manager",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": true,
+            "CanUpdate": true,
+            "CanDelete": true,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Task Rows",
+            "CreateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Task Rows",
+            "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Task Rows",
+            "DeleteRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Task Rows"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "EE521D86-BC8D-4822-BCB1-9E8F90B27C2A"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Assignments",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Organization Viewer",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": false,
+            "CanUpdate": false,
+            "CanDelete": false,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Visible Assignments"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Links"
+    },
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Task Links"
+    },
+    "relatedEntities": {
+      "MJ: Entity Permissions": [
+        {
+          "primaryKey": {
+            "ID": "C9ABF061-82D3-42E6-9D5E-11D34564FBAA"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Links",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Assignee",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": false,
+            "CanUpdate": false,
+            "CanDelete": false,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Tasks Assigned To Me"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "14F6A85F-8550-48E6-A36C-464FCE13A408"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Links",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Organization Manager",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": true,
+            "CanUpdate": true,
+            "CanDelete": true,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Task Rows",
+            "CreateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Task Rows",
+            "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Task Rows",
+            "DeleteRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Task Rows"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "3C93FBB2-289E-496F-9726-AFF933799F92"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Links",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Organization Viewer",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": false,
+            "CanUpdate": false,
+            "CanDelete": false,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Task Rows"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Comments"
+    },
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Task Comments"
+    },
+    "relatedEntities": {
+      "MJ: Entity Permissions": [
+        {
+          "primaryKey": {
+            "ID": "9F66901E-FC66-4571-93EA-1132D4668750"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Comments",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Assignee",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": true,
+            "CanUpdate": true,
+            "CanDelete": false,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Comments On Tasks Assigned To Me",
+            "CreateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: My Writes On Tasks Assigned To Me",
+            "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: My Writes On Tasks Assigned To Me"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "A768FE5D-5113-45C9-8C9A-BE14BB536D64"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Comments",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Organization Manager",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": true,
+            "CanUpdate": true,
+            "CanDelete": true,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Task Rows",
+            "CreateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Task Rows",
+            "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Task Rows",
+            "DeleteRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Task Rows"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "180152CF-8D7A-4631-A8E8-40A9E5A34274"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Comments",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Organization Viewer",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": false,
+            "CanUpdate": false,
+            "CanDelete": false,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Visible Comments"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Activities"
+    },
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Task Activities"
+    },
+    "relatedEntities": {
+      "MJ: Entity Permissions": [
+        {
+          "primaryKey": {
+            "ID": "AAEE4FC2-B1D1-4475-AF14-D48B4424C10A"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Activities",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Assignee",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": true,
+            "CanUpdate": false,
+            "CanDelete": false,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Activities On Tasks Assigned To Me",
+            "CreateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Rows Of Tasks Assigned To Me"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "DC92A889-15EC-46B2-BCEC-236D3E74F1E5"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Activities",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Organization Manager",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": true,
+            "CanUpdate": true,
+            "CanDelete": true,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Task Rows",
+            "CreateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Task Rows",
+            "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Task Rows",
+            "DeleteRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Task Rows"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "64360FF1-85C5-45C1-865F-6437DDCD2EAA"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Activities",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Organization Viewer",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": false,
+            "CanUpdate": false,
+            "CanDelete": false,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Visible Activities"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Check Ins"
+    },
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Task Check Ins"
+    },
+    "relatedEntities": {
+      "MJ: Entity Permissions": [
+        {
+          "primaryKey": {
+            "ID": "11252B0A-4D72-4A71-ADEF-096FD625FD0B"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Check Ins",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Assignee",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": true,
+            "CanUpdate": false,
+            "CanDelete": false,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Check Ins On Tasks Assigned To Me",
+            "CreateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: My Check Ins On Tasks Assigned To Me"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "08DCA501-3B62-4E76-BCCF-4590BADCEF11"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Check Ins",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Organization Manager",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": true,
+            "CanUpdate": true,
+            "CanDelete": true,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Task Rows",
+            "CreateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Task Rows",
+            "UpdateRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Task Rows",
+            "DeleteRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Task Rows"
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "4FD0A4FE-81C1-4095-8461-195B50A7153A"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Check Ins",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Organization Viewer",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": false,
+            "CanUpdate": false,
+            "CanDelete": false,
+            "ReadRLSFilterID": "@lookup:MJ: Row Level Security Filters.Name=Tasks: Organization Visible Check Ins"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Types"
+    },
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Task Types"
+    },
+    "relatedEntities": {
+      "MJ: Entity Permissions": [
+        {
+          "primaryKey": {
+            "ID": "456482EF-12AB-4FE2-A094-E623FFFC42BE"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Types",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Assignee",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": false,
+            "CanUpdate": false,
+            "CanDelete": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "CC510354-3C00-47B0-AC0A-0EF3679CDBE4"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Types",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Organization Manager",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": false,
+            "CanUpdate": false,
+            "CanDelete": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "E8EB973B-6A41-47BD-9645-8DFD078C2D76"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Types",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Organization Viewer",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": false,
+            "CanUpdate": false,
+            "CanDelete": false
+          }
+        }
+      ]
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Roles"
+    },
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Task Roles"
+    },
+    "relatedEntities": {
+      "MJ: Entity Permissions": [
+        {
+          "primaryKey": {
+            "ID": "900BB8DF-13AE-431A-95D0-622AFFD0E2B6"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Roles",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Assignee",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": false,
+            "CanUpdate": false,
+            "CanDelete": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "63533185-3249-4039-B1FA-F6E36CC0EFB6"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Roles",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Organization Manager",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": false,
+            "CanUpdate": false,
+            "CanDelete": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "3FFDF28C-EDBA-4362-A679-B089198E7F0C"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Roles",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Organization Viewer",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": false,
+            "CanUpdate": false,
+            "CanDelete": false
+          }
+        }
+      ]
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Type Status"
+    },
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Task Type Status"
+    },
+    "relatedEntities": {
+      "MJ: Entity Permissions": [
+        {
+          "primaryKey": {
+            "ID": "EB0D34B8-2717-41ED-A647-EE29A684B002"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Type Status",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Assignee",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": false,
+            "CanUpdate": false,
+            "CanDelete": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "BD9186D8-5441-4E14-80F5-FF136E7EF3CF"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Type Status",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Organization Manager",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": false,
+            "CanUpdate": false,
+            "CanDelete": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "5FCF7D1C-7A34-4B13-A2C8-48B471B065CE"
+          },
+          "fields": {
+            "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Task Type Status",
+            "RoleID": "@lookup:MJ: Roles.Name=Tasks Organization Viewer",
+            "Type": "Allow",
+            "CanRead": true,
+            "CanCreate": false,
+            "CanUpdate": false,
+            "CanDelete": false
+          }
+        }
+      ]
+    }
+  }
+]

@@ -10,7 +10,9 @@
       "V202611261400__v1.16.x__WorkReport_MeetingNote_ArtifactID.sql",
       "V202612031600__v1.17.x__ChiefOfStaff_Meetings_Transcripts_Decisions.sql",
       "V202612051000__v1.18.x__Replace_VideoProvider_With_Core_MeetingProvider.sql",
-      "V202612081200__v1.19.x__RecordAccess_Slice5_Triggers_ComputedUUID_And_Backfill.sql"
+      "V202612081200__v1.19.x__RecordAccess_Slice5_Triggers_ComputedUUID_And_Backfill.sql",
+      "V202612081201__v1.16.x__TaskAssignment_Assignee_Privacy.sql",
+      "V202612081202__v1.19.x__Task_View_RootParentID_From_Generated_View.sql"
     ]
   },
   "lines": {

@@ -199,6 +199,28 @@
   },
   {
     "fields": {
+      "Name": "Get Task Assignees",
+      "OperationKey": "BizAppsTasks.GetTaskAssignees",
+      "CategoryID": "@lookup:MJ: Remote Operation Categories.Name=Tasks and Playbooks",
+      "Description": "Returns a task's assignees as the caller may see them. The caller must be able to read the task (their own row filters decide). An assignment whose HideAssigneeIdentity is set shows its AssigneeLabel (else the role and position, for example Reviewer 2) to anyone but the assignee themselves and the staff of the task's organization (Tasks Organization Manager, or a role with unfiltered read on Task Assignments); every other assignment shows the assignee's name.",
+      "InputTypeName": "GetTaskAssigneesInput",
+      "InputTypeDefinition": "@file:types/tasks-get-task-assignees.input.ts",
+      "InputTypeIsArray": false,
+      "OutputTypeName": "GetTaskAssigneesOutput",
+      "OutputTypeDefinition": "@file:types/tasks-get-task-assignees.output.ts",
+      "OutputTypeIsArray": false,
+      "ExecutionMode": "Sync",
+      "RequiresSystemUser": false,
+      "GenerationType": "Manual",
+      "CodeApprovalStatus": "Approved",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "AF1C5AFB-6D60-44F6-99F6-2C6ABF782D7F"
+    }
+  },
+  {
+    "fields": {
       "Name": "Get My Day",
       "OperationKey": "BizAppsTasks.GetMyDay",
       "CategoryID": "@lookup:MJ: Remote Operation Categories.Name=Tasks and Playbooks",

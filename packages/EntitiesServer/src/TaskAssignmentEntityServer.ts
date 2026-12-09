@@ -19,8 +19,16 @@
  * the system user needs no vouching. Any other change is accepted as before, and a non-approval task
  * is never refused.
  *
+ * Moving an assignment onto another task, on any task, needs an organization-wide update: an unfiltered
+ * update grant on Task Assignments, or Tasks Organization Manager over both tasks' organizations
+ * (OrganizationScope). The row filter of Tasks Assignee checks only the assignee, so without this an
+ * assignee could move their own assignment onto any task. For a change or removal the tasks are read as
+ * the system user, so row-level security cannot hide the task being moved to from this rule or the
+ * approval rules; a NEW assignment reads its task as the caller and refuses when it does not come back.
+ *
  * CONNECTS TO:
- *   READS:  Tasks · Task Types · MJ_BizApps_Common: People · MJ: User Roles · MJ: Roles
+ *   READS:  Tasks · Task Types (as the system user on change/removal) · MJ_BizApps_Common: People · MJ_BizApps_Common:
+ *           Relationships · MJ: User Roles · MJ: Roles
  *   SETTINGS: TasksSettings (@mj-biz-apps/tasks-core: ApprovalReassignRoles)
  */
 import {
@@ -29,14 +37,13 @@ import {
     EntityDeleteOptions,
     EntitySaveOptions,
     LogError,
-    Metadata,
     RunView,
     ValidationErrorInfo,
     ValidationResult,
     type IMetadataProvider,
     type UserInfo,
 } from '@memberjunction/core';
-import { IsValidUUID, RegisterClass } from '@memberjunction/global';
+import { IsValidUUID, RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import { GuidLiteral as guid } from '@mj-biz-apps/tasks-core';
 import { mjBizAppsTasksTaskAssignmentEntity } from '@mj-biz-apps/tasks-entities';
 import { capturePostCommitToken, runAfterCommit } from './after-commit.js';
@@ -48,6 +55,7 @@ import {
 } from './ApprovalTaskAuthority.js';
 import { FindInFlightParentTaskForChild } from './composite-graph-scope.js';
 import { wakeAssigneesForTaskAssignment } from './cos-wake-helpers.js';
+import { MayUpdateAcrossOrganizations, MetadataProviderOf, SystemUserFor } from './OrganizationScope.js';
 import { CheckTaskChildAccess } from './TaskAccessGuard.js';
 
 export const TASK_ASSIGNMENT_ENTITY = 'MJ_BizApps_Tasks: Task Assignments';
@@ -74,6 +82,8 @@ export { SELF_ASSIGN_REFUSAL };
 export const REASSIGN_REFUSAL = 'This is an approval task, and your role does not allow changing who it is assigned to.';
 export const REMOVE_REFUSAL = 'This is an approval task, and your role does not allow removing its assignee.';
 const NO_USER_REFUSAL = 'An approval assignment cannot be changed or removed without a signed-in user.';
+export const MOVE_REFUSAL = 'You cannot move this assignment onto another task: that needs permission to manage the tasks of both organizations.';
+const NO_USER_MOVE_REFUSAL = 'An assignment cannot be moved onto another task without a signed-in user.';
 
 @RegisterClass(BaseEntity, TASK_ASSIGNMENT_ENTITY)
 export class TaskAssignmentEntityServer extends mjBizAppsTasksTaskAssignmentEntity {
@@ -111,7 +121,9 @@ export class TaskAssignmentEntityServer extends mjBizAppsTasksTaskAssignmentEnti
         }
         const reassigning = this.IsSaved && ASSIGNEE_FIELDS.some((name) => this.GetFieldByName(name)?.Dirty);
         if (this.IsSaved && !reassigning) return result;
-        const refusal = await this.failClosed(() => (this.IsSaved ? this.reassignRefusal() : this.addRefusal()));
+        const refusal = await this.failClosed(async () =>
+            this.IsSaved ? ((await this.moveRefusal()) ?? (await this.reassignRefusal())) : this.addRefusal(),
+        );
         if (refusal) {
             result.Success = false;
             result.Errors.push(new ValidationErrorInfo(SOURCE, refusal, null));
@@ -181,6 +193,34 @@ export class TaskAssignmentEntityServer extends mjBizAppsTasksTaskAssignmentEnti
         return super.Delete(options);
     }
 
+    /** The provider this assignment was loaded through, for metadata and the system user. */
+    private get metadataProvider(): IMetadataProvider {
+        return MetadataProviderOf(this.ProviderToUse);
+    }
+
+    /** The task this assignment was on before this change, when it changed; otherwise null. */
+    private get movedFromTaskID(): string | null {
+        const oldTaskID = this.GetFieldByName('TaskID')?.OldValue as string | null | undefined;
+        return oldTaskID && !UUIDsEqual(oldTaskID, this.TaskID) ? oldTaskID : null;
+    }
+
+    /** Why moving this assignment onto another task must not be saved, or null (it is not moving, or may). */
+    private async moveRefusal(): Promise<string | null> {
+        const fromTaskID = this.movedFromTaskID;
+        if (!fromTaskID) return null;
+        const user = this.ContextCurrentUser;
+        if (!user) return NO_USER_MOVE_REFUSAL;
+        const provider = this.metadataProvider;
+        const may = await MayUpdateAcrossOrganizations(
+            { Entity: this.EntityInfo, User: user, Provider: provider, RunViewProvider: this.RunViewProviderToUse },
+            async () => {
+                const tasks = await this.loadTasks([fromTaskID, this.TaskID], await SystemUserFor(provider));
+                return [fromTaskID, this.TaskID].map((id) => tasks.find((t) => UUIDsEqual(t.ID, id))?.OrganizationID ?? null);
+            },
+        );
+        return may ? null : MOVE_REFUSAL;
+    }
+
     /**
      * Why this NEW assignment must not be saved, or null. The task must be readable by the user
      * saving: an approval they cannot read is not one they may put someone on, so a task that does
@@ -216,9 +256,8 @@ export class TaskAssignmentEntityServer extends mjBizAppsTasksTaskAssignmentEnti
     /** Why this reassignment must not be saved, or null. */
     private async reassignRefusal(): Promise<string | null> {
         const user = this.ContextCurrentUser;
-        const oldTaskID = this.GetFieldByName('TaskID')?.OldValue as string | null | undefined;
-        const tasks = await this.loadTasks([this.TaskID, oldTaskID], user);
-        if (!(await this.anyIsApproval(tasks, user))) return null;
+        const tasks = await this.tasksTouchedAsSystem();
+        if (!(await this.anyIsApproval(tasks, await SystemUserFor(this.metadataProvider)))) return null;
         if (!user) return NO_USER_REFUSAL;
         const actor = this.actorFor(user);
         const orgID = tasks.map((t) => t.OrganizationID).find((id) => !!id) ?? null;
@@ -240,9 +279,8 @@ export class TaskAssignmentEntityServer extends mjBizAppsTasksTaskAssignmentEnti
     /** Why this assignment must not be deleted, or null. */
     private async deleteRefusal(): Promise<string | null> {
         const user = this.ContextCurrentUser;
-        const oldTaskID = this.GetFieldByName('TaskID')?.OldValue as string | null | undefined;
-        const tasks = await this.loadTasks([this.TaskID, oldTaskID], user);
-        if (!(await this.anyIsApproval(tasks, user))) return null;
+        const tasks = await this.tasksTouchedAsSystem();
+        if (!(await this.anyIsApproval(tasks, await SystemUserFor(this.metadataProvider)))) return null;
         if (!user) return NO_USER_REFUSAL;
         const actor = this.actorFor(user);
         const orgID = tasks.map((t) => t.OrganizationID).find((id) => !!id) ?? null;
@@ -267,6 +305,23 @@ export class TaskAssignmentEntityServer extends mjBizAppsTasksTaskAssignmentEnti
             LogError(`TaskAssignmentEntityServer: checking assignment ${this.ID ?? '(new)'} on task ${this.TaskID} failed: ${msg}`);
             return `The assignment was not ${this.IsSaved ? 'changed' : 'saved'}: whether it is an approval could not be checked (${msg}).`;
         }
+    }
+
+    /**
+     * The task this assignment is on and, when this change moves it, the one it was on — read as the
+     * system user, so a caller's row filter cannot hide either task and so skip the approval rules.
+     */
+    private async tasksTouchedAsSystem(): Promise<AssignedTask[]> {
+        const oldTaskID = this.GetFieldByName('TaskID')?.OldValue as string | null | undefined;
+        const asked = new Set([this.TaskID, oldTaskID].filter((id): id is string => !!id).map((id) => id.toUpperCase()));
+        const tasks = await this.loadTasks([...asked], await SystemUserFor(this.metadataProvider));
+        // A saved assignment's task exists (the foreign key holds it), so a task that does not come back was
+        // hidden from the system user by a row filter on one of its roles. The approval rules cannot be decided
+        // without it, and an empty answer would read as "not an approval task".
+        if (tasks.length < asked.size) {
+            throw new Error('a task this assignment is on could not be read as the system user');
+        }
+        return tasks;
     }
 
     /**
@@ -297,7 +352,7 @@ export class TaskAssignmentEntityServer extends mjBizAppsTasksTaskAssignmentEnti
         return (await this.loadTasks([this.TaskID], user))[0];
     }
 
-    /** The tasks with these IDs that the user may read, with what the rules read from each. */
+    /** The tasks with these IDs that `user` may read, with what the rules read from each. */
     private async loadTasks(ids: Array<string | null | undefined>, user: UserInfo | null): Promise<AssignedTask[]> {
         const taskIDs = [...new Set(ids.filter((id): id is string => !!id).map((id) => id.toUpperCase()))];
         if (taskIDs.length === 0) return [];
@@ -309,7 +364,7 @@ export class TaskAssignmentEntityServer extends mjBizAppsTasksTaskAssignmentEnti
         return tasks.Results ?? [];
     }
 
-    /** Whether any of the tasks has an approval type. */
+    /** Whether any of the tasks has an approval type, read as `user` (the system user on change/removal). */
     private async anyIsApproval(tasks: AssignedTask[], user: UserInfo | null): Promise<boolean> {
         const typeIDs = [...new Set(tasks.map((t) => t.TypeID).filter((id): id is string => !!id))];
         if (typeIDs.length === 0) return false;
@@ -323,12 +378,6 @@ export class TaskAssignmentEntityServer extends mjBizAppsTasksTaskAssignmentEnti
 
     private actorFor(user: UserInfo): ApprovalActor {
         return new ApprovalActor(user, this.metadataProvider, this.RunViewProviderToUse);
-    }
-
-    /** The provider this assignment was created on when it carries metadata, else the process default. */
-    private get metadataProvider(): IMetadataProvider {
-        const candidate = this.ProviderToUse as Partial<IMetadataProvider> | undefined;
-        return typeof candidate?.EntityByName === 'function' ? (candidate as IMetadataProvider) : Metadata.Provider;
     }
 
     /** Records a refused delete where `LatestResult.CompleteMessage` (and so the caller) reads it. */

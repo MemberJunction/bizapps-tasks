@@ -10,11 +10,11 @@
     <!-- ========================================
          FIELD PANELS
          ======================================== -->
-    <!-- Task Details Section -->
+    <!-- Assignment Details Section -->
     <mj-collapsible-panel
-        SectionKey="taskDetails"
-        SectionName="Task Details"
-        Icon="fa fa-tasks"
+        SectionKey="assignmentDetails"
+        SectionName="Assignment Details"
+        Icon="fa-solid fa-tasks"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -34,6 +34,14 @@
             [EditMode]="EditMode"
             [FormContext]="formContext"
         ></mj-form-field>
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
+            FieldName="AssignedAt"
+            Type="datepicker"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
 
     </mj-collapsible-panel>
 
@@ -41,7 +49,7 @@
     <mj-collapsible-panel
         SectionKey="assigneeInformation"
         SectionName="Assignee Information"
-        Icon="fa fa-user-check"
+        Icon="fa-solid fa-user"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -61,14 +69,30 @@
             [EditMode]="EditMode"
             [FormContext]="formContext"
         ></mj-form-field>
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
+            FieldName="HideAssigneeIdentity"
+            Type="checkbox"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
+            FieldName="AssigneeLabel"
+            Type="textbox"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
 
     </mj-collapsible-panel>
 
-    <!-- Role and Permissions Section -->
+    <!-- Role and Context Section -->
     <mj-collapsible-panel
-        SectionKey="roleAndPermissions"
-        SectionName="Role and Permissions"
-        Icon="fa fa-user-tag"
+        SectionKey="roleAndContext"
+        SectionName="Role and Context"
+        Icon="fa-solid fa-id-badge"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -88,16 +112,6 @@
             [EditMode]="EditMode"
             [FormContext]="formContext"
         ></mj-form-field>
-
-    </mj-collapsible-panel>
-
-    <!-- Assignment Tracking Section -->
-    <mj-collapsible-panel
-        SectionKey="assignmentTracking"
-        SectionName="Assignment Tracking"
-        Icon="fa fa-history"
-        [Form]="this"
-        [FormContext]="formContext">
         <mj-form-field 
             [Record]="record"
             [ShowLabel]="true"
@@ -107,14 +121,6 @@
             [FormContext]="formContext"
             LinkType="Record"
         ></mj-form-field>
-        <mj-form-field 
-            [Record]="record"
-            [ShowLabel]="true"
-            FieldName="AssignedAt"
-            Type="datepicker"
-            [EditMode]="EditMode"
-            [FormContext]="formContext"
-        ></mj-form-field>
 
     </mj-collapsible-panel>
 
@@ -122,7 +128,7 @@
     <mj-collapsible-panel
         SectionKey="systemMetadata"
         SectionName="System Metadata"
-        Icon="fa fa-cog"
+        Icon="fa-solid fa-gear"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -154,7 +160,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksTaskDecisions"
         SectionName="Task Decisions"
-        Icon="fa fa-table"
+        Icon="fa-solid fa-check-circle"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"

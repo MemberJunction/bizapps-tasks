@@ -1,5 +1,5 @@
 import { Metadata, RunView, type IMetadataProvider, type UserInfo } from '@memberjunction/core';
-import { NormalizeTranscriptText } from '@memberjunction/core-actions';
+import { NormalizeTranscriptText } from '@memberjunction/meeting-providers';
 import { EscapeSQLString, IsValidUUID } from '@memberjunction/global';
 import {
     CORE_TRANSCRIPT_ENTITY,

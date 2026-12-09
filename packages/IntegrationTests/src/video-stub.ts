@@ -17,7 +17,7 @@ import {
     type PlatformMeetingResult,
     type ProviderCreateMeetingOutput,
     type ResolvedMeetingCredential,
-} from '@memberjunction/core-actions';
+} from '@memberjunction/meeting-providers';
 import { RegisterClass } from '@memberjunction/global';
 import type { mjBizAppsTasksMeetingNoteEntity } from '@mj-biz-apps/tasks-entities';
 import { MEETING_ENTITY, MEETING_NOTE_ENTITY } from '@mj-biz-apps/tasks-core';

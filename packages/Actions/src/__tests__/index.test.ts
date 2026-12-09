@@ -4,7 +4,7 @@ import { describe, it, expect, vi } from 'vitest';
 // Each custom action has focused tests alongside this smoke test.
 vi.mock('@memberjunction/actions-base', () => ({}));
 vi.mock('@memberjunction/actions', () => ({ BaseAction: class {}, ActionEngineServer: class {} }));
-vi.mock('@memberjunction/core-actions', () => ({
+vi.mock('@memberjunction/meeting-providers', () => ({
     ExtractDecisionsFromText: vi.fn(() => []),
     NormalizeTranscriptText: vi.fn((text: string) => ({ Format: 'text', PlainText: text, Speakers: [], Segments: [] })),
     RetrieveMeetingTranscript: vi.fn(),

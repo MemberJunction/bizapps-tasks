@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { ActionParam, ActionResultSimple, RunActionParams } from '@memberjunction/actions-base';
 import type { IMetadataProvider, UserInfo } from '@memberjunction/core';
-import type { PersistedTranscriptResult } from '@memberjunction/core-actions';
+import type { PersistedTranscriptResult } from '@memberjunction/meeting-providers';
 
 const {
     checkEntityAccessMock,
@@ -71,7 +71,7 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
         },
     };
 });
-vi.mock('@memberjunction/core-actions', () => ({
+vi.mock('@memberjunction/meeting-providers', () => ({
     RetrieveMeetingTranscript: retrieveMeetingTranscriptMock,
     NormalizeTranscriptText: (text: string) => {
         const speakers = Array.from(
