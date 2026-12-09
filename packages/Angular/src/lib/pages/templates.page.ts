@@ -1,5 +1,5 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, OnInit, Output, inject } from '@angular/core';
-import { RunView } from '@memberjunction/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, Input, OnInit, Output, inject } from '@angular/core';
+import { RunView, type IMetadataProvider } from '@memberjunction/core';
 import {
     MJButtonDirective,
     MJCardComponent,
@@ -17,6 +17,7 @@ import {
 import { RunningTimerChipComponent } from '../components/running-timer-chip/running-timer-chip.component';
 import { TaskDrawerShellComponent } from '../components/task-drawer-shell/task-drawer-shell.component';
 import { TaskTemplateWizardComponent } from '../components/task-template-wizard/task-template-wizard.component';
+import { ApplyTemplatesQueryParams } from '../preferences/tasks-user-preferences';
 
 interface TemplateCard {
     ID: string;
@@ -84,7 +85,7 @@ interface TemplateCard {
                     <mj-page-search
                         Placeholder="Search playbooks..."
                         [Value]="SearchText"
-                        (ValueChange)="SearchText = $event; cdr.markForCheck()">
+                        (ValueChange)="OnSearchTextChange($event)">
                     </mj-page-search>
                 </div>
             </mj-page-header>
@@ -176,6 +177,8 @@ interface TemplateCard {
     `],
 })
 export class TemplatesPageComponent implements OnInit {
+    @Input() Provider: IMetadataProvider | null = null;
+    @Input() InitialQueryParams: Record<string, string> | null = null;
     @Output() DrawerOpenChange = new EventEmitter<boolean>();
 
     public Templates: TemplateCard[] = [];
@@ -198,7 +201,18 @@ export class TemplatesPageComponent implements OnInit {
     }
 
     public ngOnInit(): void {
+        this.SearchText = ApplyTemplatesQueryParams(this.InitialQueryParams).SearchText;
         void this.LoadTemplates();
+    }
+
+    public OnSearchTextChange(value: string): void {
+        this.SearchText = value ?? '';
+        this.cdr.markForCheck();
+    }
+
+    public ApplyQueryParams(params: Record<string, string>): void {
+        this.SearchText = ApplyTemplatesQueryParams(params).SearchText;
+        this.cdr.markForCheck();
     }
 
     public async LoadTemplates(): Promise<void> {

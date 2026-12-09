@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, inject, OnInit, ViewChild } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, inject, OnInit, ViewChild } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { LogError } from '@memberjunction/core';
+import { LogError, type IMetadataProvider } from '@memberjunction/core';
 import { NO_PERSON_MESSAGE, PERSON_LOOKUP_FAILED_MESSAGE, ResolveCurrentPersonID } from '../current-person';
 import { MyTimeComponent } from '../components/my-time/my-time.component';
 import { RunningTimerChipComponent } from '../components/running-timer-chip/running-timer-chip.component';
@@ -38,7 +38,9 @@ import { RunningTimerChipComponent } from '../components/running-timer-chip/runn
                 @if (PersonID) {
                     <bizapps-my-time
                         #myTimeGrid
-                        [PersonID]="PersonID">
+                        [Provider]="Provider"
+                        [PersonID]="PersonID"
+                        [InitialQueryParams]="InitialQueryParams">
                     </bizapps-my-time>
                 } @else if (PersonLookupFailed) {
                     <p class="mjt-empty">{{ LookupFailedMessage }}</p>
@@ -74,6 +76,8 @@ import { RunningTimerChipComponent } from '../components/running-timer-chip/runn
     `],
 })
 export class MyTimePageComponent implements OnInit {
+    @Input() Provider: IMetadataProvider | null = null;
+    @Input() InitialQueryParams: Record<string, string> | null = null;
     public PersonID: string | null = null;
     public PersonResolved = false;
     public PersonLookupFailed = false;
@@ -92,6 +96,12 @@ export class MyTimePageComponent implements OnInit {
             this.PersonLookupFailed = true;
         }
         this.PersonResolved = true;
+        this.cdr.markForCheck();
+    }
+
+    public ApplyQueryParams(params: Record<string, string>): void {
+        this.InitialQueryParams = { ...params };
+        this.myTimeGrid?.ApplyQueryParams(params);
         this.cdr.markForCheck();
     }
 

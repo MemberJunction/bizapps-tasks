@@ -1,7 +1,8 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnDestroy, OnInit, inject } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { LogError, Metadata } from '@memberjunction/core';
+import { LogError, Metadata, type IMetadataProvider } from '@memberjunction/core';
+import { UUIDsEqual } from '@memberjunction/global';
 import { MJButtonDirective, MJDialogComponent } from '@memberjunction/ng-ui-components';
 import { BuildLikeClause } from '@mj-biz-apps/tasks-core';
 import {
@@ -18,6 +19,12 @@ import {
 } from '@mj-biz-apps/tasks-ng-widgets';
 import { MeetingData } from '../meetings/meeting-data';
 import { MEETINGS_PAGE_CSS, OpenMeetingRecord } from './meetings-shared';
+import {
+    ApplyMeetingsQueryParams,
+    DefaultMeetingsPreferences,
+    type MeetingsPreferences,
+} from '../preferences/tasks-user-preferences';
+import { TasksUserPreferencesService } from '../preferences/tasks-user-preferences.service';
 
 type StatusFilter = 'open' | MeetingStatus | 'all';
 
@@ -43,12 +50,12 @@ type StatusFilter = 'open' | MeetingStatus | 'all';
                     </div>
                 </div>
                 <div class="filters">
-                    <input class="filter-input" type="search" name="search" [(ngModel)]="search" (ngModelChange)="reload()" placeholder="Search by title" aria-label="Search by title" />
-                    <select class="filter-input" name="type" [(ngModel)]="typeId" (ngModelChange)="reload()" aria-label="Type">
+                    <input class="filter-input" type="search" name="search" [(ngModel)]="search" (ngModelChange)="onSearchChange()" placeholder="Search by title" aria-label="Search by title" />
+                    <select class="filter-input" name="type" [(ngModel)]="typeId" (ngModelChange)="onTypeChange()" aria-label="Type">
                         <option [ngValue]="null">Any type</option>
                         @for (type of types; track type.id) { <option [ngValue]="type.id">{{ type.name }}</option> }
                     </select>
-                    <select class="filter-input" name="status" [(ngModel)]="status" (ngModelChange)="reload()" aria-label="Status">
+                    <select class="filter-input" name="status" [(ngModel)]="status" (ngModelChange)="onStatusChange()" aria-label="Status">
                         <option value="open">Open (not cancelled or completed)</option>
                         <option value="Scheduled">Scheduled</option><option value="InProgress">In progress</option><option value="Postponed">Postponed</option>
                         <option value="Completed">Completed</option><option value="Cancelled">Cancelled</option><option value="Draft">Draft</option><option value="all">Any status</option>
@@ -78,7 +85,11 @@ type StatusFilter = 'open' | MeetingStatus | 'all';
     `],
 })
 export class MeetingsPageComponent implements OnInit, OnDestroy {
+    @Input() Provider: IMetadataProvider | null = null;
+    @Input() InitialQueryParams: Record<string, string> | null = null;
     private readonly cdr = inject(ChangeDetectorRef);
+    private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
+    private savedPrefs: MeetingsPreferences = DefaultMeetingsPreferences();
     private readonly data = new MeetingData();
     protected meetings: MeetingRow[] = [];
     protected loading = true;
@@ -99,19 +110,84 @@ export class MeetingsPageComponent implements OnInit, OnDestroy {
 
     ngOnDestroy(): void {
         if (this.reloadTimer) clearTimeout(this.reloadTimer);
+        this.userPrefs.FlushPending(this.Provider);
     }
 
     async ngOnInit(): Promise<void> {
+        await this.userPrefs.EnsureReady(this.Provider);
+        this.savedPrefs = this.userPrefs.LoadMeetings(this.Provider);
+        const resolved = ApplyMeetingsQueryParams(this.savedPrefs, this.InitialQueryParams);
+        this.search = resolved.SearchText;
+        this.typeId = resolved.Prefs.TypeID;
+        this.status = resolved.Prefs.Status;
+        this.when = resolved.Prefs.When;
         try {
             this.types = await this.data.LoadTypes();
             this.typesWithTemplate = this.data.TypesWithTemplate();
+            if (
+                this.typeId &&
+                this.types.length > 0 &&
+                !this.types.some((t) => UUIDsEqual(t.id, this.typeId!))
+            ) {
+                this.typeId = null;
+            }
+            if (
+                this.savedPrefs.TypeID &&
+                this.types.length > 0 &&
+                !this.types.some((t) => UUIDsEqual(t.id, this.savedPrefs.TypeID!))
+            ) {
+                this.savedPrefs = { ...this.savedPrefs, TypeID: null };
+            }
         } catch (e) {
             LogError(`Meetings: the types could not be read: ${MeetingData.Message(e)}`);
         }
         await this.load();
     }
 
+    public ApplyQueryParams(params: Record<string, string>): void {
+        const prevSearch = this.search;
+        const prevType = this.typeId;
+        const prevStatus = this.status;
+        const prevWhen = this.when;
+
+        const resolved = ApplyMeetingsQueryParams(this.savedPrefs, params);
+        this.search = resolved.SearchText;
+        this.typeId = resolved.Prefs.TypeID;
+        this.status = resolved.Prefs.Status;
+        this.when = resolved.Prefs.When;
+
+        const changed =
+            this.search !== prevSearch ||
+            !this.sameOptionalId(this.typeId, prevType) ||
+            this.status !== prevStatus ||
+            this.when !== prevWhen;
+        this.cdr.markForCheck();
+        if (changed) {
+            void this.load();
+        }
+    }
+
+    protected onSearchChange(): void {
+        this.scheduleReload();
+    }
+
+    protected onTypeChange(): void {
+        this.savedPrefs = { ...this.savedPrefs, TypeID: this.typeId };
+        this.userPrefs.SaveMeetings(this.savedPrefs, this.Provider);
+        this.scheduleReload();
+    }
+
+    protected onStatusChange(): void {
+        this.savedPrefs = { ...this.savedPrefs, Status: this.status };
+        this.userPrefs.SaveMeetings(this.savedPrefs, this.Provider);
+        this.scheduleReload();
+    }
+
     protected reload(): void {
+        this.scheduleReload();
+    }
+
+    private scheduleReload(): void {
         if (this.reloadTimer) clearTimeout(this.reloadTimer);
         this.reloadTimer = setTimeout(() => void this.load(), 250);
     }
@@ -119,7 +195,15 @@ export class MeetingsPageComponent implements OnInit, OnDestroy {
     protected setWhen(when: 'upcoming' | 'past' | 'all'): void {
         if (this.when === when) return;
         this.when = when;
+        this.savedPrefs = { ...this.savedPrefs, When: when };
+        this.userPrefs.SaveMeetings(this.savedPrefs, this.Provider);
         void this.load();
+    }
+
+    private sameOptionalId(a: string | null | undefined, b: string | null | undefined): boolean {
+        if (a === b) return true;
+        if (!a || !b) return false;
+        return UUIDsEqual(a, b);
     }
 
     protected async load(): Promise<void> {

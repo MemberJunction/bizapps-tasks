@@ -155,23 +155,22 @@ export function EnterTaskGraphChildScope(
 }
 
 /**
- * Returns true ONLY when `child` is either explicitly registered for `taskID` via
- * {@link EnterTaskGraphChildScope} OR is a direct member of one of an in-flight parent Task's
- * RelatedRecordCollections during the parent's composite ValidateAsync/Save.
- * Standalone saves of unrelated child records always receive `false`.
+ * Finds the brand-new (unsaved) in-flight parent Task for `child` ONLY when that exact child
+ * instance is a direct member of one of the parent's RelatedRecordCollections during the
+ * parent's composite ValidateAsync/Save.
+ *
+ * Saved tasks (`task.IsSaved === true`) are NEVER returned: their rows already exist in the
+ * database, so every child attached to a saved task must pass normal DB RLS checks. Standalone
+ * child saves always receive `null`.
  */
-export function IsChildInInFlightParentTaskGraph(
+export function FindInFlightParentTaskForChild(
     taskID: string | null | undefined,
     child: object,
-): boolean {
-    if (!taskID) return false;
+): mjBizAppsTasksTaskEntity | null {
+    if (!taskID) return null;
     const key = NormalizeUUID(taskID);
-    const direct = activeTaskGraphChildren.get(key);
-    if (direct && (direct.get(child) ?? 0) > 0) {
-        return true;
-    }
     const parents = activeTaskGraphs.get(key);
-    if (!parents) return false;
+    if (!parents) return null;
     for (const [task, depth] of parents.entries()) {
         if (depth <= 0 || task.IsSaved) continue;
         const collections: ReadonlyArray<{ Items?: ReadonlyArray<unknown> } | undefined> = [
@@ -188,11 +187,30 @@ export function IsChildInInFlightParentTaskGraph(
         ];
         for (const col of collections) {
             if (Array.isArray(col?.Items) && col.Items.includes(child)) {
-                return true;
+                return task;
             }
         }
     }
-    return false;
+    return null;
+}
+
+/**
+ * Returns true ONLY when `child` is either explicitly registered for `taskID` via
+ * {@link EnterTaskGraphChildScope} OR is a direct member of one of an in-flight parent Task's
+ * RelatedRecordCollections during the parent's composite ValidateAsync/Save.
+ * Standalone saves of unrelated child records always receive `false`.
+ */
+export function IsChildInInFlightParentTaskGraph(
+    taskID: string | null | undefined,
+    child: object,
+): boolean {
+    if (!taskID) return false;
+    const key = NormalizeUUID(taskID);
+    const direct = activeTaskGraphChildren.get(key);
+    if (direct && (direct.get(child) ?? 0) > 0) {
+        return true;
+    }
+    return FindInFlightParentTaskForChild(taskID, child) !== null;
 }
 
 /**
