@@ -10,6 +10,7 @@
       "Description": "Meetings and agendas: schedule one-off or recurring meetings, build agendas from templates, invite people and guests, run the live meeting, keep notes and file follow-ups as tasks.",
       "Icon": "fa-solid fa-calendar-check",
       "DefaultForNewUser": false,
+      "DefaultSequence": 480,
       "DefaultNavItems": [
         {
           "Label": "My meetings",
