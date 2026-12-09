@@ -347,6 +347,7 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
     @Output() AfterZoomChange = new EventEmitter<AfterZoomChangeEventArgs>();
     @Output() SelectedIDsChange = new EventEmitter<string[]>();
     @Output() VisibleTaskIDsChange = new EventEmitter<string[]>();
+    @Output() AfterStatusChange = new EventEmitter<{ TaskID: string; NewStatus: TaskStatusValue }>();
 
     @ViewChild('chart') private chart?: MjGanttChartComponent;
 
@@ -377,7 +378,9 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
     private cdr = inject(ChangeDetectorRef);
     private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
     private userInteractedWithPrefs = false;
+    private initialized = false;
     private destroyed = false;
+    private lastEmittedVisibleIds: string[] | null = null;
 
     private readonly selectColumn: GanttColumnDef = {
         Name: 'mjt_select',
@@ -588,6 +591,7 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
     }
 
     public ngOnInit(): void {
+        this.initialized = true;
         this.IsPhone = IsPhoneViewport();
         this.stopWatchingPhone = WatchPhoneViewport(() => {
             const next = IsPhoneViewport();
@@ -657,6 +661,9 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
     }
 
     public ngOnChanges(changes: SimpleChanges): void {
+        if (!this.initialized) {
+            return;
+        }
         if (changes['SelectedIDs'] && !changes['SelectedIDs'].firstChange) {
             this.syncCheckboxStatesInDom();
             this.scheduleBarDecoration();
@@ -1047,9 +1054,26 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
             DependencyCount: depCountByTask.get(t.ID.toLowerCase()) ?? 0,
         }));
 
-        this.VisibleTaskIDsChange.emit(filteredTasks.map((t) => t.ID));
+        this.emitVisibleTaskIDs(filteredTasks.map((t) => t.ID));
         this.scheduleBarDecoration();
         this.cdr.markForCheck();
+    }
+
+    private emitVisibleTaskIDs(ids: string[]): void {
+        if (
+            this.lastEmittedVisibleIds !== null &&
+            this.lastEmittedVisibleIds.length === ids.length &&
+            this.lastEmittedVisibleIds.every((id, i) => UUIDsEqual(id, ids[i]))
+        ) {
+            return;
+        }
+        this.lastEmittedVisibleIds = [...ids];
+        const snapshot = [...ids];
+        queueMicrotask(() => {
+            if (!this.destroyed) {
+                this.VisibleTaskIDsChange.emit(snapshot);
+            }
+        });
     }
 
     private scheduleBarDecoration(): void {
@@ -1122,7 +1146,19 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
         entity.Status = event.NewStatus;
         entity.PercentComplete = event.NewStatus === 'Completed' ? 100 : 0;
         if (await entity.Save()) {
-            await this.LoadData();
+            this.AfterStatusChange.emit(event);
+            if (this.Tasks === null) {
+                await this.LoadData();
+            } else {
+                const nextPct = entity.PercentComplete;
+                this.rawTasks = this.rawTasks.map((t) =>
+                    UUIDsEqual(t.ID, event.TaskID)
+                        ? { ...t, Status: event.NewStatus, PercentComplete: nextPct }
+                        : t,
+                );
+                this.statusByTask.set(event.TaskID.toLowerCase(), event.NewStatus);
+                this.rebuildViewModels();
+            }
         }
     }
 
