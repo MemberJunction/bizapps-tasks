@@ -13,7 +13,7 @@
     "build:stream": "turbo --log-order=stream build --filter=\"@mj-biz-apps/*\"",
     "build:generated": "turbo --log-order=stream build --filter=\"@mj-biz-apps/tasks-entities\" --filter=\"@mj-biz-apps/tasks-actions\"",
     "build:packages": "turbo --log-order=stream build --filter=\"@mj-biz-apps/tasks-*\"",
-    "test": "turbo test",
+    "test": "turbo test --concurrency=2",
     "test:integration": "node test-harnesses/integration.mjs",
     "test:integration:live": "node test-harnesses/integration-live.mjs",
     "seed:showcase": "node scripts/seed-more-cheese-tasks.mjs",

@@ -1,4 +1,4 @@
--- @mj-pg-provenance: split-bake v1 source=V202612081200__v1.19.x__RecordAccess_Slice5_Triggers_ComputedUUID_And_Backfill.sql source-sha256=285473c3498173828c99084fa9323381964041409fd840b478923f77d42c5a5f mode=baked
+-- @mj-pg-provenance: split-bake v1 source=V202612081200__v1.19.x__RecordAccess_Slice5_Triggers_ComputedUUID_And_Backfill.sql source-sha256=74119b0cd0a77d946dd264d17ed94dd99947ef1c19afe4c762694fdb4ec2198d mode=baked
 -- =============================================================================
 -- Slice 5B: BizApps Tasks — Record Access Framework Adoption (PostgreSQL)
 -- =============================================================================
@@ -265,6 +265,127 @@ CREATE INDEX IF NOT EXISTS "IX_TimesheetSchedule_ScopeEntityID_ScopeRecordUUID"
     ON __mj_BizAppsTasks."TimesheetSchedule" ("ScopeEntityID", "ScopeRecordUUID") WHERE "ScopeEntityID" IS NOT NULL;
 
 COMMENT ON COLUMN __mj_BizAppsTasks."TimesheetSchedule"."ScopeRecordUUID" IS 'Persisted canonical UUID parsed from ScopeRecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.';
+
+-- Register EntityField metadata for the 6 new stored generated UUID columns
+INSERT INTO __mj."EntityField" (
+    "ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale",
+    "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed",
+    "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI",
+    "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique",
+    "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt"
+)
+SELECT
+    '792c81a0-d6c2-49d7-8eed-120aea7f632d'::uuid,
+    'B92E802C-5C1B-486D-B021-03E47069502C'::uuid,
+    (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM __mj."EntityField" WHERE "EntityID" = 'B92E802C-5C1B-486D-B021-03E47069502C'::uuid),
+    'RecordUUID', 'Record UUID',
+    'Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.',
+    'uniqueidentifier', 16, 0, 0, TRUE, NULL, FALSE, FALSE, TRUE, TRUE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW()
+WHERE NOT EXISTS (
+    SELECT 1 FROM __mj."EntityField"
+    WHERE "ID" = '792c81a0-d6c2-49d7-8eed-120aea7f632d'::uuid
+       OR ("EntityID" = 'B92E802C-5C1B-486D-B021-03E47069502C'::uuid AND "Name" = 'RecordUUID')
+);
+
+INSERT INTO __mj."EntityField" (
+    "ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale",
+    "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed",
+    "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI",
+    "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique",
+    "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt"
+)
+SELECT
+    '50b58133-a162-4a4f-a785-e33f0d2f3a5a'::uuid,
+    '3418E742-27E0-4DF9-9030-84EE319851F2'::uuid,
+    (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM __mj."EntityField" WHERE "EntityID" = '3418E742-27E0-4DF9-9030-84EE319851F2'::uuid),
+    'RecordUUID', 'Record UUID',
+    'Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.',
+    'uniqueidentifier', 16, 0, 0, TRUE, NULL, FALSE, FALSE, TRUE, TRUE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW()
+WHERE NOT EXISTS (
+    SELECT 1 FROM __mj."EntityField"
+    WHERE "ID" = '50b58133-a162-4a4f-a785-e33f0d2f3a5a'::uuid
+       OR ("EntityID" = '3418E742-27E0-4DF9-9030-84EE319851F2'::uuid AND "Name" = 'RecordUUID')
+);
+
+INSERT INTO __mj."EntityField" (
+    "ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale",
+    "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed",
+    "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI",
+    "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique",
+    "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt"
+)
+SELECT
+    '5a089b9a-2efc-4451-b6c7-0725db4658cb'::uuid,
+    'D594B91D-4DE0-4D20-8D71-21F041FA505D'::uuid,
+    (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM __mj."EntityField" WHERE "EntityID" = 'D594B91D-4DE0-4D20-8D71-21F041FA505D'::uuid),
+    'RecordUUID', 'Record UUID',
+    'Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.',
+    'uniqueidentifier', 16, 0, 0, TRUE, NULL, FALSE, FALSE, TRUE, TRUE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW()
+WHERE NOT EXISTS (
+    SELECT 1 FROM __mj."EntityField"
+    WHERE "ID" = '5a089b9a-2efc-4451-b6c7-0725db4658cb'::uuid
+       OR ("EntityID" = 'D594B91D-4DE0-4D20-8D71-21F041FA505D'::uuid AND "Name" = 'RecordUUID')
+);
+
+INSERT INTO __mj."EntityField" (
+    "ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale",
+    "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed",
+    "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI",
+    "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique",
+    "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt"
+)
+SELECT
+    '7a71ac66-d13e-498e-a3c9-1971a5c1acee'::uuid,
+    '5A25B67B-D67D-453F-8340-94BF69CF8CEE'::uuid,
+    (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM __mj."EntityField" WHERE "EntityID" = '5A25B67B-D67D-453F-8340-94BF69CF8CEE'::uuid),
+    'RecordUUID', 'Record UUID',
+    'Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.',
+    'uniqueidentifier', 16, 0, 0, TRUE, NULL, FALSE, FALSE, TRUE, TRUE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW()
+WHERE NOT EXISTS (
+    SELECT 1 FROM __mj."EntityField"
+    WHERE "ID" = '7a71ac66-d13e-498e-a3c9-1971a5c1acee'::uuid
+       OR ("EntityID" = '5A25B67B-D67D-453F-8340-94BF69CF8CEE'::uuid AND "Name" = 'RecordUUID')
+);
+
+INSERT INTO __mj."EntityField" (
+    "ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale",
+    "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed",
+    "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI",
+    "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique",
+    "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt"
+)
+SELECT
+    'b574f649-3392-45d3-aefa-e5c9e2eafd9e'::uuid,
+    'C82F6EF9-B9C4-4387-8C10-F5B59FA24133'::uuid,
+    (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM __mj."EntityField" WHERE "EntityID" = 'C82F6EF9-B9C4-4387-8C10-F5B59FA24133'::uuid),
+    'ScopeRecordUUID', 'Scope Record UUID',
+    'Persisted canonical UUID parsed from ScopeRecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.',
+    'uniqueidentifier', 16, 0, 0, TRUE, NULL, FALSE, FALSE, TRUE, TRUE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW()
+WHERE NOT EXISTS (
+    SELECT 1 FROM __mj."EntityField"
+    WHERE "ID" = 'b574f649-3392-45d3-aefa-e5c9e2eafd9e'::uuid
+       OR ("EntityID" = 'C82F6EF9-B9C4-4387-8C10-F5B59FA24133'::uuid AND "Name" = 'ScopeRecordUUID')
+);
+
+INSERT INTO __mj."EntityField" (
+    "ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale",
+    "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed",
+    "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI",
+    "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique",
+    "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt"
+)
+SELECT
+    '6d86dc36-2336-4563-9fe3-08db474046f5'::uuid,
+    '6A27830F-A203-4D3E-8ADF-B1085E1F908C'::uuid,
+    (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM __mj."EntityField" WHERE "EntityID" = '6A27830F-A203-4D3E-8ADF-B1085E1F908C'::uuid),
+    'ScopeRecordUUID', 'Scope Record UUID',
+    'Persisted canonical UUID parsed from ScopeRecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.',
+    'uniqueidentifier', 16, 0, 0, TRUE, NULL, FALSE, FALSE, TRUE, TRUE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW()
+WHERE NOT EXISTS (
+    SELECT 1 FROM __mj."EntityField"
+    WHERE "ID" = '6d86dc36-2336-4563-9fe3-08db474046f5'::uuid
+       OR ("EntityID" = '6A27830F-A203-4D3E-8ADF-B1085E1F908C'::uuid AND "Name" = 'ScopeRecordUUID')
+);
 
 -- -----------------------------------------------------------------------------
 -- 2. MaintainClosure Trigger: Task.ParentID (Containment, Visibility <> 'Private')
