@@ -1104,6 +1104,10 @@ export class mjBizAppsTasksMeetingLink_ {
     @Field({nullable: true}) 
     @MaxLength(255)
     Entity?: string;
+
+    @Field({nullable: true, description: "Persisted computed canonical UUID parsed from RecordID for RecordAccessGrant joins."}) 
+    @MaxLength(36)
+    RecordUUID?: string;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
@@ -4899,6 +4903,10 @@ export class mjBizAppsTasksTaskLink_ {
     @Field({nullable: true}) 
     @MaxLength(255)
     Entity?: string;
+
+    @Field({nullable: true, description: "Persisted computed canonical UUID parsed from RecordID for RecordAccessGrant joins."}) 
+    @MaxLength(36)
+    RecordUUID?: string;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
@@ -7204,6 +7212,10 @@ export class mjBizAppsTasksTaskTimeEntryLink_ {
     @Field({nullable: true}) 
     @MaxLength(255)
     Entity?: string;
+
+    @Field({nullable: true, description: "Persisted computed canonical UUID parsed from RecordID for RecordAccessGrant joins."}) 
+    @MaxLength(36)
+    RecordUUID?: string;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
@@ -8765,6 +8777,10 @@ export class mjBizAppsTasksTimeApprover_ {
     @Field({nullable: true}) 
     @MaxLength(255)
     ScopeEntity?: string;
+
+    @Field({nullable: true, description: "Persisted computed canonical UUID parsed from ScopeRecordID for RecordAccessGrant joins."}) 
+    @MaxLength(36)
+    ScopeRecordUUID?: string;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
@@ -9239,6 +9255,10 @@ export class mjBizAppsTasksTimesheetLink_ {
     @Field({nullable: true}) 
     @MaxLength(255)
     Entity?: string;
+
+    @Field({nullable: true, description: "Persisted computed canonical UUID parsed from RecordID for RecordAccessGrant joins."}) 
+    @MaxLength(36)
+    RecordUUID?: string;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
@@ -9437,6 +9457,10 @@ export class mjBizAppsTasksTimesheetSchedule_ {
     @Field({nullable: true}) 
     @MaxLength(255)
     ScopeEntity?: string;
+
+    @Field({nullable: true, description: "Persisted computed canonical UUID parsed from ScopeRecordID for RecordAccessGrant joins."}) 
+    @MaxLength(36)
+    ScopeRecordUUID?: string;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
