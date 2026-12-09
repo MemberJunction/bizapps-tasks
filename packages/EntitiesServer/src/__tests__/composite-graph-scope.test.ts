@@ -9,6 +9,7 @@ import {
     EnterTaskCheckInGraphScope,
     EnterTaskGraphScope,
     EnterWorkReportGraphScope,
+    FindInFlightParentTaskForChild,
     FindInFlightParentWorkReportForItem,
     IsCheckInInParentTaskGraph,
     IsChildInInFlightParentTaskGraph,
@@ -81,11 +82,16 @@ describe('composite-graph-scope re-entrancy', () => {
         const exitNew = EnterTaskGraphScope(newTask);
         try {
             expect(IsChildInInFlightParentTaskGraph(taskID, child)).toBe(true);
+            expect(FindInFlightParentTaskForChild(taskID, child)).toBe(newTask);
+            // Unrelated standalone child with the same taskID must never observe the in-flight parent
+            expect(FindInFlightParentTaskForChild(taskID, { ID: 'unrelated' })).toBeNull();
             // Flipping IsSaved to true mid-flight immediately invalidates bypass
             newTask.IsSaved = true;
             expect(IsChildInInFlightParentTaskGraph(taskID, child)).toBe(false);
+            expect(FindInFlightParentTaskForChild(taskID, child)).toBeNull();
         } finally {
             exitNew();
         }
+        expect(FindInFlightParentTaskForChild(taskID, child)).toBeNull();
     });
 });

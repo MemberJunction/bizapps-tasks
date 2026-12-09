@@ -53,6 +53,7 @@ import {
     ApprovalAssignmentManageRefusal,
     SELF_ASSIGN_REFUSAL,
 } from './ApprovalTaskAuthority.js';
+import { FindInFlightParentTaskForChild } from './composite-graph-scope.js';
 import { wakeAssigneesForTaskAssignment } from './cos-wake-helpers.js';
 import { MayUpdateAcrossOrganizations, MetadataProviderOf, SystemUserFor } from './OrganizationScope.js';
 import { CheckTaskChildAccess } from './TaskAccessGuard.js';
@@ -229,7 +230,7 @@ export class TaskAssignmentEntityServer extends mjBizAppsTasksTaskAssignmentEnti
         const user = this.ContextCurrentUser;
         // Both are accepted on any task, so neither needs the task read.
         if (this.approvalAssignmentAuthorized || IsSystemActor(user)) return null;
-        const task = (await this.loadTasks([this.TaskID], user))[0];
+        const task = await this.resolveTaskForAdd(user);
         if (!task) throw new Error('its task was not found, or you may not read it');
         if (!(await this.anyIsApproval([task], user))) return null;
         const actor = user ? this.actorFor(user) : null;
@@ -313,6 +314,34 @@ export class TaskAssignmentEntityServer extends mjBizAppsTasksTaskAssignmentEnti
     private async tasksTouchedAsSystem(): Promise<AssignedTask[]> {
         const oldTaskID = this.GetFieldByName('TaskID')?.OldValue as string | null | undefined;
         return this.loadTasks([this.TaskID, oldTaskID], await SystemUserFor(this.metadataProvider));
+    }
+
+    /**
+     * Resolves the parent task for a NEW assignment.
+     *
+     * During a composite graph create (`task.Assignments.Create()` + `task.Save()`),
+     * `BaseEntity._innerSave` runs companion `ValidateAsync()` before the brand-new parent Task
+     * row is inserted into the database. When `this` exact assignment instance is directly
+     * attached to that unsaved in-flight parent Task's collection, inspect the in-flight parent so
+     * approval checks evaluate against the Task being created rather than failing a DB read for a
+     * row that does not exist yet.
+     *
+     * Every other create (standalone assignment, saved parent Task where `IsSaved === true`, or an
+     * assignment pointing at a different TaskID) must load the task from the database under the
+     * acting user's RLS and fails closed if missing or unreadable.
+     */
+    private async resolveTaskForAdd(user: UserInfo | null): Promise<AssignedTask | undefined> {
+        const inFlightParent = FindInFlightParentTaskForChild(this.TaskID, this);
+        if (inFlightParent) {
+            return {
+                ID: inFlightParent.ID,
+                TypeID: inFlightParent.TypeID ?? null,
+                CreatedByPersonID: inFlightParent.CreatedByPersonID ?? null,
+                Status: inFlightParent.Status,
+                OrganizationID: inFlightParent.OrganizationID ?? null,
+            };
+        }
+        return (await this.loadTasks([this.TaskID], user))[0];
     }
 
     /** The tasks with these IDs that `user` may read, with what the rules read from each. */
