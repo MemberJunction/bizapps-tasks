@@ -147,21 +147,16 @@ CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_WorkReport_ReviewedByPersonID" ON _
 
 -- ===================== Helper Functions (fn*) =====================
 
-CREATE FUNCTION __mj_BizAppsTasks."fnTaskCommentParentID_GetHierarchyMeta"
-(
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."fnTaskCommentParentID_GetHierarchyMeta"(
     p_RecordID UUID,
     p_ParentID UUID
-)
-RETURNS TABLE
-AS
-RETURN
-(
-    WITH CTE_Ancestors AS (
+) RETURNS TABLE("RootID" UUID, "Depth" INTEGER, "Path" TEXT, "IsLeaf" BOOLEAN, "ChildCount" INTEGER) AS $fn$
+    WITH RECURSIVE CTE_Ancestors AS (
         SELECT
             "ID",
             "ParentID",
             0 AS "Depth",
-            CAST('/' || CAST("ID" AS VARCHAR(36)) || '/' AS TEXT) AS "Path"
+            '/' || "ID"::TEXT || '/' AS "Path"
         FROM
             __mj_BizAppsTasks."TaskComment"
         WHERE
@@ -173,7 +168,7 @@ RETURN
             p."ID",
             p."ParentID",
             c."Depth" + 1 AS "Depth",
-            CAST('/' || CAST(p."ID" AS VARCHAR(36)) || c."Path" AS TEXT) AS "Path"
+            '/' || p."ID"::TEXT || c."Path" AS "Path"
         FROM
             __mj_BizAppsTasks."TaskComment" p
         INNER JOIN
@@ -181,36 +176,31 @@ RETURN
         WHERE
             c."Depth" < 100
     )
-    SELECT         a."ID" AS "RootID",
-        (SELECT MAX("Depth") FROM CTE_Ancestors) AS "Depth",
-        (SELECT "Path" FROM CTE_Ancestors ORDER BY "Depth" DESC
-LIMIT 1) AS "Path",
-        CAST(CASE WHEN EXISTS (SELECT 1 FROM __mj_BizAppsTasks."TaskComment" WHERE "ParentID" = p_RecordID) THEN 0 ELSE 1 END AS BOOLEAN) AS "IsLeaf",
-        (SELECT COUNT(1) FROM __mj_BizAppsTasks."TaskComment" WHERE "ParentID" = p_RecordID) AS "ChildCount"
+    SELECT
+        a."ID" AS "RootID",
+        (SELECT MAX("Depth") FROM CTE_Ancestors)::INTEGER AS "Depth",
+        (SELECT "Path" FROM CTE_Ancestors ORDER BY "Depth" DESC LIMIT 1)::TEXT AS "Path",
+        (NOT EXISTS (SELECT 1 FROM __mj_BizAppsTasks."TaskComment" WHERE "ParentID" = p_RecordID))::BOOLEAN AS "IsLeaf",
+        (SELECT COUNT(1)::INTEGER FROM __mj_BizAppsTasks."TaskComment" WHERE "ParentID" = p_RecordID) AS "ChildCount"
     FROM
         CTE_Ancestors a
     WHERE
         a."ParentID" IS NULL OR p_ParentID IS NULL
     ORDER BY
         a."Depth" DESC
+    LIMIT 1;
+$fn$ LANGUAGE sql STABLE;
 
-LIMIT 1);
-
-CREATE FUNCTION __mj_BizAppsTasks."fnTaskCommentParentID_GetDescendants"
-(
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."fnTaskCommentParentID_GetDescendants"(
     p_RootID UUID,
-    p_MaxDepth INTEGER = NULL
-)
-RETURNS TABLE
-AS
-RETURN
-(
-    WITH CTE_Descendants AS (
+    p_MaxDepth INTEGER DEFAULT NULL
+) RETURNS TABLE("ID" UUID, "Depth" INTEGER, "Path" TEXT, "IsLeaf" BOOLEAN, "ChildCount" INTEGER) AS $fn$
+    WITH RECURSIVE CTE_Descendants AS (
         SELECT
             "ID",
             "ParentID",
             0 AS "RelativeDepth",
-            CAST('/' || CAST("ID" AS VARCHAR(36)) || '/' AS TEXT) AS "Path"
+            '/' || "ID"::TEXT || '/' AS "Path"
         FROM
             __mj_BizAppsTasks."TaskComment"
         WHERE
@@ -221,8 +211,8 @@ RETURN
         SELECT
             c."ID",
             c."ParentID",
-            p."RelativeDepth" || 1 AS "RelativeDepth",
-            CAST(p."Path" || CAST(c."ID" AS VARCHAR(36)) || '/' AS TEXT) AS "Path"
+            p."RelativeDepth" + 1 AS "RelativeDepth",
+            p."Path" || c."ID"::TEXT || '/' AS "Path"
         FROM
             __mj_BizAppsTasks."TaskComment" c
         INNER JOIN
@@ -233,28 +223,23 @@ RETURN
     )
     SELECT
         d."ID" AS "ID",
-        d."RelativeDepth" AS "Depth",
-        d."Path",
-        CAST(CASE WHEN EXISTS (SELECT 1 FROM __mj_BizAppsTasks."TaskComment" WHERE "ParentID" = d."ID") THEN 0 ELSE 1 END AS BOOLEAN) AS "IsLeaf",
-        (SELECT COUNT(1) FROM __mj_BizAppsTasks."TaskComment" WHERE "ParentID" = d."ID") AS "ChildCount"
+        d."RelativeDepth"::INTEGER AS "Depth",
+        d."Path"::TEXT AS "Path",
+        (NOT EXISTS (SELECT 1 FROM __mj_BizAppsTasks."TaskComment" WHERE "ParentID" = d."ID"))::BOOLEAN AS "IsLeaf",
+        (SELECT COUNT(1)::INTEGER FROM __mj_BizAppsTasks."TaskComment" WHERE "ParentID" = d."ID") AS "ChildCount"
     FROM
-        CTE_Descendants d
-);
+        CTE_Descendants d;
+$fn$ LANGUAGE sql STABLE;
 
-CREATE FUNCTION __mj_BizAppsTasks."fnTaskCommentParentID_GetAncestors"
-(
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."fnTaskCommentParentID_GetAncestors"(
     p_RecordID UUID
-)
-RETURNS TABLE
-AS
-RETURN
-(
-    WITH CTE_Ancestors AS (
+) RETURNS TABLE("ID" UUID, "LevelUp" INTEGER, "Path" TEXT) AS $fn$
+    WITH RECURSIVE CTE_Ancestors AS (
         SELECT
             "ID",
             "ParentID",
             0 AS "LevelUp",
-            CAST('/' || CAST("ID" AS VARCHAR(36)) || '/' AS TEXT) AS "Path"
+            '/' || "ID"::TEXT || '/' AS "Path"
         FROM
             __mj_BizAppsTasks."TaskComment"
         WHERE
@@ -266,7 +251,7 @@ RETURN
             p."ID",
             p."ParentID",
             c."LevelUp" + 1 AS "LevelUp",
-            CAST('/' || CAST(p."ID" AS VARCHAR(36)) || c."Path" AS TEXT) AS "Path"
+            '/' || p."ID"::TEXT || c."Path" AS "Path"
         FROM
             __mj_BizAppsTasks."TaskComment" p
         INNER JOIN
@@ -276,11 +261,11 @@ RETURN
     )
     SELECT
         a."ID" AS "ID",
-        a."LevelUp",
-        a."Path"
+        a."LevelUp"::INTEGER AS "LevelUp",
+        a."Path"::TEXT AS "Path"
     FROM
-        CTE_Ancestors a
-);
+        CTE_Ancestors a;
+$fn$ LANGUAGE sql STABLE;
 
 CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."fnTaskCommentParentID_GetRootID"(
     p_RecordID UUID,
@@ -313,21 +298,16 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."fnTaskCommentParentID_GetRootID"(
     LIMIT 1;
 $fn$ LANGUAGE sql STABLE;
 
-CREATE FUNCTION __mj_BizAppsTasks."fnTaskTemplateItemParentItemID_GetHierarchyMeta"
-(
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."fnTaskTemplateItemParentItemID_GetHierarchyMeta"(
     p_RecordID UUID,
     p_ParentID UUID
-)
-RETURNS TABLE
-AS
-RETURN
-(
-    WITH CTE_Ancestors AS (
+) RETURNS TABLE("RootID" UUID, "Depth" INTEGER, "Path" TEXT, "IsLeaf" BOOLEAN, "ChildCount" INTEGER) AS $fn$
+    WITH RECURSIVE CTE_Ancestors AS (
         SELECT
             "ID",
             "ParentItemID",
             0 AS "Depth",
-            CAST('/' || CAST("ID" AS VARCHAR(36)) || '/' AS TEXT) AS "Path"
+            '/' || "ID"::TEXT || '/' AS "Path"
         FROM
             __mj_BizAppsTasks."TaskTemplateItem"
         WHERE
@@ -339,7 +319,7 @@ RETURN
             p."ID",
             p."ParentItemID",
             c."Depth" + 1 AS "Depth",
-            CAST('/' || CAST(p."ID" AS VARCHAR(36)) || c."Path" AS TEXT) AS "Path"
+            '/' || p."ID"::TEXT || c."Path" AS "Path"
         FROM
             __mj_BizAppsTasks."TaskTemplateItem" p
         INNER JOIN
@@ -347,36 +327,31 @@ RETURN
         WHERE
             c."Depth" < 100
     )
-    SELECT         a."ID" AS "RootID",
-        (SELECT MAX("Depth") FROM CTE_Ancestors) AS "Depth",
-        (SELECT "Path" FROM CTE_Ancestors ORDER BY "Depth" DESC
-LIMIT 1) AS "Path",
-        CAST(CASE WHEN EXISTS (SELECT 1 FROM __mj_BizAppsTasks."TaskTemplateItem" WHERE "ParentItemID" = p_RecordID) THEN 0 ELSE 1 END AS BOOLEAN) AS "IsLeaf",
-        (SELECT COUNT(1) FROM __mj_BizAppsTasks."TaskTemplateItem" WHERE "ParentItemID" = p_RecordID) AS "ChildCount"
+    SELECT
+        a."ID" AS "RootID",
+        (SELECT MAX("Depth") FROM CTE_Ancestors)::INTEGER AS "Depth",
+        (SELECT "Path" FROM CTE_Ancestors ORDER BY "Depth" DESC LIMIT 1)::TEXT AS "Path",
+        (NOT EXISTS (SELECT 1 FROM __mj_BizAppsTasks."TaskTemplateItem" WHERE "ParentItemID" = p_RecordID))::BOOLEAN AS "IsLeaf",
+        (SELECT COUNT(1)::INTEGER FROM __mj_BizAppsTasks."TaskTemplateItem" WHERE "ParentItemID" = p_RecordID) AS "ChildCount"
     FROM
         CTE_Ancestors a
     WHERE
         a."ParentItemID" IS NULL OR p_ParentID IS NULL
     ORDER BY
         a."Depth" DESC
+    LIMIT 1;
+$fn$ LANGUAGE sql STABLE;
 
-LIMIT 1);
-
-CREATE FUNCTION __mj_BizAppsTasks."fnTaskTemplateItemParentItemID_GetDescendants"
-(
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."fnTaskTemplateItemParentItemID_GetDescendants"(
     p_RootID UUID,
-    p_MaxDepth INTEGER = NULL
-)
-RETURNS TABLE
-AS
-RETURN
-(
-    WITH CTE_Descendants AS (
+    p_MaxDepth INTEGER DEFAULT NULL
+) RETURNS TABLE("ID" UUID, "Depth" INTEGER, "Path" TEXT, "IsLeaf" BOOLEAN, "ChildCount" INTEGER) AS $fn$
+    WITH RECURSIVE CTE_Descendants AS (
         SELECT
             "ID",
             "ParentItemID",
             0 AS "RelativeDepth",
-            CAST('/' || CAST("ID" AS VARCHAR(36)) || '/' AS TEXT) AS "Path"
+            '/' || "ID"::TEXT || '/' AS "Path"
         FROM
             __mj_BizAppsTasks."TaskTemplateItem"
         WHERE
@@ -387,8 +362,8 @@ RETURN
         SELECT
             c."ID",
             c."ParentItemID",
-            p."RelativeDepth" || 1 AS "RelativeDepth",
-            CAST(p."Path" || CAST(c."ID" AS VARCHAR(36)) || '/' AS TEXT) AS "Path"
+            p."RelativeDepth" + 1 AS "RelativeDepth",
+            p."Path" || c."ID"::TEXT || '/' AS "Path"
         FROM
             __mj_BizAppsTasks."TaskTemplateItem" c
         INNER JOIN
@@ -399,28 +374,23 @@ RETURN
     )
     SELECT
         d."ID" AS "ID",
-        d."RelativeDepth" AS "Depth",
-        d."Path",
-        CAST(CASE WHEN EXISTS (SELECT 1 FROM __mj_BizAppsTasks."TaskTemplateItem" WHERE "ParentItemID" = d."ID") THEN 0 ELSE 1 END AS BOOLEAN) AS "IsLeaf",
-        (SELECT COUNT(1) FROM __mj_BizAppsTasks."TaskTemplateItem" WHERE "ParentItemID" = d."ID") AS "ChildCount"
+        d."RelativeDepth"::INTEGER AS "Depth",
+        d."Path"::TEXT AS "Path",
+        (NOT EXISTS (SELECT 1 FROM __mj_BizAppsTasks."TaskTemplateItem" WHERE "ParentItemID" = d."ID"))::BOOLEAN AS "IsLeaf",
+        (SELECT COUNT(1)::INTEGER FROM __mj_BizAppsTasks."TaskTemplateItem" WHERE "ParentItemID" = d."ID") AS "ChildCount"
     FROM
-        CTE_Descendants d
-);
+        CTE_Descendants d;
+$fn$ LANGUAGE sql STABLE;
 
-CREATE FUNCTION __mj_BizAppsTasks."fnTaskTemplateItemParentItemID_GetAncestors"
-(
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."fnTaskTemplateItemParentItemID_GetAncestors"(
     p_RecordID UUID
-)
-RETURNS TABLE
-AS
-RETURN
-(
-    WITH CTE_Ancestors AS (
+) RETURNS TABLE("ID" UUID, "LevelUp" INTEGER, "Path" TEXT) AS $fn$
+    WITH RECURSIVE CTE_Ancestors AS (
         SELECT
             "ID",
             "ParentItemID",
             0 AS "LevelUp",
-            CAST('/' || CAST("ID" AS VARCHAR(36)) || '/' AS TEXT) AS "Path"
+            '/' || "ID"::TEXT || '/' AS "Path"
         FROM
             __mj_BizAppsTasks."TaskTemplateItem"
         WHERE
@@ -432,7 +402,7 @@ RETURN
             p."ID",
             p."ParentItemID",
             c."LevelUp" + 1 AS "LevelUp",
-            CAST('/' || CAST(p."ID" AS VARCHAR(36)) || c."Path" AS TEXT) AS "Path"
+            '/' || p."ID"::TEXT || c."Path" AS "Path"
         FROM
             __mj_BizAppsTasks."TaskTemplateItem" p
         INNER JOIN
@@ -442,11 +412,11 @@ RETURN
     )
     SELECT
         a."ID" AS "ID",
-        a."LevelUp",
-        a."Path"
+        a."LevelUp"::INTEGER AS "LevelUp",
+        a."Path"::TEXT AS "Path"
     FROM
-        CTE_Ancestors a
-);
+        CTE_Ancestors a;
+$fn$ LANGUAGE sql STABLE;
 
 CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."fnTaskTemplateItemParentItemID_GetRootID"(
     p_RecordID UUID,
@@ -485,7 +455,7 @@ $fn$ LANGUAGE sql STABLE;
 DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTaskAssignments" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTaskAssignments';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTaskAssignments"
 AS SELECT
@@ -570,7 +540,7 @@ $do$;
 DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTaskActivities" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTaskActivities';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTaskActivities"
 AS SELECT
@@ -645,7 +615,7 @@ $do$;
 DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTaskComments" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTaskComments';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTaskComments"
 AS SELECT
@@ -727,7 +697,7 @@ $do$;
 DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTaskDependencies" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTaskDependencies';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTaskDependencies"
 AS SELECT
@@ -802,7 +772,7 @@ $do$;
 DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTaskCheckIns" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTaskCheckIns';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTaskCheckIns"
 AS SELECT
@@ -887,7 +857,7 @@ $do$;
 DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTaskDecisions" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTaskDecisions';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTaskDecisions"
 AS SELECT
@@ -967,7 +937,7 @@ $do$;
 DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTaskTemplateItemDependencies" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTaskTemplateItemDependencies';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTaskTemplateItemDependencies"
 AS SELECT
@@ -1042,7 +1012,7 @@ $do$;
 DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTaskNotificationLogs" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTaskNotificationLogs';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTaskNotificationLogs"
 AS SELECT
@@ -1117,7 +1087,7 @@ $do$;
 DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTaskLinks" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTaskLinks';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTaskLinks"
 AS SELECT
@@ -1192,7 +1162,7 @@ $do$;
 DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTaskTagLinks" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTaskTagLinks';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTaskTagLinks"
 AS SELECT
@@ -1267,7 +1237,7 @@ $do$;
 DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTaskTemplateItemRoles" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTaskTemplateItemRoles';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTaskTemplateItemRoles"
 AS SELECT
@@ -1342,7 +1312,7 @@ $do$;
 DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTaskTypes" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTaskTypes';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTaskTypes"
 AS SELECT
@@ -1447,7 +1417,7 @@ $do$;
 DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTaskTemplateItems" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTaskTemplateItems';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTaskTemplateItems"
 AS SELECT
@@ -1529,7 +1499,7 @@ $do$;
 DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTasksGenerated" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTasksGenerated';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTasksGenerated"
 AS SELECT
@@ -1619,7 +1589,7 @@ $do$;
 DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTaskTypeStatus" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTaskTypeStatus';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTaskTypeStatus"
 AS SELECT
@@ -1699,7 +1669,7 @@ $do$;
 DROP VIEW IF EXISTS __mj_BizAppsTasks."vwWorkReportItems" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwWorkReportItems';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwWorkReportItems"
 AS SELECT
@@ -1769,7 +1739,7 @@ $do$;
 DROP VIEW IF EXISTS __mj_BizAppsTasks."vwWorkReports" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwWorkReports';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwWorkReports"
 AS SELECT
@@ -2336,197 +2306,33 @@ $do$;
 
 -- ===================== Triggers =====================
 
--- SKIPPED: trigger (auto-conversion not supported)
--- CREATE TRIGGER [__mj_BizAppsTasks].trgUpdateTaskAssignment
--- ON __mj_BizAppsTasks."TaskAssignment"
--- AFTER UPDATE
--- AS
--- BEGIN
---     SET NOCOUNT ON;
---     UPDATE
---         __mj_BizAppsTasks."TaskAssignment"
-   
+CREATE OR REPLACE FUNCTION __mj_bizappstasks."trgUpdateWorkReport_func"()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW."__mj_UpdatedAt" = NOW();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
 
--- SKIPPED: trigger (auto-conversion not supported)
--- CREATE TRIGGER [__mj_BizAppsTasks].trgUpdateTaskActivity
--- ON __mj_BizAppsTasks."TaskActivity"
--- AFTER UPDATE
--- AS
--- BEGIN
---     SET NOCOUNT ON;
---     UPDATE
---         __mj_BizAppsTasks."TaskActivity"
---     SET
- 
+DROP TRIGGER IF EXISTS "trgUpdateWorkReport" ON __mj_bizappstasks."WorkReport";
+CREATE TRIGGER "trgUpdateWorkReport"
+    BEFORE UPDATE ON __mj_bizappstasks."WorkReport"
+    FOR EACH ROW
+    EXECUTE FUNCTION __mj_bizappstasks."trgUpdateWorkReport_func"();
 
--- SKIPPED: trigger (auto-conversion not supported)
--- CREATE TRIGGER [__mj_BizAppsTasks].trgUpdateTaskComment
--- ON __mj_BizAppsTasks."TaskComment"
--- AFTER UPDATE
--- AS
--- BEGIN
---     SET NOCOUNT ON;
---     UPDATE
---         __mj_BizAppsTasks."TaskComment"
---     SET
-    
+CREATE OR REPLACE FUNCTION __mj_bizappstasks."trgUpdateWorkReportItem_func"()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW."__mj_UpdatedAt" = NOW();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
 
--- SKIPPED: trigger (auto-conversion not supported)
--- CREATE TRIGGER [__mj_BizAppsTasks].trgUpdateTaskDependency
--- ON __mj_BizAppsTasks."TaskDependency"
--- AFTER UPDATE
--- AS
--- BEGIN
---     SET NOCOUNT ON;
---     UPDATE
---         __mj_BizAppsTasks."TaskDependency"
-   
-
--- SKIPPED: trigger (auto-conversion not supported)
--- CREATE TRIGGER [__mj_BizAppsTasks].trgUpdateTaskCheckIn
--- ON __mj_BizAppsTasks."TaskCheckIn"
--- AFTER UPDATE
--- AS
--- BEGIN
---     SET NOCOUNT ON;
---     UPDATE
---         __mj_BizAppsTasks."TaskCheckIn"
---     SET
-    
-
--- SKIPPED: trigger (auto-conversion not supported)
--- CREATE TRIGGER [__mj_BizAppsTasks].trgUpdateTaskDecision
--- ON __mj_BizAppsTasks."TaskDecision"
--- AFTER UPDATE
--- AS
--- BEGIN
---     SET NOCOUNT ON;
---     UPDATE
---         __mj_BizAppsTasks."TaskDecision"
---     SET
- 
-
--- SKIPPED: trigger (auto-conversion not supported)
--- CREATE TRIGGER [__mj_BizAppsTasks].trgUpdateTaskTemplateItemDependency
--- ON __mj_BizAppsTasks."TaskTemplateItemDependency"
--- AFTER UPDATE
--- AS
--- BEGIN
---     SET NOCOUNT ON;
---     UPDATE
---         "__mj_BizAppsTas
-
--- SKIPPED: trigger (auto-conversion not supported)
--- CREATE TRIGGER [__mj_BizAppsTasks".trgUpdateTaskNotificationLog
--- ON __mj_BizAppsTasks."TaskNotificationLog"
--- AFTER UPDATE
--- AS
--- BEGIN
---     SET NOCOUNT ON;
---     UPDATE
---         __mj_BizAppsTasks."TaskNotif
-
--- SKIPPED: trigger (auto-conversion not supported)
--- CREATE TRIGGER [__mj_BizAppsTasks".trgUpdateTaskLink
--- ON __mj_BizAppsTasks."TaskLink"
--- AFTER UPDATE
--- AS
--- BEGIN
---     SET NOCOUNT ON;
---     UPDATE
---         __mj_BizAppsTasks."TaskLink"
---     SET
---         __mj_
-
--- SKIPPED: trigger (auto-conversion not supported)
--- CREATE TRIGGER [__mj_BizAppsTasks].trgUpdateTaskTagLink
--- ON __mj_BizAppsTasks."TaskTagLink"
--- AFTER UPDATE
--- AS
--- BEGIN
---     SET NOCOUNT ON;
---     UPDATE
---         __mj_BizAppsTasks."TaskTagLink"
---     SET
-    
-
--- SKIPPED: trigger (auto-conversion not supported)
--- CREATE TRIGGER [__mj_BizAppsTasks].trgUpdateTaskTemplateItemRole
--- ON __mj_BizAppsTasks."TaskTemplateItemRole"
--- AFTER UPDATE
--- AS
--- BEGIN
---     SET NOCOUNT ON;
---     UPDATE
---         __mj_BizAppsTasks."TaskTem
-
--- SKIPPED: trigger (auto-conversion not supported)
--- CREATE TRIGGER [__mj_BizAppsTasks".trgUpdateTaskType
--- ON __mj_BizAppsTasks."TaskType"
--- AFTER UPDATE
--- AS
--- BEGIN
---     SET NOCOUNT ON;
---     UPDATE
---         __mj_BizAppsTasks."TaskType"
---     SET
---         __mj_
-
--- SKIPPED: trigger (auto-conversion not supported)
--- CREATE TRIGGER [__mj_BizAppsTasks].trgUpdateTaskTemplateItem
--- ON __mj_BizAppsTasks."TaskTemplateItem"
--- AFTER UPDATE
--- AS
--- BEGIN
---     SET NOCOUNT ON;
---     UPDATE
---         __mj_BizAppsTasks."TaskTemplateIte
-
--- SKIPPED: trigger (auto-conversion not supported)
--- CREATE TRIGGER [__mj_BizAppsTasks".trgUpdateTask
--- ON __mj_BizAppsTasks."Task"
--- AFTER UPDATE
--- AS
--- BEGIN
---     SET NOCOUNT ON;
---     UPDATE
---         __mj_BizAppsTasks."Task"
---     SET
---         __mj_UpdatedAt = 
-
--- SKIPPED: trigger (auto-conversion not supported)
--- CREATE TRIGGER [__mj_BizAppsTasks].trgUpdateTaskTypeStatus
--- ON __mj_BizAppsTasks."TaskTypeStatus"
--- AFTER UPDATE
--- AS
--- BEGIN
---     SET NOCOUNT ON;
---     UPDATE
---         __mj_BizAppsTasks."TaskTypeStatus"
-   
-
--- SKIPPED: trigger (auto-conversion not supported)
--- CREATE TRIGGER [__mj_BizAppsTasks].trgUpdateWorkReportItem
--- ON __mj_BizAppsTasks."WorkReportItem"
--- AFTER UPDATE
--- AS
--- BEGIN
---     SET NOCOUNT ON;
---     UPDATE
---         __mj_BizAppsTasks."WorkReportItem"
-   
-
--- SKIPPED: trigger (auto-conversion not supported)
--- CREATE TRIGGER [__mj_BizAppsTasks].trgUpdateWorkReport
--- ON __mj_BizAppsTasks."WorkReport"
--- AFTER UPDATE
--- AS
--- BEGIN
---     SET NOCOUNT ON;
---     UPDATE
---         __mj_BizAppsTasks."WorkReport"
---     SET
-       
+DROP TRIGGER IF EXISTS "trgUpdateWorkReportItem" ON __mj_bizappstasks."WorkReportItem";
+CREATE TRIGGER "trgUpdateWorkReportItem"
+    BEFORE UPDATE ON __mj_bizappstasks."WorkReportItem"
+    FOR EACH ROW
+    EXECUTE FUNCTION __mj_bizappstasks."trgUpdateWorkReportItem_func"();
 
 
 -- ===================== Data (INSERT/UPDATE/DELETE) =====================
@@ -2562,7 +2368,7 @@ INSERT INTO ${mjSchema}."Entity" (
          NULL,
          'WorkReport',
          'vwWorkReports',
-         '__mj_BizAppsTasks',
+         '__mj_bizappstasks',
          TRUE,
          TRUE,
          FALSE,
@@ -2588,7 +2394,7 @@ INSERT INTO ${mjSchema}."ApplicationEntity"
 
 INSERT INTO ${mjSchema}."EntityPermission"
                 ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
-              SELECT CAST('a9038030-2dbd-48e1-9075-03ed5373b85a' AS UUID), CAST('E0AFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', 1, 1, 1, 1, NOW(), NOW()
+              SELECT CAST('a9038030-2dbd-48e1-9075-03ed5373b85a' AS UUID), CAST('E0AFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', TRUE, TRUE, TRUE, TRUE, NOW(), NOW()
               WHERE NOT EXISTS (
                 SELECT 1 FROM ${mjSchema}."EntityPermission"
                 WHERE "EntityID" = CAST('a9038030-2dbd-48e1-9075-03ed5373b85a' AS UUID) AND "RoleID" = CAST('E0AFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID) AND "Type" = 'Allow'
@@ -2598,7 +2404,7 @@ INSERT INTO ${mjSchema}."EntityPermission"
 
 INSERT INTO ${mjSchema}."EntityPermission"
                 ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
-              SELECT CAST('a9038030-2dbd-48e1-9075-03ed5373b85a' AS UUID), CAST('DEAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', 1, 1, 1, 1, NOW(), NOW()
+              SELECT CAST('a9038030-2dbd-48e1-9075-03ed5373b85a' AS UUID), CAST('DEAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', TRUE, TRUE, TRUE, TRUE, NOW(), NOW()
               WHERE NOT EXISTS (
                 SELECT 1 FROM ${mjSchema}."EntityPermission"
                 WHERE "EntityID" = CAST('a9038030-2dbd-48e1-9075-03ed5373b85a' AS UUID) AND "RoleID" = CAST('DEAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID) AND "Type" = 'Allow'
@@ -2608,7 +2414,7 @@ INSERT INTO ${mjSchema}."EntityPermission"
 
 INSERT INTO ${mjSchema}."EntityPermission"
                 ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
-              SELECT CAST('a9038030-2dbd-48e1-9075-03ed5373b85a' AS UUID), CAST('DFAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', 1, 1, 1, 1, NOW(), NOW()
+              SELECT CAST('a9038030-2dbd-48e1-9075-03ed5373b85a' AS UUID), CAST('DFAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', TRUE, TRUE, TRUE, TRUE, NOW(), NOW()
               WHERE NOT EXISTS (
                 SELECT 1 FROM ${mjSchema}."EntityPermission"
                 WHERE "EntityID" = CAST('a9038030-2dbd-48e1-9075-03ed5373b85a' AS UUID) AND "RoleID" = CAST('DFAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID) AND "Type" = 'Allow'
@@ -2647,7 +2453,7 @@ INSERT INTO ${mjSchema}."Entity" (
          NULL,
          'WorkReportItem',
          'vwWorkReportItems',
-         '__mj_BizAppsTasks',
+         '__mj_bizappstasks',
          TRUE,
          TRUE,
          FALSE,
@@ -2673,7 +2479,7 @@ INSERT INTO ${mjSchema}."ApplicationEntity"
 
 INSERT INTO ${mjSchema}."EntityPermission"
                 ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
-              SELECT CAST('d9e9ee62-78ce-4e89-8ed0-35378358e321' AS UUID), CAST('E0AFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', 1, 1, 1, 1, NOW(), NOW()
+              SELECT CAST('d9e9ee62-78ce-4e89-8ed0-35378358e321' AS UUID), CAST('E0AFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', TRUE, TRUE, TRUE, TRUE, NOW(), NOW()
               WHERE NOT EXISTS (
                 SELECT 1 FROM ${mjSchema}."EntityPermission"
                 WHERE "EntityID" = CAST('d9e9ee62-78ce-4e89-8ed0-35378358e321' AS UUID) AND "RoleID" = CAST('E0AFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID) AND "Type" = 'Allow'
@@ -2683,7 +2489,7 @@ INSERT INTO ${mjSchema}."EntityPermission"
 
 INSERT INTO ${mjSchema}."EntityPermission"
                 ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
-              SELECT CAST('d9e9ee62-78ce-4e89-8ed0-35378358e321' AS UUID), CAST('DEAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', 1, 1, 1, 1, NOW(), NOW()
+              SELECT CAST('d9e9ee62-78ce-4e89-8ed0-35378358e321' AS UUID), CAST('DEAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', TRUE, TRUE, TRUE, TRUE, NOW(), NOW()
               WHERE NOT EXISTS (
                 SELECT 1 FROM ${mjSchema}."EntityPermission"
                 WHERE "EntityID" = CAST('d9e9ee62-78ce-4e89-8ed0-35378358e321' AS UUID) AND "RoleID" = CAST('DEAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID) AND "Type" = 'Allow'
@@ -2693,7 +2499,7 @@ INSERT INTO ${mjSchema}."EntityPermission"
 
 INSERT INTO ${mjSchema}."EntityPermission"
                 ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
-              SELECT CAST('d9e9ee62-78ce-4e89-8ed0-35378358e321' AS UUID), CAST('DFAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', 1, 1, 1, 1, NOW(), NOW()
+              SELECT CAST('d9e9ee62-78ce-4e89-8ed0-35378358e321' AS UUID), CAST('DFAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', TRUE, TRUE, TRUE, TRUE, NOW(), NOW()
               WHERE NOT EXISTS (
                 SELECT 1 FROM ${mjSchema}."EntityPermission"
                 WHERE "EntityID" = CAST('d9e9ee62-78ce-4e89-8ed0-35378358e321' AS UUID) AND "RoleID" = CAST('DFAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID) AND "Type" = 'Allow'
@@ -4233,184 +4039,184 @@ BEGIN
     END IF;
 END $$;
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='635846E8-E8F9-4BE2-9E6B-AD783BAE05CF';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''635846E8-E8F9-4BE2-9E6B-AD783BAE05CF'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='C95BF1FD-38AA-476A-86C4-CCE1DAA7AB65';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''C95BF1FD-38AA-476A-86C4-CCE1DAA7AB65'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='B6C11250-D2DB-4B0F-9594-BCD9271DBB8B';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''B6C11250-D2DB-4B0F-9594-BCD9271DBB8B'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='3A40307F-EF27-4079-8FB3-D9C0403A1199';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''3A40307F-EF27-4079-8FB3-D9C0403A1199'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='9E75F106-9F72-4F58-9181-4A08E8BB577C';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''9E75F106-9F72-4F58-9181-4A08E8BB577C'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='26D52813-85CA-44A2-A09C-BA320EE6AA40';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''26D52813-85CA-44A2-A09C-BA320EE6AA40'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='BC167D9F-E496-4FC3-BFDE-13A7CFB9DA2A';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''BC167D9F-E496-4FC3-BFDE-13A7CFB9DA2A'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='653E807F-F0DD-40EE-8E35-DD04B64231DC';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''653E807F-F0DD-40EE-8E35-DD04B64231DC'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='DD2E1A2D-4EEB-4ECC-AA52-A6A79D339C88';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''DD2E1A2D-4EEB-4ECC-AA52-A6A79D339C88'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='A325C453-D9B9-4B5F-9DBE-549E27243C40';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''A325C453-D9B9-4B5F-9DBE-549E27243C40'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='0E2761D2-AD6B-4E31-B4E8-885BF5B34B68';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''0E2761D2-AD6B-4E31-B4E8-885BF5B34B68'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='DFC7A14D-DA67-403E-A80D-C84390EA33BC';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''DFC7A14D-DA67-403E-A80D-C84390EA33BC'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='CEDC7F50-5CB2-4311-B0D4-737303E70A60';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''CEDC7F50-5CB2-4311-B0D4-737303E70A60'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='8AEEE5EF-4A5E-418A-BE44-325D7A5A68D9';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''8AEEE5EF-4A5E-418A-BE44-325D7A5A68D9'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='A8D56409-368D-46E1-A251-91DFCC3DF4C8';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''A8D56409-368D-46E1-A251-91DFCC3DF4C8'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='D067FAB6-3C26-4846-966A-44C2F03EAF6E';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''D067FAB6-3C26-4846-966A-44C2F03EAF6E'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='641DC25E-83F6-410D-84D4-2BD3190094FF';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''641DC25E-83F6-410D-84D4-2BD3190094FF'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='5544F182-AA03-4855-8232-A8D3C4CCECA4';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''5544F182-AA03-4855-8232-A8D3C4CCECA4'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='047AA982-23F2-4BD6-B2AB-6C4E6B314E00';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''047AA982-23F2-4BD6-B2AB-6C4E6B314E00'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='FB2E3A35-BCA9-40E9-8001-860BE1445992';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''FB2E3A35-BCA9-40E9-8001-860BE1445992'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='5D642C95-B90D-497E-BC37-A1924FFD9F28';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''5D642C95-B90D-497E-BC37-A1924FFD9F28'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='B063068F-8B10-4A2D-B9E6-0D24C52EE804';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''B063068F-8B10-4A2D-B9E6-0D24C52EE804'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='0122031C-E04A-4782-9F96-11E014325A3A';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''0122031C-E04A-4782-9F96-11E014325A3A'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='7369BFD9-A4A7-4B57-A06B-14F2F58ECE68';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''7369BFD9-A4A7-4B57-A06B-14F2F58ECE68'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='2D1DA61D-CAAE-490A-B3C5-9B9EEEA3E98B';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''2D1DA61D-CAAE-490A-B3C5-9B9EEEA3E98B'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='0E381E48-B41D-49DC-8C77-2A3E2412F240';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''0E381E48-B41D-49DC-8C77-2A3E2412F240'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='A35BD3A6-B328-4B8B-87A4-1D7B2F68588D';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''A35BD3A6-B328-4B8B-87A4-1D7B2F68588D'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='78BD5BE3-62E9-4254-8119-D5BDF1025CF3';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''78BD5BE3-62E9-4254-8119-D5BDF1025CF3'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='F3B28978-4D13-43B7-92CF-9C50CDB97C82';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''F3B28978-4D13-43B7-92CF-9C50CDB97C82'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='71809B6D-BFFF-494A-A139-BF7569CFFBE6';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''71809B6D-BFFF-494A-A139-BF7569CFFBE6'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='F3E5AD4A-7F3A-40BC-86E8-EB996023D911';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''F3E5AD4A-7F3A-40BC-86E8-EB996023D911'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='EF71A1BC-8503-4807-85C6-4236A4DD4935';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''EF71A1BC-8503-4807-85C6-4236A4DD4935'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='E73100EA-6879-482C-9C65-8E395393E188';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''E73100EA-6879-482C-9C65-8E395393E188'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='98AA8D90-4FA6-4C4D-9B8E-89D51989AB37';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''98AA8D90-4FA6-4C4D-9B8E-89D51989AB37'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='A48F70E4-69BA-4206-B424-9DEE180A251E';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''A48F70E4-69BA-4206-B424-9DEE180A251E'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='E092392B-F130-4856-ABE2-3D060E590282';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''E092392B-F130-4856-ABE2-3D060E590282'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='0E6A25C1-3213-4DAE-9686-F8D688AF2102';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''0E6A25C1-3213-4DAE-9686-F8D688AF2102'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='50D54B01-1DF3-4D74-BD73-438708EF0548';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''50D54B01-1DF3-4D74-BD73-438708EF0548'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='7826FB29-771D-46B1-96B3-05499A302D17';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''7826FB29-771D-46B1-96B3-05499A302D17'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='CA573315-A0A0-471E-92DF-D504D37DC9EB';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''CA573315-A0A0-471E-92DF-D504D37DC9EB'''; END IF; END $$;
 
 /* SQL text to insert entity field value with ID d4fe7213-fdfd-47b3-867f-9b5e8a564d49 */
 
 INSERT INTO ${mjSchema}."EntityFieldValue"
-                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
                                     VALUES
-                                       ('d4fe7213-fdfd-47b3-867f-9b5e8a564d49', '5C7FC965-777E-4B95-8C42-D7372122849B', 1, 'Draft', 'Draft', 'Check', NOW(), NOW());
+                                       ('d4fe7213-fdfd-47b3-867f-9b5e8a564d49', '5C7FC965-777E-4B95-8C42-D7372122849B', 1, 'Draft', 'Draft', NOW(), NOW());
 
 /* SQL text to insert entity field value with ID 2cf8b583-d07b-454a-ba2c-ba60b8758851 */
 
 INSERT INTO ${mjSchema}."EntityFieldValue"
-                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
                                     VALUES
-                                       ('2cf8b583-d07b-454a-ba2c-ba60b8758851', '5C7FC965-777E-4B95-8C42-D7372122849B', 2, 'Reviewed', 'Reviewed', 'Check', NOW(), NOW());
+                                       ('2cf8b583-d07b-454a-ba2c-ba60b8758851', '5C7FC965-777E-4B95-8C42-D7372122849B', 2, 'Reviewed', 'Reviewed', NOW(), NOW());
 
 /* SQL text to insert entity field value with ID 1f579f9f-99d0-4cda-b4a1-cba567399c6b */
 
 INSERT INTO ${mjSchema}."EntityFieldValue"
-                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
                                     VALUES
-                                       ('1f579f9f-99d0-4cda-b4a1-cba567399c6b', '5C7FC965-777E-4B95-8C42-D7372122849B', 3, 'Submitted', 'Submitted', 'Check', NOW(), NOW());
+                                       ('1f579f9f-99d0-4cda-b4a1-cba567399c6b', '5C7FC965-777E-4B95-8C42-D7372122849B', 3, 'Submitted', 'Submitted', NOW(), NOW());
 
 /* SQL text to update ValueListType for entity field ID 5C7FC965-777E-4B95-8C42-D7372122849B */
 
@@ -4418,102 +4224,102 @@ UPDATE ${mjSchema}."EntityField" SET "ValueListType"='List' WHERE "ID"='5C7FC965
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='0509C923-75C4-422C-A0B0-A45C5977D773';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''0509C923-75C4-422C-A0B0-A45C5977D773'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='3634DD1F-E2B1-4D25-AA82-5EDDF33FB266';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''3634DD1F-E2B1-4D25-AA82-5EDDF33FB266'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='F0595906-74AA-4EFD-83E9-C7297878277B';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''F0595906-74AA-4EFD-83E9-C7297878277B'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='71DA79A8-C0ED-4FC5-B9B1-1166A4A038C9';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''71DA79A8-C0ED-4FC5-B9B1-1166A4A038C9'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='7EC8681C-C3C2-468D-925E-27293A06A4BD';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''7EC8681C-C3C2-468D-925E-27293A06A4BD'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='B4FBA07D-5070-427E-A751-236B0A8FFE51';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''B4FBA07D-5070-427E-A751-236B0A8FFE51'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='2AFC33BF-FB39-445D-8610-0867D4997923';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''2AFC33BF-FB39-445D-8610-0867D4997923'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='7A9742F5-DE77-4A89-9A95-413B357FC6E4';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''7A9742F5-DE77-4A89-9A95-413B357FC6E4'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='8491ECCC-82E1-4449-A675-BC8036D461D1';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''8491ECCC-82E1-4449-A675-BC8036D461D1'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='8AE2A9C0-E952-4271-A1C2-3853347BF37B';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''8AE2A9C0-E952-4271-A1C2-3853347BF37B'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='3B04B519-5C74-45B1-BA4B-94372125B7E5';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''3B04B519-5C74-45B1-BA4B-94372125B7E5'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='F0EC7C9E-9646-491F-929E-165449D8929E';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''F0EC7C9E-9646-491F-929E-165449D8929E'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='F86D7D4F-2042-4A2B-A984-6C6C073D1CB1';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''F86D7D4F-2042-4A2B-A984-6C6C073D1CB1'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='40B53F38-2CE5-41B1-8116-D2340BF0B78B';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''40B53F38-2CE5-41B1-8116-D2340BF0B78B'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='DD9E09D4-FF5D-44DC-8AC4-7554FEEE32FB';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''DD9E09D4-FF5D-44DC-8AC4-7554FEEE32FB'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='20257078-873D-4C95-9DD9-078E4E856FCB';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''20257078-873D-4C95-9DD9-078E4E856FCB'''; END IF; END $$;
 
 /* SQL text to insert entity field value with ID 7d6b0ea8-61bc-449d-9d66-933ec097f08f */
 
 INSERT INTO ${mjSchema}."EntityFieldValue"
-                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
                                     VALUES
-                                       ('7d6b0ea8-61bc-449d-9d66-933ec097f08f', 'EAF8CC4F-CD1E-4D53-95DB-325D1584929F', 1, 'AtRisk', 'AtRisk', 'Check', NOW(), NOW());
+                                       ('7d6b0ea8-61bc-449d-9d66-933ec097f08f', 'EAF8CC4F-CD1E-4D53-95DB-325D1584929F', 1, 'AtRisk', 'AtRisk', NOW(), NOW());
 
 /* SQL text to insert entity field value with ID c33b4665-bfde-42f2-b45d-863ec4a03057 */
 
 INSERT INTO ${mjSchema}."EntityFieldValue"
-                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
                                     VALUES
-                                       ('c33b4665-bfde-42f2-b45d-863ec4a03057', 'EAF8CC4F-CD1E-4D53-95DB-325D1584929F', 2, 'Blockers', 'Blockers', 'Check', NOW(), NOW());
+                                       ('c33b4665-bfde-42f2-b45d-863ec4a03057', 'EAF8CC4F-CD1E-4D53-95DB-325D1584929F', 2, 'Blockers', 'Blockers', NOW(), NOW());
 
 /* SQL text to insert entity field value with ID 8abe5288-4591-4bb3-94c2-aefe5ef9f2de */
 
 INSERT INTO ${mjSchema}."EntityFieldValue"
-                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
                                     VALUES
-                                       ('8abe5288-4591-4bb3-94c2-aefe5ef9f2de', 'EAF8CC4F-CD1E-4D53-95DB-325D1584929F', 3, 'Completed', 'Completed', 'Check', NOW(), NOW());
+                                       ('8abe5288-4591-4bb3-94c2-aefe5ef9f2de', 'EAF8CC4F-CD1E-4D53-95DB-325D1584929F', 3, 'Completed', 'Completed', NOW(), NOW());
 
 /* SQL text to insert entity field value with ID 76211948-6f13-414f-a2fa-7b7563bd292e */
 
 INSERT INTO ${mjSchema}."EntityFieldValue"
-                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
                                     VALUES
-                                       ('76211948-6f13-414f-a2fa-7b7563bd292e', 'EAF8CC4F-CD1E-4D53-95DB-325D1584929F', 4, 'InProgress', 'InProgress', 'Check', NOW(), NOW());
+                                       ('76211948-6f13-414f-a2fa-7b7563bd292e', 'EAF8CC4F-CD1E-4D53-95DB-325D1584929F', 4, 'InProgress', 'InProgress', NOW(), NOW());
 
 /* SQL text to insert entity field value with ID 979b9c63-5900-472a-a015-7a7da1db7d74 */
 
 INSERT INTO ${mjSchema}."EntityFieldValue"
-                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "__mj_CreatedAt", "__mj_UpdatedAt")
                                     VALUES
-                                       ('979b9c63-5900-472a-a015-7a7da1db7d74', 'EAF8CC4F-CD1E-4D53-95DB-325D1584929F', 5, 'Next', 'Next', 'Check', NOW(), NOW());
+                                       ('979b9c63-5900-472a-a015-7a7da1db7d74', 'EAF8CC4F-CD1E-4D53-95DB-325D1584929F', 5, 'Next', 'Next', NOW(), NOW());
 
 /* SQL text to update ValueListType for entity field ID EAF8CC4F-CD1E-4D53-95DB-325D1584929F */
 
@@ -4521,55 +4327,55 @@ UPDATE ${mjSchema}."EntityField" SET "ValueListType"='List' WHERE "ID"='EAF8CC4F
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='A94D176F-BD81-4959-8D4D-2EEDBF74DD0F';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''A94D176F-BD81-4959-8D4D-2EEDBF74DD0F'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='5E16D4B6-4F90-46BD-BDA7-0650BCADBFAC';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''5E16D4B6-4F90-46BD-BDA7-0650BCADBFAC'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='33EB2FB9-CF45-4958-8C5A-7703E4C3D33B';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''33EB2FB9-CF45-4958-8C5A-7703E4C3D33B'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='C101D7BC-C32D-4521-9B6A-567E5ADD230B';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''C101D7BC-C32D-4521-9B6A-567E5ADD230B'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='14F84226-72F3-48D0-B3CA-F9DE97F016AF';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''14F84226-72F3-48D0-B3CA-F9DE97F016AF'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='D250809F-E070-4321-BBA9-4ADAD00F6766';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''D250809F-E070-4321-BBA9-4ADAD00F6766'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='19A8398A-E441-459E-9A81-F02E6EFF6778';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''19A8398A-E441-459E-9A81-F02E6EFF6778'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='83614E4E-617C-4AAC-8A72-48C8BCA3E243';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''83614E4E-617C-4AAC-8A72-48C8BCA3E243'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='5409B332-98F9-404E-98FE-A3351B7C168C';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''5409B332-98F9-404E-98FE-A3351B7C168C'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='4D30381D-494D-4522-9888-C6AD0C7F6B55';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''4D30381D-494D-4522-9888-C6AD0C7F6B55'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='05D117F8-7CB2-401E-80F3-28023880E81B';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''05D117F8-7CB2-401E-80F3-28023880E81B'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='BA7566D8-67DB-49AA-BF82-D68E54551D29';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''BA7566D8-67DB-49AA-BF82-D68E54551D29'''; END IF; END $$;
 
 /* SQL text to update entity field value sequence and source */
 
-UPDATE ${mjSchema}."EntityFieldValue" SET "Source"='Check' WHERE "ID"='5DF92809-95D3-45A6-934E-730F6A38E5FF';
+DO $$ BEGIN IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = '${mjSchema}' AND table_name = 'EntityFieldValue' AND column_name = 'Source') THEN EXECUTE 'UPDATE ${mjSchema}."EntityFieldValue" SET "Source" = ''Check'' WHERE "ID" = ''5DF92809-95D3-45A6-934E-730F6A38E5FF'''; END IF; END $$;
 
 /* Deterministic search-flag hygiene — seed name fields */
 
@@ -4588,13 +4394,13 @@ UPDATE ${mjSchema}."EntityField"
                WHERE LOWER(f."Name") IN ('name','title','firstname','lastname','middlename','displayname','fullname','label')
                  AND f."AutoUpdateIncludeInUserSearchAPI" = TRUE
                  AND f."IncludeInUserSearchAPI" = FALSE
-                 AND COALESCE(f."IsPrimaryKey", 0) = 0
-                 AND COALESCE(f."IsVirtual", 0) = 0
+                 AND COALESCE(f."IsPrimaryKey", FALSE) = FALSE
+                 AND COALESCE(f."IsVirtual", FALSE) = FALSE
                  AND LOWER(f."Type") IN ('TEXT','varchar','char','nchar')
                  AND COALESCE(f."Length", 0) <> -1
                  AND e."VirtualEntity" = FALSE
                  AND e."AllowUserSearchAPI" = TRUE
-                 AND COALESCE(e."FullTextSearchEnabled", 0) = 0
+                 AND COALESCE(e."FullTextSearchEnabled", FALSE) = FALSE
                  AND NOT ((e."Name" = 'Logs' OR e."Name" LIKE '% Logs') OR (e."Name" = 'Log' OR e."Name" LIKE '% Log') OR (e."Name" = 'Runs' OR e."Name" LIKE '% Runs') OR (e."Name" = 'Run' OR e."Name" LIKE '% Run') OR (e."Name" = 'Run History' OR e."Name" LIKE '% Run History') OR (e."Name" = 'Run Steps' OR e."Name" LIKE '% Run Steps') OR (e."Name" = 'Run Messages' OR e."Name" LIKE '% Run Messages') OR (e."Name" = 'Execution Logs' OR e."Name" LIKE '% Execution Logs') OR (e."Name" = 'Details' OR e."Name" LIKE '% Details') OR (e."Name" = 'Detail' OR e."Name" LIKE '% Detail') OR (e."Name" = 'Lines' OR e."Name" LIKE '% Lines') OR (e."Name" = 'Line' OR e."Name" LIKE '% Line') OR (e."Name" = 'Items' OR e."Name" LIKE '% Items') OR (e."Name" = 'Item' OR e."Name" LIKE '% Item') OR (e."Name" = 'Steps' OR e."Name" LIKE '% Steps') OR (e."Name" = 'Step' OR e."Name" LIKE '% Step') OR (e."Name" = 'Params' OR e."Name" LIKE '% Params') OR (e."Name" = 'Param' OR e."Name" LIKE '% Param') OR (e."Name" = 'Mappings' OR e."Name" LIKE '% Mappings') OR (e."Name" = 'Mapping' OR e."Name" LIKE '% Mapping') OR (e."Name" = 'Audit' OR e."Name" LIKE 'Audit %' OR e."Name" LIKE '% Audit' OR e."Name" LIKE '% Audit %') OR (e."Name" = 'Record Change' OR e."Name" LIKE 'Record Change %' OR e."Name" LIKE '% Record Change' OR e."Name" LIKE '% Record Change %'))
                  AND e."SchemaName" NOT IN ('${mjSchema}','__mj_BizAppsAccounting','__mj_BizAppsCommon','__mj_BizAppsOrders','sys')
                  AND NOT EXISTS (
@@ -4616,7 +4422,7 @@ UPDATE ${mjSchema}."Entity"
             WHERE e."AllowUserSearchAPI" = TRUE
               AND e."AutoUpdateAllowUserSearchAPI" = TRUE
               AND e."VirtualEntity" = FALSE
-              AND COALESCE(e."FullTextSearchEnabled", 0) = 0
+              AND COALESCE(e."FullTextSearchEnabled", FALSE) = FALSE
               AND e."SchemaName" NOT IN ('${mjSchema}','__mj_BizAppsAccounting','__mj_BizAppsCommon','__mj_BizAppsOrders','sys')
               AND NOT EXISTS (
                SELECT 1 FROM ${mjSchema}."EntityField" f2
