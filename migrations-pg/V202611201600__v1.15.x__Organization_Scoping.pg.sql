@@ -514,95 +514,620 @@ END;
 $do$;
 
 
+-- Rebind vwTasks so SELECT g.* picks up OrganizationID and Organization from vwTasksGenerated
+-- (mirrors EXEC sp_refreshview 'vwTasks' in the T-SQL counterpart).
+SELECT ${mjSchema}."spRebindLayeredOuterView"('__mj_bizappstasks', 'vwTasks', 'vwTasksGenerated');
+
 -- ===================== Stored Procedures (sp*) =====================
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappstasks].[spCreateTaskCategory]
---     @ID UUID = NULL,
---     @Name VARCHAR(255),
---     @Description_Clear bit = 0,
---     @Description TEXT = NULL,
---     @Parent...
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spCreateTaskCategory'
+             AND pronamespace = '__mj_bizappstasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_bizappstasks."spCreateTaskCategory"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_Name VARCHAR(255) DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description TEXT DEFAULT NULL,
+    IN p_ParentID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ParentID UUID DEFAULT NULL,
+    IN p_ColorCode_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ColorCode VARCHAR(20) DEFAULT NULL,
+    IN p_Sequence INTEGER DEFAULT NULL,
+    IN p_IsActive BOOLEAN DEFAULT NULL,
+    IN p_OrganizationID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OrganizationID UUID DEFAULT NULL
+)
+RETURNS SETOF __mj_bizappstasks."vwTaskCategories" AS
+$$
+#variable_conflict use_column
+DECLARE
+    v_new_id UUID;
+BEGIN
+    v_new_id := COALESCE(p_ID, gen_random_uuid());
+    INSERT INTO __mj_bizappstasks."TaskCategory"
+        (
+            "ID",
+            "Name",
+            "Description",
+            "ParentID",
+            "ColorCode",
+            "Sequence",
+            "IsActive",
+            "OrganizationID"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_Name,
+            CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END,
+            CASE WHEN p_ParentID_Clear = TRUE THEN NULL ELSE COALESCE(p_ParentID, NULL) END,
+            CASE WHEN p_ColorCode_Clear = TRUE THEN NULL ELSE COALESCE(p_ColorCode, NULL) END,
+            COALESCE(p_Sequence, 100),
+            COALESCE(p_IsActive, TRUE),
+            CASE WHEN p_OrganizationID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrganizationID, NULL) END
+        );
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappstasks].[spUpdateTaskCategory]
---     @ID UUID,
---     @Name VARCHAR(255) = NULL,
---     @Description_Clear bit = 0,
---     @Description TEXT = NULL,
---     @Parent...
+    RETURN QUERY
+    SELECT * FROM __mj_bizappstasks."vwTaskCategories"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappstasks].[spDeleteTaskCategory]
---     @ID UUID
--- AS
--- BEGIN
---     SET NOCOUNT ON;
--- 
---     DELETE FROM
---         [__mj_bizappstasks].[TaskCategory]
---     WHERE
---         [ID] = @...
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spUpdateTaskCategory'
+             AND pronamespace = '__mj_bizappstasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_bizappstasks."spUpdateTaskCategory"(
+    IN p_ID UUID,
+    IN p_Name VARCHAR(255) DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description TEXT DEFAULT NULL,
+    IN p_ParentID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ParentID UUID DEFAULT NULL,
+    IN p_ColorCode_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ColorCode VARCHAR(20) DEFAULT NULL,
+    IN p_Sequence INTEGER DEFAULT NULL,
+    IN p_IsActive BOOLEAN DEFAULT NULL,
+    IN p_OrganizationID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OrganizationID UUID DEFAULT NULL
+)
+RETURNS SETOF __mj_bizappstasks."vwTaskCategories" AS
+$$
+#variable_conflict use_column
+DECLARE
+    v_updated_count INTEGER;
+BEGIN
+    UPDATE __mj_bizappstasks."TaskCategory"
+    SET
+        "Name" = COALESCE(p_Name, "Name"),
+        "Description" = CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, "Description") END,
+        "ParentID" = CASE WHEN p_ParentID_Clear = TRUE THEN NULL ELSE COALESCE(p_ParentID, "ParentID") END,
+        "ColorCode" = CASE WHEN p_ColorCode_Clear = TRUE THEN NULL ELSE COALESCE(p_ColorCode, "ColorCode") END,
+        "Sequence" = COALESCE(p_Sequence, "Sequence"),
+        "IsActive" = COALESCE(p_IsActive, "IsActive"),
+        "OrganizationID" = CASE WHEN p_OrganizationID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrganizationID, "OrganizationID") END,
+        "__mj_UpdatedAt" = NOW()
+    WHERE
+        "ID" = p_ID;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappstasks].[spCreateTaskTemplate]
---     @ID UUID = NULL,
---     @Name VARCHAR(255),
---     @Description_Clear bit = 0,
---     @Description TEXT = NULL,
---     @Catego...
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappstasks].[spUpdateTaskTemplate]
---     @ID UUID,
---     @Name VARCHAR(255) = NULL,
---     @Description_Clear bit = 0,
---     @Description TEXT = NULL,
---     @Catego...
+    IF v_updated_count = 0 THEN
+        RETURN;
+    END IF;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappstasks].[spDeleteTaskTemplate]
---     @ID UUID
--- AS
--- BEGIN
---     SET NOCOUNT ON;
--- 
---     DELETE FROM
---         [__mj_bizappstasks].[TaskTemplate]
---     WHERE
---         [ID] = @...
+    RETURN QUERY
+    SELECT * FROM __mj_bizappstasks."vwTaskCategories"
+    WHERE "ID" = p_ID;
+END;
+$$ LANGUAGE plpgsql;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappstasks].[spCreateTask]
---     @ID UUID = NULL,
---     @Name VARCHAR(255),
---     @Description_Clear bit = 0,
---     @Description TEXT = NULL,
---     @TypeID uniquei...
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spDeleteTaskCategory'
+             AND pronamespace = '__mj_bizappstasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_bizappstasks."spDeleteTaskCategory"(
+    IN p_ID UUID
+)
+RETURNS TABLE("_result_id" UUID) AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    DELETE FROM
+        __mj_bizappstasks."TaskCategory"
+    WHERE
+        "ID" = p_ID;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappstasks].[spUpdateTask]
---     @ID UUID,
---     @Name VARCHAR(255) = NULL,
---     @Description_Clear bit = 0,
---     @Description TEXT = NULL,
---     @TypeID uniquei...
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
 
--- SKIPPED: procedure (auto-conversion not supported)
--- CREATE PROCEDURE [__mj_bizappstasks].[spDeleteTask]
---     @ID UUID
--- AS
--- BEGIN
---     SET NOCOUNT ON;
--- 
---     DELETE FROM
---         [__mj_bizappstasks].[Task]
---     WHERE
---         [ID] = @ID
--- 
--- 
---     -- Chec...
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT NULL::UUID AS "_result_id";
+    ELSE
+        RETURN QUERY SELECT p_ID::UUID AS "_result_id";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
 
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spCreateTaskTemplate'
+             AND pronamespace = '__mj_bizappstasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_bizappstasks."spCreateTaskTemplate"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_Name VARCHAR(255) DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description TEXT DEFAULT NULL,
+    IN p_CategoryID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CategoryID UUID DEFAULT NULL,
+    IN p_TypeID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TypeID UUID DEFAULT NULL,
+    IN p_IsActive BOOLEAN DEFAULT NULL,
+    IN p_OrganizationID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OrganizationID UUID DEFAULT NULL
+)
+RETURNS SETOF __mj_bizappstasks."vwTaskTemplates" AS
+$$
+#variable_conflict use_column
+DECLARE
+    v_new_id UUID;
+BEGIN
+    v_new_id := COALESCE(p_ID, gen_random_uuid());
+    INSERT INTO __mj_bizappstasks."TaskTemplate"
+        (
+            "ID",
+            "Name",
+            "Description",
+            "CategoryID",
+            "TypeID",
+            "IsActive",
+            "OrganizationID"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_Name,
+            CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END,
+            CASE WHEN p_CategoryID_Clear = TRUE THEN NULL ELSE COALESCE(p_CategoryID, NULL) END,
+            CASE WHEN p_TypeID_Clear = TRUE THEN NULL ELSE COALESCE(p_TypeID, NULL) END,
+            COALESCE(p_IsActive, TRUE),
+            CASE WHEN p_OrganizationID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrganizationID, NULL) END
+        );
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappstasks."vwTaskTemplates"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spUpdateTaskTemplate'
+             AND pronamespace = '__mj_bizappstasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_bizappstasks."spUpdateTaskTemplate"(
+    IN p_ID UUID,
+    IN p_Name VARCHAR(255) DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description TEXT DEFAULT NULL,
+    IN p_CategoryID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CategoryID UUID DEFAULT NULL,
+    IN p_TypeID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TypeID UUID DEFAULT NULL,
+    IN p_IsActive BOOLEAN DEFAULT NULL,
+    IN p_OrganizationID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OrganizationID UUID DEFAULT NULL
+)
+RETURNS SETOF __mj_bizappstasks."vwTaskTemplates" AS
+$$
+#variable_conflict use_column
+DECLARE
+    v_updated_count INTEGER;
+BEGIN
+    UPDATE __mj_bizappstasks."TaskTemplate"
+    SET
+        "Name" = COALESCE(p_Name, "Name"),
+        "Description" = CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, "Description") END,
+        "CategoryID" = CASE WHEN p_CategoryID_Clear = TRUE THEN NULL ELSE COALESCE(p_CategoryID, "CategoryID") END,
+        "TypeID" = CASE WHEN p_TypeID_Clear = TRUE THEN NULL ELSE COALESCE(p_TypeID, "TypeID") END,
+        "IsActive" = COALESCE(p_IsActive, "IsActive"),
+        "OrganizationID" = CASE WHEN p_OrganizationID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrganizationID, "OrganizationID") END,
+        "__mj_UpdatedAt" = NOW()
+    WHERE
+        "ID" = p_ID;
+
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+
+    IF v_updated_count = 0 THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappstasks."vwTaskTemplates"
+    WHERE "ID" = p_ID;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spDeleteTaskTemplate'
+             AND pronamespace = '__mj_bizappstasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_bizappstasks."spDeleteTaskTemplate"(
+    IN p_ID UUID
+)
+RETURNS TABLE("_result_id" UUID) AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    DELETE FROM
+        __mj_bizappstasks."TaskTemplate"
+    WHERE
+        "ID" = p_ID;
+
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT NULL::UUID AS "_result_id";
+    ELSE
+        RETURN QUERY SELECT p_ID::UUID AS "_result_id";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spCreateTask'
+             AND pronamespace = '__mj_bizappstasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_bizappstasks."spCreateTask"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_Name VARCHAR(255) DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description TEXT DEFAULT NULL,
+    IN p_TypeID UUID DEFAULT NULL,
+    IN p_CategoryID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CategoryID UUID DEFAULT NULL,
+    IN p_ParentID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ParentID UUID DEFAULT NULL,
+    IN p_Status VARCHAR(50) DEFAULT NULL,
+    IN p_Priority VARCHAR(20) DEFAULT NULL,
+    IN p_StartedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_StartedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_DueAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_DueAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_CompletedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CompletedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_HoursEstimated_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HoursEstimated NUMERIC(8,2) DEFAULT NULL,
+    IN p_HoursActual_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HoursActual NUMERIC(8,2) DEFAULT NULL,
+    IN p_PercentComplete INTEGER DEFAULT NULL,
+    IN p_Sequence INTEGER DEFAULT NULL,
+    IN p_BlockedReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_BlockedReason TEXT DEFAULT NULL,
+    IN p_CompletionNotes_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CompletionNotes TEXT DEFAULT NULL,
+    IN p_CreatedByPersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CreatedByPersonID UUID DEFAULT NULL,
+    IN p_OverdueNotifiedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OverdueNotifiedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_TaskTypeStatusID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TaskTypeStatusID UUID DEFAULT NULL,
+    IN p_PredictedSLABreachProbability_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLABreachProbability NUMERIC(5,4) DEFAULT NULL,
+    IN p_PredictedSLARiskBand_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLARiskBand VARCHAR(20) DEFAULT NULL,
+    IN p_PredictedSLAScoredAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLAScoredAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_HealthStatus_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HealthStatus VARCHAR(20) DEFAULT NULL,
+    IN p_ConfidenceScore_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ConfidenceScore INTEGER DEFAULT NULL,
+    IN p_BaselineValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_BaselineValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_TargetValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TargetValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_CurrentValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CurrentValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_UnitOfMeasure_Clear BOOLEAN DEFAULT FALSE,
+    IN p_UnitOfMeasure VARCHAR(50) DEFAULT NULL,
+    IN p_MetricDirection_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MetricDirection VARCHAR(20) DEFAULT NULL,
+    IN p_RollupWeight NUMERIC(8,2) DEFAULT NULL,
+    IN p_PlanningPeriod_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PlanningPeriod VARCHAR(50) DEFAULT NULL,
+    IN p_CheckInCadence_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CheckInCadence VARCHAR(20) DEFAULT NULL,
+    IN p_LastCheckInAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LastCheckInAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_NextCheckInDueAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_NextCheckInDueAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_OrganizationID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OrganizationID UUID DEFAULT NULL
+)
+RETURNS SETOF __mj_bizappstasks."vwTasks" AS
+$$
+#variable_conflict use_column
+DECLARE
+    v_new_id UUID;
+BEGIN
+    v_new_id := COALESCE(p_ID, gen_random_uuid());
+    INSERT INTO __mj_bizappstasks."Task"
+        (
+            "ID",
+            "Name",
+            "Description",
+            "TypeID",
+            "CategoryID",
+            "ParentID",
+            "Status",
+            "Priority",
+            "StartedAt",
+            "DueAt",
+            "CompletedAt",
+            "HoursEstimated",
+            "HoursActual",
+            "PercentComplete",
+            "Sequence",
+            "BlockedReason",
+            "CompletionNotes",
+            "CreatedByPersonID",
+            "OverdueNotifiedAt",
+            "TaskTypeStatusID",
+            "PredictedSLABreachProbability",
+            "PredictedSLARiskBand",
+            "PredictedSLAScoredAt",
+            "HealthStatus",
+            "ConfidenceScore",
+            "BaselineValue",
+            "TargetValue",
+            "CurrentValue",
+            "UnitOfMeasure",
+            "MetricDirection",
+            "RollupWeight",
+            "PlanningPeriod",
+            "CheckInCadence",
+            "LastCheckInAt",
+            "NextCheckInDueAt",
+            "OrganizationID"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_Name,
+            CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END,
+            p_TypeID,
+            CASE WHEN p_CategoryID_Clear = TRUE THEN NULL ELSE COALESCE(p_CategoryID, NULL) END,
+            CASE WHEN p_ParentID_Clear = TRUE THEN NULL ELSE COALESCE(p_ParentID, NULL) END,
+            COALESCE(p_Status, 'Open'),
+            COALESCE(p_Priority, 'Medium'),
+            CASE WHEN p_StartedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_StartedAt, NULL) END,
+            CASE WHEN p_DueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_DueAt, NULL) END,
+            CASE WHEN p_CompletedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletedAt, NULL) END,
+            CASE WHEN p_HoursEstimated_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursEstimated, NULL) END,
+            CASE WHEN p_HoursActual_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursActual, NULL) END,
+            COALESCE(p_PercentComplete, 0),
+            COALESCE(p_Sequence, 100),
+            CASE WHEN p_BlockedReason_Clear = TRUE THEN NULL ELSE COALESCE(p_BlockedReason, NULL) END,
+            CASE WHEN p_CompletionNotes_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletionNotes, NULL) END,
+            CASE WHEN p_CreatedByPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_CreatedByPersonID, NULL) END,
+            CASE WHEN p_OverdueNotifiedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_OverdueNotifiedAt, NULL) END,
+            CASE WHEN p_TaskTypeStatusID_Clear = TRUE THEN NULL ELSE COALESCE(p_TaskTypeStatusID, NULL) END,
+            CASE WHEN p_PredictedSLABreachProbability_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLABreachProbability, NULL) END,
+            CASE WHEN p_PredictedSLARiskBand_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLARiskBand, NULL) END,
+            CASE WHEN p_PredictedSLAScoredAt_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLAScoredAt, NULL) END,
+            CASE WHEN p_HealthStatus_Clear = TRUE THEN NULL ELSE COALESCE(p_HealthStatus, NULL) END,
+            CASE WHEN p_ConfidenceScore_Clear = TRUE THEN NULL ELSE COALESCE(p_ConfidenceScore, NULL) END,
+            CASE WHEN p_BaselineValue_Clear = TRUE THEN NULL ELSE COALESCE(p_BaselineValue, NULL) END,
+            CASE WHEN p_TargetValue_Clear = TRUE THEN NULL ELSE COALESCE(p_TargetValue, NULL) END,
+            CASE WHEN p_CurrentValue_Clear = TRUE THEN NULL ELSE COALESCE(p_CurrentValue, NULL) END,
+            CASE WHEN p_UnitOfMeasure_Clear = TRUE THEN NULL ELSE COALESCE(p_UnitOfMeasure, NULL) END,
+            CASE WHEN p_MetricDirection_Clear = TRUE THEN NULL ELSE COALESCE(p_MetricDirection, NULL) END,
+            COALESCE(p_RollupWeight, 1.00),
+            CASE WHEN p_PlanningPeriod_Clear = TRUE THEN NULL ELSE COALESCE(p_PlanningPeriod, NULL) END,
+            CASE WHEN p_CheckInCadence_Clear = TRUE THEN NULL ELSE COALESCE(p_CheckInCadence, NULL) END,
+            CASE WHEN p_LastCheckInAt_Clear = TRUE THEN NULL ELSE COALESCE(p_LastCheckInAt, NULL) END,
+            CASE WHEN p_NextCheckInDueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_NextCheckInDueAt, NULL) END,
+            CASE WHEN p_OrganizationID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrganizationID, NULL) END
+        );
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappstasks."vwTasks"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spUpdateTask'
+             AND pronamespace = '__mj_bizappstasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_bizappstasks."spUpdateTask"(
+    IN p_ID UUID,
+    IN p_Name VARCHAR(255) DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description TEXT DEFAULT NULL,
+    IN p_TypeID UUID DEFAULT NULL,
+    IN p_CategoryID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CategoryID UUID DEFAULT NULL,
+    IN p_ParentID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ParentID UUID DEFAULT NULL,
+    IN p_Status VARCHAR(50) DEFAULT NULL,
+    IN p_Priority VARCHAR(20) DEFAULT NULL,
+    IN p_StartedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_StartedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_DueAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_DueAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_CompletedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CompletedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_HoursEstimated_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HoursEstimated NUMERIC(8,2) DEFAULT NULL,
+    IN p_HoursActual_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HoursActual NUMERIC(8,2) DEFAULT NULL,
+    IN p_PercentComplete INTEGER DEFAULT NULL,
+    IN p_Sequence INTEGER DEFAULT NULL,
+    IN p_BlockedReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_BlockedReason TEXT DEFAULT NULL,
+    IN p_CompletionNotes_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CompletionNotes TEXT DEFAULT NULL,
+    IN p_CreatedByPersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CreatedByPersonID UUID DEFAULT NULL,
+    IN p_OverdueNotifiedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OverdueNotifiedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_TaskTypeStatusID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TaskTypeStatusID UUID DEFAULT NULL,
+    IN p_PredictedSLABreachProbability_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLABreachProbability NUMERIC(5,4) DEFAULT NULL,
+    IN p_PredictedSLARiskBand_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLARiskBand VARCHAR(20) DEFAULT NULL,
+    IN p_PredictedSLAScoredAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLAScoredAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_HealthStatus_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HealthStatus VARCHAR(20) DEFAULT NULL,
+    IN p_ConfidenceScore_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ConfidenceScore INTEGER DEFAULT NULL,
+    IN p_BaselineValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_BaselineValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_TargetValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TargetValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_CurrentValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CurrentValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_UnitOfMeasure_Clear BOOLEAN DEFAULT FALSE,
+    IN p_UnitOfMeasure VARCHAR(50) DEFAULT NULL,
+    IN p_MetricDirection_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MetricDirection VARCHAR(20) DEFAULT NULL,
+    IN p_RollupWeight NUMERIC(8,2) DEFAULT NULL,
+    IN p_PlanningPeriod_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PlanningPeriod VARCHAR(50) DEFAULT NULL,
+    IN p_CheckInCadence_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CheckInCadence VARCHAR(20) DEFAULT NULL,
+    IN p_LastCheckInAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LastCheckInAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_NextCheckInDueAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_NextCheckInDueAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_OrganizationID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OrganizationID UUID DEFAULT NULL
+)
+RETURNS SETOF __mj_bizappstasks."vwTasks" AS
+$$
+#variable_conflict use_column
+DECLARE
+    v_updated_count INTEGER;
+BEGIN
+    UPDATE __mj_bizappstasks."Task"
+    SET
+        "Name" = COALESCE(p_Name, "Name"),
+        "Description" = CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, "Description") END,
+        "TypeID" = COALESCE(p_TypeID, "TypeID"),
+        "CategoryID" = CASE WHEN p_CategoryID_Clear = TRUE THEN NULL ELSE COALESCE(p_CategoryID, "CategoryID") END,
+        "ParentID" = CASE WHEN p_ParentID_Clear = TRUE THEN NULL ELSE COALESCE(p_ParentID, "ParentID") END,
+        "Status" = COALESCE(p_Status, "Status"),
+        "Priority" = COALESCE(p_Priority, "Priority"),
+        "StartedAt" = CASE WHEN p_StartedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_StartedAt, "StartedAt") END,
+        "DueAt" = CASE WHEN p_DueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_DueAt, "DueAt") END,
+        "CompletedAt" = CASE WHEN p_CompletedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletedAt, "CompletedAt") END,
+        "HoursEstimated" = CASE WHEN p_HoursEstimated_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursEstimated, "HoursEstimated") END,
+        "HoursActual" = CASE WHEN p_HoursActual_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursActual, "HoursActual") END,
+        "PercentComplete" = COALESCE(p_PercentComplete, "PercentComplete"),
+        "Sequence" = COALESCE(p_Sequence, "Sequence"),
+        "BlockedReason" = CASE WHEN p_BlockedReason_Clear = TRUE THEN NULL ELSE COALESCE(p_BlockedReason, "BlockedReason") END,
+        "CompletionNotes" = CASE WHEN p_CompletionNotes_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletionNotes, "CompletionNotes") END,
+        "CreatedByPersonID" = CASE WHEN p_CreatedByPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_CreatedByPersonID, "CreatedByPersonID") END,
+        "OverdueNotifiedAt" = CASE WHEN p_OverdueNotifiedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_OverdueNotifiedAt, "OverdueNotifiedAt") END,
+        "TaskTypeStatusID" = CASE WHEN p_TaskTypeStatusID_Clear = TRUE THEN NULL ELSE COALESCE(p_TaskTypeStatusID, "TaskTypeStatusID") END,
+        "PredictedSLABreachProbability" = CASE WHEN p_PredictedSLABreachProbability_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLABreachProbability, "PredictedSLABreachProbability") END,
+        "PredictedSLARiskBand" = CASE WHEN p_PredictedSLARiskBand_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLARiskBand, "PredictedSLARiskBand") END,
+        "PredictedSLAScoredAt" = CASE WHEN p_PredictedSLAScoredAt_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLAScoredAt, "PredictedSLAScoredAt") END,
+        "HealthStatus" = CASE WHEN p_HealthStatus_Clear = TRUE THEN NULL ELSE COALESCE(p_HealthStatus, "HealthStatus") END,
+        "ConfidenceScore" = CASE WHEN p_ConfidenceScore_Clear = TRUE THEN NULL ELSE COALESCE(p_ConfidenceScore, "ConfidenceScore") END,
+        "BaselineValue" = CASE WHEN p_BaselineValue_Clear = TRUE THEN NULL ELSE COALESCE(p_BaselineValue, "BaselineValue") END,
+        "TargetValue" = CASE WHEN p_TargetValue_Clear = TRUE THEN NULL ELSE COALESCE(p_TargetValue, "TargetValue") END,
+        "CurrentValue" = CASE WHEN p_CurrentValue_Clear = TRUE THEN NULL ELSE COALESCE(p_CurrentValue, "CurrentValue") END,
+        "UnitOfMeasure" = CASE WHEN p_UnitOfMeasure_Clear = TRUE THEN NULL ELSE COALESCE(p_UnitOfMeasure, "UnitOfMeasure") END,
+        "MetricDirection" = CASE WHEN p_MetricDirection_Clear = TRUE THEN NULL ELSE COALESCE(p_MetricDirection, "MetricDirection") END,
+        "RollupWeight" = COALESCE(p_RollupWeight, "RollupWeight"),
+        "PlanningPeriod" = CASE WHEN p_PlanningPeriod_Clear = TRUE THEN NULL ELSE COALESCE(p_PlanningPeriod, "PlanningPeriod") END,
+        "CheckInCadence" = CASE WHEN p_CheckInCadence_Clear = TRUE THEN NULL ELSE COALESCE(p_CheckInCadence, "CheckInCadence") END,
+        "LastCheckInAt" = CASE WHEN p_LastCheckInAt_Clear = TRUE THEN NULL ELSE COALESCE(p_LastCheckInAt, "LastCheckInAt") END,
+        "NextCheckInDueAt" = CASE WHEN p_NextCheckInDueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_NextCheckInDueAt, "NextCheckInDueAt") END,
+        "OrganizationID" = CASE WHEN p_OrganizationID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrganizationID, "OrganizationID") END,
+        "__mj_UpdatedAt" = NOW()
+    WHERE
+        "ID" = p_ID;
+
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+
+    IF v_updated_count = 0 THEN
+        RETURN;
+    END IF;
+
+    RETURN QUERY
+    SELECT * FROM __mj_bizappstasks."vwTasks"
+    WHERE "ID" = p_ID;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spDeleteTask'
+             AND pronamespace = '__mj_bizappstasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_bizappstasks."spDeleteTask"(
+    IN p_ID UUID
+)
+RETURNS TABLE("_result_id" UUID) AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    DELETE FROM
+        __mj_bizappstasks."Task"
+    WHERE
+        "ID" = p_ID;
+
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT NULL::UUID AS "_result_id";
+    ELSE
+        RETURN QUERY SELECT p_ID::UUID AS "_result_id";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
 
 -- ===================== Triggers =====================
 

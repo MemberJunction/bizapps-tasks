@@ -1,4 +1,4 @@
--- @mj-pg-provenance: split-bake v1 source=V202612101500__v1.16.x__Metadata_Sync.sql source-sha256=b751425473bc668069b5d4910713d8416333300a54e473a4a6ad2a98d86e71d8 mode=baked
+-- @mj-pg-provenance: split-bake v1 source=V202612101500__v1.16.x__Metadata_Sync.sql source-sha256=ca21c4c7f4047946ae236cc09b055c222a4b317541003ef4124ce4da9c8c28cb mode=baked
 -- =============================================================================
 -- PostgreSQL counterpart of V202612101500__v1.16.x__Metadata_Sync.sql
 -- =============================================================================
@@ -124,13 +124,14 @@ DO $mj$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."RowLevelSecurityFilter" WHERE "ID" = 'DC505938-81AC-4EFF-A6FF-99BFB5B11018'::uuid OR ("Name" = 'UI: Work Reports - Author or Supervisor Chain')) THEN
         INSERT INTO ${mjSchema}."RowLevelSecurityFilter" ("ID", "Name", "Description", "FilterText")
-        VALUES ('DC505938-81AC-4EFF-A6FF-99BFB5B11018'::uuid, 'UI: Work Reports - Author or Supervisor Chain', 'Restricts Work Report reads and updates to the report author (via LinkedUserID or unlinked email fallback), their supervisor chain (MJ: Employees.SupervisorID up to 3 levels), or administrative roles (Owner, System Administrator, Administrator, Admin, Administration).', '([PersonID] IN (SELECT [p].[ID] FROM [__mj_BizAppsCommon].[Person] [p] INNER JOIN [__mj].[User] [u] ON [u].[ID] = ''{{UserID}}'' WHERE [p].[LinkedUserID] = [u].[ID] OR [u].[LinkedEntityRecordID] = CAST([p].[ID] AS NVARCHAR(50)) OR ([p].[LinkedUserID] IS NULL AND LOWER([p].[Email]) = LOWER([u].[Email]))) OR [PersonID] IN (SELECT [p].[ID] FROM [__mj_BizAppsCommon].[Person] [p] LEFT JOIN [__mj].[User] [au] ON [au].[ID] = [p].[LinkedUserID] OR [au].[LinkedEntityRecordID] = CAST([p].[ID] AS NVARCHAR(50)) INNER JOIN [__mj].[Employee] [emp] ON [emp].[ID] = [au].[EmployeeID] OR LOWER([emp].[Email]) = LOWER(COALESCE([au].[Email], CASE WHEN [p].[LinkedUserID] IS NULL THEN [p].[Email] ELSE NULL END)) INNER JOIN [__mj].[Employee] [sup] ON [sup].[Active] = 1 INNER JOIN [__mj].[User] [u] ON [u].[ID] = ''{{UserID}}'' AND ([u].[EmployeeID] = [sup].[ID] OR LOWER([u].[Email]) = LOWER([sup].[Email])) LEFT JOIN [__mj].[Employee] [mgr1] ON [mgr1].[ID] = [emp].[SupervisorID] LEFT JOIN [__mj].[Employee] [mgr2] ON [mgr2].[ID] = [mgr1].[SupervisorID] WHERE [emp].[SupervisorID] = [sup].[ID] OR [mgr1].[SupervisorID] = [sup].[ID] OR [mgr2].[SupervisorID] = [sup].[ID]) OR EXISTS (SELECT 1 FROM [__mj].[User] [u] LEFT JOIN [__mj].[UserRole] [ur] ON [ur].[UserID] = [u].[ID] LEFT JOIN [__mj].[Role] [r] ON [r].[ID] = [ur].[RoleID] WHERE [u].[ID] = ''{{UserID}}'' AND (LTRIM(RTRIM([u].[Type])) = ''Owner'' OR [r].[Name] IN (''System Administrator'', ''Administrator'', ''Admin'', ''Administration''))))');
+        VALUES ('DC505938-81AC-4EFF-A6FF-99BFB5B11018'::uuid, 'UI: Work Reports - Author or Supervisor Chain', 'Restricts Work Report reads and updates to the report author (via LinkedUserID or unlinked email fallback), their supervisor chain (MJ: Employees.SupervisorID up to 3 levels), or administrative roles (Owner, System Administrator, Administrator, Admin, Administration).', '("PersonID" IN (SELECT p."ID" FROM __mj_bizappscommon."Person" p INNER JOIN ${mjSchema}."User" u ON u."ID" = NULLIF(''{{UserID}}'', '''')::uuid WHERE p."LinkedUserID" = u."ID" OR u."LinkedEntityRecordID" = p."ID"::text OR (p."LinkedUserID" IS NULL AND LOWER(p."Email") = LOWER(u."Email"))) OR "PersonID" IN (SELECT p."ID" FROM __mj_bizappscommon."Person" p LEFT JOIN ${mjSchema}."User" au ON au."ID" = p."LinkedUserID" OR au."LinkedEntityRecordID" = p."ID"::text INNER JOIN ${mjSchema}."Employee" emp ON emp."ID" = au."EmployeeID" OR LOWER(emp."Email") = LOWER(COALESCE(au."Email", CASE WHEN p."LinkedUserID" IS NULL THEN p."Email" ELSE NULL END)) INNER JOIN ${mjSchema}."Employee" sup ON sup."Active" = TRUE INNER JOIN ${mjSchema}."User" u ON u."ID" = NULLIF(''{{UserID}}'', '''')::uuid AND (u."EmployeeID" = sup."ID" OR LOWER(u."Email") = LOWER(sup."Email")) LEFT JOIN ${mjSchema}."Employee" mgr1 ON mgr1."ID" = emp."SupervisorID" LEFT JOIN ${mjSchema}."Employee" mgr2 ON mgr2."ID" = mgr1."SupervisorID" WHERE emp."SupervisorID" = sup."ID" OR mgr1."SupervisorID" = sup."ID" OR mgr2."SupervisorID" = sup."ID") OR EXISTS (SELECT 1 FROM ${mjSchema}."User" u LEFT JOIN ${mjSchema}."UserRole" ur ON ur."UserID" = u."ID" LEFT JOIN ${mjSchema}."Role" r ON r."ID" = ur."RoleID" WHERE u."ID" = NULLIF(''{{UserID}}'', '''')::uuid AND (BTRIM(u."Type") = ''Owner'' OR r."Name" IN (''System Administrator'', ''Administrator'', ''Admin'', ''Administration''))))');
     ELSE
         UPDATE ${mjSchema}."RowLevelSecurityFilter"
         SET "Name" = 'UI: Work Reports - Author or Supervisor Chain',
             "Description" = 'Restricts Work Report reads and updates to the report author (via LinkedUserID or unlinked email fallback), their supervisor chain (MJ: Employees.SupervisorID up to 3 levels), or administrative roles (Owner, System Administrator, Administrator, Admin, Administration).',
-            "FilterText" = '([PersonID] IN (SELECT [p].[ID] FROM [__mj_BizAppsCommon].[Person] [p] INNER JOIN [__mj].[User] [u] ON [u].[ID] = ''{{UserID}}'' WHERE [p].[LinkedUserID] = [u].[ID] OR [u].[LinkedEntityRecordID] = CAST([p].[ID] AS NVARCHAR(50)) OR ([p].[LinkedUserID] IS NULL AND LOWER([p].[Email]) = LOWER([u].[Email]))) OR [PersonID] IN (SELECT [p].[ID] FROM [__mj_BizAppsCommon].[Person] [p] LEFT JOIN [__mj].[User] [au] ON [au].[ID] = [p].[LinkedUserID] OR [au].[LinkedEntityRecordID] = CAST([p].[ID] AS NVARCHAR(50)) INNER JOIN [__mj].[Employee] [emp] ON [emp].[ID] = [au].[EmployeeID] OR LOWER([emp].[Email]) = LOWER(COALESCE([au].[Email], CASE WHEN [p].[LinkedUserID] IS NULL THEN [p].[Email] ELSE NULL END)) INNER JOIN [__mj].[Employee] [sup] ON [sup].[Active] = 1 INNER JOIN [__mj].[User] [u] ON [u].[ID] = ''{{UserID}}'' AND ([u].[EmployeeID] = [sup].[ID] OR LOWER([u].[Email]) = LOWER([sup].[Email])) LEFT JOIN [__mj].[Employee] [mgr1] ON [mgr1].[ID] = [emp].[SupervisorID] LEFT JOIN [__mj].[Employee] [mgr2] ON [mgr2].[ID] = [mgr1].[SupervisorID] WHERE [emp].[SupervisorID] = [sup].[ID] OR [mgr1].[SupervisorID] = [sup].[ID] OR [mgr2].[SupervisorID] = [sup].[ID]) OR EXISTS (SELECT 1 FROM [__mj].[User] [u] LEFT JOIN [__mj].[UserRole] [ur] ON [ur].[UserID] = [u].[ID] LEFT JOIN [__mj].[Role] [r] ON [r].[ID] = [ur].[RoleID] WHERE [u].[ID] = ''{{UserID}}'' AND (LTRIM(RTRIM([u].[Type])) = ''Owner'' OR [r].[Name] IN (''System Administrator'', ''Administrator'', ''Admin'', ''Administration''))))'
-        WHERE "ID" = 'DC505938-81AC-4EFF-A6FF-99BFB5B11018'::uuid OR ("Name" = 'UI: Work Reports - Author or Supervisor Chain');
+            "FilterText" = '("PersonID" IN (SELECT p."ID" FROM __mj_bizappscommon."Person" p INNER JOIN ${mjSchema}."User" u ON u."ID" = NULLIF(''{{UserID}}'', '''')::uuid WHERE p."LinkedUserID" = u."ID" OR u."LinkedEntityRecordID" = p."ID"::text OR (p."LinkedUserID" IS NULL AND LOWER(p."Email") = LOWER(u."Email"))) OR "PersonID" IN (SELECT p."ID" FROM __mj_bizappscommon."Person" p LEFT JOIN ${mjSchema}."User" au ON au."ID" = p."LinkedUserID" OR au."LinkedEntityRecordID" = p."ID"::text INNER JOIN ${mjSchema}."Employee" emp ON emp."ID" = au."EmployeeID" OR LOWER(emp."Email") = LOWER(COALESCE(au."Email", CASE WHEN p."LinkedUserID" IS NULL THEN p."Email" ELSE NULL END)) INNER JOIN ${mjSchema}."Employee" sup ON sup."Active" = TRUE INNER JOIN ${mjSchema}."User" u ON u."ID" = NULLIF(''{{UserID}}'', '''')::uuid AND (u."EmployeeID" = sup."ID" OR LOWER(u."Email") = LOWER(sup."Email")) LEFT JOIN ${mjSchema}."Employee" mgr1 ON mgr1."ID" = emp."SupervisorID" LEFT JOIN ${mjSchema}."Employee" mgr2 ON mgr2."ID" = mgr1."SupervisorID" WHERE emp."SupervisorID" = sup."ID" OR mgr1."SupervisorID" = sup."ID" OR mgr2."SupervisorID" = sup."ID") OR EXISTS (SELECT 1 FROM ${mjSchema}."User" u LEFT JOIN ${mjSchema}."UserRole" ur ON ur."UserID" = u."ID" LEFT JOIN ${mjSchema}."Role" r ON r."ID" = ur."RoleID" WHERE u."ID" = NULLIF(''{{UserID}}'', '''')::uuid AND (BTRIM(u."Type") = ''Owner'' OR r."Name" IN (''System Administrator'', ''Administrator'', ''Admin'', ''Administration''))))'
+        WHERE ("ID" = 'DC505938-81AC-4EFF-A6FF-99BFB5B11018'::uuid OR "Name" = 'UI: Work Reports - Author or Supervisor Chain')
+          AND COALESCE("FilterText", '') NOT LIKE '%RecordAccessGrant%';
     END IF;
 END $mj$;
 
@@ -138,13 +139,14 @@ DO $mj$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."RowLevelSecurityFilter" WHERE "ID" = 'E2D9FE26-3490-48C5-A60B-42F1B2973B19'::uuid OR ("Name" = 'UI: Work Report Items - Author or Supervisor Chain')) THEN
         INSERT INTO ${mjSchema}."RowLevelSecurityFilter" ("ID", "Name", "Description", "FilterText")
-        VALUES ('E2D9FE26-3490-48C5-A60B-42F1B2973B19'::uuid, 'UI: Work Report Items - Author or Supervisor Chain', 'Restricts Work Report Item reads to items whose parent Work Report belongs to the author, their supervisor chain (up to 3 levels), or an administrative role.', '([WorkReportID] IN (SELECT [wr].[ID] FROM [__mj_BizAppsTasks].[WorkReport] [wr] WHERE [wr].[PersonID] IN (SELECT [p].[ID] FROM [__mj_BizAppsCommon].[Person] [p] INNER JOIN [__mj].[User] [u] ON [u].[ID] = ''{{UserID}}'' WHERE [p].[LinkedUserID] = [u].[ID] OR [u].[LinkedEntityRecordID] = CAST([p].[ID] AS NVARCHAR(50)) OR ([p].[LinkedUserID] IS NULL AND LOWER([p].[Email]) = LOWER([u].[Email]))) OR [wr].[PersonID] IN (SELECT [p].[ID] FROM [__mj_BizAppsCommon].[Person] [p] LEFT JOIN [__mj].[User] [au] ON [au].[ID] = [p].[LinkedUserID] OR [au].[LinkedEntityRecordID] = CAST([p].[ID] AS NVARCHAR(50)) INNER JOIN [__mj].[Employee] [emp] ON [emp].[ID] = [au].[EmployeeID] OR LOWER([emp].[Email]) = LOWER(COALESCE([au].[Email], CASE WHEN [p].[LinkedUserID] IS NULL THEN [p].[Email] ELSE NULL END)) INNER JOIN [__mj].[Employee] [sup] ON [sup].[Active] = 1 INNER JOIN [__mj].[User] [u] ON [u].[ID] = ''{{UserID}}'' AND ([u].[EmployeeID] = [sup].[ID] OR LOWER([u].[Email]) = LOWER([sup].[Email])) LEFT JOIN [__mj].[Employee] [mgr1] ON [mgr1].[ID] = [emp].[SupervisorID] LEFT JOIN [__mj].[Employee] [mgr2] ON [mgr2].[ID] = [mgr1].[SupervisorID] WHERE [emp].[SupervisorID] = [sup].[ID] OR [mgr1].[SupervisorID] = [sup].[ID] OR [mgr2].[SupervisorID] = [sup].[ID]) OR EXISTS (SELECT 1 FROM [__mj].[User] [u] LEFT JOIN [__mj].[UserRole] [ur] ON [ur].[UserID] = [u].[ID] LEFT JOIN [__mj].[Role] [r] ON [r].[ID] = [ur].[RoleID] WHERE [u].[ID] = ''{{UserID}}'' AND (LTRIM(RTRIM([u].[Type])) = ''Owner'' OR [r].[Name] IN (''System Administrator'', ''Administrator'', ''Admin'', ''Administration'')))))');
+        VALUES ('E2D9FE26-3490-48C5-A60B-42F1B2973B19'::uuid, 'UI: Work Report Items - Author or Supervisor Chain', 'Restricts Work Report Item reads to items whose parent Work Report belongs to the author, their supervisor chain (up to 3 levels), or an administrative role.', '("WorkReportID" IN (SELECT wr."ID" FROM __mj_bizappstasks."WorkReport" wr WHERE wr."PersonID" IN (SELECT p."ID" FROM __mj_bizappscommon."Person" p INNER JOIN ${mjSchema}."User" u ON u."ID" = NULLIF(''{{UserID}}'', '''')::uuid WHERE p."LinkedUserID" = u."ID" OR u."LinkedEntityRecordID" = p."ID"::text OR (p."LinkedUserID" IS NULL AND LOWER(p."Email") = LOWER(u."Email"))) OR wr."PersonID" IN (SELECT p."ID" FROM __mj_bizappscommon."Person" p LEFT JOIN ${mjSchema}."User" au ON au."ID" = p."LinkedUserID" OR au."LinkedEntityRecordID" = p."ID"::text INNER JOIN ${mjSchema}."Employee" emp ON emp."ID" = au."EmployeeID" OR LOWER(emp."Email") = LOWER(COALESCE(au."Email", CASE WHEN p."LinkedUserID" IS NULL THEN p."Email" ELSE NULL END)) INNER JOIN ${mjSchema}."Employee" sup ON sup."Active" = TRUE INNER JOIN ${mjSchema}."User" u ON u."ID" = NULLIF(''{{UserID}}'', '''')::uuid AND (u."EmployeeID" = sup."ID" OR LOWER(u."Email") = LOWER(sup."Email")) LEFT JOIN ${mjSchema}."Employee" mgr1 ON mgr1."ID" = emp."SupervisorID" LEFT JOIN ${mjSchema}."Employee" mgr2 ON mgr2."ID" = mgr1."SupervisorID" WHERE emp."SupervisorID" = sup."ID" OR mgr1."SupervisorID" = sup."ID" OR mgr2."SupervisorID" = sup."ID") OR EXISTS (SELECT 1 FROM ${mjSchema}."User" u LEFT JOIN ${mjSchema}."UserRole" ur ON ur."UserID" = u."ID" LEFT JOIN ${mjSchema}."Role" r ON r."ID" = ur."RoleID" WHERE u."ID" = NULLIF(''{{UserID}}'', '''')::uuid AND (BTRIM(u."Type") = ''Owner'' OR r."Name" IN (''System Administrator'', ''Administrator'', ''Admin'', ''Administration'')))))');
     ELSE
         UPDATE ${mjSchema}."RowLevelSecurityFilter"
         SET "Name" = 'UI: Work Report Items - Author or Supervisor Chain',
             "Description" = 'Restricts Work Report Item reads to items whose parent Work Report belongs to the author, their supervisor chain (up to 3 levels), or an administrative role.',
-            "FilterText" = '([WorkReportID] IN (SELECT [wr].[ID] FROM [__mj_BizAppsTasks].[WorkReport] [wr] WHERE [wr].[PersonID] IN (SELECT [p].[ID] FROM [__mj_BizAppsCommon].[Person] [p] INNER JOIN [__mj].[User] [u] ON [u].[ID] = ''{{UserID}}'' WHERE [p].[LinkedUserID] = [u].[ID] OR [u].[LinkedEntityRecordID] = CAST([p].[ID] AS NVARCHAR(50)) OR ([p].[LinkedUserID] IS NULL AND LOWER([p].[Email]) = LOWER([u].[Email]))) OR [wr].[PersonID] IN (SELECT [p].[ID] FROM [__mj_BizAppsCommon].[Person] [p] LEFT JOIN [__mj].[User] [au] ON [au].[ID] = [p].[LinkedUserID] OR [au].[LinkedEntityRecordID] = CAST([p].[ID] AS NVARCHAR(50)) INNER JOIN [__mj].[Employee] [emp] ON [emp].[ID] = [au].[EmployeeID] OR LOWER([emp].[Email]) = LOWER(COALESCE([au].[Email], CASE WHEN [p].[LinkedUserID] IS NULL THEN [p].[Email] ELSE NULL END)) INNER JOIN [__mj].[Employee] [sup] ON [sup].[Active] = 1 INNER JOIN [__mj].[User] [u] ON [u].[ID] = ''{{UserID}}'' AND ([u].[EmployeeID] = [sup].[ID] OR LOWER([u].[Email]) = LOWER([sup].[Email])) LEFT JOIN [__mj].[Employee] [mgr1] ON [mgr1].[ID] = [emp].[SupervisorID] LEFT JOIN [__mj].[Employee] [mgr2] ON [mgr2].[ID] = [mgr1].[SupervisorID] WHERE [emp].[SupervisorID] = [sup].[ID] OR [mgr1].[SupervisorID] = [sup].[ID] OR [mgr2].[SupervisorID] = [sup].[ID]) OR EXISTS (SELECT 1 FROM [__mj].[User] [u] LEFT JOIN [__mj].[UserRole] [ur] ON [ur].[UserID] = [u].[ID] LEFT JOIN [__mj].[Role] [r] ON [r].[ID] = [ur].[RoleID] WHERE [u].[ID] = ''{{UserID}}'' AND (LTRIM(RTRIM([u].[Type])) = ''Owner'' OR [r].[Name] IN (''System Administrator'', ''Administrator'', ''Admin'', ''Administration'')))))'
-        WHERE "ID" = 'E2D9FE26-3490-48C5-A60B-42F1B2973B19'::uuid OR ("Name" = 'UI: Work Report Items - Author or Supervisor Chain');
+            "FilterText" = '("WorkReportID" IN (SELECT wr."ID" FROM __mj_bizappstasks."WorkReport" wr WHERE wr."PersonID" IN (SELECT p."ID" FROM __mj_bizappscommon."Person" p INNER JOIN ${mjSchema}."User" u ON u."ID" = NULLIF(''{{UserID}}'', '''')::uuid WHERE p."LinkedUserID" = u."ID" OR u."LinkedEntityRecordID" = p."ID"::text OR (p."LinkedUserID" IS NULL AND LOWER(p."Email") = LOWER(u."Email"))) OR wr."PersonID" IN (SELECT p."ID" FROM __mj_bizappscommon."Person" p LEFT JOIN ${mjSchema}."User" au ON au."ID" = p."LinkedUserID" OR au."LinkedEntityRecordID" = p."ID"::text INNER JOIN ${mjSchema}."Employee" emp ON emp."ID" = au."EmployeeID" OR LOWER(emp."Email") = LOWER(COALESCE(au."Email", CASE WHEN p."LinkedUserID" IS NULL THEN p."Email" ELSE NULL END)) INNER JOIN ${mjSchema}."Employee" sup ON sup."Active" = TRUE INNER JOIN ${mjSchema}."User" u ON u."ID" = NULLIF(''{{UserID}}'', '''')::uuid AND (u."EmployeeID" = sup."ID" OR LOWER(u."Email") = LOWER(sup."Email")) LEFT JOIN ${mjSchema}."Employee" mgr1 ON mgr1."ID" = emp."SupervisorID" LEFT JOIN ${mjSchema}."Employee" mgr2 ON mgr2."ID" = mgr1."SupervisorID" WHERE emp."SupervisorID" = sup."ID" OR mgr1."SupervisorID" = sup."ID" OR mgr2."SupervisorID" = sup."ID") OR EXISTS (SELECT 1 FROM ${mjSchema}."User" u LEFT JOIN ${mjSchema}."UserRole" ur ON ur."UserID" = u."ID" LEFT JOIN ${mjSchema}."Role" r ON r."ID" = ur."RoleID" WHERE u."ID" = NULLIF(''{{UserID}}'', '''')::uuid AND (BTRIM(u."Type") = ''Owner'' OR r."Name" IN (''System Administrator'', ''Administrator'', ''Admin'', ''Administration'')))))'
+        WHERE ("ID" = 'E2D9FE26-3490-48C5-A60B-42F1B2973B19'::uuid OR "Name" = 'UI: Work Report Items - Author or Supervisor Chain')
+          AND COALESCE("FilterText", '') NOT LIKE '%RecordAccessGrant%';
     END IF;
 END $mj$;
 
@@ -152,13 +154,14 @@ DO $mj$
 BEGIN
     IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."RowLevelSecurityFilter" WHERE "ID" = 'E3B9CECC-3CEF-4461-8CB1-3DD5A76FB16E'::uuid OR ("Name" = 'UI: Work Report Items - Draft Author Only')) THEN
         INSERT INTO ${mjSchema}."RowLevelSecurityFilter" ("ID", "Name", "Description", "FilterText")
-        VALUES ('E3B9CECC-3CEF-4461-8CB1-3DD5A76FB16E'::uuid, 'UI: Work Report Items - Draft Author Only', 'Restricts Work Report Item creates and updates to items whose parent Work Report is in Draft status and authored by the signed-in user (or an administrative role).', '([WorkReportID] IN (SELECT [wr].[ID] FROM [__mj_BizAppsTasks].[WorkReport] [wr] WHERE ([wr].[Status] = ''Draft'' AND [wr].[PersonID] IN (SELECT [p].[ID] FROM [__mj_BizAppsCommon].[Person] [p] INNER JOIN [__mj].[User] [u] ON [u].[ID] = ''{{UserID}}'' WHERE [p].[LinkedUserID] = [u].[ID] OR [u].[LinkedEntityRecordID] = CAST([p].[ID] AS NVARCHAR(50)) OR ([p].[LinkedUserID] IS NULL AND LOWER([p].[Email]) = LOWER([u].[Email])))) OR EXISTS (SELECT 1 FROM [__mj].[User] [u] LEFT JOIN [__mj].[UserRole] [ur] ON [ur].[UserID] = [u].[ID] LEFT JOIN [__mj].[Role] [r] ON [r].[ID] = [ur].[RoleID] WHERE [u].[ID] = ''{{UserID}}'' AND (LTRIM(RTRIM([u].[Type])) = ''Owner'' OR [r].[Name] IN (''System Administrator'', ''Administrator'', ''Admin'', ''Administration'')))))');
+        VALUES ('E3B9CECC-3CEF-4461-8CB1-3DD5A76FB16E'::uuid, 'UI: Work Report Items - Draft Author Only', 'Restricts Work Report Item creates and updates to items whose parent Work Report is in Draft status and authored by the signed-in user (or an administrative role).', '("WorkReportID" IN (SELECT wr."ID" FROM __mj_bizappstasks."WorkReport" wr WHERE (wr."Status" = ''Draft'' AND wr."PersonID" IN (SELECT p."ID" FROM __mj_bizappscommon."Person" p INNER JOIN ${mjSchema}."User" u ON u."ID" = NULLIF(''{{UserID}}'', '''')::uuid WHERE p."LinkedUserID" = u."ID" OR u."LinkedEntityRecordID" = p."ID"::text OR (p."LinkedUserID" IS NULL AND LOWER(p."Email") = LOWER(u."Email")))) OR EXISTS (SELECT 1 FROM ${mjSchema}."User" u LEFT JOIN ${mjSchema}."UserRole" ur ON ur."UserID" = u."ID" LEFT JOIN ${mjSchema}."Role" r ON r."ID" = ur."RoleID" WHERE u."ID" = NULLIF(''{{UserID}}'', '''')::uuid AND (BTRIM(u."Type") = ''Owner'' OR r."Name" IN (''System Administrator'', ''Administrator'', ''Admin'', ''Administration'')))))');
     ELSE
         UPDATE ${mjSchema}."RowLevelSecurityFilter"
         SET "Name" = 'UI: Work Report Items - Draft Author Only',
             "Description" = 'Restricts Work Report Item creates and updates to items whose parent Work Report is in Draft status and authored by the signed-in user (or an administrative role).',
-            "FilterText" = '([WorkReportID] IN (SELECT [wr].[ID] FROM [__mj_BizAppsTasks].[WorkReport] [wr] WHERE ([wr].[Status] = ''Draft'' AND [wr].[PersonID] IN (SELECT [p].[ID] FROM [__mj_BizAppsCommon].[Person] [p] INNER JOIN [__mj].[User] [u] ON [u].[ID] = ''{{UserID}}'' WHERE [p].[LinkedUserID] = [u].[ID] OR [u].[LinkedEntityRecordID] = CAST([p].[ID] AS NVARCHAR(50)) OR ([p].[LinkedUserID] IS NULL AND LOWER([p].[Email]) = LOWER([u].[Email])))) OR EXISTS (SELECT 1 FROM [__mj].[User] [u] LEFT JOIN [__mj].[UserRole] [ur] ON [ur].[UserID] = [u].[ID] LEFT JOIN [__mj].[Role] [r] ON [r].[ID] = [ur].[RoleID] WHERE [u].[ID] = ''{{UserID}}'' AND (LTRIM(RTRIM([u].[Type])) = ''Owner'' OR [r].[Name] IN (''System Administrator'', ''Administrator'', ''Admin'', ''Administration'')))))'
-        WHERE "ID" = 'E3B9CECC-3CEF-4461-8CB1-3DD5A76FB16E'::uuid OR ("Name" = 'UI: Work Report Items - Draft Author Only');
+            "FilterText" = '("WorkReportID" IN (SELECT wr."ID" FROM __mj_bizappstasks."WorkReport" wr WHERE (wr."Status" = ''Draft'' AND wr."PersonID" IN (SELECT p."ID" FROM __mj_bizappscommon."Person" p INNER JOIN ${mjSchema}."User" u ON u."ID" = NULLIF(''{{UserID}}'', '''')::uuid WHERE p."LinkedUserID" = u."ID" OR u."LinkedEntityRecordID" = p."ID"::text OR (p."LinkedUserID" IS NULL AND LOWER(p."Email") = LOWER(u."Email")))) OR EXISTS (SELECT 1 FROM ${mjSchema}."User" u LEFT JOIN ${mjSchema}."UserRole" ur ON ur."UserID" = u."ID" LEFT JOIN ${mjSchema}."Role" r ON r."ID" = ur."RoleID" WHERE u."ID" = NULLIF(''{{UserID}}'', '''')::uuid AND (BTRIM(u."Type") = ''Owner'' OR r."Name" IN (''System Administrator'', ''Administrator'', ''Admin'', ''Administration'')))))'
+        WHERE ("ID" = 'E3B9CECC-3CEF-4461-8CB1-3DD5A76FB16E'::uuid OR "Name" = 'UI: Work Report Items - Draft Author Only')
+          AND COALESCE("FilterText", '') NOT LIKE '%RecordAccessGrant%';
     END IF;
 END $mj$;
 
@@ -190,31 +193,31 @@ BEGIN
         VALUES ('A1B2C3D4-7777-4A77-8777-777777777701'::uuid, 'Approved', 'Time Logged by Person and Period', (SELECT "ID" FROM ${mjSchema}."QueryCategory" WHERE LOWER("Name") = LOWER('Tasks') LIMIT 1), 'How much billable and non-billable time has each person logged per day across a date range?', 'Daily and total minutes (billable vs. non-billable) logged per person across an optional date range and person filter.', '-- Time Logged by Person and Period
 -- Daily and total minutes (billable vs non-billable) per person across a date range.
 SELECT
-    te.[PersonID],
-    te.[Person]                                                             AS [PersonName],
-    te.[WorkDate],
-    COUNT(*)                                                                AS [EntryCount],
-    SUM(te.[Minutes])                                                       AS [TotalMinutes],
-    SUM(CASE WHEN te.[IsBillable] = 1 THEN te.[Minutes] ELSE 0 END)         AS [BillableMinutes],
-    SUM(CASE WHEN te.[IsBillable] = 0 THEN te.[Minutes] ELSE 0 END)         AS [NonBillableMinutes]
-FROM [__mj_BizAppsTasks].[vwTaskTimeEntries] te
+    te."PersonID",
+    te."Person"                                                             AS "PersonName",
+    te."WorkDate",
+    COUNT(*)                                                                AS "EntryCount",
+    SUM(te."Minutes")                                                       AS "TotalMinutes",
+    SUM(CASE WHEN te."IsBillable" = TRUE THEN te."Minutes" ELSE 0 END)      AS "BillableMinutes",
+    SUM(CASE WHEN te."IsBillable" = FALSE THEN te."Minutes" ELSE 0 END)     AS "NonBillableMinutes"
+FROM __mj_bizappstasks."vwTaskTimeEntries" te
 WHERE 1 = 1
 {% if StartDate %}
-  AND te.[WorkDate] >= {{ StartDate | sqlDate }}
+  AND te."WorkDate" >= {{ StartDate | sqlDate }}
 {% endif %}
 {% if EndDate %}
-  AND te.[WorkDate] <= {{ EndDate | sqlDate }}
+  AND te."WorkDate" <= {{ EndDate | sqlDate }}
 {% endif %}
 {% if PersonID %}
-  AND te.[PersonID] = {{ PersonID | sqlString }}
+  AND te."PersonID" = {{ PersonID | sqlString }}::uuid
 {% endif %}
 GROUP BY
-    te.[PersonID],
-    te.[Person],
-    te.[WorkDate]
+    te."PersonID",
+    te."Person",
+    te."WorkDate"
 ORDER BY
-    te.[WorkDate] DESC,
-    te.[Person] ASC;
+    te."WorkDate" DESC,
+    te."Person" ASC;
 ', 'Aggregates __mj_BizAppsTasks.vwTaskTimeEntries by PersonID, Person, and WorkDate, with optional Nunjucks filters for StartDate, EndDate, and PersonID.', 9, 2, TRUE);
     ELSE
         UPDATE ${mjSchema}."Query"
@@ -226,31 +229,31 @@ ORDER BY
             "SQL" = '-- Time Logged by Person and Period
 -- Daily and total minutes (billable vs non-billable) per person across a date range.
 SELECT
-    te.[PersonID],
-    te.[Person]                                                             AS [PersonName],
-    te.[WorkDate],
-    COUNT(*)                                                                AS [EntryCount],
-    SUM(te.[Minutes])                                                       AS [TotalMinutes],
-    SUM(CASE WHEN te.[IsBillable] = 1 THEN te.[Minutes] ELSE 0 END)         AS [BillableMinutes],
-    SUM(CASE WHEN te.[IsBillable] = 0 THEN te.[Minutes] ELSE 0 END)         AS [NonBillableMinutes]
-FROM [__mj_BizAppsTasks].[vwTaskTimeEntries] te
+    te."PersonID",
+    te."Person"                                                             AS "PersonName",
+    te."WorkDate",
+    COUNT(*)                                                                AS "EntryCount",
+    SUM(te."Minutes")                                                       AS "TotalMinutes",
+    SUM(CASE WHEN te."IsBillable" = TRUE THEN te."Minutes" ELSE 0 END)      AS "BillableMinutes",
+    SUM(CASE WHEN te."IsBillable" = FALSE THEN te."Minutes" ELSE 0 END)     AS "NonBillableMinutes"
+FROM __mj_bizappstasks."vwTaskTimeEntries" te
 WHERE 1 = 1
 {% if StartDate %}
-  AND te.[WorkDate] >= {{ StartDate | sqlDate }}
+  AND te."WorkDate" >= {{ StartDate | sqlDate }}
 {% endif %}
 {% if EndDate %}
-  AND te.[WorkDate] <= {{ EndDate | sqlDate }}
+  AND te."WorkDate" <= {{ EndDate | sqlDate }}
 {% endif %}
 {% if PersonID %}
-  AND te.[PersonID] = {{ PersonID | sqlString }}
+  AND te."PersonID" = {{ PersonID | sqlString }}::uuid
 {% endif %}
 GROUP BY
-    te.[PersonID],
-    te.[Person],
-    te.[WorkDate]
+    te."PersonID",
+    te."Person",
+    te."WorkDate"
 ORDER BY
-    te.[WorkDate] DESC,
-    te.[Person] ASC;
+    te."WorkDate" DESC,
+    te."Person" ASC;
 ',
             "TechnicalDescription" = 'Aggregates __mj_BizAppsTasks.vwTaskTimeEntries by PersonID, Person, and WorkDate, with optional Nunjucks filters for StartDate, EndDate, and PersonID.',
             "QualityRank" = 9,
@@ -317,58 +320,58 @@ BEGIN
 -- VarianceMinutes, % of estimate, and AgentTotalCost.
 WITH RootRollups AS (
     SELECT
-        t.[RootParentID]                                                        AS [RootTaskID],
-        SUM(ISNULL(t.[LoggedMinutes], 0))                                       AS [RolledUpLoggedMinutes],
-        SUM(ISNULL(t.[AgentRunCount], 0))                                       AS [RolledUpAgentRunCount],
-        SUM(ISNULL(t.[AgentCost], CAST(0 AS DECIMAL(19, 8))))                   AS [AgentTotalCost],
-        SUM(ISNULL(t.[AgentTokens], 0))                                         AS [AgentTotalTokens],
-        COUNT(*)                                                                AS [TaskCountInTree]
-    FROM [__mj_BizAppsTasks].[vwTasks] t
-    GROUP BY t.[RootParentID]
+        t."RootParentID"                                                        AS "RootTaskID",
+        SUM(COALESCE(t."LoggedMinutes", 0))                                     AS "RolledUpLoggedMinutes",
+        SUM(COALESCE(t."AgentRunCount", 0))                                     AS "RolledUpAgentRunCount",
+        SUM(COALESCE(t."AgentCost", CAST(0 AS NUMERIC(19, 8))))                 AS "AgentTotalCost",
+        SUM(COALESCE(t."AgentTokens", 0))                                       AS "AgentTotalTokens",
+        COUNT(*)                                                                AS "TaskCountInTree"
+    FROM __mj_bizappstasks."vwTasks" t
+    GROUP BY t."RootParentID"
 )
 SELECT
-    r.[ID]                                                                      AS [RootTaskID],
-    r.[Name]                                                                    AS [RootTaskName],
-    r.[CategoryID],
-    r.[Category]                                                                AS [CategoryName],
-    r.[Status],
-    r.[HoursEstimated],
+    r."ID"                                                                      AS "RootTaskID",
+    r."Name"                                                                    AS "RootTaskName",
+    r."CategoryID",
+    r."Category"                                                                AS "CategoryName",
+    r."Status",
+    r."HoursEstimated",
     CASE
-        WHEN r.[HoursEstimated] IS NOT NULL
-        THEN CAST(ROUND(r.[HoursEstimated] * 60.0, 0) AS INT)
+        WHEN r."HoursEstimated" IS NOT NULL
+        THEN CAST(ROUND(r."HoursEstimated" * 60.0, 0) AS INTEGER)
         ELSE NULL
-    END                                                                         AS [EstimatedMinutes],
-    ISNULL(rr.[RolledUpLoggedMinutes], 0)                                       AS [RolledUpLoggedMinutes],
+    END                                                                         AS "EstimatedMinutes",
+    COALESCE(rr."RolledUpLoggedMinutes", 0)                                     AS "RolledUpLoggedMinutes",
     CASE
-        WHEN r.[HoursEstimated] IS NOT NULL
-        THEN ISNULL(rr.[RolledUpLoggedMinutes], 0) - CAST(ROUND(r.[HoursEstimated] * 60.0, 0) AS INT)
+        WHEN r."HoursEstimated" IS NOT NULL
+        THEN COALESCE(rr."RolledUpLoggedMinutes", 0) - CAST(ROUND(r."HoursEstimated" * 60.0, 0) AS INTEGER)
         ELSE NULL
-    END                                                                         AS [VarianceMinutes],
+    END                                                                         AS "VarianceMinutes",
     CASE
-        WHEN r.[HoursEstimated] IS NOT NULL AND r.[HoursEstimated] > 0
-        THEN CAST(ROUND((ISNULL(rr.[RolledUpLoggedMinutes], 0) * 100.0) / (r.[HoursEstimated] * 60.0), 2) AS DECIMAL(10, 2))
+        WHEN r."HoursEstimated" IS NOT NULL AND r."HoursEstimated" > 0
+        THEN CAST(ROUND((COALESCE(rr."RolledUpLoggedMinutes", 0) * 100.0) / (r."HoursEstimated" * 60.0), 2) AS NUMERIC(10, 2))
         ELSE NULL
-    END                                                                         AS [PercentOfEstimate],
-    ISNULL(rr.[RolledUpAgentRunCount], 0)                                       AS [RolledUpAgentRunCount],
-    ISNULL(rr.[AgentTotalCost], CAST(0 AS DECIMAL(19, 8)))                      AS [AgentTotalCost],
-    ISNULL(rr.[AgentTotalTokens], 0)                                            AS [AgentTotalTokens],
-    ISNULL(rr.[TaskCountInTree], 1)                                             AS [TaskCountInTree]
-FROM [__mj_BizAppsTasks].[vwTasks] r
-LEFT JOIN RootRollups rr ON rr.[RootTaskID] = r.[ID]
-WHERE r.[ParentID] IS NULL
+    END                                                                         AS "PercentOfEstimate",
+    COALESCE(rr."RolledUpAgentRunCount", 0)                                     AS "RolledUpAgentRunCount",
+    COALESCE(rr."AgentTotalCost", CAST(0 AS NUMERIC(19, 8)))                    AS "AgentTotalCost",
+    COALESCE(rr."AgentTotalTokens", 0)                                          AS "AgentTotalTokens",
+    COALESCE(rr."TaskCountInTree", 1)                                           AS "TaskCountInTree"
+FROM __mj_bizappstasks."vwTasks" r
+LEFT JOIN RootRollups rr ON rr."RootTaskID" = r."ID"
+WHERE r."ParentID" IS NULL
 {% if RootTaskID %}
-  AND r.[ID] = {{ RootTaskID | sqlString }}
+  AND r."ID" = {{ RootTaskID | sqlString }}::uuid
 {% endif %}
 {% if CategoryID %}
-  AND r.[CategoryID] = {{ CategoryID | sqlString }}
+  AND r."CategoryID" = {{ CategoryID | sqlString }}::uuid
 {% endif %}
 {% if OnlyOverEstimate %}
   AND ({{ OnlyOverEstimate | sqlString }} NOT IN (''1'', ''true'', ''True'', ''TRUE'')
-       OR (r.[HoursEstimated] IS NOT NULL AND ISNULL(rr.[RolledUpLoggedMinutes], 0) > CAST(ROUND(r.[HoursEstimated] * 60.0, 0) AS INT)))
+       OR (r."HoursEstimated" IS NOT NULL AND COALESCE(rr."RolledUpLoggedMinutes", 0) > CAST(ROUND(r."HoursEstimated" * 60.0, 0) AS INTEGER)))
 {% endif %}
 ORDER BY
-    ISNULL(rr.[RolledUpLoggedMinutes], 0) DESC,
-    r.[Name] ASC;
+    COALESCE(rr."RolledUpLoggedMinutes", 0) DESC,
+    r."Name" ASC;
 ', 'Groups __mj_BizAppsTasks.vwTasks by RootParentID and joins back to root tasks (ParentID IS NULL) with optional Nunjucks filters for RootTaskID, CategoryID, and OnlyOverEstimate.', 9, 3, TRUE);
     ELSE
         UPDATE ${mjSchema}."Query"
@@ -382,58 +385,58 @@ ORDER BY
 -- VarianceMinutes, % of estimate, and AgentTotalCost.
 WITH RootRollups AS (
     SELECT
-        t.[RootParentID]                                                        AS [RootTaskID],
-        SUM(ISNULL(t.[LoggedMinutes], 0))                                       AS [RolledUpLoggedMinutes],
-        SUM(ISNULL(t.[AgentRunCount], 0))                                       AS [RolledUpAgentRunCount],
-        SUM(ISNULL(t.[AgentCost], CAST(0 AS DECIMAL(19, 8))))                   AS [AgentTotalCost],
-        SUM(ISNULL(t.[AgentTokens], 0))                                         AS [AgentTotalTokens],
-        COUNT(*)                                                                AS [TaskCountInTree]
-    FROM [__mj_BizAppsTasks].[vwTasks] t
-    GROUP BY t.[RootParentID]
+        t."RootParentID"                                                        AS "RootTaskID",
+        SUM(COALESCE(t."LoggedMinutes", 0))                                     AS "RolledUpLoggedMinutes",
+        SUM(COALESCE(t."AgentRunCount", 0))                                     AS "RolledUpAgentRunCount",
+        SUM(COALESCE(t."AgentCost", CAST(0 AS NUMERIC(19, 8))))                 AS "AgentTotalCost",
+        SUM(COALESCE(t."AgentTokens", 0))                                       AS "AgentTotalTokens",
+        COUNT(*)                                                                AS "TaskCountInTree"
+    FROM __mj_bizappstasks."vwTasks" t
+    GROUP BY t."RootParentID"
 )
 SELECT
-    r.[ID]                                                                      AS [RootTaskID],
-    r.[Name]                                                                    AS [RootTaskName],
-    r.[CategoryID],
-    r.[Category]                                                                AS [CategoryName],
-    r.[Status],
-    r.[HoursEstimated],
+    r."ID"                                                                      AS "RootTaskID",
+    r."Name"                                                                    AS "RootTaskName",
+    r."CategoryID",
+    r."Category"                                                                AS "CategoryName",
+    r."Status",
+    r."HoursEstimated",
     CASE
-        WHEN r.[HoursEstimated] IS NOT NULL
-        THEN CAST(ROUND(r.[HoursEstimated] * 60.0, 0) AS INT)
+        WHEN r."HoursEstimated" IS NOT NULL
+        THEN CAST(ROUND(r."HoursEstimated" * 60.0, 0) AS INTEGER)
         ELSE NULL
-    END                                                                         AS [EstimatedMinutes],
-    ISNULL(rr.[RolledUpLoggedMinutes], 0)                                       AS [RolledUpLoggedMinutes],
+    END                                                                         AS "EstimatedMinutes",
+    COALESCE(rr."RolledUpLoggedMinutes", 0)                                     AS "RolledUpLoggedMinutes",
     CASE
-        WHEN r.[HoursEstimated] IS NOT NULL
-        THEN ISNULL(rr.[RolledUpLoggedMinutes], 0) - CAST(ROUND(r.[HoursEstimated] * 60.0, 0) AS INT)
+        WHEN r."HoursEstimated" IS NOT NULL
+        THEN COALESCE(rr."RolledUpLoggedMinutes", 0) - CAST(ROUND(r."HoursEstimated" * 60.0, 0) AS INTEGER)
         ELSE NULL
-    END                                                                         AS [VarianceMinutes],
+    END                                                                         AS "VarianceMinutes",
     CASE
-        WHEN r.[HoursEstimated] IS NOT NULL AND r.[HoursEstimated] > 0
-        THEN CAST(ROUND((ISNULL(rr.[RolledUpLoggedMinutes], 0) * 100.0) / (r.[HoursEstimated] * 60.0), 2) AS DECIMAL(10, 2))
+        WHEN r."HoursEstimated" IS NOT NULL AND r."HoursEstimated" > 0
+        THEN CAST(ROUND((COALESCE(rr."RolledUpLoggedMinutes", 0) * 100.0) / (r."HoursEstimated" * 60.0), 2) AS NUMERIC(10, 2))
         ELSE NULL
-    END                                                                         AS [PercentOfEstimate],
-    ISNULL(rr.[RolledUpAgentRunCount], 0)                                       AS [RolledUpAgentRunCount],
-    ISNULL(rr.[AgentTotalCost], CAST(0 AS DECIMAL(19, 8)))                      AS [AgentTotalCost],
-    ISNULL(rr.[AgentTotalTokens], 0)                                            AS [AgentTotalTokens],
-    ISNULL(rr.[TaskCountInTree], 1)                                             AS [TaskCountInTree]
-FROM [__mj_BizAppsTasks].[vwTasks] r
-LEFT JOIN RootRollups rr ON rr.[RootTaskID] = r.[ID]
-WHERE r.[ParentID] IS NULL
+    END                                                                         AS "PercentOfEstimate",
+    COALESCE(rr."RolledUpAgentRunCount", 0)                                     AS "RolledUpAgentRunCount",
+    COALESCE(rr."AgentTotalCost", CAST(0 AS NUMERIC(19, 8)))                    AS "AgentTotalCost",
+    COALESCE(rr."AgentTotalTokens", 0)                                          AS "AgentTotalTokens",
+    COALESCE(rr."TaskCountInTree", 1)                                           AS "TaskCountInTree"
+FROM __mj_bizappstasks."vwTasks" r
+LEFT JOIN RootRollups rr ON rr."RootTaskID" = r."ID"
+WHERE r."ParentID" IS NULL
 {% if RootTaskID %}
-  AND r.[ID] = {{ RootTaskID | sqlString }}
+  AND r."ID" = {{ RootTaskID | sqlString }}::uuid
 {% endif %}
 {% if CategoryID %}
-  AND r.[CategoryID] = {{ CategoryID | sqlString }}
+  AND r."CategoryID" = {{ CategoryID | sqlString }}::uuid
 {% endif %}
 {% if OnlyOverEstimate %}
   AND ({{ OnlyOverEstimate | sqlString }} NOT IN (''1'', ''true'', ''True'', ''TRUE'')
-       OR (r.[HoursEstimated] IS NOT NULL AND ISNULL(rr.[RolledUpLoggedMinutes], 0) > CAST(ROUND(r.[HoursEstimated] * 60.0, 0) AS INT)))
+       OR (r."HoursEstimated" IS NOT NULL AND COALESCE(rr."RolledUpLoggedMinutes", 0) > CAST(ROUND(r."HoursEstimated" * 60.0, 0) AS INTEGER)))
 {% endif %}
 ORDER BY
-    ISNULL(rr.[RolledUpLoggedMinutes], 0) DESC,
-    r.[Name] ASC;
+    COALESCE(rr."RolledUpLoggedMinutes", 0) DESC,
+    r."Name" ASC;
 ',
             "TechnicalDescription" = 'Groups __mj_BizAppsTasks.vwTasks by RootParentID and joins back to root tasks (ParentID IS NULL) with optional Nunjucks filters for RootTaskID, CategoryID, and OnlyOverEstimate.',
             "QualityRank" = 9,
@@ -500,63 +503,63 @@ BEGIN
 -- total tokens, total cost, and wall-clock seconds.
 WITH DedupedRuns AS (
     SELECT
-        tar.[ID]                                                                AS [TaskAgentRunID],
-        tar.[TaskID],
-        t.[Name]                                                                AS [TaskName],
-        t.[RootParentID],
-        tar.[AIAgentRunID],
-        tar.[Role],
-        r.[AgentID],
-        r.[Agent]                                                               AS [AgentName],
-        r.[Status]                                                              AS [RunStatus],
-        r.[StartedAt],
-        r.[CompletedAt],
+        tar."ID"                                                                AS "TaskAgentRunID",
+        tar."TaskID",
+        t."Name"                                                                AS "TaskName",
+        t."RootParentID",
+        tar."AIAgentRunID",
+        tar."Role",
+        r."AgentID",
+        r."Agent"                                                               AS "AgentName",
+        r."Status"                                                              AS "RunStatus",
+        r."StartedAt",
+        r."CompletedAt",
         CASE
-            WHEN r.[CompletedAt] IS NOT NULL AND r.[CompletedAt] >= r.[StartedAt]
-            THEN DATEDIFF(SECOND, r.[StartedAt], r.[CompletedAt])
+            WHEN r."CompletedAt" IS NOT NULL AND r."CompletedAt" >= r."StartedAt"
+            THEN EXTRACT(EPOCH FROM (r."CompletedAt" - r."StartedAt"))::INTEGER
             ELSE 0
-        END                                                                     AS [DurationSeconds],
-        COALESCE(r.[TotalTokensUsedRollup], r.[TotalTokensUsed], 0)             AS [TotalTokensUsed],
-        COALESCE(r.[TotalCostRollup], r.[TotalCost], CAST(0 AS DECIMAL(19, 8))) AS [TotalCost]
-    FROM [__mj_BizAppsTasks].[TaskAgentRun] tar
-    INNER JOIN [__mj_BizAppsTasks].[vwTasks] t ON t.[ID] = tar.[TaskID]
-    INNER JOIN [__mj].[vwAIAgentRuns] r ON r.[ID] = tar.[AIAgentRunID]
+        END                                                                     AS "DurationSeconds",
+        COALESCE(r."TotalTokensUsedRollup", r."TotalTokensUsed", 0)             AS "TotalTokensUsed",
+        COALESCE(r."TotalCostRollup", r."TotalCost", CAST(0 AS NUMERIC(19, 8))) AS "TotalCost"
+    FROM __mj_bizappstasks."TaskAgentRun" tar
+    INNER JOIN __mj_bizappstasks."vwTasks" t ON t."ID" = tar."TaskID"
+    INNER JOIN ${mjSchema}."vwAIAgentRuns" r ON r."ID" = tar."AIAgentRunID"
     WHERE NOT EXISTS (
         SELECT 1
-        FROM [__mj_BizAppsTasks].[TaskAgentRun] tar2
-        WHERE tar2.[TaskID]       = tar.[TaskID]
-          AND tar2.[AIAgentRunID] <> tar.[AIAgentRunID]
-          AND r.[ParentRunIDPath] LIKE ''%/'' + CAST(tar2.[AIAgentRunID] AS NVARCHAR(36)) + ''/%''
+        FROM __mj_bizappstasks."TaskAgentRun" tar2
+        WHERE tar2."TaskID"       = tar."TaskID"
+          AND tar2."AIAgentRunID" <> tar."AIAgentRunID"
+          AND r."ParentRunIDPath" LIKE ''%/'' || tar2."AIAgentRunID"::text || ''/%''
     )
     {% if StartDate %}
-      AND CAST(r.[StartedAt] AS DATE) >= {{ StartDate | sqlDate }}
+      AND r."StartedAt"::date >= {{ StartDate | sqlDate }}
     {% endif %}
     {% if EndDate %}
-      AND CAST(r.[StartedAt] AS DATE) <= {{ EndDate | sqlDate }}
+      AND r."StartedAt"::date <= {{ EndDate | sqlDate }}
     {% endif %}
     {% if AgentID %}
-      AND r.[AgentID] = {{ AgentID | sqlString }}
+      AND r."AgentID" = {{ AgentID | sqlString }}::uuid
     {% endif %}
     {% if RootTaskID %}
-      AND t.[RootParentID] = {{ RootTaskID | sqlString }}
+      AND t."RootParentID" = {{ RootTaskID | sqlString }}::uuid
     {% endif %}
 )
 SELECT
-    d.[TaskID],
-    d.[TaskName],
-    d.[RootParentID],
-    COUNT(*)                                                                    AS [CountedAgentRunCount],
-    SUM(d.[DurationSeconds])                                                    AS [WallClockSeconds],
-    SUM(d.[TotalTokensUsed])                                                    AS [TotalTokensUsed],
-    SUM(d.[TotalCost])                                                          AS [TotalCost]
+    d."TaskID",
+    d."TaskName",
+    d."RootParentID",
+    COUNT(*)                                                                    AS "CountedAgentRunCount",
+    SUM(d."DurationSeconds")                                                    AS "WallClockSeconds",
+    SUM(d."TotalTokensUsed")                                                    AS "TotalTokensUsed",
+    SUM(d."TotalCost")                                                          AS "TotalCost"
 FROM DedupedRuns d
 GROUP BY
-    d.[TaskID],
-    d.[TaskName],
-    d.[RootParentID]
+    d."TaskID",
+    d."TaskName",
+    d."RootParentID"
 ORDER BY
-    SUM(d.[TotalCost]) DESC,
-    d.[TaskName] ASC;
+    SUM(d."TotalCost") DESC,
+    d."TaskName" ASC;
 ', 'Joins __mj_BizAppsTasks.TaskAgentRun to __mj_BizAppsTasks.vwTasks and __mj.vwAIAgentRuns, excluding runs whose ParentRunIDPath contains another run linked to the same task. Optional Nunjucks filters for StartDate, EndDate, AgentID, and RootTaskID.', 9, 3, TRUE);
     ELSE
         UPDATE ${mjSchema}."Query"
@@ -570,63 +573,63 @@ ORDER BY
 -- total tokens, total cost, and wall-clock seconds.
 WITH DedupedRuns AS (
     SELECT
-        tar.[ID]                                                                AS [TaskAgentRunID],
-        tar.[TaskID],
-        t.[Name]                                                                AS [TaskName],
-        t.[RootParentID],
-        tar.[AIAgentRunID],
-        tar.[Role],
-        r.[AgentID],
-        r.[Agent]                                                               AS [AgentName],
-        r.[Status]                                                              AS [RunStatus],
-        r.[StartedAt],
-        r.[CompletedAt],
+        tar."ID"                                                                AS "TaskAgentRunID",
+        tar."TaskID",
+        t."Name"                                                                AS "TaskName",
+        t."RootParentID",
+        tar."AIAgentRunID",
+        tar."Role",
+        r."AgentID",
+        r."Agent"                                                               AS "AgentName",
+        r."Status"                                                              AS "RunStatus",
+        r."StartedAt",
+        r."CompletedAt",
         CASE
-            WHEN r.[CompletedAt] IS NOT NULL AND r.[CompletedAt] >= r.[StartedAt]
-            THEN DATEDIFF(SECOND, r.[StartedAt], r.[CompletedAt])
+            WHEN r."CompletedAt" IS NOT NULL AND r."CompletedAt" >= r."StartedAt"
+            THEN EXTRACT(EPOCH FROM (r."CompletedAt" - r."StartedAt"))::INTEGER
             ELSE 0
-        END                                                                     AS [DurationSeconds],
-        COALESCE(r.[TotalTokensUsedRollup], r.[TotalTokensUsed], 0)             AS [TotalTokensUsed],
-        COALESCE(r.[TotalCostRollup], r.[TotalCost], CAST(0 AS DECIMAL(19, 8))) AS [TotalCost]
-    FROM [__mj_BizAppsTasks].[TaskAgentRun] tar
-    INNER JOIN [__mj_BizAppsTasks].[vwTasks] t ON t.[ID] = tar.[TaskID]
-    INNER JOIN [__mj].[vwAIAgentRuns] r ON r.[ID] = tar.[AIAgentRunID]
+        END                                                                     AS "DurationSeconds",
+        COALESCE(r."TotalTokensUsedRollup", r."TotalTokensUsed", 0)             AS "TotalTokensUsed",
+        COALESCE(r."TotalCostRollup", r."TotalCost", CAST(0 AS NUMERIC(19, 8))) AS "TotalCost"
+    FROM __mj_bizappstasks."TaskAgentRun" tar
+    INNER JOIN __mj_bizappstasks."vwTasks" t ON t."ID" = tar."TaskID"
+    INNER JOIN ${mjSchema}."vwAIAgentRuns" r ON r."ID" = tar."AIAgentRunID"
     WHERE NOT EXISTS (
         SELECT 1
-        FROM [__mj_BizAppsTasks].[TaskAgentRun] tar2
-        WHERE tar2.[TaskID]       = tar.[TaskID]
-          AND tar2.[AIAgentRunID] <> tar.[AIAgentRunID]
-          AND r.[ParentRunIDPath] LIKE ''%/'' + CAST(tar2.[AIAgentRunID] AS NVARCHAR(36)) + ''/%''
+        FROM __mj_bizappstasks."TaskAgentRun" tar2
+        WHERE tar2."TaskID"       = tar."TaskID"
+          AND tar2."AIAgentRunID" <> tar."AIAgentRunID"
+          AND r."ParentRunIDPath" LIKE ''%/'' || tar2."AIAgentRunID"::text || ''/%''
     )
     {% if StartDate %}
-      AND CAST(r.[StartedAt] AS DATE) >= {{ StartDate | sqlDate }}
+      AND r."StartedAt"::date >= {{ StartDate | sqlDate }}
     {% endif %}
     {% if EndDate %}
-      AND CAST(r.[StartedAt] AS DATE) <= {{ EndDate | sqlDate }}
+      AND r."StartedAt"::date <= {{ EndDate | sqlDate }}
     {% endif %}
     {% if AgentID %}
-      AND r.[AgentID] = {{ AgentID | sqlString }}
+      AND r."AgentID" = {{ AgentID | sqlString }}::uuid
     {% endif %}
     {% if RootTaskID %}
-      AND t.[RootParentID] = {{ RootTaskID | sqlString }}
+      AND t."RootParentID" = {{ RootTaskID | sqlString }}::uuid
     {% endif %}
 )
 SELECT
-    d.[TaskID],
-    d.[TaskName],
-    d.[RootParentID],
-    COUNT(*)                                                                    AS [CountedAgentRunCount],
-    SUM(d.[DurationSeconds])                                                    AS [WallClockSeconds],
-    SUM(d.[TotalTokensUsed])                                                    AS [TotalTokensUsed],
-    SUM(d.[TotalCost])                                                          AS [TotalCost]
+    d."TaskID",
+    d."TaskName",
+    d."RootParentID",
+    COUNT(*)                                                                    AS "CountedAgentRunCount",
+    SUM(d."DurationSeconds")                                                    AS "WallClockSeconds",
+    SUM(d."TotalTokensUsed")                                                    AS "TotalTokensUsed",
+    SUM(d."TotalCost")                                                          AS "TotalCost"
 FROM DedupedRuns d
 GROUP BY
-    d.[TaskID],
-    d.[TaskName],
-    d.[RootParentID]
+    d."TaskID",
+    d."TaskName",
+    d."RootParentID"
 ORDER BY
-    SUM(d.[TotalCost]) DESC,
-    d.[TaskName] ASC;
+    SUM(d."TotalCost") DESC,
+    d."TaskName" ASC;
 ',
             "TechnicalDescription" = 'Joins __mj_BizAppsTasks.TaskAgentRun to __mj_BizAppsTasks.vwTasks and __mj.vwAIAgentRuns, excluding runs whose ParentRunIDPath contains another run linked to the same task. Optional Nunjucks filters for StartDate, EndDate, AgentID, and RootTaskID.',
             "QualityRank" = 9,
@@ -709,70 +712,70 @@ BEGIN
 -- approved/pending/rejected part counts, and assigned approvers.
 WITH LatestRound AS (
     SELECT
-        ta.[TimesheetID],
-        MAX(ta.[SubmissionRound]) AS [MaxRound]
-    FROM [__mj_BizAppsTasks].[TimesheetApproval] ta
-    GROUP BY ta.[TimesheetID]
+        ta."TimesheetID",
+        MAX(ta."SubmissionRound") AS "MaxRound"
+    FROM __mj_bizappstasks."TimesheetApproval" ta
+    GROUP BY ta."TimesheetID"
 ),
 PartAgg AS (
     SELECT
-        ta.[TimesheetID],
-        ta.[SubmissionRound],
-        COUNT(*)                                                                AS [TotalParts],
-        SUM(CASE WHEN ta.[Status] = ''Approved'' THEN 1 ELSE 0 END)               AS [ApprovedParts],
-        SUM(CASE WHEN ta.[Status] = ''Pending''  THEN 1 ELSE 0 END)               AS [PendingParts],
-        SUM(CASE WHEN ta.[Status] = ''Rejected'' THEN 1 ELSE 0 END)               AS [RejectedParts]
-    FROM [__mj_BizAppsTasks].[TimesheetApproval] ta
+        ta."TimesheetID",
+        ta."SubmissionRound",
+        COUNT(*)                                                                AS "TotalParts",
+        SUM(CASE WHEN ta."Status" = ''Approved'' THEN 1 ELSE 0 END)               AS "ApprovedParts",
+        SUM(CASE WHEN ta."Status" = ''Pending''  THEN 1 ELSE 0 END)               AS "PendingParts",
+        SUM(CASE WHEN ta."Status" = ''Rejected'' THEN 1 ELSE 0 END)               AS "RejectedParts"
+    FROM __mj_bizappstasks."TimesheetApproval" ta
     INNER JOIN LatestRound lr
-        ON lr.[TimesheetID] = ta.[TimesheetID]
-       AND lr.[MaxRound]    = ta.[SubmissionRound]
+        ON lr."TimesheetID" = ta."TimesheetID"
+       AND lr."MaxRound"    = ta."SubmissionRound"
     GROUP BY
-        ta.[TimesheetID],
-        ta.[SubmissionRound]
+        ta."TimesheetID",
+        ta."SubmissionRound"
 )
 SELECT
-    ts.[ID]                                                                     AS [TimesheetID],
-    ts.[PersonID],
-    ts.[Person]                                                                 AS [WorkerName],
-    ts.[PeriodStart],
-    ts.[PeriodEnd],
-    ts.[Status],
-    ts.[SubmittedAt],
-    ts.[TotalMinutes],
-    ts.[BillableMinutes],
-    ISNULL(pa.[SubmissionRound], 0)                                             AS [SubmissionRound],
-    ISNULL(pa.[TotalParts], 0)                                                  AS [TotalParts],
-    ISNULL(pa.[ApprovedParts], 0)                                               AS [ApprovedParts],
-    ISNULL(pa.[PendingParts], 0)                                                AS [PendingParts],
-    ISNULL(pa.[RejectedParts], 0)                                               AS [RejectedParts]
-FROM [__mj_BizAppsTasks].[vwTimesheets] ts
-LEFT JOIN PartAgg pa ON pa.[TimesheetID] = ts.[ID]
+    ts."ID"                                                                     AS "TimesheetID",
+    ts."PersonID",
+    ts."Person"                                                                 AS "WorkerName",
+    ts."PeriodStart",
+    ts."PeriodEnd",
+    ts."Status",
+    ts."SubmittedAt",
+    ts."TotalMinutes",
+    ts."BillableMinutes",
+    COALESCE(pa."SubmissionRound", 0)                                           AS "SubmissionRound",
+    COALESCE(pa."TotalParts", 0)                                                AS "TotalParts",
+    COALESCE(pa."ApprovedParts", 0)                                             AS "ApprovedParts",
+    COALESCE(pa."PendingParts", 0)                                              AS "PendingParts",
+    COALESCE(pa."RejectedParts", 0)                                             AS "RejectedParts"
+FROM __mj_bizappstasks."vwTimesheets" ts
+LEFT JOIN PartAgg pa ON pa."TimesheetID" = ts."ID"
 WHERE 1 = 1
 {% if PeriodStart %}
-  AND ts.[PeriodEnd] >= {{ PeriodStart | sqlDate }}
+  AND ts."PeriodEnd" >= {{ PeriodStart | sqlDate }}
 {% endif %}
 {% if PeriodEnd %}
-  AND ts.[PeriodStart] <= {{ PeriodEnd | sqlDate }}
+  AND ts."PeriodStart" <= {{ PeriodEnd | sqlDate }}
 {% endif %}
 {% if Status %}
-  AND ts.[Status] = {{ Status | sqlString }}
+  AND ts."Status" = {{ Status | sqlString }}
 {% endif %}
 {% if ApproverPersonID %}
   AND EXISTS (
       SELECT 1
-      FROM [__mj_BizAppsTasks].[TimesheetApproval] ta2
+      FROM __mj_bizappstasks."TimesheetApproval" ta2
       INNER JOIN LatestRound lr2
-          ON lr2.[TimesheetID] = ta2.[TimesheetID]
-         AND lr2.[MaxRound]    = ta2.[SubmissionRound]
-      INNER JOIN [__mj_BizAppsTasks].[TaskAssignment] asgn
-          ON asgn.[TaskID] = ta2.[ApprovalTaskID]
-      WHERE ta2.[TimesheetID]         = ts.[ID]
-        AND asgn.[AssigneeRecordID]   = {{ ApproverPersonID | sqlString }}
+          ON lr2."TimesheetID" = ta2."TimesheetID"
+         AND lr2."MaxRound"    = ta2."SubmissionRound"
+      INNER JOIN __mj_bizappstasks."TaskAssignment" asgn
+          ON asgn."TaskID" = ta2."ApprovalTaskID"
+      WHERE ta2."TimesheetID"         = ts."ID"
+        AND asgn."AssigneeRecordID"   = {{ ApproverPersonID | sqlString }}
   )
 {% endif %}
 ORDER BY
-    ts.[PeriodStart] DESC,
-    ts.[Person] ASC;
+    ts."PeriodStart" DESC,
+    ts."Person" ASC;
 ', 'Reads __mj_BizAppsTasks.vwTimesheets joined to the latest SubmissionRound in __mj_BizAppsTasks.TimesheetApproval. Optional Nunjucks filters for PeriodStart, PeriodEnd, Status, and ApproverPersonID.', 9, 2, TRUE);
     ELSE
         UPDATE ${mjSchema}."Query"
@@ -786,70 +789,70 @@ ORDER BY
 -- approved/pending/rejected part counts, and assigned approvers.
 WITH LatestRound AS (
     SELECT
-        ta.[TimesheetID],
-        MAX(ta.[SubmissionRound]) AS [MaxRound]
-    FROM [__mj_BizAppsTasks].[TimesheetApproval] ta
-    GROUP BY ta.[TimesheetID]
+        ta."TimesheetID",
+        MAX(ta."SubmissionRound") AS "MaxRound"
+    FROM __mj_bizappstasks."TimesheetApproval" ta
+    GROUP BY ta."TimesheetID"
 ),
 PartAgg AS (
     SELECT
-        ta.[TimesheetID],
-        ta.[SubmissionRound],
-        COUNT(*)                                                                AS [TotalParts],
-        SUM(CASE WHEN ta.[Status] = ''Approved'' THEN 1 ELSE 0 END)               AS [ApprovedParts],
-        SUM(CASE WHEN ta.[Status] = ''Pending''  THEN 1 ELSE 0 END)               AS [PendingParts],
-        SUM(CASE WHEN ta.[Status] = ''Rejected'' THEN 1 ELSE 0 END)               AS [RejectedParts]
-    FROM [__mj_BizAppsTasks].[TimesheetApproval] ta
+        ta."TimesheetID",
+        ta."SubmissionRound",
+        COUNT(*)                                                                AS "TotalParts",
+        SUM(CASE WHEN ta."Status" = ''Approved'' THEN 1 ELSE 0 END)               AS "ApprovedParts",
+        SUM(CASE WHEN ta."Status" = ''Pending''  THEN 1 ELSE 0 END)               AS "PendingParts",
+        SUM(CASE WHEN ta."Status" = ''Rejected'' THEN 1 ELSE 0 END)               AS "RejectedParts"
+    FROM __mj_bizappstasks."TimesheetApproval" ta
     INNER JOIN LatestRound lr
-        ON lr.[TimesheetID] = ta.[TimesheetID]
-       AND lr.[MaxRound]    = ta.[SubmissionRound]
+        ON lr."TimesheetID" = ta."TimesheetID"
+       AND lr."MaxRound"    = ta."SubmissionRound"
     GROUP BY
-        ta.[TimesheetID],
-        ta.[SubmissionRound]
+        ta."TimesheetID",
+        ta."SubmissionRound"
 )
 SELECT
-    ts.[ID]                                                                     AS [TimesheetID],
-    ts.[PersonID],
-    ts.[Person]                                                                 AS [WorkerName],
-    ts.[PeriodStart],
-    ts.[PeriodEnd],
-    ts.[Status],
-    ts.[SubmittedAt],
-    ts.[TotalMinutes],
-    ts.[BillableMinutes],
-    ISNULL(pa.[SubmissionRound], 0)                                             AS [SubmissionRound],
-    ISNULL(pa.[TotalParts], 0)                                                  AS [TotalParts],
-    ISNULL(pa.[ApprovedParts], 0)                                               AS [ApprovedParts],
-    ISNULL(pa.[PendingParts], 0)                                                AS [PendingParts],
-    ISNULL(pa.[RejectedParts], 0)                                               AS [RejectedParts]
-FROM [__mj_BizAppsTasks].[vwTimesheets] ts
-LEFT JOIN PartAgg pa ON pa.[TimesheetID] = ts.[ID]
+    ts."ID"                                                                     AS "TimesheetID",
+    ts."PersonID",
+    ts."Person"                                                                 AS "WorkerName",
+    ts."PeriodStart",
+    ts."PeriodEnd",
+    ts."Status",
+    ts."SubmittedAt",
+    ts."TotalMinutes",
+    ts."BillableMinutes",
+    COALESCE(pa."SubmissionRound", 0)                                           AS "SubmissionRound",
+    COALESCE(pa."TotalParts", 0)                                                AS "TotalParts",
+    COALESCE(pa."ApprovedParts", 0)                                             AS "ApprovedParts",
+    COALESCE(pa."PendingParts", 0)                                              AS "PendingParts",
+    COALESCE(pa."RejectedParts", 0)                                             AS "RejectedParts"
+FROM __mj_bizappstasks."vwTimesheets" ts
+LEFT JOIN PartAgg pa ON pa."TimesheetID" = ts."ID"
 WHERE 1 = 1
 {% if PeriodStart %}
-  AND ts.[PeriodEnd] >= {{ PeriodStart | sqlDate }}
+  AND ts."PeriodEnd" >= {{ PeriodStart | sqlDate }}
 {% endif %}
 {% if PeriodEnd %}
-  AND ts.[PeriodStart] <= {{ PeriodEnd | sqlDate }}
+  AND ts."PeriodStart" <= {{ PeriodEnd | sqlDate }}
 {% endif %}
 {% if Status %}
-  AND ts.[Status] = {{ Status | sqlString }}
+  AND ts."Status" = {{ Status | sqlString }}
 {% endif %}
 {% if ApproverPersonID %}
   AND EXISTS (
       SELECT 1
-      FROM [__mj_BizAppsTasks].[TimesheetApproval] ta2
+      FROM __mj_bizappstasks."TimesheetApproval" ta2
       INNER JOIN LatestRound lr2
-          ON lr2.[TimesheetID] = ta2.[TimesheetID]
-         AND lr2.[MaxRound]    = ta2.[SubmissionRound]
-      INNER JOIN [__mj_BizAppsTasks].[TaskAssignment] asgn
-          ON asgn.[TaskID] = ta2.[ApprovalTaskID]
-      WHERE ta2.[TimesheetID]         = ts.[ID]
-        AND asgn.[AssigneeRecordID]   = {{ ApproverPersonID | sqlString }}
+          ON lr2."TimesheetID" = ta2."TimesheetID"
+         AND lr2."MaxRound"    = ta2."SubmissionRound"
+      INNER JOIN __mj_bizappstasks."TaskAssignment" asgn
+          ON asgn."TaskID" = ta2."ApprovalTaskID"
+      WHERE ta2."TimesheetID"         = ts."ID"
+        AND asgn."AssigneeRecordID"   = {{ ApproverPersonID | sqlString }}
   )
 {% endif %}
 ORDER BY
-    ts.[PeriodStart] DESC,
-    ts.[Person] ASC;
+    ts."PeriodStart" DESC,
+    ts."Person" ASC;
 ',
             "TechnicalDescription" = 'Reads __mj_BizAppsTasks.vwTimesheets joined to the latest SubmissionRound in __mj_BizAppsTasks.TimesheetApproval. Optional Nunjucks filters for PeriodStart, PeriodEnd, Status, and ApproverPersonID.',
             "QualityRank" = 9,
@@ -932,63 +935,63 @@ BEGIN
 -- linked to an external entity/record via TaskLink (including descendant sub-tasks).
 WITH LinkedTasks AS (
     SELECT DISTINCT
-        tl.[EntityID],
-        tl.[Entity]                                                             AS [EntityName],
-        tl.[RecordID],
-        t.[ID]                                                                  AS [TaskID],
-        t.[Name]                                                                AS [TaskName],
-        t.[AgentRunCount],
-        t.[AgentCost],
-        t.[AgentTokens]
-    FROM [__mj_BizAppsTasks].[vwTaskLinks] tl
-    INNER JOIN [__mj_BizAppsTasks].[vwTasks] t
-        ON t.[ID] = tl.[TaskID]
-        OR t.[RootParentID] = tl.[TaskID]
+        tl."EntityID",
+        tl."Entity"                                                             AS "EntityName",
+        tl."RecordID",
+        t."ID"                                                                  AS "TaskID",
+        t."Name"                                                                AS "TaskName",
+        t."AgentRunCount",
+        t."AgentCost",
+        t."AgentTokens"
+    FROM __mj_bizappstasks."vwTaskLinks" tl
+    INNER JOIN __mj_bizappstasks."vwTasks" t
+        ON t."ID" = tl."TaskID"
+        OR t."RootParentID" = tl."TaskID"
     WHERE 1 = 1
     {% if EntityName %}
-      AND tl.[Entity] = {{ EntityName | sqlString }}
+      AND tl."Entity" = {{ EntityName | sqlString }}
     {% endif %}
     {% if RecordID %}
-      AND tl.[RecordID] = {{ RecordID | sqlString }}
+      AND tl."RecordID" = {{ RecordID | sqlString }}
     {% endif %}
 ),
 FilteredEntries AS (
     SELECT
-        te.[TaskID],
-        SUM(te.[Minutes])                                                       AS [TotalMinutes],
-        SUM(CASE WHEN te.[IsBillable] = 1 THEN te.[Minutes] ELSE 0 END)         AS [BillableMinutes],
-        COUNT(*)                                                                AS [EntryCount]
-    FROM [__mj_BizAppsTasks].[TaskTimeEntry] te
+        te."TaskID",
+        SUM(te."Minutes")                                                       AS "TotalMinutes",
+        SUM(CASE WHEN te."IsBillable" = TRUE THEN te."Minutes" ELSE 0 END)      AS "BillableMinutes",
+        COUNT(*)                                                                AS "EntryCount"
+    FROM __mj_bizappstasks."TaskTimeEntry" te
     WHERE 1 = 1
     {% if StartDate %}
-      AND te.[WorkDate] >= {{ StartDate | sqlDate }}
+      AND te."WorkDate" >= {{ StartDate | sqlDate }}
     {% endif %}
     {% if EndDate %}
-      AND te.[WorkDate] <= {{ EndDate | sqlDate }}
+      AND te."WorkDate" <= {{ EndDate | sqlDate }}
     {% endif %}
-    GROUP BY te.[TaskID]
+    GROUP BY te."TaskID"
 )
 SELECT
-    lt.[EntityID],
-    lt.[EntityName],
-    lt.[RecordID],
-    COUNT(DISTINCT lt.[TaskID])                                                 AS [TaskCount],
-    SUM(ISNULL(fe.[EntryCount], 0))                                             AS [TimeEntryCount],
-    SUM(ISNULL(fe.[TotalMinutes], 0))                                           AS [TotalMinutes],
-    SUM(ISNULL(fe.[BillableMinutes], 0))                                        AS [BillableMinutes],
-    SUM(ISNULL(lt.[AgentRunCount], 0))                                          AS [AgentRunCount],
-    SUM(ISNULL(lt.[AgentCost], CAST(0 AS DECIMAL(19, 8))))                      AS [AgentTotalCost],
-    SUM(ISNULL(lt.[AgentTokens], 0))                                            AS [AgentTotalTokens]
+    lt."EntityID",
+    lt."EntityName",
+    lt."RecordID",
+    COUNT(DISTINCT lt."TaskID")                                                 AS "TaskCount",
+    SUM(COALESCE(fe."EntryCount", 0))                                           AS "TimeEntryCount",
+    SUM(COALESCE(fe."TotalMinutes", 0))                                         AS "TotalMinutes",
+    SUM(COALESCE(fe."BillableMinutes", 0))                                      AS "BillableMinutes",
+    SUM(COALESCE(lt."AgentRunCount", 0))                                        AS "AgentRunCount",
+    SUM(COALESCE(lt."AgentCost", CAST(0 AS NUMERIC(19, 8))))                    AS "AgentTotalCost",
+    SUM(COALESCE(lt."AgentTokens", 0))                                          AS "AgentTotalTokens"
 FROM LinkedTasks lt
-LEFT JOIN FilteredEntries fe ON fe.[TaskID] = lt.[TaskID]
+LEFT JOIN FilteredEntries fe ON fe."TaskID" = lt."TaskID"
 GROUP BY
-    lt.[EntityID],
-    lt.[EntityName],
-    lt.[RecordID]
+    lt."EntityID",
+    lt."EntityName",
+    lt."RecordID"
 ORDER BY
-    SUM(ISNULL(fe.[TotalMinutes], 0)) DESC,
-    lt.[EntityName] ASC,
-    lt.[RecordID] ASC;
+    SUM(COALESCE(fe."TotalMinutes", 0)) DESC,
+    lt."EntityName" ASC,
+    lt."RecordID" ASC;
 ', 'Joins __mj_BizAppsTasks.vwTaskLinks to __mj_BizAppsTasks.vwTasks (matching TaskID or RootParentID) and aggregates __mj_BizAppsTasks.TaskTimeEntry. Optional Nunjucks filters for EntityName, RecordID, StartDate, and EndDate.', 9, 3, TRUE);
     ELSE
         UPDATE ${mjSchema}."Query"
@@ -1002,63 +1005,63 @@ ORDER BY
 -- linked to an external entity/record via TaskLink (including descendant sub-tasks).
 WITH LinkedTasks AS (
     SELECT DISTINCT
-        tl.[EntityID],
-        tl.[Entity]                                                             AS [EntityName],
-        tl.[RecordID],
-        t.[ID]                                                                  AS [TaskID],
-        t.[Name]                                                                AS [TaskName],
-        t.[AgentRunCount],
-        t.[AgentCost],
-        t.[AgentTokens]
-    FROM [__mj_BizAppsTasks].[vwTaskLinks] tl
-    INNER JOIN [__mj_BizAppsTasks].[vwTasks] t
-        ON t.[ID] = tl.[TaskID]
-        OR t.[RootParentID] = tl.[TaskID]
+        tl."EntityID",
+        tl."Entity"                                                             AS "EntityName",
+        tl."RecordID",
+        t."ID"                                                                  AS "TaskID",
+        t."Name"                                                                AS "TaskName",
+        t."AgentRunCount",
+        t."AgentCost",
+        t."AgentTokens"
+    FROM __mj_bizappstasks."vwTaskLinks" tl
+    INNER JOIN __mj_bizappstasks."vwTasks" t
+        ON t."ID" = tl."TaskID"
+        OR t."RootParentID" = tl."TaskID"
     WHERE 1 = 1
     {% if EntityName %}
-      AND tl.[Entity] = {{ EntityName | sqlString }}
+      AND tl."Entity" = {{ EntityName | sqlString }}
     {% endif %}
     {% if RecordID %}
-      AND tl.[RecordID] = {{ RecordID | sqlString }}
+      AND tl."RecordID" = {{ RecordID | sqlString }}
     {% endif %}
 ),
 FilteredEntries AS (
     SELECT
-        te.[TaskID],
-        SUM(te.[Minutes])                                                       AS [TotalMinutes],
-        SUM(CASE WHEN te.[IsBillable] = 1 THEN te.[Minutes] ELSE 0 END)         AS [BillableMinutes],
-        COUNT(*)                                                                AS [EntryCount]
-    FROM [__mj_BizAppsTasks].[TaskTimeEntry] te
+        te."TaskID",
+        SUM(te."Minutes")                                                       AS "TotalMinutes",
+        SUM(CASE WHEN te."IsBillable" = TRUE THEN te."Minutes" ELSE 0 END)      AS "BillableMinutes",
+        COUNT(*)                                                                AS "EntryCount"
+    FROM __mj_bizappstasks."TaskTimeEntry" te
     WHERE 1 = 1
     {% if StartDate %}
-      AND te.[WorkDate] >= {{ StartDate | sqlDate }}
+      AND te."WorkDate" >= {{ StartDate | sqlDate }}
     {% endif %}
     {% if EndDate %}
-      AND te.[WorkDate] <= {{ EndDate | sqlDate }}
+      AND te."WorkDate" <= {{ EndDate | sqlDate }}
     {% endif %}
-    GROUP BY te.[TaskID]
+    GROUP BY te."TaskID"
 )
 SELECT
-    lt.[EntityID],
-    lt.[EntityName],
-    lt.[RecordID],
-    COUNT(DISTINCT lt.[TaskID])                                                 AS [TaskCount],
-    SUM(ISNULL(fe.[EntryCount], 0))                                             AS [TimeEntryCount],
-    SUM(ISNULL(fe.[TotalMinutes], 0))                                           AS [TotalMinutes],
-    SUM(ISNULL(fe.[BillableMinutes], 0))                                        AS [BillableMinutes],
-    SUM(ISNULL(lt.[AgentRunCount], 0))                                          AS [AgentRunCount],
-    SUM(ISNULL(lt.[AgentCost], CAST(0 AS DECIMAL(19, 8))))                      AS [AgentTotalCost],
-    SUM(ISNULL(lt.[AgentTokens], 0))                                            AS [AgentTotalTokens]
+    lt."EntityID",
+    lt."EntityName",
+    lt."RecordID",
+    COUNT(DISTINCT lt."TaskID")                                                 AS "TaskCount",
+    SUM(COALESCE(fe."EntryCount", 0))                                           AS "TimeEntryCount",
+    SUM(COALESCE(fe."TotalMinutes", 0))                                         AS "TotalMinutes",
+    SUM(COALESCE(fe."BillableMinutes", 0))                                      AS "BillableMinutes",
+    SUM(COALESCE(lt."AgentRunCount", 0))                                        AS "AgentRunCount",
+    SUM(COALESCE(lt."AgentCost", CAST(0 AS NUMERIC(19, 8))))                    AS "AgentTotalCost",
+    SUM(COALESCE(lt."AgentTokens", 0))                                          AS "AgentTotalTokens"
 FROM LinkedTasks lt
-LEFT JOIN FilteredEntries fe ON fe.[TaskID] = lt.[TaskID]
+LEFT JOIN FilteredEntries fe ON fe."TaskID" = lt."TaskID"
 GROUP BY
-    lt.[EntityID],
-    lt.[EntityName],
-    lt.[RecordID]
+    lt."EntityID",
+    lt."EntityName",
+    lt."RecordID"
 ORDER BY
-    SUM(ISNULL(fe.[TotalMinutes], 0)) DESC,
-    lt.[EntityName] ASC,
-    lt.[RecordID] ASC;
+    SUM(COALESCE(fe."TotalMinutes", 0)) DESC,
+    lt."EntityName" ASC,
+    lt."RecordID" ASC;
 ',
             "TechnicalDescription" = 'Joins __mj_BizAppsTasks.vwTaskLinks to __mj_BizAppsTasks.vwTasks (matching TaskID or RootParentID) and aggregates __mj_BizAppsTasks.TaskTimeEntry. Optional Nunjucks filters for EntityName, RecordID, StartDate, and EndDate.',
             "QualityRank" = 9,
