@@ -1,3 +1,4 @@
+-- @mj-pg-provenance: split-bake v1 source=V202612101500__v1.16.x__Metadata_Sync.sql source-sha256=b751425473bc668069b5d4910713d8416333300a54e473a4a6ad2a98d86e71d8 mode=baked
 -- =============================================================================
 -- PostgreSQL counterpart of V202612101500__v1.16.x__Metadata_Sync.sql
 -- =============================================================================
