@@ -26,7 +26,7 @@ const {
 
 vi.mock('@memberjunction/actions-base', () => ({}));
 vi.mock('@memberjunction/actions', () => ({ BaseAction: class {} }));
-vi.mock('@memberjunction/core-actions', () => ({
+vi.mock('@memberjunction/meeting-providers', () => ({
     ExtractDecisionsFromText: vi.fn(() => []),
     NormalizeTranscriptText: vi.fn((text: string) => ({ Format: 'text', PlainText: text, Speakers: [], Segments: [] })),
     RetrieveMeetingTranscript: vi.fn(),

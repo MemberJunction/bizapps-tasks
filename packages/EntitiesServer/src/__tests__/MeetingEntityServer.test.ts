@@ -8,7 +8,7 @@ const configMock = vi.fn();
 const resolveMeetingProviderDriverMock = vi.fn();
 const getSystemUserMock = vi.fn();
 
-vi.mock('@memberjunction/core-actions', () => ({
+vi.mock('@memberjunction/meeting-providers', () => ({
     ResolveMeetingProviderDriver: (...args: unknown[]) => resolveMeetingProviderDriverMock(...args),
 }));
 
