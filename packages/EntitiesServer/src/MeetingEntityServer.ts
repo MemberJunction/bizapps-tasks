@@ -4,7 +4,7 @@ import {
     ResolveMeetingProviderDriver,
     type BaseMeetingProvider,
     type PlatformMeetingInput,
-} from '@memberjunction/core-actions';
+} from '@memberjunction/meeting-providers';
 import { RegisterClass } from '@memberjunction/global';
 import { mjBizAppsTasksMeetingAttendeeEntity, mjBizAppsTasksMeetingEntity, mjBizAppsTasksMeetingSeriesEntity, mjBizAppsTasksMeetingTypeEntity } from '@mj-biz-apps/tasks-entities';
 import {
