@@ -51,7 +51,7 @@ vi.mock('@memberjunction/actions', () => ({
         },
     },
 }));
-vi.mock('@memberjunction/core-actions', () => ({
+vi.mock('@memberjunction/meeting-providers', () => ({
     BaseMeetingProvider: class {},
     ResolveMeetingProviderDriver: () => null,
 }));

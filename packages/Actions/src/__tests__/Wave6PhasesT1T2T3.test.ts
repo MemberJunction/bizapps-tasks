@@ -85,7 +85,7 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
         },
     };
 });
-vi.mock('@memberjunction/core-actions', () => ({
+vi.mock('@memberjunction/meeting-providers', () => ({
     RetrieveMeetingTranscript: retrieveMeetingTranscriptMock,
     NormalizeTranscriptText: (text: string) => ({ Format: 'text', PlainText: text.trim(), Speakers: [], Segments: [] }),
     ExtractDecisionsFromText: () => [],
