@@ -33,6 +33,7 @@ interface ReleaseLinesManifest {
     next?: {
         edgeOnlyMigrations?: string[];
     };
+    lines?: Record<string, { branch: string; status: string; releasesThrough: string }>;
 }
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
@@ -249,6 +250,8 @@ describe('Slice 1: WorkReport & MeetingNote nullable ArtifactID schema, PG parit
         const releaseLines = JSON.parse(
             readFileSync(resolve(repoRoot, 'release-lines.json'), 'utf8'),
         ) as ReleaseLinesManifest;
-        expect(releaseLines.next?.edgeOnlyMigrations).toContain(MIGRATION_FILE);
+        expect(releaseLines.lines?.['6.3']?.branch).toBe('next');
+        expect(releaseLines.lines?.['6.3']?.status).toBe('open');
+        expect(releaseLines.lines?.['6.3']?.releasesThrough).toBe('main');
     });
 });
