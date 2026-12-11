@@ -45,6 +45,7 @@ interface ReleaseLinesManifest {
     next?: {
         edgeOnlyMigrations?: string[];
     };
+    lines?: Record<string, { branch: string; status: string; releasesThrough: string }>;
 }
 
 const currentDir = dirname(fileURLToPath(import.meta.url));
@@ -157,9 +158,9 @@ describe('Slice 1: Task.Visibility (Team, Private, Organization) dual-dialect mi
         const releaseLines = JSON.parse(
             readFileSync(resolve(repoRoot, 'release-lines.json'), 'utf8'),
         ) as ReleaseLinesManifest;
-        expect(releaseLines.next?.edgeOnlyMigrations).toContain(
-            'V202612180000__v7.0.x__MJ_6_3_Consolidated_Edge.sql',
-        );
+        expect(releaseLines.lines?.['6.3']?.branch).toBe('next');
+        expect(releaseLines.lines?.['6.3']?.status).toBe('open');
+        expect(releaseLines.lines?.['6.3']?.releasesThrough).toBe('main');
     });
 
     it('accepts Team | Private | Organization with default Team and rejects Standard in Zod & TypeScript types', () => {
