@@ -1,8 +1,10 @@
--- @mj-pg-provenance: split-bake v1 source=V202612101500__v1.16.x__Metadata_Sync.sql source-sha256=ca21c4c7f4047946ae236cc09b055c222a4b317541003ef4124ce4da9c8c28cb mode=baked
+-- @mj-pg-provenance: split-bake v1 source=V202612101500__v1.16.x__Metadata_Sync.sql source-sha256=ca21c4c7f4047946ae236cc09b055c222a4b317541003ef4124ce4da9c8c28cb mode=needs-hand-rebaked
 -- =============================================================================
 -- PostgreSQL counterpart of V202612101500__v1.16.x__Metadata_Sync.sql
 -- =============================================================================
--- Same records, same values as the T-SQL file; idempotent upsert blocks.
+-- Same records as the T-SQL file in idempotent upsert blocks, with PostgreSQL
+-- SQL for the 3 Work Report RLS filters and 5 Time Tracking queries, plus
+-- lowercase SchemaName normalization for the 10 legacy Meetings entities.
 -- =============================================================================
 
 SET standard_conforming_strings = on;
@@ -4651,4 +4653,12 @@ BEGIN
         WHERE "ID" = 'A1B2C3D4-4444-4A44-8444-444444444401'::uuid OR ("Name" = 'Timesheet Approval');
     END IF;
 END $mj$;
+
+-- -----------------------------------------------------------------------------
+-- Normalize mixed-case Entity.SchemaName from legacy V202611171200__v1.14.x__Meetings.pg.sql
+-- so OpenApp's post-migrate schema refresh resolves all Tasks entities on PostgreSQL.
+-- -----------------------------------------------------------------------------
+UPDATE __mj."Entity"
+SET "SchemaName" = '__mj_bizappstasks'
+WHERE "SchemaName" = '__mj_BizAppsTasks';
 
