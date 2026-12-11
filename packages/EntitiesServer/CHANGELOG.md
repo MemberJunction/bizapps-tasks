@@ -1,86 +1,127 @@
 # @mj-biz-apps/tasks-entities-server
 
-## 1.16.0
+## 7.0.0
+
+### Major Changes
+
+- 79a7cf6: Release v7.0.0 for MemberJunction 6.3 (`>=6.3.0-edge.4 <6.4.0`) and `@mj-biz-apps/common-*` `7.x` (`>=7.0.0 <8.0.0`), publishing directly from `next` through `main` and transitioning the 6.2 line (`lts/6.2`) to formal LTS. Includes `V202612180100__v7.0.x__Metadata_Sync` shipping all `next`-only metadata changes since `v1.16.0`.
 
 ### Minor Changes
 
-- 271f2b5: Declare 15 database-backed `RelatedRecordCollection` metadata relationships and strongly-typed `DeclareRelatedRecords` accessors across `Tasks`, `Task Types`, `Task Templates`, `Task Template Items`, and `Work Reports`; harden server transactional boundaries (`TransactionGroup` activity attachment, `BeginEntityTransaction()` around standalone check-in sync and template instantiation, single-owner lifecycle hook dispatch in `TaskEntityServer` with fixed `OnReject` vs `OnCancel` classification, composite-graph coordination for `Task.CheckIns` and `WorkReport.Items`, portable ISO timestamps in `OverdueTaskNotificationJob`); modernize core services (`WorkReportService`, `TaskOrchestrationService`, `TaskTemplateService`, `TaskAssignmentService`, `TaskService`) to use atomic composite saves and batched `IncludeRelatedRecords` loading; and fix Angular UX bugs (`TaskHeaderPanel` typed hours fields, atomic `TaskEditPanel`/`TaskList`/`TaskDetailPanel` graph saves/deletes, and scoped `People` queries).
-- df007b1: Security hardening across Tasks entities, core services, server subclasses, notification handler, overdue scheduled job, and approval defaults:
+- ddc7357: Add Chief of Staff extensible skills (`Chief of Staff - Tasks`, `Chief of Staff - Work Reports`, `Chief of Staff - Meetings & Transcripts`), typed Task/WorkReport/Meeting actions with `TypedActionPolicyGuard` enforcement and `Role='Briefing'` contributor (`Get My Tasks Briefing`), `TranscriptSourceBase` plugin contract in `@mj-biz-apps/tasks-core` with Zoom and Attached File transcript sources, `Tasks.ExecuteAssignedAgent`, Tasks Rhythm Templates, Tasks Search Entity Document, and PG `PlatformVariants` on Work Report RLS filters.
+- 4df66bf: Chief of Staff review hardening for BizApps Tasks — `Task.Visibility` + Tasks RLS, coalesced per-user event wakes, canonical `Agent Task` non-blocking dispatch, and Meetings/Work Reports briefings:
 
-  - **Secure-by-default `PreventSelfApproval`**: flipped the seeded default in `metadata/application-settings/.tasks-settings.json` and the `TasksSettings.PreventSelfApproval` code fallback from `false` to `true`, and hardened `asBoolean` so empty or unrecognized values retain the secure fallback rather than silently disabling the guard. Only an explicit `false` setting turns the guard off.
-  - **Single lifecycle hook dispatch & corrected `OnReject`/`OnCancel` routing**: removed duplicate `OnComplete`/`OnCancel`/`OnReject` action invocations from `TaskNotificationHandler` so lifecycle hooks dispatch solely from `TaskEntityServer` on actual status transitions (preventing double execution and post-completion replays). Fixed `TaskEntityServer` so `Blocked` never fires `OnReject`, and `Cancelled` fires at most one hook — `OnReject` when landing on a `REJECTED` stage or when a `Rejected` `TaskDecision` exists, otherwise `OnCancel`.
-  - **Unified UUID/SQL filter validation (`GuidLiteral` / `IsValidUUID`)**: exported a single shared `GuidLiteral` helper from `@mj-biz-apps/tasks-core` and routed interpolated `RunView` filter IDs through strict UUID validation across `TaskEntityServer` (including pre-save `loadDefaultTaskTypeStatus`), `TaskDependencyEntitySubclass` (with `ContextCurrentUser` threaded into cycle checks), `TaskService`, `TaskAssignmentService`, `TaskTemplateService`, `TaskNotificationHandler` (including polymorphic `AssigneeRecordID` guards), and `OverdueTaskNotificationJob`.
-  - **Checked entity saves**: `TaskService.rollupParentProgress`, `TaskService.logActivity`, and `TaskAssignmentService.assignToTask` log `LatestResult.CompleteMessage` on failed saves (stopping parent rollup recursion on save failure).
+  - **Manifest version range**: Update `mj-app.json` `mjVersionRange` to `">=6.3.0-edge.1 <7.0.0"`.
+  - **`Task.Visibility` & full Tasks RLS (SQL Server + PostgreSQL)**:
+    - Add migration `V202611211100__v1.16.x__Task_Visibility.sql` adding `Visibility NVARCHAR(20) NOT NULL DEFAULT 'Standard'` (`'Standard' | 'Private'`) with CodeGen entity/schema/GraphQL/form updates.
+    - Add `Tasks: Visible Tasks` and `Tasks: Rows Of Visible Tasks` RLS filters (both SQL Server `FilterText` and PostgreSQL `PlatformVariants`) and bind `ReadRLSFilterID` to the `UI` role on `Tasks`, `Task Assignments`, `Task Check Ins`, `Task Comments`, and `Task Activities`.
+    - Wire strongly-typed `Visibility` into `Create Task`, `Update Task`, `Get Task`, and `Find Tasks` (including defense-in-depth `Scope = 'Team'` visibility filtering) and verify Private task isolation in unit tests and `TSK-09`.
+  - **Coalesced per-user event wakes (`tasks-inbox`, `meetings-transcript`)**:
+    - Replace per-task wake keys (`task-assigned-*`, `task-unblocked-*`, `agent-task-*`) with a single coalesced per-user `tasks-inbox` workstream key.
+    - Trigger coalesced `tasks-inbox` wakes post-commit from `TaskAssignmentEntityServer` (new assignment/reassignment) and `TaskEntityServer` (direct unblock & downstream dependency unblock) via `ChiefOfStaffWakeRegistry` so UI edits, `BulkUpdateTasks`, and CoS actions all coalesce cleanly without duplicate per-task wakes.
+    - Trigger coalesced `meetings-transcript` wakes post-commit from `MeetingEntityServer` (transition to `Completed` or transcript attached) and `MeetingNoteEntityServer` (transcript/note saved).
+    - Route other attendees' meeting commitments in `ProcessMeetingTranscriptAction` and `AcceptMeetingCommitmentsAction` to each attendee's Chief of Staff via `tasks-inbox`.
+  - **Canonical `Agent Task` (`AGENT_TASK`) & non-blocking execution**:
+    - Seed the canonical `Agent Task` (`Code: 'AGENT_TASK'`) task type wired to `Execute Assigned Agent` on `OnAssignActionID`.
+    - Add non-blocking `Async` dispatch mode (`ResultCode: 'DISPATCHED'`) to `ExecuteAssignedAgentAction` and pass `AgentID` + `Async: 'true'` from `TaskNotificationHandler.handleAssignmentSave` for AI Agent assignees so save hooks never stall on long-running agent runs.
+  - **Deterministic Briefing Collectors for Meetings & Work Reports**:
+    - Add `Get My Meetings Briefing` (`GetMyMeetingsBriefingAction`) and `Get My Work Reports Briefing` (`GetMyWorkReportsBriefingAction`), bind both to their respective CoS skills (`Role: 'Briefing'`, `ExposeToModel: false`), and update V2 teardown scripts.
 
-- 4643986: Golden Hybrid Tasks UX redesign with canonical Organization scoping (`OrganizationID` on aggregate roots `Task`, `TaskCategory`, `TaskTemplate` + server parent-org inheritance in `TaskEntityServer`), unified Assignee / Due Date / Organization filters and indicators across Tree List, Smart Board (including Group by Organization / Company), and Gantt Timeline (`Assignee` & `Organization` columns), and authoritative server-side Remotable Operations (`BizAppsTasks.BulkUpdateTasks` for Asana-grade multi-field bulk editing and `BizAppsTasks.InstantiateTemplate` for hierarchical playbook launch).
-- 0aae668: Add end-to-end Time Tracking, AI Agent Effort attribution, and Timesheets with per-project approval workflows:
+- 851a878: Wave 2 Chief of Staff integration hardening for BizApps Tasks:
 
-  - **Schema & Entities**: 9 new entities (`TaskTimeEntry`, `TaskTimer`, `TaskAgentRun`, `Timesheet`, `TimesheetApproval`, `TimeApprover`, `TimesheetLink`, `TaskTimeEntryLink`, `TimesheetSchedule`), `TaskType.RequiresAssigneeDecision`, and `vwTasks` virtual effort columns (`LoggedMinutes`, `AgentRunCount`, `AgentCost`, `AgentTokens`).
-  - **Core (`@mj-biz-apps/tasks-core`)**: Shared `TasksSettings` reader, pure functions for business-day timer splitting, period calculation across `Weekly`/`BiWeekly`/`SemiMonthly`/`Monthly` cadences, time-entry lock refusal, ancestor-deduplicated agent run rollups, approver resolution, deterministic SHA-256 part snapshot hashing, and `TimeTrackingService`.
-  - **Server (`@mj-biz-apps/tasks-entities-server`, `@mj-biz-apps/tasks-actions`, `@mj-biz-apps/tasks-server`)**: `BaseTimeApproverResolver` extension point, 9 server entity classes, `LinkAgentRunToTaskAction`, 6 transactional Remote Operations (`Tasks.StartTimer`, `Tasks.StopTimer`, `Tasks.GetTaskEffort`, `Tasks.SubmitTimesheet`, `Tasks.WithdrawTimesheet`, `Tasks.ReopenTimesheet`), and `TimesheetApprovalReconcileJob`.
-  - **Angular (`@mj-biz-apps/tasks-ng`)**: Running-timer header chip, Start/Stop timer controls, Log Time dialog, Task Effort section + Link Agent Run dialog, Task Time form panel, `MyTimeSectionResource` weekly & period timesheet view, `TimeApproversComponent`, and `BaseApprovalSubjectPanel` + `TimesheetPartApprovalPanelComponent`.
+  - Enforce `AgentUserPolicyEngine` and `TypedActionPolicyGuard` on all 3 Tasks Remotable Operations (`BizAppsTasks.BulkUpdateTasks`, `BizAppsTasks.InstantiateTemplate`, `BizAppsTasks.RunRecurringPlaybooks`) and `RunRecurringPlaybooksAction`, preserving zero-overhead pass-through for direct human UI calls while enforcing `ReadOnly`, `EntityAccessRules`, and `RequireApprovalForDestructiveActions` inside executing agent contexts.
+  - Add canonical `OrganizationID` and case-insensitive `OrganizationName` scoping (covering both external organizations and mirrored `LinkedCompanyID` internal companies) to `Find Tasks`, `Create Task`, and `Get My Tasks Briefing`, and rename `Complete Task` to `Mark Task Complete` (preserving UUID and `CompleteTaskAction` driver class) to prevent tool-name collision with MJ's reserved native control tool `complete_task`.
+  - Fix ref-counted re-entrancy in `composite-graph-scope.ts` (`WorkReportEntityServer.Save()` -> `ValidateAsync()`), set `RequestedAt` on supervisor review `AI Agent Requests` in `WorkReportService`, and add missing `UI` role permissions for `Task Check Ins` and `Task Links`.
+  - Enrich `TSK-00` Task World with persistent CoS sample data (Organizations, Monthly Financial Close playbook template, submitted 15Five Weekly Work Report, and completed meeting with WebVTT transcript) and add deterministic `TSK-09` (`task-cos-typed-skills`) and live-LLM `TSK-10` (`task-cos-live`) integration suites.
+  - Polish `ChiefOfStaffWorkReportsComponent` Calm-UX styling (remove decorative callout stripe and ensure 80px bottom scroll clearance).
 
-- 271f2b5: Add Work Bus IS-A subtype extension support (`TaskType.ExtensionEntity` + `SubtypeSelector`), enable core MJ `FIELD_SUGGESTION` comments and pending suggestion indicators on `Tasks`, and ship 15Five `Work Reports` / `Work Report Items` with server-side `WorkReportEntityServer`, RLS filters, Chief of Staff `Reports` resource, skill, and actions.
+- 485f834: Implement Chief of Staff Tasks Plan Phases T1–T3 (Wave 6):
+
+  - **Phase T1 (Security & Foundations):**
+    - Remove unfiltered `Developer` and `Integration` grants across all 9 meeting entities (D5) and bind dual-dialect (SQL Server + PostgreSQL) `Tasks: Visible Meeting Notes` (Notes + Decisions) and `Tasks: Visible Meeting Transcripts` RLS filters on the `UI` role.
+    - Register `MeetingArtifactPermissionDelegate` (`BaseArtifactPermissionDelegate` for `MJ_BizApps_Tasks: Meetings`) and stamp `DelegateEntityID`/`DelegateRecordID` when publishing Shared meeting notes as MJ Docs so document visibility tracks the meeting audience.
+    - Inherit `MeetingType.DefaultVisibility` (`'Private'` for 1:1 types) in `MeetingEntityServer` so GraphQL and direct CRUD creates match `MeetingService.create`.
+    - Enforce `Scope = 'Private'` owner exclusivity in `MeetingNoteEntityServer`, front-load every authorization and target-task read check in `ProcessMeetingTranscriptAction` and `AcceptMeetingCommitmentsAction` before any external fetch or write, and redact attendee/inline emails before LLM prompt execution.
+  - **Phase T2 (Transcripts, Decisions & Notes Library):**
+    - Open `ProcessMeetingTranscript` / `MeetingNotesService.draftFromTranscript` to any meeting attendee for their own `Scope = 'Private'` notes (D8) while keeping `Scope = 'Shared'` organizer/admin only, and add `PublishMeetingNoteToSharedAction` (`Publish Meeting Note to Shared`).
+    - Chunk long transcripts across `MaxMeetingTranscriptChars` instead of rejecting them, persist structured `MeetingDecision` rows linked to `MJ: Transcript Segments` and `PassageRef`, and enable scoped search + Entity Documents for `Meeting Notes` and `Meeting Decisions`.
+    - Add `MeetingEndedTranscriptPollJob` (`ScheduledJobMeetingEndedTranscriptPoll`, shipped `Paused` by default) to mark ended meetings `Completed` and poll platform transcript providers within a bounded retry window and attempt cap before issuing a one-time notice.
+  - **Phase T3 (Self-Maintaining Tasks):**
+    - Opt `MJ_BizApps_Tasks: Tasks` into `'FIELD_SUGGESTION'` comments and add `MeetingTaskSuggestionService` + `ProposeTaskUpdatesFromTextAction` to extract task completion, due-date, and priority updates from meetings, email, SMS, and conversations into grouped `MJ: Field Suggestions` with opaque passage locators and polymorphic evidence references.
+    - Verify completion claims against caller-visible child subtasks, blocking dependencies, and linked `bizapps-tasks-github` PRs/Issues (refreshing stale `LastSyncedAt` via `Sync GitHub Repository Tasks`), refusing auto-close on contradictions and supporting full undo restoration of `PreviousValue` under D9 (auto-apply off by default).
+
+- 6c62e38: Replace app-local `VideoProvider` table and `VideoProviderBase`/`ZoomVideoProvider` with real upward foreign keys to MJ Core `MJ: Meeting Providers` (`Meeting.MeetingProviderID`, `MeetingSeries.MeetingProviderID`, `MeetingType.DefaultMeetingProviderID`) and delegate platform meeting provisioning/updates/cancellation to `@memberjunction/core-actions`'s `BaseMeetingProvider` (MJ PR #7139 Wave 8).
+
+  Requires MJ Core `>= 6.3.0-edge.4` (shipping MJ PR #7241 `MeetingProvider.MeetingDriverClass` and `BaseMeetingProvider`). Package pins and `mj-app.json` `mjVersionRange` will be bumped to `6.3.0-edge.4` alongside `pnpm-lock.yaml` once MJ publishes `6.3.0-edge.4` to npm.
+
+- 22da2f2: Mark legacy `PRIORITY_OBJECTIVE` and `KEY_RESULT` task types inactive (`IsActive = false`) in dual-dialect SQL migrations (`migrations/` and `migrations-pg/`) while preserving all existing OKR columns on `Task`, exclude inactive/legacy OKR types from active task type selectors and creation paths while keeping historical records readable, add the `GoalsViewComponent` empty state and in-app help text, and update `README.md`, `docs/`, guides, and the Chief of Staff Tasks skill to steer OKR workflows to **BizApps Planning** and reference the **`Import Tasks OKRs`** migration action.
+- 1675071: Centralize all BizApps Tasks backend runaway guards, resource guards, briefing bounds, and tuning constants behind the strongly-typed `TasksLimitsResolver` and `BriefingLimitsHelper` in `@mj-biz-apps/tasks-core`, route all Core/Actions/EntitiesServer/Server limit sites through it, add the deterministic classified limits sweep (`scripts/sweep-limits.mjs`) and static standards/limits guard (`scripts/check-standards.mjs`, `npm run check:standards`) enforced in CI, and add comprehensive Vitest unit tests covering limits override propagation and standards validation.
+- 9763345: Add additive dual-dialect SQL Server and PostgreSQL migrations for `MJ_BizApps_Tasks: Task Risk Assessments` and `Task.ForecastCompletionDate`, strongly typed `TaskRiskAssessmentEntity` and `TaskRiskAssessmentEntityServer` (atomic root task health/confidence/forecast synchronization), Angular Dual Form Registration Parity, the `Project Risk Analyst` High-tier agent metadata and `ProjectRiskAnalystService` (owner-user execution, batched RunView evidence, strict free/busy privacy guard, ML breach signal integration, and weekly-to-daily final-20% timeline cadence escalation), and typed `Get Project Risk` & `Request Project Risk Review` actions.
+- fb688b7: Enforce row-level write and delete authorization on `Tasks` and all task-scoped child entities (`TaskComments`, `TaskAssignments`, `TaskActivities`, `TaskTagLinks`, `TaskDependencies`, `TaskCheckIns`, `TaskRiskAssessments`, `TaskLinks`, `TaskDecisions`, `TaskAgentRuns`, `TaskTimers`, `TaskNotificationLogs`, `TaskTimeEntryLinks`, and `WorkReportItem.TaskID` references):
+
+  - Add shared `TaskAccessGuard` (`VerifyTasksReadable`, `CheckTaskChildAccess`, `RecordEntityDeleteRefusal`) and exact-identity composite task-graph scoping (`EnterTaskGraphScope`, `EnterTaskGraphChildScope`).
+  - Harden `TaskEntityServer` to verify task read access on update/delete and parent-task access on subtask creation or reparenting, failing closed when user context is absent or lookups fail.
+  - Add server entity subclasses for `TaskComment`, `TaskActivity`, `TaskTagLink`, `TaskDependency`, and `TaskNotificationLog`, and close update/delete/reparenting/spoofed-`OldValues` gaps on existing sibling server classes (`TaskAssignment`, `TaskCheckIn`, `TaskRiskAssessment`, `TaskLink`, `TaskDecision`, `TaskAgentRun`, `TaskTimer`, `TaskTimeEntryLink`, `WorkReportItem`).
+  - Add dual-dialect physical-column `Tasks: Writable Tasks` RLS filter and bind `CreateRLSFilterID`, `UpdateRLSFilterID`, `DeleteRLSFilterID` (and missing `ReadRLSFilterID`) across `Tasks` and task-scoped child entities in `metadata/entities/.ui-role-permissions.json`.
+
+- 9ab19a3: Adopt the MJ Core Record Access & Hierarchy RLS Framework (Slice 5B):
+
+  - Replace monolithic `vwPersonReportingChain` RLS SQL walls in `.row-level-security-filters.json` and `.work-report-rls-filters.json` with compact, dual-dialect `Native / Native` `RecordAccessGrant` + `vwUserEffectivePrincipals` + `RecordHierarchyClosure` predicates (including template-generated polymorphic `MeetingLink` filters supporting `Deals`, `Tasks`, and all `RecordGrant`/`Catalog` entities uniformly).
+  - Add declarative `MJ: Entity Access Policies` metadata (`metadata/entity-access-policies/.tasks-entity-access-policies.json`) and enable `MaintainClosure` (`Containment`) with `ClosureInheritanceCondition` (`Visibility <> 'Private'`) on `Task.ParentID` so `Private` subtasks suppress `Depth > 0` ancestor edges and stay hidden from parent team peers.
+  - Ship dual-DB migration (`V202612081200__v1.19.x__RecordAccess_Slice5_Triggers_ComputedUUID_And_Backfill`) adding persisted/generated `RecordUUID` / `ScopeRecordUUID` columns and covering indexes on `TaskLink`, `MeetingLink`, `TimesheetLink`, `TaskTimeEntryLink`, `TimeApprover`, and `TimesheetSchedule`, dual-DB closure/projection triggers, and atomic single-transaction backfill-before-flip (`RecordAccessModel = 'RecordGrant'`, `HasContainmentClosure = 1` on `Tasks`).
+  - Retire `MeetingArtifactPermissionDelegate` cleanly now that `MJ: Artifacts` resolves `DelegateEntityID = Meetings` natively via `__mj.RecordAccessGrant`.
+
+- c4ac4c8: Harden approval authorization across actions, entity servers, and services with typed `ApprovalAuthorizationError` and cross-organization isolation; add dual-dialect LIKE escaping (`BuildLikeClause`/`EscapeLikePattern`) and `TelemetryManager` (`RouteScrubber`-redacted) approval latency tracking; replace recurring-close text markers with an additive dual-dialect filtered unique index (`UX_Task_RecurringPlaybook_Org_Period`) registered edge-only in `release-lines.json`; seed `APPROVAL_REQUEST` approve-then-act hook metadata (`Process Approval Request Outcome`) and add automated end-to-end `AGENT_TASK` dispatch and concurrency tests.
+- dc271fc: Standardize UI components, service copy, entity metadata, READMEs, and architectural guides on domain-neutral MemberJunction terminology (replacing third-party product and methodology branding with Board, Work Reports, and 2x HiDPI labels while preserving public TypeScript APIs and `--mj-*` CSS design tokens), repair broken documentation anchors, align accessibility citations to WCAG 2.1 AA (2.4.7 Focus Visible), and enforce ongoing compliance via automated CI verification guards (`check:trademarks`, `check:doc-anchors`, `test:scripts`).
+- 0a7310a: Implement `TasksGetMyDayServerOperation` (`BizAppsTasks.GetMyDay`) in `@mj-biz-apps/tasks-entities-server` with agent read policy enforcement, batched `RunView` queries, Person/Organization resolution, and bounded `HorizonDays`/`MaxItems` clamping, and delegate `GetMyTasksBriefingAction` in `@mj-biz-apps/tasks-actions` to `BizAppsTasks.GetMyDay` with a safe fallback when unregistered.
+- b133a82: Removes the unreleased, statement-free 1.15 Metadata_Sync placeholder (V202611231320). A database that already ran it keeps a history row for a file that no longer exists; Skyway still migrates it.
 
 ### Patch Changes
 
-- 5692b84: Closes three ways around who may decide an approval task (bizapps-tasks#209). On a task whose type has `IsApproval` set, the server now checks these writes, whoever makes them:
+- 397f250: Update meeting provider and transcript utility imports from `@memberjunction/core-actions` to `@memberjunction/meeting-providers` following MemberJunction/MJ#7504.
+- 8007c11: Order pending `TaskDecision` saves before the root `Task` update inside `TaskEntityServer.BuildSavePlan()` when saving an existing approval task. This prevents `TaskOrchestrationService.RecordDecision` terminal decisions (`Approved` / `Rejected`) from hitting `CLOSED_TASK_DECISION_REFUSAL` inside the same transaction while preserving single-transaction atomicity and continuing to refuse decisions on already-closed tasks.
+- 9df3ee7: Allow `TaskAssignmentEntityServer.ValidateAsync()` to inspect an unsaved in-flight parent `Task` during composite `task.Save()` creation (such as Home dashboard Quick Add) instead of failing closed on a pre-insert database lookup, while preserving full approval-assignment authorization rules and RLS denial for standalone or saved-task assignment writes.
+- 09df0ec: Remove temporary `ai-policy-compat` shims now that CI builds directly against MJ `next`, and remove `metadata/task-types-planning/` so Planning owns the `PRIORITY` task-type `ExtensionEntity` metadata directly.
+- 52d4af0: Workflow Human steps and agents' questions can now be answered as Tasks tasks.
 
-  - **Adding an assignee.** Creating a Task Assignment was never checked, so a user could add themselves to an approval and then decide it. Now the person recorded as the task's creator names its approvers while the request is open; anyone else needs the reassign right (`ApprovalReassignRoles`, which everyone holds while the setting is empty) and can never add themselves, as a person, as a user or through a role they hold. Changing an assignment to a role the user holds is refused the same way.
-  - **Closing the task.** `Completed` follows an approving decision and `Cancelled` a rejecting one. With no such decision, only someone who could record the decision can complete the task. A cancel is a withdrawal: the creator, an active assignee or a holder of the reassign right can make it, and it never approves a timesheet part, a workflow step or an agent's request. An approval task's type can no longer be changed to a type that is not an approval.
-  - **Naming the creator.** A new task's `CreatedByPersonID` must be one of the saving user's own People, on every task type, and a user cannot record a creator on a task that was saved without one.
+  - **Workflow steps.** Name `provider: 'BizAppsTasks'` on a Human step and, when the workflow reaches it, Tasks raises an approval task (assignees, the record it is about, a due date) linked to the step. Deciding the task completes the step and writes the decision into the workflow payload under `approval` (`Outcome`, `Approved`, `Notes`, `DecidedByPersonID`), so the workflow can branch on it. Only a recorded decision approves; a task closed without one completes the step with `Approved: false`.
+  - **The install's default.** The provider declares `CanBeDefault`, so an install that sets `humanTasks.defaultProvider: 'BizAppsTasks'` in `mj.config.cjs` sends it every Human step that names no provider, and every agent's question (a Chat step's feedback request). Without that setting nothing changes.
+  - **Agents' questions.** The task goes to the user the request names, else the user who ran the agent, and is linked to the `MJ: AI Agent Requests` row. Deciding it answers the request through MJ (`AnswerAgentRequestFromProvider`), which resumes the agent: an approving decision approves, a rejecting one rejects, a task completed without a decision responds with its completion notes. A task cancelled without a decision leaves the question open in MJ's inbox. Answering in MJ first cancels the task.
+  - **Links.** A task can be linked to a workflow step or an agent request only by the provider that raised it.
 
-  A refused save returns `false` with the reason in `LatestResult.CompleteMessage`.
+  Requires a MemberJunction release that carries human-task providers in `@memberjunction/ai-core-plus` and `AnswerAgentRequestFromProvider` in `@memberjunction/ai-agents` (6.3 edge or later).
 
-  Server code that decides these itself vouches for one save of one record with `SanctionOnBehalfCreator(task)`, `SanctionApprovalAssignment(assignment)` or `SanctionApprovalWithdrawal(task)` from `@mj-biz-apps/tasks-entities-server`. `TaskOrchestrationService.CreateTask` and `CreateApprovalRequest` take a `BeforeSave` callback, and `TaskAssignmentService.assignToTask` a `beforeSave` one, so a caller can vouch through the services. The MJ system user needs no vouching for these three. Nothing vouches for completing an approval.
-
-  What an app built on Tasks has to change:
-
-  - A flow that creates a task for someone other than the user running it, as a user who is not the system user, passes `BeforeSave: SanctionOnBehalfCreator`.
-  - A flow that adds an assignee to an approval task someone else created, or cancels one, on an install that names roles in `ApprovalReassignRoles`, vouches for that save or runs as a user who holds one of the roles.
-  - A flow that completes an approval task by setting its status, with no decision recorded, now needs the saving user to be one of its active assignees and not its creator. Record the decision (`TaskOrchestrationService.RecordDecision`) instead.
-
-  Also: the Tasks human-task provider records no creator on a task raised for an agent's question to the user who ran the agent, so that user can answer it; and `MeetingNotesService.acceptProposedTask` records the accepting user as the task's creator instead of falling back to the note's author.
-
-- fcce69d: Task saves, assignments, orchestration verbs (`CreateTask`, `CreateApprovalRequest`, `TransitionStatus`, `RecordDecision`), and activity rows now read and write on the provider passed or attached to the entity rather than the process-global provider. Lifecycle action hooks, parent-progress rollup, and task/assignment/comment notifications (`OnAssign`, `OnComplete`, `OnReject`, `OnCancel`) are scheduled via `RunAfterCommit` so they run after the caller's transaction commits and are dropped on rollback.
-- Updated dependencies [5692b84]
-- Updated dependencies [f0c1dca]
-- Updated dependencies [349608c]
-- Updated dependencies [271f2b5]
-- Updated dependencies [df007b1]
-- Updated dependencies [fcce69d]
-- Updated dependencies [4643986]
-- Updated dependencies [0aae668]
-- Updated dependencies [271f2b5]
-  - @mj-biz-apps/tasks-core@1.16.0
-  - @mj-biz-apps/tasks-entities@1.16.0
-
-## 1.15.0
-
-### Patch Changes
-
-- Updated dependencies [01c8fdd]
-  - @mj-biz-apps/tasks-entities@1.15.0
-  - @mj-biz-apps/tasks-core@1.15.0
-
-## 1.14.0
-
-### Minor Changes
-
-- 934d7bb: Meetings, a first-class app in Tasks (T1 of the meetings plan): ten tables for meetings, series, attendees, agendas and their item types, notes, links, meeting types and video providers, with CodeGen's output; the rules on the server (times and zone, the status moving forward with starting, ending and cancelling the organizer's, the organizer's attendee row, a series' rule parsed and its occurrences made after the commit, an agenda's tree, an attendee's MJ user filled from the person); the services (a meeting from a type with its agenda template, start/end/cancel, series materialization, agenda carry-forward, the `.ics` file); the daily series job; and the metadata: meeting and agenda item types, the three video providers (inactive) and their credential type, the Meetings application, the UI role's grants and Tasks' first row-level security filters (a Private meeting is read by its attendees only).
-
-  Needs MemberJunction 6.2.1, the repository's floor: the after-commit work (a series' occurrences, the video provider's delete) runs through the database provider's `RunAfterCommit`. While the PostgreSQL migration counterpart (`migrations-pg/`) and `PlatformVariants` on the row-level security filters are shipped for schema parity, runtime RLS evaluation for UI-role users requires SQL Server until MemberJunction Core wires `GetPlatformFilterText` into `MarkupFilterText`.
-
-- 6e78703: Meetings T2, T3, and Video Conferencing: adds `MeetingNotesService` (`draftFromTranscript`, `acceptProposedTask`, `dismissProposedTask`) and `MeetingAgendaService.draftAgenda` backed by seeded `Tasks: Meeting Notes from Transcript` and `Tasks: Draft Meeting Agenda` AI prompts, `ZoomVideoProvider` (`VideoProviderBase` Server-to-Server OAuth via `CredentialEngine`), and `MeetingCalendarSyncService` / `MeetingCalendarEventLinkHandler` for `MJ: Calendar Event Links` synchronization.
-
-### Patch Changes
-
-- Updated dependencies [2c415bc]
-- Updated dependencies [934d7bb]
-- Updated dependencies [6e78703]
-- Updated dependencies [b816574]
-  - @mj-biz-apps/tasks-entities@1.14.0
-  - @mj-biz-apps/tasks-core@1.14.0
+- Updated dependencies [c1c4cb0]
+- Updated dependencies [3233fd7]
+- Updated dependencies [ddc7357]
+- Updated dependencies [4df66bf]
+- Updated dependencies [320d2c3]
+- Updated dependencies [851a878]
+- Updated dependencies [485f834]
+- Updated dependencies [6c62e38]
+- Updated dependencies [22da2f2]
+- Updated dependencies [1675071]
+- Updated dependencies [9763345]
+- Updated dependencies [6a3c4b5]
+- Updated dependencies [2894c07]
+- Updated dependencies [570ba06]
+- Updated dependencies [662b039]
+- Updated dependencies [fb688b7]
+- Updated dependencies [4b2679c]
+- Updated dependencies [37a73b8]
+- Updated dependencies [79a7cf6]
+- Updated dependencies [b976cca]
+- Updated dependencies [9ab19a3]
+- Updated dependencies [09df0ec]
+- Updated dependencies [96b578b]
+- Updated dependencies [c4ac4c8]
+- Updated dependencies [dc271fc]
+- Updated dependencies [e5a73ce]
+- Updated dependencies [eeb37b7]
+- Updated dependencies [0df595b]
+- Updated dependencies [b133a82]
+  - @mj-biz-apps/tasks-core@7.0.0
+  - @mj-biz-apps/tasks-entities@7.0.0
 
 ## 1.13.0
 

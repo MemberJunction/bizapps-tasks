@@ -36,11 +36,19 @@ import {
     type IMetadataProvider,
     type UserInfo,
 } from '@memberjunction/core';
-import { RegisterClass } from '@memberjunction/global';
+import { IsValidUUID, RegisterClass } from '@memberjunction/global';
 import { GuidLiteral as guid } from '@mj-biz-apps/tasks-core';
 import { mjBizAppsTasksTaskAssignmentEntity } from '@mj-biz-apps/tasks-entities';
+import { capturePostCommitToken, runAfterCommit } from './after-commit.js';
 import { ApprovalActor, IsSystemActor } from './ApprovalActor.js';
-import { ApprovalAssignmentAddRefusal, SELF_ASSIGN_REFUSAL } from './ApprovalTaskAuthority.js';
+import {
+    ApprovalAssignmentAddRefusal,
+    ApprovalAssignmentManageRefusal,
+    SELF_ASSIGN_REFUSAL,
+} from './ApprovalTaskAuthority.js';
+import { FindInFlightParentTaskForChild } from './composite-graph-scope.js';
+import { wakeAssigneesForTaskAssignment } from './cos-wake-helpers.js';
+import { CheckTaskChildAccess } from './TaskAccessGuard.js';
 
 export const TASK_ASSIGNMENT_ENTITY = 'MJ_BizApps_Tasks: Task Assignments';
 const TASK_ENTITY = 'MJ_BizApps_Tasks: Tasks';
@@ -54,7 +62,13 @@ const ASSIGNEE_FIELDS = ['TaskID', 'AssigneeEntityID', 'AssigneeRecordID'] as co
 const CLOSED_TASK_STATUSES: readonly string[] = ['Completed', 'Cancelled'];
 
 /** What the rules read from a task an assignment is on. */
-type AssignedTask = { ID: string; TypeID: string | null; CreatedByPersonID: string | null; Status: string };
+type AssignedTask = {
+    ID: string;
+    TypeID: string | null;
+    CreatedByPersonID: string | null;
+    Status: string;
+    OrganizationID?: string | null;
+};
 
 export { SELF_ASSIGN_REFUSAL };
 export const REASSIGN_REFUSAL = 'This is an approval task, and your role does not allow changing who it is assigned to.';
@@ -81,6 +95,20 @@ export class TaskAssignmentEntityServer extends mjBizAppsTasksTaskAssignmentEnti
 
     public override async ValidateAsync(): Promise<ValidationResult> {
         const result = await super.ValidateAsync();
+        const user = this.ContextCurrentUser;
+        if (!this.approvalAssignmentAuthorized && !IsSystemActor(user)) {
+            const accessRefusal = await CheckTaskChildAccess({
+                Entity: this,
+                ChildEntityName: TASK_ASSIGNMENT_ENTITY,
+                Operation: this.IsSaved ? 'update' : 'create',
+                Source: `${SOURCE}.ValidateAsync`,
+            });
+            if (accessRefusal) {
+                result.Success = false;
+                result.Errors.push(new ValidationErrorInfo(SOURCE, accessRefusal, null));
+                return result;
+            }
+        }
         const reassigning = this.IsSaved && ASSIGNEE_FIELDS.some((name) => this.GetFieldByName(name)?.Dirty);
         if (this.IsSaved && !reassigning) return result;
         const refusal = await this.failClosed(() => (this.IsSaved ? this.reassignRefusal() : this.addRefusal()));
@@ -93,14 +121,61 @@ export class TaskAssignmentEntityServer extends mjBizAppsTasksTaskAssignmentEnti
 
     public override async Save(options?: EntitySaveOptions): Promise<boolean> {
         try {
-            return await super.Save(options);
+            return await this.saveThenWake(options);
         } finally {
             // Authorizes one save, never a later one made through the same object.
             this.approvalAssignmentAuthorized = false;
         }
     }
 
+    private async saveThenWake(options?: EntitySaveOptions): Promise<boolean> {
+        const postCommitToken = capturePostCommitToken(this.ProviderToUse);
+        const isNew = !this.IsSaved;
+        const assigneeChanged = this.IsSaved && ASSIGNEE_FIELDS.some((name) => this.GetFieldByName(name)?.Dirty);
+
+        const saved = await super.Save(options);
+        if (!saved) return false;
+
+        const actingUser = this.ContextCurrentUser;
+        if ((isNew || assigneeChanged) && actingUser && IsValidUUID(this.TaskID) && this.AssigneeRecordID) {
+            const taskID = this.TaskID;
+            const taskAssignmentID = this.ID;
+            const assigneeEntityID = this.AssigneeEntityID ?? null;
+            const assigneeRecordID = this.AssigneeRecordID;
+            const metadataProvider = this.metadataProvider;
+            const runViewProvider = this.RunViewProviderToUse;
+
+            runAfterCommit(
+                this.ProviderToUse,
+                `CoS tasks-inbox wake for task assignment ${taskAssignmentID}`,
+                async () => {
+                    await wakeAssigneesForTaskAssignment({
+                        taskID,
+                        taskAssignmentID,
+                        assigneeEntityID,
+                        assigneeRecordID,
+                        actingUser,
+                        provider: metadataProvider,
+                        runViewProvider,
+                    });
+                },
+                postCommitToken,
+            );
+        }
+
+        return true;
+    }
+
     public override async Delete(options?: EntityDeleteOptions): Promise<boolean> {
+        if (this.IsSaved) {
+            const accessRefusal = await CheckTaskChildAccess({
+                Entity: this,
+                ChildEntityName: TASK_ASSIGNMENT_ENTITY,
+                Operation: 'delete',
+                Source: `${SOURCE}.Delete`,
+            });
+            if (accessRefusal) return this.refuseDelete(accessRefusal);
+        }
         const refusal = this.IsSaved ? await this.failClosed(() => this.deleteRefusal()) : null;
         if (refusal) return this.refuseDelete(refusal);
         return super.Delete(options);
@@ -115,10 +190,11 @@ export class TaskAssignmentEntityServer extends mjBizAppsTasksTaskAssignmentEnti
         const user = this.ContextCurrentUser;
         // Both are accepted on any task, so neither needs the task read.
         if (this.approvalAssignmentAuthorized || IsSystemActor(user)) return null;
-        const task = (await this.loadTasks([this.TaskID], user))[0];
+        const task = await this.resolveTaskForAdd(user);
         if (!task) throw new Error('its task was not found, or you may not read it');
         if (!(await this.anyIsApproval([task], user))) return null;
         const actor = user ? this.actorFor(user) : null;
+        const actorOrgs = actor && task.OrganizationID ? await actor.OrganizationIDs() : undefined;
         const taskIsOpen = !CLOSED_TASK_STATUSES.includes(task.Status);
         const isCreator = actor ? await actor.IsPerson(task.CreatedByPersonID) : false;
         const assigneeIsActor = actor ? await actor.IsAssignee(this.AssigneeEntityID, this.AssigneeRecordID) : false;
@@ -127,6 +203,8 @@ export class TaskAssignmentEntityServer extends mjBizAppsTasksTaskAssignmentEnti
             Sanctioned: false,
             ActorIsSystem: false,
             HasActor: !!user,
+            TaskOrganizationID: task.OrganizationID ?? null,
+            ActorOrganizationIDs: actorOrgs,
             AssigneeIsActor: assigneeIsActor,
             ActorIsTaskCreator: isCreator,
             TaskIsOpen: taskIsOpen,
@@ -138,36 +216,85 @@ export class TaskAssignmentEntityServer extends mjBizAppsTasksTaskAssignmentEnti
     /** Why this reassignment must not be saved, or null. */
     private async reassignRefusal(): Promise<string | null> {
         const user = this.ContextCurrentUser;
-        if (!(await this.touchesApprovalTask(user))) return null;
+        const oldTaskID = this.GetFieldByName('TaskID')?.OldValue as string | null | undefined;
+        const tasks = await this.loadTasks([this.TaskID, oldTaskID], user);
+        if (!(await this.anyIsApproval(tasks, user))) return null;
         if (!user) return NO_USER_REFUSAL;
         const actor = this.actorFor(user);
-        if (await actor.IsAssignee(this.AssigneeEntityID, this.AssigneeRecordID)) return SELF_ASSIGN_REFUSAL;
-        return (await actor.MayReassignApprovals()) ? null : REASSIGN_REFUSAL;
+        const orgID = tasks.map((t) => t.OrganizationID).find((id) => !!id) ?? null;
+        const actorOrgs = orgID && !IsSystemActor(user) ? await actor.OrganizationIDs() : undefined;
+        const assigneeIsActor = await actor.IsAssignee(this.AssigneeEntityID, this.AssigneeRecordID);
+        if (assigneeIsActor) return SELF_ASSIGN_REFUSAL;
+        return ApprovalAssignmentManageRefusal({
+            ActorIsSystem: IsSystemActor(user),
+            HasActor: true,
+            TaskOrganizationID: orgID,
+            ActorOrganizationIDs: actorOrgs,
+            AssigneeIsActor: false,
+            ActorMayReassign: await actor.MayReassignApprovals(),
+            NoUserMessage: NO_USER_REFUSAL,
+            RoleRefusalMessage: REASSIGN_REFUSAL,
+        });
     }
 
     /** Why this assignment must not be deleted, or null. */
     private async deleteRefusal(): Promise<string | null> {
         const user = this.ContextCurrentUser;
-        if (!(await this.touchesApprovalTask(user))) return null;
+        const oldTaskID = this.GetFieldByName('TaskID')?.OldValue as string | null | undefined;
+        const tasks = await this.loadTasks([this.TaskID, oldTaskID], user);
+        if (!(await this.anyIsApproval(tasks, user))) return null;
         if (!user) return NO_USER_REFUSAL;
-        return (await this.actorFor(user).MayReassignApprovals()) ? null : REMOVE_REFUSAL;
+        const actor = this.actorFor(user);
+        const orgID = tasks.map((t) => t.OrganizationID).find((id) => !!id) ?? null;
+        const actorOrgs = orgID && !IsSystemActor(user) ? await actor.OrganizationIDs() : undefined;
+        return ApprovalAssignmentManageRefusal({
+            ActorIsSystem: IsSystemActor(user),
+            HasActor: true,
+            TaskOrganizationID: orgID,
+            ActorOrganizationIDs: actorOrgs,
+            ActorMayReassign: await actor.MayReassignApprovals(),
+            NoUserMessage: NO_USER_REFUSAL,
+            RoleRefusalMessage: REMOVE_REFUSAL,
+        });
     }
 
     /** Runs a check; a check that cannot be completed refuses rather than lets the write through. */
     private async failClosed(check: () => Promise<string | null>): Promise<string | null> {
         try {
             return await check();
-        } catch (err: unknown) {
+        } catch (err) {
             const msg = err instanceof Error ? err.message : String(err);
             LogError(`TaskAssignmentEntityServer: checking assignment ${this.ID ?? '(new)'} on task ${this.TaskID} failed: ${msg}`);
             return `The assignment was not ${this.IsSaved ? 'changed' : 'saved'}: whether it is an approval could not be checked (${msg}).`;
         }
     }
 
-    /** Whether the task this assignment is on, or was on before this change, is an approval task. */
-    private async touchesApprovalTask(user: UserInfo | null): Promise<boolean> {
-        const oldTaskID = this.GetFieldByName('TaskID')?.OldValue as string | null | undefined;
-        return this.anyIsApproval(await this.loadTasks([this.TaskID, oldTaskID], user), user);
+    /**
+     * Resolves the parent task for a NEW assignment.
+     *
+     * During a composite graph create (`task.Assignments.Create()` + `task.Save()`),
+     * `BaseEntity._innerSave` runs companion `ValidateAsync()` before the brand-new parent Task
+     * row is inserted into the database. When `this` exact assignment instance is directly
+     * attached to that unsaved in-flight parent Task's collection, inspect the in-flight parent so
+     * approval checks evaluate against the Task being created rather than failing a DB read for a
+     * row that does not exist yet.
+     *
+     * Every other create (standalone assignment, saved parent Task where `IsSaved === true`, or an
+     * assignment pointing at a different TaskID) must load the task from the database under the
+     * acting user's RLS and fails closed if missing or unreadable.
+     */
+    private async resolveTaskForAdd(user: UserInfo | null): Promise<AssignedTask | undefined> {
+        const inFlightParent = FindInFlightParentTaskForChild(this.TaskID, this);
+        if (inFlightParent) {
+            return {
+                ID: inFlightParent.ID,
+                TypeID: inFlightParent.TypeID ?? null,
+                CreatedByPersonID: inFlightParent.CreatedByPersonID ?? null,
+                Status: inFlightParent.Status,
+                OrganizationID: inFlightParent.OrganizationID ?? null,
+            };
+        }
+        return (await this.loadTasks([this.TaskID], user))[0];
     }
 
     /** The tasks with these IDs that the user may read, with what the rules read from each. */
@@ -175,7 +302,7 @@ export class TaskAssignmentEntityServer extends mjBizAppsTasksTaskAssignmentEnti
         const taskIDs = [...new Set(ids.filter((id): id is string => !!id).map((id) => id.toUpperCase()))];
         if (taskIDs.length === 0) return [];
         const tasks = await new RunView(this.RunViewProviderToUse).RunView<AssignedTask>(
-            { EntityName: TASK_ENTITY, ExtraFilter: `ID IN (${taskIDs.map((id) => guid(id, 'TaskID')).join(', ')})`, Fields: ['ID', 'TypeID', 'CreatedByPersonID', 'Status'], ResultType: 'simple', BypassCache: true },
+            { EntityName: TASK_ENTITY, ExtraFilter: `ID IN (${taskIDs.map((id) => guid(id, 'TaskID')).join(', ')})`, Fields: ['ID', 'TypeID', 'CreatedByPersonID', 'Status', 'OrganizationID'], ResultType: 'simple', BypassCache: true },
             user ?? undefined,
         );
         if (!tasks?.Success) throw new Error(tasks?.ErrorMessage ?? 'the task lookup returned no result');

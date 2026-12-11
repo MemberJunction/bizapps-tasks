@@ -22,6 +22,7 @@ export interface TasksGanttPref {
     zoomPercent: number;
     gridWidth: number;
     columnWidths: Record<string, number>;
+    highlightCriticalPath: boolean;
 }
 
 interface StoredGanttPref {
@@ -31,6 +32,7 @@ interface StoredGanttPref {
     zoomPercent?: number;
     gridWidth?: number;
     columnWidths?: Record<string, number>;
+    highlightCriticalPath?: boolean;
 }
 
 export function DefaultTasksGanttPref(): TasksGanttPref {
@@ -39,6 +41,7 @@ export function DefaultTasksGanttPref(): TasksGanttPref {
         zoomPercent: GanttZoomPercent(TASKS_GANTT_DEFAULT_ZOOM),
         gridWidth: GANTT_DEFAULT_GRID_WIDTH,
         columnWidths: {},
+        highlightCriticalPath: false,
     };
 }
 
@@ -60,6 +63,7 @@ export function SerializeTasksGanttPref(pref: TasksGanttPref): string {
         zoomPercent: GanttZoomPercent(pref.zoomLevel),
         gridWidth: ClampGanttGridWidth(pref.gridWidth),
         columnWidths: SanitizeColumnWidths(pref.columnWidths),
+        highlightCriticalPath: Boolean(pref.highlightCriticalPath),
     });
 }
 
@@ -82,7 +86,10 @@ function applyStoredPref(target: TasksGanttPref, raw: string | undefined): void 
         return;
     }
     try {
-        const parsed = JSON.parse(raw) as StoredGanttPref;
+        const parsed = JSON.parse(raw) as StoredGanttPref | null;
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+            return;
+        }
         const level = parsed.zoomLevel ?? parsed.level;
         if (level && IsGanttZoomLevelName(level)) {
             target.zoomLevel = level;
@@ -99,6 +106,9 @@ function applyStoredPref(target: TasksGanttPref, raw: string | undefined): void 
         }
         if (parsed.columnWidths) {
             target.columnWidths = SanitizeColumnWidths(parsed.columnWidths);
+        }
+        if (typeof parsed.highlightCriticalPath === 'boolean') {
+            target.highlightCriticalPath = parsed.highlightCriticalPath;
         }
     } catch {
         // keep whatever was already applied

@@ -14,6 +14,7 @@ import type {
     mjBizAppsTasksWorkReportEntity,
     mjBizAppsTasksWorkReportItemEntity,
 } from '@mj-biz-apps/tasks-entities';
+import { TasksLimitsResolver } from '../config/TasksLimits.js';
 
 export type WorkReportStatus = mjBizAppsTasksWorkReportEntity['Status'];
 export type WorkReportItemSection = mjBizAppsTasksWorkReportItemEntity['Section'];
@@ -46,8 +47,6 @@ const PRIVILEGED_ROLE_NAMES = new Set([
     'system administrator',
     'administration',
 ]);
-
-const MAX_SUPERVISOR_CHAIN_DEPTH = 3;
 
 export type WorkReportProvider = IMetadataProvider & IRunViewProvider;
 
@@ -127,6 +126,7 @@ export interface WorkReportRecordSnapshot {
     PeriodEnd: Date;
     Title: string | null;
     Body: string;
+    ArtifactID?: string | null;
     Status: WorkReportStatus;
     AuthoredByAgentRunID: string | null;
     SupervisorFeedback: string | null;
@@ -149,6 +149,8 @@ export interface SubmitWorkReportParams {
     UpdatedBody?: string | null;
     UpdatedTitle?: string | null;
     ContextUser?: UserInfo;
+    /** Optional elevated System User used strictly for writing the cross-user supervisor AI Agent Request. */
+    ServiceContextUser?: UserInfo;
     Provider?: WorkReportProvider;
 }
 
@@ -181,6 +183,10 @@ export interface WorkReportViewModel {
     PeriodEnd: string;
     Title: string;
     Body: string;
+    ArtifactID?: string | null;
+    ArtifactName?: string | null;
+    ArtifactVersionNumber?: number | null;
+    ResolvedContentSource?: 'artifact' | 'body';
     Status: WorkReportStatus;
     SupervisorFeedback: string | null;
     ReviewedByPersonID: string | null;
@@ -292,6 +298,7 @@ interface AIAgentRequestEntity extends BaseEntity {
     Request: string;
     Status: string;
     Priority: number;
+    RequestedAt: Date;
     ExpiresAt: Date | null;
     Comments: string | null;
 }
@@ -467,7 +474,7 @@ function isTimestampWithinWindow(
 }
 
 /**
- * Synthesizes a concise, 5-minute-readable markdown body from a person's task activity window.
+ * Synthesizes a concise, scannable markdown body from a person's task activity window.
  */
 export function BuildWorkReportMarkdown(activity: Pick<
     PersonTaskActivitySummary,
@@ -686,7 +693,7 @@ export function BuildWorkReportsAgentContext(state: {
 }
 
 /**
- * Service for drafting, submitting, and reviewing 15Five-style Work Reports
+ * Service for drafting, submitting, and reviewing Work Reports
  * and resolving supervisor reporting lines across `MJ_BizApps_Common: People` and `MJ: Employees`.
  */
 export class WorkReportService extends BaseSingleton<WorkReportService> {
@@ -741,7 +748,7 @@ export class WorkReportService extends BaseSingleton<WorkReportService> {
                     EntityName: PEOPLE_ENTITY_NAME,
                     ExtraFilter: `ID = '${EscapeSQLString(userWithLink.LinkedEntityRecordID)}' AND Status = 'Active'`,
                     Fields: ['ID', 'FirstName', 'LastName', 'Email', 'LinkedUserID'],
-                    MaxRows: 1,
+                    MaxRows: TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow,
                     ResultType: 'simple',
                 },
                 user,
@@ -767,7 +774,7 @@ export class WorkReportService extends BaseSingleton<WorkReportService> {
                     EntityName: PEOPLE_ENTITY_NAME,
                     ExtraFilter: `LinkedUserID = '${EscapeSQLString(user.ID)}' AND Status = 'Active'`,
                     Fields: ['ID', 'FirstName', 'LastName', 'Email', 'LinkedUserID'],
-                    MaxRows: 1,
+                    MaxRows: TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow,
                     ResultType: 'simple',
                 },
                 user,
@@ -794,7 +801,7 @@ export class WorkReportService extends BaseSingleton<WorkReportService> {
                     EntityName: PEOPLE_ENTITY_NAME,
                     ExtraFilter: `LOWER(Email) = LOWER('${EscapeSQLString(email)}') AND Status = 'Active'`,
                     Fields: ['ID', 'FirstName', 'LastName', 'Email', 'LinkedUserID'],
-                    MaxRows: 5,
+                    MaxRows: TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.RecentContextMaxRows,
                     ResultType: 'simple',
                 },
                 user,
@@ -836,13 +843,16 @@ export class WorkReportService extends BaseSingleton<WorkReportService> {
             throw new Error(`Invalid authorPersonID: '${authorPersonID}'`);
         }
 
+        const limits = TasksLimitsResolver.Instance.GetCurrentLimits();
+        const singleRowMax = limits.ResourceGuards.DefaultLookupSingleRow;
+        const maxSupervisorChainDepth = limits.RunawayGuards.MaxSupervisorChainDepth;
         const rv = this.createRunView(provider);
         const personRes = await rv.RunView<RawPersonRow>(
             {
                 EntityName: PEOPLE_ENTITY_NAME,
                 ExtraFilter: `ID = '${EscapeSQLString(authorPersonID)}'`,
                 Fields: ['ID', 'FirstName', 'LastName', 'Email', 'LinkedUserID'],
-                MaxRows: 1,
+                MaxRows: singleRowMax,
                 ResultType: 'simple',
             },
             contextUser,
@@ -887,7 +897,7 @@ export class WorkReportService extends BaseSingleton<WorkReportService> {
                 EntityName: EMPLOYEES_ENTITY_NAME,
                 ExtraFilter: `LOWER(Email) = LOWER('${EscapeSQLString(authorEmail)}') AND Active = 1`,
                 Fields: ['ID', 'FirstName', 'LastName', 'Email', 'SupervisorID', 'Active'],
-                MaxRows: 1,
+                MaxRows: singleRowMax,
                 ResultType: 'simple',
             },
             contextUser,
@@ -912,7 +922,7 @@ export class WorkReportService extends BaseSingleton<WorkReportService> {
         const visitedEmployeeIDs = new Set<string>([NormalizeUUID(empRow.ID)]);
         let currentSupervisorEmpID: string | null = empRow.SupervisorID;
 
-        for (let depth = 0; depth < MAX_SUPERVISOR_CHAIN_DEPTH && currentSupervisorEmpID; depth++) {
+        for (let depth = 0; depth < maxSupervisorChainDepth && currentSupervisorEmpID; depth++) {
             const normalizedEmpID = NormalizeUUID(currentSupervisorEmpID);
             if (visitedEmployeeIDs.has(normalizedEmpID)) {
                 break;
@@ -928,7 +938,7 @@ export class WorkReportService extends BaseSingleton<WorkReportService> {
                     EntityName: EMPLOYEES_ENTITY_NAME,
                     ExtraFilter: `ID = '${EscapeSQLString(currentSupervisorEmpID)}'`,
                     Fields: ['ID', 'FirstName', 'LastName', 'Email', 'SupervisorID', 'Active'],
-                    MaxRows: 1,
+                    MaxRows: singleRowMax,
                     ResultType: 'simple',
                 },
                 contextUser,
@@ -960,7 +970,7 @@ export class WorkReportService extends BaseSingleton<WorkReportService> {
                         EntityName: USERS_ENTITY_NAME,
                         ExtraFilter: `LOWER(Email) = LOWER('${EscapeSQLString(supEmail)}') AND IsActive = 1`,
                         Fields: ['ID', 'Name', 'Email'],
-                        MaxRows: 1,
+                        MaxRows: singleRowMax,
                         ResultType: 'simple',
                     },
                     contextUser,
@@ -991,7 +1001,7 @@ export class WorkReportService extends BaseSingleton<WorkReportService> {
                         EntityName: PEOPLE_ENTITY_NAME,
                         ExtraFilter: supPersonFilter,
                         Fields: ['ID', 'FirstName', 'LastName', 'Email', 'LinkedUserID'],
-                        MaxRows: 5,
+                        MaxRows: limits.ResourceGuards.RecentContextMaxRows,
                         ResultType: 'simple',
                     },
                     contextUser,
@@ -1056,13 +1066,14 @@ export class WorkReportService extends BaseSingleton<WorkReportService> {
             return [];
         }
 
+        const singleRowMax = TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow;
         const rv = this.createRunView(provider);
         const supPersonRes = await rv.RunView<RawPersonRow>(
             {
                 EntityName: PEOPLE_ENTITY_NAME,
                 ExtraFilter: `ID = '${EscapeSQLString(supervisorPersonID)}'`,
                 Fields: ['ID', 'Email', 'LinkedUserID'],
-                MaxRows: 1,
+                MaxRows: singleRowMax,
                 ResultType: 'simple',
             },
             contextUser,
@@ -1085,7 +1096,7 @@ export class WorkReportService extends BaseSingleton<WorkReportService> {
                 EntityName: EMPLOYEES_ENTITY_NAME,
                 ExtraFilter: `LOWER(Email) = LOWER('${EscapeSQLString(supEmail)}') AND Active = 1`,
                 Fields: ['ID', 'Email'],
-                MaxRows: 1,
+                MaxRows: singleRowMax,
                 ResultType: 'simple',
             },
             contextUser,
@@ -1476,7 +1487,7 @@ export class WorkReportService extends BaseSingleton<WorkReportService> {
         const endLabel = FormatReportCalendarDate(activity.PeriodEnd, params.TimezoneOffsetMinutes);
         const defaultTitle =
             startLabel === endLabel
-                ? `Daily 15Five — ${startLabel}`
+                ? `Daily Work Report — ${startLabel}`
                 : `Work Report — ${startLabel} to ${endLabel}`;
         const explicitTitle = params.Title?.trim() || null;
         const explicitBody = params.CustomBody?.trim() || null;
@@ -1498,7 +1509,7 @@ export class WorkReportService extends BaseSingleton<WorkReportService> {
                         `AND PeriodStart = '${EscapeSQLString(startLabel)}' ` +
                         `AND PeriodEnd = '${EscapeSQLString(endLabel)}'`,
                     Fields: ['ID', 'Status'],
-                    MaxRows: 1,
+                    MaxRows: TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow,
                     ResultType: 'simple',
                 },
                 params.ContextUser,
@@ -1682,6 +1693,7 @@ export class WorkReportService extends BaseSingleton<WorkReportService> {
                 Report: this.snapshotReport(reportEntity, params.WorkReportID),
                 Supervisor: supervisor,
                 ContextUser: params.ContextUser,
+                ServiceContextUser: params.ServiceContextUser,
                 Provider: params.Provider,
             });
         }
@@ -1838,6 +1850,7 @@ export class WorkReportService extends BaseSingleton<WorkReportService> {
             PeriodEnd: entity.PeriodEnd instanceof Date ? entity.PeriodEnd : new Date(entity.PeriodEnd),
             Title: entity.Title ?? null,
             Body: entity.Body,
+            ArtifactID: entity.ArtifactID ?? null,
             Status: entity.Status,
             AuthoredByAgentRunID: entity.AuthoredByAgentRunID ?? null,
             SupervisorFeedback: entity.SupervisorFeedback ?? null,
@@ -1855,6 +1868,7 @@ export class WorkReportService extends BaseSingleton<WorkReportService> {
         Report: WorkReportRecordSnapshot;
         Supervisor: SupervisorResolution;
         ContextUser?: UserInfo;
+        ServiceContextUser?: UserInfo;
         Provider?: WorkReportProvider;
     }): Promise<string | null> {
         const md = this.getMetadataProvider(params.Provider);
@@ -1865,7 +1879,9 @@ export class WorkReportService extends BaseSingleton<WorkReportService> {
 
         const rv = this.createRunView(params.Provider);
         const workReportsEntity = findEntityByName(md, WORK_REPORTS_ENTITY_NAME);
+        const requestContextUser = params.ServiceContextUser ?? params.ContextUser;
 
+        const singleRowMax = TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow;
         // Look up the Chief of Staff agent ID if available
         let cosAgentID: string | null = null;
         const cosAgentRes = await rv.RunView<RawAgentRow>(
@@ -1873,7 +1889,7 @@ export class WorkReportService extends BaseSingleton<WorkReportService> {
                 EntityName: AI_AGENTS_ENTITY_NAME,
                 ExtraFilter: `Name = 'Chief of Staff'`,
                 Fields: ['ID'],
-                MaxRows: 1,
+                MaxRows: singleRowMax,
                 ResultType: 'simple',
             },
             params.ContextUser,
@@ -1893,7 +1909,7 @@ export class WorkReportService extends BaseSingleton<WorkReportService> {
                     EntityName: AI_AGENT_REQUEST_TYPES_ENTITY_NAME,
                     ExtraFilter: `Name IN ('Approval', 'Information', 'Confirmation')`,
                     Fields: ['ID', 'Name'],
-                    MaxRows: 1,
+                    MaxRows: singleRowMax,
                     ResultType: 'simple',
                 },
                 params.ContextUser,
@@ -1905,7 +1921,7 @@ export class WorkReportService extends BaseSingleton<WorkReportService> {
 
         const reqEntity = await md.GetEntityObject<AIAgentRequestEntity>(
             AI_AGENT_REQUESTS_ENTITY_NAME,
-            params.ContextUser,
+            requestContextUser,
         );
         reqEntity.NewRecord();
 
@@ -1913,7 +1929,7 @@ export class WorkReportService extends BaseSingleton<WorkReportService> {
         const periodEnd = FormatReportCalendarDate(params.Report.PeriodEnd);
         const periodLabel = periodStart === periodEnd ? periodStart : `${periodStart}..${periodEnd}`;
         const promptText =
-            `15Five Work Report submitted by ${params.Supervisor.AuthorDisplayName} for ${periodLabel}:\n\n` +
+            `Work Report submitted by ${params.Supervisor.AuthorDisplayName} for ${periodLabel}:\n\n` +
             `${params.Report.Body}\n\n` +
             `Draft concise supervisor feedback and request ${params.Supervisor.SupervisorName ?? 'supervisor'}'s approval before recording it on WorkReport ${params.Report.ID}.`;
 
@@ -1926,6 +1942,7 @@ export class WorkReportService extends BaseSingleton<WorkReportService> {
         reqEntity.Request = promptText;
         reqEntity.Status = 'Requested';
         reqEntity.Priority = 50;
+        reqEntity.RequestedAt = new Date();
         reqEntity.ExpiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
         reqEntity.Comments = JSON.stringify({
             Kind: 'WorkReportSupervisorReview',

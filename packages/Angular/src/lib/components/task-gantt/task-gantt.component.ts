@@ -14,9 +14,8 @@ import {
     ViewChild,
     inject,
 } from '@angular/core';
-import { CompositeKey, Metadata, RunView } from '@memberjunction/core';
-import { EscapeSQLString, UUIDsEqual } from '@memberjunction/global';
-import { UserInfoEngine } from '@memberjunction/core-entities';
+import { CompositeKey, Metadata, RunView, type IMetadataProvider, type IRunViewProvider } from '@memberjunction/core';
+import { EscapeSQLString, IsValidUUID, UUIDsEqual } from '@memberjunction/global';
 import {
     AfterColumnResizeEventArgs,
     AfterGridResizeEventArgs,
@@ -39,6 +38,7 @@ import {
     ComputeCriticalPathTaskIds,
     MatchesAssigneeFilter,
     MatchesDueDateFilter,
+    TasksEngineBase,
     type TaskAssigneeFilterRef,
     type TaskDependencyEdge,
     type TaskDueDateFilterKey,
@@ -51,18 +51,24 @@ import {
     type TaskWidgetItem,
 } from '@mj-biz-apps/tasks-ng-widgets';
 import { CurrentUserRoleIDs, RoleAssigneeName } from '../../role-assignees';
+import { RunViewsBatch } from '../../tasks-engine.helper';
 import {
     DefaultTasksGanttPref,
-    ParseTasksGanttPref,
-    SerializeTasksGanttPref,
     TASKS_GANTT_DEFAULT_ZOOM,
-    TASKS_GANTT_PREF_SETTING,
-    TASKS_GANTT_ZOOM_SETTING,
     type TasksGanttPref,
 } from './gantt-zoom-pref';
+import { TasksUserPreferencesService } from '../../preferences/tasks-user-preferences.service';
 import type { TaskClickRow } from '../task-kanban/task-kanban.component';
 
 const TASK_ID_RE = /^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/;
+
+/** Controlled dependency edge accepted by `<bizapps-task-gantt [Dependencies]>`. */
+export interface TaskGanttDependencyInput {
+    ID?: string;
+    TaskID: string;
+    DependsOnTaskID: string;
+    DependencyType?: mjBizAppsTasksTaskDependencyEntity['DependencyType'];
+}
 
 interface GanttTaskRow {
     ID: string;
@@ -218,6 +224,7 @@ function escapeGanttHtml(raw: string): string {
         :host { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; flex: 1; }
         .mjt-gantt-wrap { display: flex; flex-direction: column; gap: 8px; width: 100%; height: 100%; flex: 1; min-height: 0; position: relative; }
         .mjt-gantt-wrap mj-gantt-chart { flex: 1; min-height: 0; display: flex; flex-direction: column; width: 100%; height: 100%; }
+        .mjt-gantt-wrap mjt-mobile-milestone-stack { flex: 1; min-height: 0; overflow-y: auto; }
         .mjt-gantt-toolbar {
             display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
             padding: 6px 12px;
@@ -298,6 +305,11 @@ function escapeGanttHtml(raw: string): string {
     `],
 })
 export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnDestroy {
+    @Input() Provider: IMetadataProvider | null = null;
+    /** Optional pre-loaded controlled tasks. When non-null, zero internal RunView queries fire. */
+    @Input() Tasks: readonly TaskWidgetItem[] | null = null;
+    /** Optional pre-loaded dependency edges paired with `[Tasks]`. */
+    @Input() Dependencies: readonly TaskGanttDependencyInput[] | null = null;
     @Input() CategoryID: string | null = null;
     @Input() ParentTaskID: string | null = null;
     @Input() IncludeParentSummary = true;
@@ -316,6 +328,18 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
     @Input() EnableBulkSelect = false;
     @Input() SelectedIDs: string[] = [];
 
+    public get ProviderToUse(): IMetadataProvider {
+        return this.Provider ?? Metadata.Provider;
+    }
+
+    private createRunView(): RunView {
+        const p = this.ProviderToUse;
+        if (p && typeof (p as Partial<IRunViewProvider>).RunView === 'function') {
+            return RunView.FromMetadataProvider(p);
+        }
+        return new RunView();
+    }
+
     @Output() TaskClicked = new EventEmitter<string>();
     @Output() TaskRowClicked = new EventEmitter<TaskClickRow>();
     @Output() TaskDoubleClicked = new EventEmitter<string>();
@@ -323,6 +347,7 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
     @Output() AfterZoomChange = new EventEmitter<AfterZoomChangeEventArgs>();
     @Output() SelectedIDsChange = new EventEmitter<string[]>();
     @Output() VisibleTaskIDsChange = new EventEmitter<string[]>();
+    @Output() AfterStatusChange = new EventEmitter<{ TaskID: string; NewStatus: TaskStatusValue }>();
 
     @ViewChild('chart') private chart?: MjGanttChartComponent;
 
@@ -351,6 +376,11 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
     private captureClickListener: ((event: Event) => void) | null = null;
     private hostRef = inject(ElementRef, { optional: true });
     private cdr = inject(ChangeDetectorRef);
+    private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
+    private userInteractedWithPrefs = false;
+    private initialized = false;
+    private destroyed = false;
+    private lastEmittedVisibleIds: string[] | null = null;
 
     private readonly selectColumn: GanttColumnDef = {
         Name: 'mjt_select',
@@ -534,6 +564,7 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
 
     public ToggleCriticalPath(): void {
         this.HighlightCriticalPath = !this.HighlightCriticalPath;
+        this.persistPref({ highlightCriticalPath: this.HighlightCriticalPath });
         this.rebuildViewModels();
     }
 
@@ -560,6 +591,7 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
     }
 
     public ngOnInit(): void {
+        this.initialized = true;
         this.IsPhone = IsPhoneViewport();
         this.stopWatchingPhone = WatchPhoneViewport(() => {
             const next = IsPhoneViewport();
@@ -569,12 +601,24 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
             }
         });
 
-        this.Pref = ParseTasksGanttPref(
-            UserInfoEngine.Instance.GetSetting(TASKS_GANTT_PREF_SETTING),
-            UserInfoEngine.Instance.GetSetting(TASKS_GANTT_ZOOM_SETTING),
-        );
+        this.Pref = this.userPrefs.LoadGantt(this.Provider);
         this.ZoomLevel = this.Pref.zoomLevel;
-        void this.LoadData();
+        this.HighlightCriticalPath = this.Pref.highlightCriticalPath;
+        if (!this.userPrefs.IsLoaded(this.Provider)) {
+            void this.userPrefs.EnsureReady(this.Provider).then((ready) => {
+                if (!ready || this.destroyed || this.userInteractedWithPrefs) return;
+                this.Pref = this.userPrefs.LoadGantt(this.Provider);
+                this.ZoomLevel = this.Pref.zoomLevel;
+                this.HighlightCriticalPath = this.Pref.highlightCriticalPath;
+                this.rebuildViewModels();
+                this.cdr.markForCheck();
+            });
+        }
+        if (this.Tasks !== null) {
+            this.applyControlledData();
+        } else {
+            void this.LoadData();
+        }
     }
 
     public ngAfterViewInit(): void {
@@ -598,6 +642,7 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
     }
 
     public ngOnDestroy(): void {
+        this.destroyed = true;
         const root = this.hostRef?.nativeElement as HTMLElement | undefined;
         if (root && this.captureClickListener) {
             root.removeEventListener('click', this.captureClickListener, true);
@@ -606,28 +651,40 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
         this.stopWatchingPhone?.();
         this.barObserver?.disconnect();
         if (this.decorateTimer) clearTimeout(this.decorateTimer);
+        this.userPrefs.FlushPending(this.Provider);
     }
 
     private persistPref(partial: Partial<TasksGanttPref>): void {
+        this.userInteractedWithPrefs = true;
         this.Pref = { ...this.Pref, ...partial };
-        UserInfoEngine.Instance.SetSettingDebounced(
-            TASKS_GANTT_PREF_SETTING,
-            SerializeTasksGanttPref(this.Pref),
-        );
+        this.userPrefs.SaveGantt(this.Pref, this.Provider);
     }
 
     public ngOnChanges(changes: SimpleChanges): void {
+        if (!this.initialized) {
+            return;
+        }
         if (changes['SelectedIDs'] && !changes['SelectedIDs'].firstChange) {
             this.syncCheckboxStatesInDom();
             this.scheduleBarDecoration();
         }
+        if (changes['Tasks'] || changes['Dependencies']) {
+            if (this.Tasks !== null) {
+                this.applyControlledData();
+                return;
+            } else if (changes['Tasks'] && !changes['Tasks'].firstChange) {
+                void this.LoadData();
+                return;
+            }
+        }
         if (
-            changes['CategoryID'] ||
-            changes['ParentTaskID'] ||
-            changes['ExtraFilter'] ||
-            changes['PriorityFilter'] ||
-            changes['TypeIDFilter'] ||
-            changes['OrganizationIDFilter']
+            this.Tasks === null &&
+            (changes['CategoryID'] ||
+                changes['ParentTaskID'] ||
+                changes['ExtraFilter'] ||
+                changes['PriorityFilter'] ||
+                changes['TypeIDFilter'] ||
+                changes['OrganizationIDFilter'])
         ) {
             void this.LoadData();
         } else if (
@@ -640,90 +697,227 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
     }
 
     public Refresh(): void {
+        if (this.Tasks !== null) {
+            this.applyControlledData();
+            return;
+        }
         void this.LoadData();
     }
 
-    public async LoadData(): Promise<void> {
+    private applyControlledData(): void {
+        const inputTasks = this.Tasks ?? [];
+        this.rawTasks = inputTasks
+            .filter((t) => t.Status !== 'Cancelled')
+            .map((t, idx) => {
+                const startRaw = t.StartedAt ?? null;
+                const startIso = startRaw instanceof Date ? startRaw.toISOString() : startRaw;
+                const dueRaw = t.DueAt ?? t.DueDate ?? null;
+                const dueIso = dueRaw instanceof Date ? dueRaw.toISOString() : dueRaw;
+                return {
+                    ID: t.ID,
+                    Name: t.Name,
+                    Description: t.Description ?? null,
+                    StartedAt: startIso,
+                    DueAt: dueIso,
+                    PercentComplete: t.PercentComplete ?? 0,
+                    HoursEstimated: t.HoursEstimated ?? null,
+                    ParentID: t.ParentID ?? null,
+                    Status: t.Status,
+                    Priority: t.Priority ?? 'Medium',
+                    TaskTypeStatus: t.TaskTypeStatusName ?? null,
+                    OrganizationID: t.OrganizationID ?? null,
+                    Organization: t.OrganizationName ?? null,
+                    Sequence: t.Sequence ?? idx + 1,
+                };
+            });
+
+        this.rawDeps = (this.Dependencies ?? []).map((d, idx) => ({
+            ID: d.ID || `${d.DependsOnTaskID}->${d.TaskID}:${idx}`,
+            TaskID: d.TaskID,
+            DependsOnTaskID: d.DependsOnTaskID,
+            DependencyType: d.DependencyType ?? 'FinishToStart',
+        }));
+
+        this.assigneesByTask.clear();
+        for (const t of inputTasks) {
+            const tKey = t.ID.toLowerCase();
+            if (t.Assignees && t.Assignees.length > 0) {
+                this.assigneesByTask.set(
+                    tKey,
+                    t.Assignees.map((a) => ({
+                        EntityName: a.EntityName ?? 'MJ_BizApps_Common: People',
+                        RecordID: a.RecordID,
+                        DisplayName: a.DisplayName,
+                        IsRole: Boolean(a.IsRole),
+                    })),
+                );
+            } else if (t.AssigneeNames && t.AssigneeNames.length > 0) {
+                this.assigneesByTask.set(
+                    tKey,
+                    t.AssigneeNames.map((name, idx) => ({
+                        EntityName: 'MJ_BizApps_Common: People',
+                        RecordID: `name:${idx}:${name}`,
+                        DisplayName: name,
+                        IsRole: false,
+                    })),
+                );
+            }
+        }
+
+        this.orgNameByTask.clear();
+        this.dueDateByTask.clear();
+        this.statusByTask.clear();
+        for (const t of this.rawTasks) {
+            const key = t.ID.toLowerCase();
+            if (t.Organization) {
+                this.orgNameByTask.set(key, t.Organization);
+            }
+            if (t.DueAt) {
+                this.dueDateByTask.set(
+                    key,
+                    new Date(t.DueAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }),
+                );
+            }
+            this.statusByTask.set(key, t.Status);
+        }
+
+        this.loading = false;
+        this.rebuildViewModels();
+    }
+
+    public async LoadData(forceRefresh = false): Promise<void> {
+        if (this.Tasks !== null) {
+            this.applyControlledData();
+            return;
+        }
         this.loading = true;
         this.cdr.markForCheck();
         try {
-            const rv = new RunView();
-            const filters: string[] = ["Status <> 'Cancelled'"];
+            const provider = this.ProviderToUse;
+            let assignRows: Array<{ TaskID: string; AssigneeEntityID: string; AssigneeRecordID: string }> = [];
 
-            if (this.ParentTaskID) {
-                const pid = EscapeSQLString(this.ParentTaskID);
-                if (this.IncludeParentSummary) {
-                    filters.push(`(ID = '${pid}' OR ParentID = '${pid}' OR RootParentID = '${pid}')`);
-                } else {
-                    filters.push(`(ParentID = '${pid}' OR RootParentID = '${pid}')`);
-                }
+            if (this.ParentTaskID && IsValidUUID(this.ParentTaskID)) {
+                const bundle = await TasksEngineBase.Instance.LoadProjectSubtree(this.ParentTaskID, {
+                    provider,
+                    forceRefresh,
+                });
+                const filteredTasks = this.IncludeParentSummary
+                    ? bundle.Tasks
+                    : bundle.Tasks.filter((t) => !UUIDsEqual(t.ID, this.ParentTaskID));
+                this.rawTasks = filteredTasks.map((t) => ({
+                    ID: t.ID,
+                    Name: t.Name,
+                    Description: t.Description,
+                    StartedAt: t.StartedAt,
+                    DueAt: t.DueAt,
+                    PercentComplete: t.PercentComplete,
+                    HoursEstimated: t.HoursEstimated,
+                    ParentID: t.ParentID,
+                    Status: t.Status,
+                    Priority: t.Priority,
+                    TaskTypeStatus: t.TaskTypeStatus ?? null,
+                    OrganizationID: t.OrganizationID ?? null,
+                    Organization: t.Organization ?? null,
+                    Sequence: t.Sequence,
+                }));
+                this.rawDeps = bundle.Dependencies.map((d) => ({
+                    ID: d.ID,
+                    TaskID: d.TaskID,
+                    DependsOnTaskID: d.DependsOnTaskID,
+                    DependencyType: d.DependencyType,
+                }));
+                assignRows = bundle.Assignments.map((a) => ({
+                    TaskID: a.TaskID,
+                    AssigneeEntityID: a.AssigneeEntityID,
+                    AssigneeRecordID: a.AssigneeRecordID,
+                }));
             } else {
-                if (this.CategoryID) filters.push(`CategoryID = '${EscapeSQLString(this.CategoryID)}'`);
-                if (this.PriorityFilter) filters.push(`Priority = '${EscapeSQLString(this.PriorityFilter)}'`);
-                if (this.TypeIDFilter) filters.push(`TypeID = '${EscapeSQLString(this.TypeIDFilter)}'`);
-                if (this.OrganizationIDFilter === '__none__') {
-                    filters.push('OrganizationID IS NULL');
-                } else if (this.OrganizationIDFilter) {
-                    filters.push(`OrganizationID = '${EscapeSQLString(this.OrganizationIDFilter)}'`);
-                }
-                if (this.ExtraFilter) filters.push(this.ExtraFilter);
-            }
+                const rv = this.createRunView();
+                const filters: string[] = ["Status <> 'Cancelled'"];
 
-            const [tasksResult, peopleResult] = await Promise.all([
-                rv.RunView<GanttTaskRow>({
+                if (this.ParentTaskID) {
+                    const pid = EscapeSQLString(this.ParentTaskID);
+                    if (this.IncludeParentSummary) {
+                        filters.push(`(ID = '${pid}' OR ParentID = '${pid}' OR RootParentID = '${pid}')`);
+                    } else {
+                        filters.push(`(ParentID = '${pid}' OR RootParentID = '${pid}')`);
+                    }
+                } else {
+                    if (this.CategoryID) filters.push(`CategoryID = '${EscapeSQLString(this.CategoryID)}'`);
+                    if (this.PriorityFilter) filters.push(`Priority = '${EscapeSQLString(this.PriorityFilter)}'`);
+                    if (this.TypeIDFilter) filters.push(`TypeID = '${EscapeSQLString(this.TypeIDFilter)}'`);
+                    if (this.OrganizationIDFilter === '__none__') {
+                        filters.push('OrganizationID IS NULL');
+                    } else if (this.OrganizationIDFilter) {
+                        filters.push(`OrganizationID = '${EscapeSQLString(this.OrganizationIDFilter)}'`);
+                    }
+                    if (this.ExtraFilter) filters.push(this.ExtraFilter);
+                }
+
+                const tasksResult = await rv.RunView<GanttTaskRow>({
                     EntityName: 'MJ_BizApps_Tasks: Tasks',
                     ExtraFilter: filters.join(' AND '),
                     OrderBy: 'Sequence ASC',
                     ResultType: 'simple',
                     MaxRows: 500,
-                }),
-                new RunView().RunView<{ ID: string; FirstName: string; LastName: string }>({
-                    EntityName: 'MJ_BizApps_Common: People',
-                    Fields: ['ID', 'FirstName', 'LastName'],
-                    ResultType: 'simple',
-                }),
-            ]);
+                });
 
-            this.rawTasks = tasksResult?.Results ?? [];
-            const taskIds = this.rawTasks.map((t) => t.ID).filter((id) => TASK_ID_RE.test(id));
-            const [depsResult, assignResult] =
-                taskIds.length === 0
-                    ? [null, null]
-                    : await Promise.all([
-                          new RunView().RunView<{
-                              ID: string;
-                              TaskID: string;
-                              DependsOnTaskID: string;
-                              DependencyType: mjBizAppsTasksTaskDependencyEntity['DependencyType'];
-                          }>({
-                              EntityName: 'MJ_BizApps_Tasks: Task Dependencies',
-                              ExtraFilter: `TaskID IN (${taskIds.map((id) => `'${id}'`).join(',')}) OR DependsOnTaskID IN (${taskIds.map((id) => `'${id}'`).join(',')})`,
-                              ResultType: 'simple',
-                              MaxRows: 500,
-                          }),
-                          new RunView().RunView<{ TaskID: string; AssigneeEntityID: string; AssigneeRecordID: string }>({
-                              EntityName: 'MJ_BizApps_Tasks: Task Assignments',
-                              ExtraFilter: `TaskID IN (${taskIds.map((id) => `'${id}'`).join(',')})`,
-                              Fields: ['TaskID', 'AssigneeEntityID', 'AssigneeRecordID'],
-                              ResultType: 'simple',
-                              MaxRows: 1000,
-                          }),
-                      ]);
-            this.rawDeps = depsResult?.Results ?? [];
-
-            const personMap = new Map<string, string>();
-            for (const p of peopleResult?.Results ?? []) {
-                personMap.set(p.ID.toLowerCase(), `${p.FirstName ?? ''} ${p.LastName ?? ''}`.trim());
+                this.rawTasks = tasksResult?.Results ?? [];
+                const taskIds = this.rawTasks.map((t) => t.ID).filter((id) => TASK_ID_RE.test(id));
+                if (taskIds.length > 0) {
+                    const idList = taskIds.map((id) => `'${id}'`).join(',');
+                    const [depsResult, assignResult] = await RunViewsBatch(this.createRunView(), [
+                        {
+                            EntityName: 'MJ_BizApps_Tasks: Task Dependencies',
+                            ExtraFilter: `TaskID IN (${idList}) OR DependsOnTaskID IN (${idList})`,
+                            ResultType: 'simple',
+                            MaxRows: 500,
+                        },
+                        {
+                            EntityName: 'MJ_BizApps_Tasks: Task Assignments',
+                            ExtraFilter: `TaskID IN (${idList})`,
+                            Fields: ['TaskID', 'AssigneeEntityID', 'AssigneeRecordID'],
+                            ResultType: 'simple',
+                            MaxRows: 1000,
+                        },
+                    ]);
+                    this.rawDeps = (depsResult?.Results ?? []) as Array<{
+                        ID: string;
+                        TaskID: string;
+                        DependsOnTaskID: string;
+                        DependencyType: mjBizAppsTasksTaskDependencyEntity['DependencyType'];
+                    }>;
+                    assignRows = (assignResult?.Results ?? []) as Array<{
+                        TaskID: string;
+                        AssigneeEntityID: string;
+                        AssigneeRecordID: string;
+                    }>;
+                } else {
+                    this.rawDeps = [];
+                }
             }
-            const rolesEntityID = Metadata.Provider.EntityByName('MJ: Roles')?.ID?.toLowerCase() ?? null;
+
+            const rolesEntityID = provider.EntityByName?.('MJ: Roles')?.ID?.toLowerCase() ?? null;
+            const assignedPersonIds = [
+                ...new Set(
+                    assignRows
+                        .filter((a) => !rolesEntityID || a.AssigneeEntityID.toLowerCase() !== rolesEntityID)
+                        .map((a) => a.AssigneeRecordID)
+                        .filter(Boolean),
+                ),
+            ];
+            const personMap =
+                assignedPersonIds.length === 0
+                    ? new Map()
+                    : await TasksEngineBase.Instance.GetOrLoadPeopleByIds(assignedPersonIds, provider).catch(() => new Map());
 
             this.assigneesByTask.clear();
-            for (const a of assignResult?.Results ?? []) {
+            for (const a of assignRows) {
                 const tKey = a.TaskID.toLowerCase();
                 const list = this.assigneesByTask.get(tKey) ?? [];
                 const isRole = Boolean(rolesEntityID && a.AssigneeEntityID.toLowerCase() === rolesEntityID);
                 const displayName =
-                    personMap.get(a.AssigneeRecordID.toLowerCase()) ??
+                    personMap.get(a.AssigneeRecordID.toLowerCase())?.FullName ??
                     RoleAssigneeName(a.AssigneeEntityID, a.AssigneeRecordID) ??
                     'Assigned';
                 list.push({
@@ -860,9 +1054,26 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
             DependencyCount: depCountByTask.get(t.ID.toLowerCase()) ?? 0,
         }));
 
-        this.VisibleTaskIDsChange.emit(filteredTasks.map((t) => t.ID));
+        this.emitVisibleTaskIDs(filteredTasks.map((t) => t.ID));
         this.scheduleBarDecoration();
         this.cdr.markForCheck();
+    }
+
+    private emitVisibleTaskIDs(ids: string[]): void {
+        if (
+            this.lastEmittedVisibleIds !== null &&
+            this.lastEmittedVisibleIds.length === ids.length &&
+            this.lastEmittedVisibleIds.every((id, i) => UUIDsEqual(id, ids[i]))
+        ) {
+            return;
+        }
+        this.lastEmittedVisibleIds = [...ids];
+        const snapshot = [...ids];
+        queueMicrotask(() => {
+            if (!this.destroyed) {
+                this.VisibleTaskIDsChange.emit(snapshot);
+            }
+        });
     }
 
     private scheduleBarDecoration(): void {
@@ -930,12 +1141,24 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
 
     public async onMobileStatusToggle(event: { TaskID: string; NewStatus: TaskStatusValue }): Promise<void> {
         if (this.ReadOnly) return;
-        const entity = await Metadata.Provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
+        const entity = await this.ProviderToUse.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
         await entity.InnerLoad(CompositeKey.FromID(event.TaskID));
         entity.Status = event.NewStatus;
         entity.PercentComplete = event.NewStatus === 'Completed' ? 100 : 0;
         if (await entity.Save()) {
-            await this.LoadData();
+            this.AfterStatusChange.emit(event);
+            if (this.Tasks === null) {
+                await this.LoadData();
+            } else {
+                const nextPct = entity.PercentComplete;
+                this.rawTasks = this.rawTasks.map((t) =>
+                    UUIDsEqual(t.ID, event.TaskID)
+                        ? { ...t, Status: event.NewStatus, PercentComplete: nextPct }
+                        : t,
+                );
+                this.statusByTask.set(event.TaskID.toLowerCase(), event.NewStatus);
+                this.rebuildViewModels();
+            }
         }
     }
 

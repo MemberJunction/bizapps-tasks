@@ -136,7 +136,7 @@
       "Name": "Bulk Update Tasks",
       "OperationKey": "BizAppsTasks.BulkUpdateTasks",
       "CategoryID": "@lookup:MJ: Remote Operation Categories.Name=Tasks and Playbooks",
-      "Description": "Performs server-side Asana-grade bulk mutations on up to 500 tasks (reassign, set or shift due/start dates, update status, priority, organization/company scope, category, task type/stage, or attach a tag) through BaseEntity save pipelines with per-task partial-failure reporting.",
+      "Description": "Performs server-side bulk mutations on up to 500 tasks (reassign, set or shift due/start dates, update status, priority, organization/company scope, category, task type/stage, or attach a tag) through BaseEntity save pipelines with per-task partial-failure reporting.",
       "InputTypeName": "TasksBulkUpdateInput",
       "InputTypeDefinition": "@file:types/bizapps-tasks-bulk-update.input.ts",
       "InputTypeIsArray": false,
@@ -195,6 +195,28 @@
     },
     "primaryKey": {
       "ID": "B7E41C20-9A1F-4D83-8C5A-1F2E3D4C5B03"
+    }
+  },
+  {
+    "fields": {
+      "Name": "Get My Day",
+      "OperationKey": "BizAppsTasks.GetMyDay",
+      "CategoryID": "@lookup:MJ: Remote Operation Categories.Name=Tasks and Playbooks",
+      "Description": "Returns the authenticated caller's consolidated My Day task briefing (ApprovalsWaitingOnMe, DueToday, Overdue, Upcoming, WaitingOnOthers, UrgencyCounts, CallerPersonID, ResolvedOrganization, AsOfIso), optionally bounded by HorizonDays and MaxItems or scoped to an Organization.",
+      "InputTypeName": "TasksGetMyDayInput",
+      "InputTypeDefinition": "@file:./types/bizapps-tasks-get-my-day.input.ts",
+      "InputTypeIsArray": false,
+      "OutputTypeName": "TasksGetMyDayOutput",
+      "OutputTypeDefinition": "@file:./types/bizapps-tasks-get-my-day.output.ts",
+      "OutputTypeIsArray": false,
+      "ExecutionMode": "Sync",
+      "RequiresSystemUser": false,
+      "GenerationType": "Manual",
+      "CodeApprovalStatus": "Approved",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "B7E41C20-9A1F-4D83-8C5A-1F2E3D4C5B04"
     }
   }
 ]

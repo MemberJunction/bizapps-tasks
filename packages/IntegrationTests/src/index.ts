@@ -25,6 +25,8 @@ export * from './wire.js';
 export * from './world/world.js';
 export * from './world/load-world.js';
 export * from './world/meeting-world.js';
+export * from './world/artifact-convergence-world.js';
+export * from './world/get-my-day-world.js';
 export * from './persona-provider.js';
 export * from './checks/task-world.checks.js';
 export * from './checks/task-hierarchy.checks.js';
@@ -38,10 +40,16 @@ export * from './checks/task-work-bus-and-reports.checks.js';
 export * from './checks/task-hook-routing.checks.js';
 export * from './checks/time-entries.checks.js';
 export * from './checks/timers.checks.js';
+export * from './checks/workflow-human-tasks.checks.js';
 export * from './checks/agent-effort.checks.js';
 export * from './checks/time-reporting.checks.js';
 export * from './checks/timesheets.checks.js';
 export * from './checks/meetings.checks.js';
 export * from './checks/task-org-bulk-ops.checks.js';
+export * from './checks/task-cos-typed-skills.checks.js';
+export * from './checks/task-cos-live.checks.js';
+export * from './checks/project-risk-assessments.checks.js';
+export * from './checks/ArtifactConvergence.check.js';
+export * from './checks/task-get-my-day-contract.checks.js';
 
 export function LoadTasksIntegrationTests(): void {}

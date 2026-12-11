@@ -6,434 +6,174 @@
   </picture>
 </p>
 
-<h1 align="center">BizApps Tasks</h1>
+<h1 align="center">MemberJunction BizApps Tasks &amp; Meetings</h1>
 
 <p align="center">
-  <strong>Reusable task management for the <a href="https://github.com/MemberJunction/MJ">MemberJunction</a> platform</strong>
+  <strong>Hierarchical WBS execution, executive approvals, weekly time tracking, reusable playbooks, and structured meetings — unified natively on MemberJunction.</strong>
 </p>
 
 <p align="center">
-  <a href="#installation">Install</a> &middot;
-  <a href="#entity-model">Entity Model</a> &middot;
-  <a href="#angular-components">Components</a> &middot;
-  <a href="#using-bizapps-tasks-in-your-code">Usage</a>
+  <img alt="MemberJunction Open App" src="https://img.shields.io/badge/MemberJunction-Open%20App-264FAF">
+  <img alt="Apps: Tasks + Meetings" src="https://img.shields.io/badge/apps-Tasks%20%2B%20Meetings-2563eb">
+  <img alt="Security: No-Self-Approval + RLS" src="https://img.shields.io/badge/governance-No--Self--Approval%20%2B%20RLS-0d9488">
+  <img alt="License: BUSL-1.1" src="https://img.shields.io/badge/license-BUSL--1.1-475569">
 </p>
 
 <p align="center">
-  <img alt="MJ Version" src="https://img.shields.io/badge/MemberJunction-6.2.0%2B-blue?style=flat-square" />
-  <img alt="Angular" src="https://img.shields.io/badge/Angular-21-DD0031?style=flat-square&logo=angular&logoColor=white" />
-  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5.9-3178C6?style=flat-square&logo=typescript&logoColor=white" />
-  <a href="./LICENSE"><img alt="License: BUSL-1.1" src="https://img.shields.io/badge/License-BUSL--1.1-green?style=flat-square" /></a>
-  <img alt="Node" src="https://img.shields.io/badge/Node-18%2B-339933?style=flat-square&logo=node.js&logoColor=white" />
+  <a href="#why-bizapps-tasks">Why</a> &middot;
+  <a href="#feature-tour">Feature Tour</a> &middot;
+  <a href="#architecture">Architecture</a> &middot;
+  <a href="#get-started">Get Started</a> &middot;
+  <a href="docs/SHOWCASE_GUIDE.md"><strong>Showcase Guide</strong></a> &middot;
+  <a href="#documentation">Docs</a>
 </p>
 
 ---
 
-Task management is a universal need across business applications -- committees track action items, projects track deliverables, teams track follow-ups. BizApps Tasks provides a complete, reusable task management system as a **MemberJunction Open App** that any MJ application can depend on, eliminating the need for each app to build its own.
+![BizApps Tasks My Work Dashboard — International Cheese Federation Action Horizons](docs/images/readme/01-tasks-my-work-dashboard.png)
 
-Features include multi-person assignment with roles, sub-task hierarchies, dependency graphs, hours tracking, categories, tags, comments, activity logging, templates, and Kanban/Gantt views.
+> **Want the complete functional, governance, and AI walkthrough?** Read the public **[International Cheese Federation (ICF) Showcase Guide (`docs/SHOWCASE_GUIDE.md`)](docs/SHOWCASE_GUIDE.md)** — covering multi-level WBS hierarchies, atomic approval orchestration (`TaskOrchestrationService.RecordDecision`), no-self-approval guards, weekly timesheets, structured Meetings & Agendas, and live Chief of Staff prompts.
 
 ---
 
-## Installation
+## Why BizApps Tasks
 
-BizApps Tasks is a [MemberJunction Open App](https://github.com/MemberJunction/MJ/tree/main/packages/OpenApp). Install it into any MJ environment using the [MJ CLI](https://github.com/MemberJunction/MJ/tree/main/packages/MJCLI):
+Work across modern organizations splits awkwardly between disconnected task trackers, email approval chains, separate timesheet spreadsheets, and unstructured calendar invites. When a decision happens in one tool, the downstream deliverable, budget approval, meeting follow-up, and executive status report drift out of sync.
+
+**MemberJunction BizApps Tasks & Meetings** brings every layer of operational execution into one schema (`__mj_BizAppsTasks`) shared by every Open App on your MemberJunction host:
+
+- **Action-horizon personal focus (`My Work`):** Surfaces pending decisions with one-click `Approve` / `Conditions` / `Reject` actions right above daily deliverables and blocked items.
+- **Multi-level WBS execution (`All Work`):** Tree breakdowns (`1` -> `1.1`, `1.2`, `1.3`), Kanban workflow boards, critical-path timelines, automated parent progress rollups, and multi-person role assignments.
+- **Server-enforced approval governance (`Approvals`):** Atomic `TaskOrchestrationService.RecordDecision` commits `TaskDecision`, `TaskActivity`, and terminal `Task.Status` transitions in a single SQL transaction while enforcing no-self-approval, assignee-only authority, organization isolation, and post-close immutability (`CLOSED_TASK_DECISION_REFUSAL`).
+- **Time tracking & workflow playbooks (`My Time` & `Templates`):** Billable vs. non-billable weekly grids, timesheet submission, and one-click template instantiation for repeatable multi-step programs.
+- **First-class Meetings & Agendas (`/app/meetings`):** Recurring series, attendee visibility RLS, timed agenda items with AI agenda drafting, and direct linkage to follow-up tasks.
+
+---
+
+## Feature Tour
+
+All screenshots below are captured directly from a live MemberJunction Explorer instance seeded with our public-safe **International Cheese Federation (ICF)** showcase dataset (`pnpm run seed:showcase`).
+
+### 1. All Work — Multi-Level WBS Hierarchy & Execution KPIs
+
+Track complex cross-chapter programs (`2026 World Cheese Championship — Global Operations Program`, `ICF-STD-202 Global Labeling Rollout`) with live KPI cards (`Total Tasks`, `Completion`, `In Progress`, `Blocked`), WBS / List / Board / Timeline view switching, and instant blocked-item highlighting.
+
+![All Work WBS Hierarchy — World Cheese Championship & ICF-STD-202 Programs](docs/images/readme/02-tasks-all-work-wbs-hierarchy.png)
+
+### 2. Approvals Inbox — Atomic Decisions & Lifecycle Actions
+
+Review pending capital grants and logistics approvals in a dedicated split-pane decision queue. Every decision flows through `TaskOrchestrationService.RecordDecision`, executing `TaskDecision` validation before transitioning `Task.Status` inside one SQL transaction and firing `OnApprove` / `OnReject` lifecycle actions on commit.
+
+![Approvals Inbox — Executive Grant & Logistics Decision Queue](docs/images/readme/03-tasks-approvals-inbox.png)
+
+### 3. My Time & Weekly Timesheets
+
+Log billable and non-billable effort directly against WBS deliverables in a crisp weekly grid (`14:00` total: `Billable 9:00 · Non-billable 5:00`) with one-click timesheet submission and approval routing.
+
+![My Time — Weekly Billable & Internal Effort Tracking](docs/images/readme/04-tasks-my-time-tracking.png)
+
+### 4. Reusable Workflow Playbooks (`Templates`)
+
+Codify recurring multi-stage operational processes — such as `ICF Standards Publication & Committee Ballot Workflow` (4 steps) and `Artisanal Creamery Cave Accreditation Audit` (3 steps) — and launch complete WBS trees with relative due offsets in one click.
+
+![Workflow Templates — Reusable Standards & Cave Accreditation Playbooks](docs/images/readme/05-tasks-workflow-templates.png)
+
+### 5. First-Class Meetings & Structured Agendas (`/app/meetings`)
+
+BizApps Tasks ships **Meetings** as a companion MemberJunction Explorer application featuring recurring series, attendee response tracking, private vs. standard visibility RLS, timed agenda builders (`Agenda 1 h 20 min of 1 h 30 min`), and AI-assisted agenda drafting.
+
+![Meetings & Agendas — ICF Q4 Executive Board & Standards Review](docs/images/readme/06-meetings-and-agendas-hub.png)
+
+### 6. Chief of Staff AI Tasks & Meetings Copilot
+
+BizApps Tasks registers native **Tasks**, **Meetings**, and **Work Reports** skills on MemberJunction's Chief of Staff (`Sage`). Executives ask natural-language questions in MJ Chat and receive grounded, citation-linked operational briefings across approvals, WBS programs, blockers, and upcoming meetings.
+
+![Chief of Staff AI Tasks & Meetings Copilot — Live Grounded ICF Briefing](docs/images/readme/07-chief-of-staff-tasks-copilot.png)
+
+---
+
+## Architecture
+
+```mermaid
+flowchart TB
+  subgraph Apps["MemberJunction Explorer Apps"]
+    TasksUI["Tasks App - My Work, All Work WBS, Approvals, My Time, Templates"]
+    MeetingsUI["Meetings App - My Meetings, Calendar Series, Structured Agendas"]
+  end
+
+  subgraph Server["Server Authority (@mj-biz-apps/tasks-entities-server)"]
+    TaskSrv["TaskEntityServer - Atomic BuildSavePlan, Rollups, Action Hooks"]
+    DecSrv["TaskDecisionEntityServer - No-Self-Approval, Org Scope, Closed-Task Guard"]
+    MeetSrv["MeetingEntityServer - Series Materialization, Visibility RLS, Locked Completed Agendas"]
+    WorkSrv["WorkReportEntityServer - Draft to Submitted to Reviewed Lifecycle"]
+  end
+
+  Orch["TaskOrchestrationService - Atomic RecordDecision and Approval Requests"]
+  CoS["Chief of Staff Skills - Tasks, Meetings, and Work Reports"]
+
+  Apps --> Orch
+  Orch --> Server
+  TaskSrv --> DecSrv
+  Server --> CoS
+```
+
+### Core Server Invariants
+
+- **Atomic `BuildSavePlan` decision ordering:** When saving an existing approval task alongside unsaved `Decisions`, `TaskEntityServer.BuildSavePlan()` orders `TaskDecision` saves before the root `Task` status transition inside one SQL transaction — allowing `TaskDecisionEntityServer` to validate against the task's pre-transition open status while still refusing genuinely already-closed tasks (`CLOSED_TASK_DECISION_REFUSAL`).
+- **No-self-approval & assignee authority:** `TaskDecisionEntityServer` enforces `PreventSelfApproval`, `RequiresAssigneeDecision`, and cross-organization isolation fail-closed on every save path.
+- **Completed meeting immutability & attendee privacy:** Completed or cancelled meetings freeze their agendas, and `Private` meetings remain hidden from uninvited users via SQL row-level security.
+
+---
+
+## Get Started
+
+### Install on a MemberJunction Host
 
 ```bash
 mj app install https://github.com/MemberJunction/bizapps-tasks
 ```
 
-This single command:
-
-1. Fetches the `mj-app.json` manifest from this repository
-2. Validates MJ version compatibility (`>=6.2.0 <7.0.0`)
-3. Installs the dependency [BizApps Common](https://github.com/MemberJunction/bizapps-common) if not already present
-4. Creates the `__mj_BizAppsTasks` database schema
-5. Runs Skyway migrations to create all 27 tables with seed data
-6. Installs npm packages into your MJAPI and MJExplorer workspaces
-7. Configures server bootstrap (`@mj-biz-apps/tasks-server`) in `mj.config.cjs`
-8. Adds client bootstrap (`@mj-biz-apps/tasks-ng`) to `open-app-bootstrap.generated.ts`
-
-After installation, restart MJAPI and rebuild MJExplorer to activate.
-
-### Manage the App
+### Develop, Seed & Test Locally
 
 ```bash
-mj app list                     # See installed apps
-mj app info bizapps-tasks       # Show details and version
-mj app upgrade bizapps-tasks    # Upgrade to latest release
-mj app disable bizapps-tasks    # Temporarily disable
-mj app enable bizapps-tasks     # Re-enable
-mj app remove bizapps-tasks     # Uninstall (--keep-data to preserve schema)
+# Build all packages & run full unit test + standard/trademark/anchor guards
+pnpm run build
+pnpm test
+pnpm run check:standards && pnpm run check:trademarks && pnpm run check:doc-anchors
+
+# Apply database migrations
+pnpm run mj:migrate
+
+# Seed the public-safe More Cheese (ICF) Tasks & Meetings dataset (100% idempotent)
+pnpm run seed:showcase
+
+# Run live end-to-end RecordDecision, WBS/Meeting CRUD, RLS & Chief of Staff suite
+pnpm run test:integration:live
+
+# Refresh all 7 HiDPI README & Showcase Guide screenshots (requires running MJExplorer)
+pnpm run screenshots:refresh
 ```
 
 ---
 
-## Architecture & Lifecycle Guides
+## Packages
 
-- [**Task Workflow & Lifecycle Guide**](./guides/TASK_WORKFLOW_AND_LIFECYCLE_GUIDE.md) — Deep dive on **Task Types**, **Dynamic Task Type Statuses (`TaskTypeStatus`)**, **Event-Driven Action Hooks**, **Flow Agent Integration**, and **Multi-Domain Project Structures**.
-- [**Work Bus Extensions, Field Suggestions & 15Five Work Reports Guide**](./guides/WORK_BUS_AND_15FIVE_REPORTS_GUIDE.md) — Declarative IS-A subtype extensions (`TaskType.ExtensionEntity` + `SubtypeSelector`), `FIELD_SUGGESTION` review chips on `Tasks`, and **15Five Work Reports** (`WorkReport`, `WorkReportItem`, Chief of Staff `Reports` resource, skill, and supervisor review handoff).
-- [**Time Tracking, AI Agent Effort & Timesheets Guide**](./guides/TIME_TRACKING_GUIDE.md) — User, host administrator, and developer guide covering **Live Task Timers (`TaskTimer`)**, **Manual & Weekly Time Logging (`TaskTimeEntry`)**, **AI Agent Effort & Cost Rollups (`TaskAgentRun`)**, **Multi-Project Timesheet Approvals (`Timesheet`, `TimesheetApproval`, `BaseTimeApproverResolver`)**, and **Shipped Reporting Queries**.
-- [**Tasks UX, Organization Scoping & Server-Side Bulk Operations Guide**](./guides/TASKS_UX_ORGANIZATION_AND_BULK_OPS_GUIDE.md) ([**Self-Contained Illustrated HTML Version w/ Embedded 2× Screenshots**](./guides/TASKS_UX_ORGANIZATION_AND_BULK_OPS_GUIDE.html)) — Golden Hybrid 3-layer WCAG 2.1 AA UX architecture (`My Work` default tab, `All Work` List/Board/Gantt, **UserInfoEngine Saved Filter Views**, shared **Multi-View Bulk Action Dock** across Tree List, Smart Board & Gantt, Zero-Bounce inline-saving Inspector, Express Create, Command Palette, Clean Selectable Approvals Split-Pane, Playbook Launcher, Dark Mode & Mobile `390px`), canonical **Organization / Company scoping** (`OrganizationID` on aggregate roots + parent inheritance), and **server-side Remotable Operations + Actions** (`BizAppsTasks.BulkUpdateTasks`, `BizAppsTasks.InstantiateTemplate`, `BizAppsTasks.RunRecurringPlaybooks`, `Run Recurring Playbooks`).
-
----
-
-## What You Get
-
-### 39 Database Tables
-
-All tables live in the `__mj_BizAppsTasks` SQL schema, deployed via migrations.
-
-| Category | Tables | Purpose |
-|----------|--------|---------|
-| **Core & Workflow** | Task, TaskType, TaskTypeStatus, TaskCategory, TaskRole, TaskCheckIn, TaskDecision, TaskDecisionOutcome | Work items, IS-A `ExtensionEntity` subtype routing, dynamic domain stages, OKR check-ins, formal decisions, and action hooks |
-| **Reporting (15Five)** | WorkReport, WorkReportItem | Daily/weekly 5-minute work summaries (`Draft` -> `Submitted` -> `Reviewed`) and supervisor feedback routed via `MJ: Employees.SupervisorID` |
-| **Time & Effort** | TaskTimeEntry, TaskTimer, TaskAgentRun, TaskTimeEntryLink | Human time entries, running timers, AI agent run links, and external record locks (`R8`) |
-| **Timesheets & Approvals** | Timesheet, TimesheetApproval, TimesheetSchedule, TimesheetLink, TimeApprover | Period timesheets, per-project approval parts, cadence overrides, and polymorphic approver rules |
-| **Assignment** | TaskAssignment | Multi-person polymorphic assignment (People and AI Agents) |
-| **Linking** | TaskLink | Polymorphic attachment to any entity (contracts, orders, committees, meetings) |
-| **Collaboration** | TaskComment, TaskActivity, TaskNotificationConfig, TaskNotificationLog | Threaded discussion, server-authoritative audit log, and notifications |
-| **Structure** | TaskDependency, TaskTag, TaskTagLink | Dependency graphs, critical paths, and cross-cutting labels |
-| **Templates** | TaskTemplate, TaskTemplateItem, TaskTemplateItemDependency, TaskTemplateItemRole | Reusable task structures for recurring workflows |
-| **Meetings** | Meeting, MeetingSeries, MeetingSeriesAttendee, MeetingAttendee, MeetingAgendaItem, MeetingAgendaItemType, MeetingNote, MeetingLink, MeetingType, VideoProvider | Meetings and agendas as a first-class app: one-off and recurring meetings, who is invited and whether they came, nested agendas with typed items, notes, what a meeting belongs to, and the video providers that host it. Follow-ups are tasks of the `ACTION_ITEM` type linked through `TaskLink`; a transcript is an MJ file; calendar events are MemberJunction's |
-
-### 6 TypeScript Packages
-
-| Package | NPM Name | Role |
-|---------|----------|------|
-| **Entities** | `@mj-biz-apps/tasks-entities` | Strongly-typed entity classes with Zod validation, custom subclasses for status transitions and cycle detection |
-| **Entities Server** | `@mj-biz-apps/tasks-entities-server` | Authoritative server subclasses (`TaskEntityServer`, the `Meeting*EntityServer`s), dynamic status sync, terminal completion, action hook dispatching, and the meetings' rules: times and zone, the status moving forward, the organizer's attendee row, a series' occurrences, the video driver after the commit |
-| **Actions** | `@mj-biz-apps/tasks-actions` | Server-side action handlers and subclasses |
-| **Core** | `@mj-biz-apps/tasks-core` | TaskService, TaskAssignmentService, TaskTemplateService, TaskOrchestrationService; MeetingService, MeetingSeriesService, MeetingAgendaService, MeetingCalendarFile, and the pure meetings rules (status moves, recurrence in a zone, agenda trees, the `.ics` file) |
-| **Server** | `@mj-biz-apps/tasks-server` | GraphQL resolvers, notification handlers, scheduled jobs (overdue tasks, meeting series materialization), and server bootstrap |
-| **Angular** | `@mj-biz-apps/tasks-ng` | UI components, generated forms, Kanban, Gantt, and Dashboard |
-
-### 10 Reusable Angular Components + Full Dashboard App
-
-All components are standalone with `@if`/`@for` block syntax. No routing -- events only. Consuming apps own navigation.
-
-| Component | Selector | Purpose |
-|-----------|----------|---------|
-| **Task List** | `<bizapps-task-list>` | Embeddable, filterable task list. Inputs: CategoryID, ExtraFilter, StatusFilter, ShowCreateButton, Compact, SearchText. Built-in text search across Name/Description. Checkbox multi-select for bulk operations. Before/After events for selection, status changes, creation |
-| **My Tasks** | `<bizapps-my-tasks>` | Wrapper around TaskListComponent filtered to the current user's PersonID (via TaskAssignment), sorted by DueAt. The #1 daily use case -- "what do I need to do?" Embeddable by any consuming app |
-| **Task Detail Panel** | `<bizapps-task-detail-panel>` | Read-only slide-in detail view -- the default when clicking a task. Shows all fields, activity+comment timeline (with inline comment creation), assignee status dots, sub-task progress rollup, tags, TaskLinks. Has an "Edit" button to switch to TaskEditPanelComponent. Read-first, edit-intentionally |
-| **Task Edit Panel** | `<bizapps-task-edit-panel>` | Slide-in panel for create/edit. Handles assignments (polymorphic -- people and agents), tags, TaskLinks, all fields. Inputs: TaskID, DefaultCategoryID, AssigneeScope (ExtraFilter or ID[] to narrow the assignee picker for consuming apps) |
-| **Kanban Board** | `<bizapps-task-kanban>` | Board with columns per status. Drag-and-drop for status changes and reordering (Sequence). Before/AfterStatusChange events |
-| **Gantt Chart** | `<bizapps-task-gantt>` | Gantt chart using DHTMLX Gantt library with data mapper for BizAppsTasks entities. Shows dependencies, sub-tasks, timeline |
-| **Template Wizard** | `<bizapps-task-template-wizard>` | Multi-step flow for template instantiation: pick template, set start date, preview generated timeline, assign people to role placeholders, optionally customize, create |
-| **Bulk Actions Bar** | `<bizapps-task-bulk-actions-bar>` | Appears when items are multi-selected in TaskList. Actions: bulk Status change, bulk Reassign, bulk Cancel |
-| **Priority Badge** | `<bizapps-task-priority-badge>` | Inline priority indicator (color-coded) |
-| **Assignee List** | `<bizapps-task-assignee-list>` | Avatar/name chips for assigned entities (people, agents), with per-assignee status indicator (Pending/InProgress/Completed) |
-
-**Task Dashboard** (`<bizapps-task-dashboard>`) -- Full Tasks dashboard/app registered as its own MJ Application with nav, combining list + kanban + gantt views with view toggle and advanced filters. Embeds the detail/edit panels and template wizard as slide-in side panels.
+| Package | Responsibility |
+|---|---|
+| `@mj-biz-apps/tasks-entities` | Generated entity classes (`Task`, `TaskAssignment`, `TaskDecision`, `TaskTimeEntry`, `TaskTemplate`, `Meeting`, `MeetingSeries`, `MeetingAgendaItem`, `WorkReport`) |
+| `@mj-biz-apps/tasks-core` | Pure domain services (`TaskOrchestrationService`, `TaskService`, `TasksLimitsResolver`, `TasksSettings`) |
+| `@mj-biz-apps/tasks-entities-server` | Server entity subclasses (`TaskEntityServer`, `TaskDecisionEntityServer`, `MeetingEntityServer`, `WorkReportEntityServer`, timesheet outcome hooks) |
+| `@mj-biz-apps/tasks-actions` | AI & workflow actions for tasks, approvals, meetings, and work reports |
+| `@mj-biz-apps/tasks-server` | MJAPI server bootstrap, notification handlers, and GraphQL resolvers |
+| `@mj-biz-apps/tasks-ng-widgets` | Explorer-free L1/L2 task, meeting, and dashboard widgets (`TaskUrgencyStripWidgetComponent`, `TaskMyDayWidgetComponent`, `TaskApprovalsWaitingWidgetComponent`, `TaskQuickAddWidgetComponent`) composing `@memberjunction/ui-primitives-core/angular` |
+| `@mj-biz-apps/tasks-ng` | MJ Explorer `Tasks` and `Meetings` Angular applications and L3 Explorer components |
 
 ---
 
-## Entity Model
-
-```
-┌────────────┐     ┌──────────────┐     ┌───────────────┐
-│  TaskType  │────►│     Task     │◄────│ TaskCategory  │
-└────────────┘     │              │     │  (hierarchical)│
-                   │  Status      │     └───────────────┘
-                   │  Priority    │
-                   │  DueAt       │◄──┐ ParentID (sub-tasks)
-                   │  PercentComplete │
-                   └──────┬───────┘
-                          │
-          ┌───────────────┼───────────────┬──────────────────┐
-          │               │               │                  │
-          ▼               ▼               ▼                  ▼
-┌─────────────────┐ ┌───────────┐ ┌──────────────┐ ┌──────────────┐
-│ TaskAssignment  │ │ TaskLink  │ │TaskDependency│ │ TaskComment  │
-│ (polymorphic:   │ │(polymorphic│ │ (FinishToStart│ │ (threaded)  │
-│  Person or Agent│ │ to any    │ │  StartToStart │ └──────────────┘
-│  via EntityID + │ │ entity)   │ │  etc.)        │
-│  RecordID)      │ └───────────┘ └──────────────┘
-│                 │
-│ ──► TaskRole    │     ┌─────────────────┐    ┌───────────┐
-└─────────────────┘     │  TaskActivity   │    │  TaskTag  │
-                        │  (auto audit    │    │  ──► TaskTagLink
-                        │   log)          │    └───────────┘
-                        └─────────────────┘
-
-┌────────────────┐     ┌──────────────────────┐
-│ TaskTemplate   │────►│  TaskTemplateItem     │◄── TaskTemplateItemDependency
-│ (reusable      │     │  (DaysFromStart,      │◄── TaskTemplateItemRole
-│  workflows)    │     │   hierarchy, sequence) │
-└────────────────┘     └──────────────────────┘
-```
-
-### Key Design Patterns
-
-**Polymorphic Assignment** -- TaskAssignment uses `AssigneeEntityID + AssigneeRecordID` to assign tasks to any entity type -- BizAppsCommon People, MJ AI Agents, or future entity types -- without schema changes.
-
-**Role Assignment** -- An assignment whose `AssigneeEntityID` is `MJ: Roles` and `AssigneeRecordID` a Role ID gives the task to everyone who holds that role: it lists in each holder's My Tasks and approval inbox, each active holder is notified on assignment, completion, block, comment and overdue, and any holder may decide an approval assigned to the role. Membership is read when it is needed, so someone who joins the role later sees the open tasks.
-
-**Polymorphic Linking** -- TaskLink replaces dedicated bridge tables. Consuming apps link tasks to their own entities (committees, meetings, agenda items) via `EntityID + RecordID`. A single task can link to multiple records across multiple entity types.
-
-**Sub-task Rollup** -- When a child task's progress changes, the parent's PercentComplete is auto-calculated as a weighted average (by HoursEstimated). Parent Status auto-transitions to Completed when all children complete.
-
-**Circular Dependency Prevention** -- TaskDependency validates against cycles via BFS graph traversal in `ValidateAsync()` before any save.
-
-**Automatic Activity Logging** -- Status changes, assignment adds/removes, priority changes, and other auditable events are automatically recorded in TaskActivity.
-
-### Form chrome
-
-The Task form uses MJ's **left-nav** layout (`Entity.Configuration.UI.Form.Layout`). First-class sections are Details, Sub-tasks (the gantt/kanban contribution claims `ParentID`), and Assignments. Comments, activity, links, decisions, and approval JE batches sit in More.
-
-Task Dependencies are **not** on the form. Both join ends (`TaskID` and `DependsOnTaskID`) are `inclusion: None` — they are the internal graph edges the gantt already draws. Tag-link and notification-log grids are also None (junction / audit, not a Task-form surface). Created-by Tasks on a Person are None.
-
----
-
-## Using BizApps Tasks in Your Code
-
-### Creating a Task
-
-```typescript
-import { Metadata } from '@memberjunction/core';
-
-const task = await Metadata.Provider.GetEntityObject('MJ.BizApps.Tasks: Tasks');
-task.NewRecord();
-task.Set('Name', 'Review Q2 budget proposal');
-task.Set('TypeID', actionItemTypeID);
-task.Set('CategoryID', financeCommitteeCategoryID);
-task.Set('Priority', 'High');
-task.Set('DueAt', new Date('2026-05-15'));
-await task.Save();
-```
-
-### Assigning People to Tasks
-
-```typescript
-import { TaskAssignmentService } from '@mj-biz-apps/tasks-core';
-
-const svc = new TaskAssignmentService();
-await svc.assignToTask({
-    taskID: task.Get('ID'),
-    assigneeEntityID: peopleEntityID,
-    assigneeRecordID: personID,
-    roleID: primaryRoleID,
-    assignedByPersonID: currentPersonID,
-});
-```
-
-### Approval Tasks: Who May Assign, Close and Create
-
-On a task whose type has `IsApproval` set, the server checks three writes, whoever makes them:
-
-- **Adding an assignee.** The person recorded as the task's creator names its approvers while the request is open. Anyone else needs the reassign right (the `ApprovalReassignRoles` setting; everyone holds it while the setting is empty) and can never add themselves, as a person, as a user, or through a role they hold.
-- **Closing the task.** `Completed` follows an approving decision, and `Cancelled` a rejecting one. With no such decision, only someone who could record the decision can complete the task, and a cancel is a withdrawal: the creator, an active assignee or a holder of the reassign right can make it, and it never approves anything. An approval task's type can't be changed to a type that isn't an approval.
-- **Naming the creator.** A new task's `CreatedByPersonID` is the person creating it, on every task type. Leave it empty and the server records them.
-
-A refused save returns `false` with the reason in `LatestResult.CompleteMessage`.
-
-Server code that decides these itself vouches for one save of one record, just before saving it:
-
-```typescript
-import {
-    SanctionApprovalAssignment,
-    SanctionApprovalWithdrawal,
-    SanctionOnBehalfCreator,
-} from '@mj-biz-apps/tasks-entities-server';
-
-SanctionOnBehalfCreator(task);          // the task is raised for someone else, or for nobody
-SanctionApprovalAssignment(assignment); // the server chose this assignee
-SanctionApprovalWithdrawal(task);       // the server is withdrawing a request it raised
-```
-
-Each returns `false` when the record isn't a server-side Tasks record. `TaskOrchestrationService.CreateTask` and `CreateApprovalRequest` take a `BeforeSave` callback, and `TaskAssignmentService.assignToTask` a `beforeSave` one, so a caller of the services can vouch without depending on the entity classes. Nothing vouches for completing an approval: that takes a decision, or a person who could record one. Use these only where the server decided what is written, never to pass along a value a caller supplied.
-
-### Instantiating a Template
-
-```typescript
-import { TaskTemplateService } from '@mj-biz-apps/tasks-core';
-
-const svc = new TaskTemplateService();
-const tasks = await svc.instantiateTemplate({
-    templateID: boardMeetingPrepTemplateID,
-    startDate: new Date('2026-05-01'),
-    categoryID: financeCommitteeCategoryID,
-    assigneeMap: new Map([
-        [primaryRoleID, { entityID: peopleEntityID, recordID: chairPersonID }],
-        [reviewerRoleID, { entityID: peopleEntityID, recordID: treasurerPersonID }],
-    ]),
-});
-```
-
-### Embedding Components (Committees Example)
-
-```html
-<!-- Task list scoped to a committee's category -->
-<bizapps-task-list
-    [CategoryID]="committeeCategoryId"
-    [ShowCreateButton]="isOfficer"
-    (BeforeTaskSelected)="onBeforeTaskSelected($event)"
-    (AfterTaskSelected)="onTaskSelected($event)">
-</bizapps-task-list>
-
-<!-- Current user's tasks across all committees -->
-<bizapps-my-tasks
-    [PersonID]="currentPersonId"
-    [ShowCreateButton]="true"
-    (AfterTaskSelected)="openDetail($event)">
-</bizapps-my-tasks>
-
-<!-- Kanban board for a project category -->
-<bizapps-task-kanban
-    [CategoryID]="projectCategoryId"
-    (BeforeStatusChange)="onBeforeStatusChange($event)"
-    (TaskClicked)="openDetail($event)">
-</bizapps-task-kanban>
-```
-
----
-
-## Seed Data
-
-Deployed via migrations. Fully customizable per deployment.
-
-| Type Table | Included Records |
-|------------|-----------------|
-| **TaskType** | General, Action Item, Follow-up, Deliverable |
-| **TaskRole** | Primary, Reviewer, Observer |
-| **MeetingType** | General, One-on-one, Team, Client, Review, each with a default length and an agenda template (metadata, `metadata/meeting-types`) |
-| **MeetingAgendaItemType** | Information, Discussion, Decision, Report, Presentation, Action review, Break (metadata) |
-| **VideoProvider** | Zoom, Microsoft Teams, Google Meet, shipped inactive until a host gives each a credential of the *Video Provider OAuth* type and turns it on (metadata) |
-
----
-
-## Building an App That Depends on BizApps Tasks
-
-Declare the dependency in your `mj-app.json`:
-
-```json
-{
-  "dependencies": [
-    {
-      "name": "mj-bizapps-tasks",
-      "repository": "https://github.com/MemberJunction/bizapps-tasks",
-      "versionRange": ">=1.0.0 <2.0.0"
-    }
-  ]
-}
-```
-
-When users install your app, the MJ CLI will automatically install BizApps Tasks (and its dependency BizApps Common) first.
-
----
-
-## Contributing (Developer Setup)
-
-To work on BizApps Tasks itself, clone the repo and set up a local development environment:
-
-```bash
-git clone https://github.com/MemberJunction/bizapps-tasks.git
-cd bizapps-tasks
-npm install
-```
-
-### Configure Environment
-
-Create a `.env` file at the repo root:
-
-```env
-DB_HOST=localhost
-DB_PORT=1433
-DB_DATABASE=YourDatabase
-CODEGEN_DB_USERNAME=MJ_CodeGen
-CODEGEN_DB_PASSWORD=yourpassword
-DB_USERNAME=MJ_Connect
-DB_PASSWORD=yourpassword
-MJ_CORE_SCHEMA=__mj
-```
-
-### Prerequisites
-
-BizApps Tasks requires an existing MJ database with:
-1. **MJ Core** (`__mj` schema) -- run MJ core migrations first
-2. **BizApps Common** (`__mj_BizAppsCommon` schema) -- run BizApps Common migrations
-
-### Deploy and Build
-
-```bash
-# Run migrations (specify schema and directory)
-npx @memberjunction/cli migrate --schema __mj_BizAppsTasks --dir ./migrations
-
-# Generate TypeScript/GraphQL/Angular code
-npm run mj:codegen
-
-# Build all packages (Turborepo)
-npm run build
-```
-
----
-
-### Related-Record Collections & Lifecycle Ownership
-
-BizApps Tasks declares 15 database-backed (`Source: "database"`, `Load: "explicit"`) `RelatedRecordCollection` accessors in `metadata/entity-relationships/.entity-relationships.json` and emits matching strongly-typed `DeclareRelatedRecords<...>` properties on the generated entity subclasses:
-
-- **`mjBizAppsTasksTaskEntity`**: `Assignments`, `TagLinks`, `Links`, `Dependencies`, `Decisions` (`OnRemove: "refuse"`), `Comments`, `CheckIns`, `Activities`, `NotificationLogs`, `SubTasks` (`OnRemove: "orphan"`)
-- **`mjBizAppsTasksTaskTypeEntity`**: `Statuses` (auto-sequenced `Sequence` from `1`)
-- **`mjBizAppsTasksTaskTemplateEntity`**: `Items` (auto-sequenced `Sequence` from `1`)
-- **`mjBizAppsTasksTaskTemplateItemEntity`**: `Roles`, `Dependencies`
-- **`mjBizAppsTasksWorkReportEntity`**: `Items` (auto-sequenced `Sequence` from `1`)
-
-**Single-owner lifecycle action hook dispatch**: `TaskEntityServer` is the sole dispatcher for task lifecycle hooks (`OnCreate`, `OnStatusChange`, `OnEnterStatus`, `OnExitStatus`, `OnComplete`, `OnCancel`, `OnReject`, `OnPercentChange`), firing `OnReject` only on `Cancelled` tasks with a recorded `Rejected` decision (and `OnCancel` otherwise). `TaskNotificationHandler` handles user notifications and `OnAssignActionID` only, deferred via `RunAfterCommit`.
-
----
-
-## Repository Structure
-
-```
-bizapps-tasks/
-├── mj-app.json                    # MJ Open App manifest
-├── mj.config.cjs                  # CodeGen configuration
-├── packages/
-│   ├── Entities/                   # @mj-biz-apps/tasks-entities
-│   │   └── src/custom/             # Task validation, cycle detection
-│   ├── Actions/                    # @mj-biz-apps/tasks-actions
-│   ├── Core/                       # @mj-biz-apps/tasks-core
-│   │   └── src/services/           # TaskService, TaskAssignmentService, TaskTemplateService
-│   ├── Server/                     # @mj-biz-apps/tasks-server
-│   └── Angular/                    # @mj-biz-apps/tasks-ng
-│       └── src/lib/components/     # 8 standalone Angular components
-├── migrations/                     # Skyway SQL migrations
-├── metadata/                       # Seed data
-└── plans/                          # Design documentation
-```
-
-### Build Dependency Graph
-
-```
-Entities ──► Core ──► Server
-    │          │
-    └──► Angular
-```
-
----
-
-## Tech Stack
-
-| Layer | Technology | Version |
-|-------|-----------|---------|
-| **Platform** | [MemberJunction](https://github.com/MemberJunction/MJ) | 6.1.6 |
-| **Runtime** | Node.js | 18+ |
-| **Language** | TypeScript | 5.9 |
-| **Database** | SQL Server / Azure SQL | 2019+ |
-| **API** | GraphQL (TypeGraphQL) | -- |
-| **UI Framework** | Angular | 21 |
-| **Build** | Turborepo | 2.9 |
-| **Validation** | Zod | 3.24 |
-
----
-
-## License
-
-Business Source License 1.1 — see [LICENSE](./LICENSE) for details.
-
----
-
-<p align="center">
-  Built on <a href="https://github.com/MemberJunction/MJ">MemberJunction</a> -- the metadata-driven application platform.
-</p>
+## Documentation
+
+| Document | Description |
+|---|---|
+| **[Showcase Guide (`docs/SHOWCASE_GUIDE.md`)](docs/SHOWCASE_GUIDE.md)** | Full International Cheese Federation (ICF) walkthrough covering WBS programs, approvals, meetings & AI prompts |
+| **[Screenshot Refresh Playbook (`docs/README_SCREENSHOTS_PLAYBOOK.md`)](docs/README_SCREENSHOTS_PLAYBOOK.md)** | Exact two-command Playwright HiDPI refresh workflow & quality checklist |
+| **[Development Guide (`CLAUDE.md`)](CLAUDE.md)** | MemberJunction conventions, strict typing, and caching rules |

@@ -21,6 +21,10 @@ const {
     runActionMock: vi.fn(),
 }));
 
+vi.mock('@memberjunction/ng-artifacts', () => ({
+    ArtifactsModule: class {},
+}));
+
 vi.mock('@memberjunction/graphql-dataprovider', () => ({
     GraphQLDataProvider: class {},
     GraphQLActionClient: class {
@@ -92,7 +96,7 @@ const SAMPLE_DRAFT: WorkReportViewModel = {
     PersonName: 'Alice Ng',
     PeriodStart: '2026-11-09',
     PeriodEnd: '2026-11-09',
-    Title: 'Daily 15Five — 2026-11-09',
+    Title: 'Daily Work Report — 2026-11-09',
     Body: '### Completed\n- **Shipped Work Bus**',
     Status: 'Draft',
     SupervisorFeedback: null,
@@ -117,7 +121,7 @@ const SAMPLE_TEAM_SUBMITTED: WorkReportViewModel = {
     PersonName: 'Devon Report',
     PeriodStart: '2026-11-09',
     PeriodEnd: '2026-11-09',
-    Title: 'Daily 15Five — Devon',
+    Title: 'Daily Work Report — Devon',
     Body: '### In Progress\n- **GitHub Sync (80%)**',
     Status: 'Submitted',
     SupervisorFeedback: null,

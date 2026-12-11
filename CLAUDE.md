@@ -30,12 +30,10 @@ Sub-directory CLAUDE.md files extend this root guide with topic-specific rules. 
 
 ## 🚨 CRITICAL RULES - VIOLATIONS ARE UNACCEPTABLE 🚨
 
-### 1. NO COMMITS WITHOUT EXPLICIT APPROVAL
-- **NEVER run `git commit` without the user explicitly asking you to**
-- **Each commit requires ONE-TIME explicit approval** - don't assume ongoing permission
-- **NEVER ask to commit** - wait for the user to request it
-- **ONLY commit what is staged** - never modify or add to staged changes
-- **NEVER commit work-in-progress** that isn't staged by the user
+### 1. AGENTS MAY COMMIT AND OPEN PULL REQUESTS — NEVER MERGE
+- An agent may commit on its own feature branch, push it, and open or update a pull request into `next`. Stage files explicitly (`git add <file>`) and commit only the task's own work.
+- **Never merge, approve or enable auto-merge on a pull request, and never push to `next` or `main`.** A person merges.
+- In a checkout that holds someone else's uncommitted work, ask before committing.
  
 ### 2. NO `any` TYPES - EVER
 - **NEVER use `any` types in TypeScript code**
@@ -253,6 +251,48 @@ UserInfoEngine.Instance.SetSettingDebounced('mj.somePref', JSON.stringify(value)
 ```
 
 If you're tempted to use `localStorage` because "it's just a little thing" — that's exactly the kind of preference users notice when it disappears on the next laptop. Default to `UserInfoEngine`. Only deviate with a documented reason.
+
+---
+
+### 10. BIZAPPS PERFORMANCE & CACHING STANDARD (5 RULES)
+
+All `bizapps-tasks` packages (`@mj-biz-apps/tasks-core`, `@mj-biz-apps/tasks-ng`, `@mj-biz-apps/tasks-actions`, `@mj-biz-apps/tasks-server`) **MUST** follow the 5-Rule BizApps Performance & Caching Standard:
+
+1. **Rule 1 — `BaseEngine` + `BaseSingleton` for Bounded Taxonomy & Config Tables**:
+   - Cache bounded reference/taxonomy tables (`MJ_BizApps_Tasks: Task Types`, `Task Type Status`, `Task Categories`, `Task Roles`, `Task Tags`) in `TasksEngineBase extends BaseEngine<TasksEngineBase>` (`@RegisterForStartup()`, `BaseSingleton` via `TasksEngineBase.Instance`) with `AutoRefresh: true` and O(1) lookup helpers (`TaskTypeById`, `TaskTypeByCode`, `StatusesForType`, `ActiveCategories`, `TaskRoleById`, `TaskTagByName`).
+   - Never fire repeated `RunView` queries for taxonomy/config tables from Angular components, panels, or services when `TasksEngineBase.Instance` already caches them.
+2. **Rule 2 — Impersonation / Multi-Provider Safety, `CacheLocal` Discipline, and `CanRead` Gating**:
+   - Override `ProviderToUse` to follow the active provider passed to `Config()` or live `Metadata.Provider` — **never** latch permanently to a stale bootstrap provider during persona impersonation or provider switches.
+   - Auto-detect acting `userId` changes and immediately clear all user-scoped in-memory caches (`People`, `Organizations`, project subtrees).
+   - Set `CacheLocal: true` **ONLY** on global, non-RLS reference/taxonomy tables. **NEVER** set `CacheLocal: true` on RLS-scoped entities (`Tasks`, `Task Assignments`, `Task Dependencies`, `Task Comments`, `Task Activities`, `Meetings`, `Work Reports`) — use `CacheLocal: false` (or omit it).
+   - Gate optional entity reads and engine configs individually on `EntityInfo.GetUserPermisions(user)?.CanRead` so restricted roles (e.g. Space Participants) never trigger avoidable GraphQL permission errors.
+3. **Rule 3 — `rv.RunViews([...])` GraphQL Batching & `ResultType: 'simple'`**:
+   - Collapse parallel `Promise.all([rv.RunView(...), rv.RunView(...)])` bursts and independent sequential `await rv.RunView(...)` calls into **single `rv.RunViews([...])` GraphQL batch requests** (via `RunView.FromMetadataProvider(provider)` and `RunViewsBatch(...)`).
+   - Default to `ResultType: 'simple'` (with explicit `Fields` projections) for read-only lists, pickers, badges, and inspector views; reserve `ResultType: 'entity_object'` strictly for records being mutated/saved.
+   - Resolve `People` and `Organizations` incrementally via `TasksEngineBase.Instance.GetOrLoadPeopleByIds(...)`, `GetOrLoadAllPeople(...)`, and `GetOrLoadActiveOrganizations(...)` so unseen IDs are queried once per user/provider.
+4. **Rule 4 — `ConversationEngine`-Style Bounded Container Window Caching (Never Cache Arbitrary Filtered Lists)**:
+   - Cache bounded container bundles keyed strictly by stable parent/container ID — e.g. `TasksEngineBase.Instance.LoadProjectSubtree(rootTaskId)` caching `[Tasks, Task Assignments, Task Dependencies]` per `(provider, userId)` with `BaseEntity` event invalidation, `InvalidateProjectSubtree(rootTaskId?)`, and automatic user-switch eviction so switching `WBS` <-> `Kanban` <-> `Gantt` inside a project reuses 1 cached bundle.
+   - **NEVER** cache arbitrary `ExtraFilter` SQL transactional task lists (search results, ad-hoc filter combinations, approval queues, or dynamic dashboards).
+5. **Rule 5 — Two-Step Entity `RunView`s Instead of Raw Base-View SQL Subqueries on RLS Entities**:
+   - Never embed raw SQL subqueries against RLS-filtered base views (such as `ID IN (SELECT TaskID FROM __mj_BizAppsTasks.vwTaskAssignments WHERE ...)` or `TaskID IN (SELECT ID FROM __mj_BizAppsTasks.vwTasks WHERE ...)`) inside `ExtraFilter`. `MJServer` rejects raw subqueries targeting RLS-protected views.
+   - Always perform a first-class `RunView` on the source entity (e.g. `MJ_BizApps_Tasks: Task Assignments` or `MJ_BizApps_Tasks: Tasks`), deduplicate/chunk the resulting IDs (`SqlInClauseChunkSize`), and execute the follow-up `ID IN (...)` / `TaskID IN (...)` queries via batched `rv.RunViews([...])`.
+
+---
+
+### 11. MJ DOCS (`MJ: Artifacts`) VS. `MJ: Comments` VS. QUICK NOTES RUBRIC
+
+All text- and document-bearing entities in `bizapps-tasks` follow a strict 3-category storage rubric so long-form documents gain MJ Docs versioning/rendering without bloating high-frequency relational notes:
+
+| Category | Pattern | BizApps Tasks Entities | Storage & UX Rules |
+| :--- | :--- | :--- | :--- |
+| **Category A — Direct MJ Doc Backing** | Nullable `ArtifactID` FK (`[__mj].[Artifact]([ID])`) + filtered index (`WHERE [ArtifactID] IS NOT NULL`) | `WorkReport` | Canonical executive / AI-authored reports store versioned content in `MJ: Artifacts` + `MJ: Artifact Versions`. Resolve in batch via `ArtifactDualReadResolver` (`ResultType: 'simple'`, chunked `ID IN (...)`) and render with `<mj-artifact-viewer-panel>`, falling back cleanly to legacy `Body` when `ArtifactID IS NULL` or inaccessible. Never drop or rename `Body` within `1.x` (`PUBLISH_NO_BREAK_POLICY.md`). |
+| **Category B — Hybrid Scratchpad + Publishable MJ Doc** | Nullable `ArtifactID` FK + preserved fast `Body` & structured JSON | `MeetingNote` (`Body` + `ProposedTasks` JSON) | Keep live collaborative editing and structured extraction (`ProposedTasks`) fast on the entity row. Provide an explicit, idempotent **Publish as MJ Doc** server action (`Tasks.PublishMeetingNoteAsMJDoc` / `PublishMeetingNoteAsMJDocAction`) that creates `MJ: Artifacts` + v1 on first publish, appends `VersionNumber = max + 1` on repeat publishes without duplicate artifacts, preserves `Body` and `ProposedTasks`, and toggles between `<mj-artifact-viewer-panel>` (**Published MJ Doc**) and **Live Scratchpad**. |
+| **Category C — Lightweight Relational Notes** | Strictly relational columns on the entity table (NO `ArtifactID` FK) | `TaskComment`, `TaskCheckIn`, `Task.BlockedReason`, `Timesheet`, `TaskTimeEntry.Notes` | High-frequency, short, tightly scoped operational notes remain purely relational. Do **not** add `ArtifactID` columns or create `MJ: Artifacts` records for Category C entities. |
+
+#### When to Use `MJ: Comments` vs. `MJ: Artifacts` (MJ Docs)
+- **Use `MJ: Comments` / `MJ: Field Suggestions`** for record-anchored discussion threads, lightweight inline review annotations, and AI-proposed field changes (`FIELD_SUGGESTION`) attached to an entity record (`LinkedEntityID` + `LinkedRecordID`).
+- **Use `MJ: Artifacts` (MJ Docs)** for standalone, formatted, versioned, shareable documents (executive work reports, published meeting minutes, formal deliverables) that benefit from `<mj-artifact-viewer-panel>`, version history, MIME metadata, and cross-workspace document discovery.
+- **Use Category C relational columns** for transactional work-item notes (`TaskComment`, `TaskCheckIn`, `Task.BlockedReason`, `TaskTimeEntry.Notes`) that are queried inline with task lists, Gantt/Board cards, and timesheet grids.
 
 ---
 
@@ -2023,3 +2063,11 @@ npx playwright-cli close
 - **Rows missing after a fresh install** usually mean a release shipped without its metadata migration. Hand that to the build engineer rather than changing the installer.
 
 The model, and the Open App steps that differ from core (`--schema`, the `${mjSchema}` substitution): [Release Metadata Migrations Guide](https://github.com/MemberJunction/MJ/blob/next/guides/RELEASE_METADATA_MIGRATIONS_GUIDE.md).
+
+## Skills & Showcase Playbooks
+
+| Skill / Playbook | Purpose |
+|---|---|
+| [`.claude/skills/refresh-readme-screenshots/SKILL.md`](.claude/skills/refresh-readme-screenshots/SKILL.md) (mirrored in `.agents/skills/refresh-readme-screenshots/SKILL.md`) | Idempotently seed the More Cheese (ICF) Tasks & Meetings showcase (`pnpm run seed:showcase`) and capture all 7 HiDPI README & Showcase Guide screenshots (`pnpm run screenshots:refresh`) with zero console errors. |
+| [`docs/README_SCREENSHOTS_PLAYBOOK.md`](docs/README_SCREENSHOTS_PLAYBOOK.md) | Reference playbook covering prerequisites, targeted capture flags, visual quality gates, and live integration verification (`pnpm run test:integration:live`). |
+| [`docs/SHOWCASE_GUIDE.md`](docs/SHOWCASE_GUIDE.md) | Comprehensive public More Cheese (ICF) Tasks & Meetings functional, approval governance, and Chief of Staff walkthrough. |

@@ -5,12 +5,13 @@ import {
     EventEmitter,
     HostListener,
     Input,
+    OnDestroy,
     OnInit,
     Output,
     inject,
 } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { CompositeKey, LogError, Metadata, RunView, type IMetadataProvider } from '@memberjunction/core';
+import { CompositeKey, LogError, Metadata, type IMetadataProvider, type RunViewParams } from '@memberjunction/core';
 import { EscapeSQLString } from '@memberjunction/global';
 import { BaseFormsModule } from '@memberjunction/ng-base-forms';
 import { SharedService } from '@memberjunction/ng-shared';
@@ -25,17 +26,23 @@ import {
     MJPageSearchComponent,
     MJRefreshButtonComponent,
     MJStatBadgeComponent,
+    MJViewToggleComponent,
     type FilterFieldConfig,
+    type ViewToggleOption,
 } from '@memberjunction/ng-ui-components';
 import {
+    BuildWbsTree,
     ClassifyTaskHorizon,
     ComputeChildRollups,
     ComputeTaskUrgencyCounts,
+    FilterWbsTreePreservingAncestors,
     FormatTaskStatusLabel,
     IsTaskOverdue,
     IsTaskSlaAtRisk,
     TaskOrchestrationService,
+    TasksEngineBase,
     type TaskUrgencyCounts,
+    type TaskWbsNode,
 } from '@mj-biz-apps/tasks-core';
 import type {
     mjBizAppsTasksTaskAssignmentEntity,
@@ -44,12 +51,15 @@ import type {
     mjBizAppsTasksTaskTagEntity,
     mjBizAppsTasksTaskTagLinkEntity,
 } from '@mj-biz-apps/tasks-entities';
+import { ResolveDefaultGenericTaskTypeID, SelectDefaultGenericTaskTypeID } from '../task-type-filter.helper';
+import { CreateTasksRunView, EnsureTasksEngineLoaded, RunViewsBatch } from '../tasks-engine.helper';
 import {
     TaskApprovalCardComponent,
     TaskCommandPaletteComponent,
     TaskCompletionRingComponent,
     TaskQuickCaptureComponent,
     TaskUrgencyStripComponent,
+    TaskWbsTreeComponent,
     type TaskApprovalActionEvent,
     type TaskCommandPaletteItem,
     type TaskPriorityValue,
@@ -61,13 +71,26 @@ import {
 } from '@mj-biz-apps/tasks-ng-widgets';
 import { NO_PERSON_MESSAGE, PERSON_LOOKUP_FAILED_MESSAGE, ResolveCurrentPersonID } from '../current-person';
 import { OpenTaskRecord } from '../open-task-record';
-import { AssignedToFilter, CurrentUserRoleIDs } from '../role-assignees';
+import { BuildTaskIDsInFilter, ChunkTaskIDs, CurrentUserRoleIDs, LoadMyWorkTaskIDs } from '../role-assignees';
 import { LoadTaskRecordLinks } from '../task-record-links';
 import { RecordLinkPickerDialogComponent } from '../components/record-link-picker/record-link-picker-dialog.component';
 import { RunningTimerChipComponent } from '../components/running-timer-chip/running-timer-chip.component';
 import { TaskDetailPanelComponent } from '../components/task-detail-panel/task-detail-panel.component';
 import { TaskDrawerShellComponent } from '../components/task-drawer-shell/task-drawer-shell.component';
 import { TaskEditPanelComponent } from '../components/task-edit-panel/task-edit-panel.component';
+import {
+    ApplyMyWorkQueryParams,
+    DefaultMyWorkPreferences,
+    TASKS_USER_PREF_KEYS,
+    type MyWorkHorizonKey,
+    type MyWorkPreferences,
+    type MyWorkShowCompletedPref,
+} from '../preferences/tasks-user-preferences';
+import { TasksUserPreferencesService } from '../preferences/tasks-user-preferences.service';
+
+export type MyTasksViewMode = 'list' | 'wbs';
+
+const MY_TASKS_VIEW_MODE_SETTING = TASKS_USER_PREF_KEYS.MyWorkLegacyViewMode;
 
 interface MyWorkTaskRow {
     ID: string;
@@ -109,10 +132,12 @@ interface MyWorkTaskRow {
         MJFilterPanelComponent,
         MJRefreshButtonComponent,
         MJStatBadgeComponent,
+        MJViewToggleComponent,
         MJButtonDirective,
         MJEmptyStateComponent,
         TaskQuickCaptureComponent,
         TaskUrgencyStripComponent,
+        TaskWbsTreeComponent,
         TaskApprovalCardComponent,
         TaskCompletionRingComponent,
         TaskCommandPaletteComponent,
@@ -152,11 +177,12 @@ interface MyWorkTaskRow {
                     </button>
                 </div>
 
-                <div toolbar>
+                <div toolbar class="mjt-my-toolbar">
                     <mj-page-search
+                        class="mjt-my-search"
                         Placeholder="Filter my work..."
                         [Value]="SearchText"
-                        (ValueChange)="SearchText = $event; cdr.markForCheck()">
+                        (ValueChange)="OnSearchTextChange($event)">
                     </mj-page-search>
                     <mj-filter-popover
                         Label="Filters"
@@ -171,6 +197,11 @@ interface MyWorkTaskRow {
                             (Reset)="ResetFilters()">
                         </mj-filter-panel>
                     </mj-filter-popover>
+                    <mj-view-toggle
+                        [Options]="ViewToggleOptions"
+                        [ActiveKey]="ViewMode"
+                        (KeyChange)="OnViewToggleChange($event)">
+                    </mj-view-toggle>
                 </div>
             </mj-page-header>
 
@@ -204,7 +235,7 @@ interface MyWorkTaskRow {
                         <mjt-urgency-strip
                             [Counts]="UrgencyCounts"
                             [ActiveFilter]="UrgencyFilter"
-                            (FilterChange)="UrgencyFilter = $event; cdr.markForCheck()">
+                            (FilterChange)="OnUrgencyFilterChange($event)">
                         </mjt-urgency-strip>
 
                         @if (ToastMessage) {
@@ -225,6 +256,22 @@ interface MyWorkTaskRow {
                                 ActionIcon="fa-solid fa-plus"
                                 (Action)="OpenCreate()">
                             </mj-empty-state>
+                        } @else if (ViewMode === 'wbs') {
+                            <mjt-wbs-tree
+                                [Tasks]="WbsTasks"
+                                [ShowWbsCodes]="true"
+                                [ShowTreeConnectors]="true"
+                                [ShowProgressBars]="true"
+                                [ShowStatusPill]="true"
+                                [ShowTypeBadge]="true"
+                                [ShowBlockedReason]="true"
+                                [ShowToolbar]="true"
+                                EmptyTitle="You're all caught up"
+                                EmptyMessage="Capture a new task above or clear active filters to see more."
+                                (TaskClicked)="OpenInspector($event.ID)"
+                                (TaskDoubleClicked)="OpenFullRecord($event.ID)"
+                                (StatusToggled)="OnStatusToggle($event.TaskID, $event.NewStatus)">
+                            </mjt-wbs-tree>
                         } @else {
                             <!-- 3. Horizon 1: Needs Your Decision -->
                             @if (DecisionTasks.length > 0) {
@@ -327,8 +374,12 @@ interface MyWorkTaskRow {
 
                             <!-- 5. Horizon 3: Blocked & Waiting (collapsible <details>) -->
                             @if (BlockedTasks.length > 0) {
-                                <details class="mjt-horizon-details" open>
-                                    <summary class="mjt-horizon-summary">
+                                <details
+                                    class="mjt-horizon-details"
+                                    [open]="IsHorizonOpen('blocked')">
+                                    <summary
+                                        class="mjt-horizon-summary"
+                                        (click)="OnHorizonSummaryClick('blocked', $event)">
                                         <span class="mjt-horizon-title mjt-horizon-title--warn">
                                             <i class="fa-solid fa-ban" aria-hidden="true"></i>
                                             Blocked &amp; Waiting
@@ -366,8 +417,12 @@ interface MyWorkTaskRow {
 
                             <!-- 6. Horizon 4: Coming Up (collapsible <details>) -->
                             @if (ComingUpTasks.length > 0) {
-                                <details class="mjt-horizon-details" [open]="FocusTodayTasks.length === 0 && DecisionTasks.length === 0">
-                                    <summary class="mjt-horizon-summary">
+                                <details
+                                    class="mjt-horizon-details"
+                                    [open]="IsHorizonOpen('coming-up')">
+                                    <summary
+                                        class="mjt-horizon-summary"
+                                        (click)="OnHorizonSummaryClick('coming-up', $event)">
                                         <span class="mjt-horizon-title">
                                             <i class="fa-regular fa-calendar" aria-hidden="true"></i>
                                             Coming Up
@@ -402,8 +457,12 @@ interface MyWorkTaskRow {
 
                             <!-- 7. Completed (only when filter toggled on) -->
                             @if (CompletedTasks.length > 0) {
-                                <details class="mjt-horizon-details">
-                                    <summary class="mjt-horizon-summary">
+                                <details
+                                    class="mjt-horizon-details"
+                                    [open]="IsHorizonOpen('completed')">
+                                    <summary
+                                        class="mjt-horizon-summary"
+                                        (click)="OnHorizonSummaryClick('completed', $event)">
                                         <span class="mjt-horizon-title">
                                             <i class="fa-solid fa-circle-check" aria-hidden="true"></i>
                                             Completed
@@ -453,6 +512,7 @@ interface MyWorkTaskRow {
             }
             @if (PanelMode === 'edit') {
                 <bizapps-task-edit-panel
+                    [Provider]="Provider"
                     [TaskID]="SelectedTaskID"
                     (Saved)="ClosePanel(); LoadMyWork(true)"
                     (Cancel)="ClosePanel()">
@@ -481,6 +541,12 @@ interface MyWorkTaskRow {
             display: flex; flex-direction: column; gap: 16px;
             max-width: 1040px; width: 100%; margin: 0 auto; min-width: 0;
             padding-bottom: 80px;
+        }
+        .mjt-my-toolbar {
+            display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%;
+        }
+        .mjt-my-search {
+            flex: 1 1 200px; min-width: 160px;
         }
         .mjt-toolbar-btn { background: var(--mj-bg-surface-elevated, var(--mj-bg-surface)); }
         .mjt-loading { padding: 36px; text-align: center; color: var(--mj-text-muted); font-size: var(--mj-text-sm, 14px); }
@@ -567,8 +633,9 @@ interface MyWorkTaskRow {
         }
     `],
 })
-export class MyTasksPageComponent implements OnInit {
+export class MyTasksPageComponent implements OnInit, OnDestroy {
     @Input() Provider: IMetadataProvider | null = null;
+    @Input() InitialQueryParams: Record<string, string> | null = null;
     @Output() DrawerOpenChange = new EventEmitter<boolean>();
     public PersonID: string | null = null;
     public PersonResolved = false;
@@ -576,12 +643,18 @@ export class MyTasksPageComponent implements OnInit {
     public readonly NoPersonMessage = NO_PERSON_MESSAGE;
     public readonly LookupFailedMessage = PERSON_LOOKUP_FAILED_MESSAGE;
 
+    public ViewToggleOptions: ViewToggleOption[] = [
+        { key: 'list', icon: 'fa-solid fa-list', label: 'List', title: 'Action Horizons List View' },
+        { key: 'wbs', icon: 'fa-solid fa-sitemap', label: 'WBS', title: 'WBS Hierarchy View' },
+    ];
+    public ViewMode: MyTasksViewMode = 'list';
     public AllTasks: TaskWidgetItem[] = [];
     public Loading = false;
     public Busy = false;
     public SearchText = '';
     public UrgencyFilter: TaskUrgencyFilterKey = '';
     public FilterValues: Record<string, unknown> = { priority: null, showCompleted: 'hide' };
+    public HorizonOpenState: Partial<Record<MyWorkHorizonKey, boolean>> = {};
     public SelectedTaskID: string | null = null;
     public PanelMode: 'none' | 'detail' | 'edit' = 'none';
     public ShowCmdK = false;
@@ -616,6 +689,8 @@ export class MyTasksPageComponent implements OnInit {
     ];
 
     public cdr = inject(ChangeDetectorRef);
+    private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
+    private savedPrefs: MyWorkPreferences = DefaultMyWorkPreferences();
     private orchestration = new TaskOrchestrationService();
     private peopleLookup: { ID: string; FirstName: string; LastName: string }[] = [];
 
@@ -641,27 +716,48 @@ export class MyTasksPageComponent implements OnInit {
     }
 
     public get FilteredTasks(): TaskWidgetItem[] {
+        return this.AllTasks.filter((t) => this.matchesFilters(t));
+    }
+
+    /**
+     * Ancestor-preserving WBS task projection for `ViewMode === 'wbs'` so matching
+     * child tasks remain nested under their assigned parent phases/milestones.
+     */
+    public get WbsTasks(): TaskWidgetItem[] {
+        if (this.AllTasks.length === 0) return [];
+        const tree = BuildWbsTree(this.AllTasks);
+        const filteredTree = FilterWbsTreePreservingAncestors(tree, (item) => this.matchesFilters(item));
+        const out: TaskWidgetItem[] = [];
+        const flatten = (nodes: readonly TaskWbsNode<TaskWidgetItem>[]): void => {
+            for (const node of nodes) {
+                out.push(node.Item);
+                if (node.Children.length > 0) flatten(node.Children);
+            }
+        };
+        flatten(filteredTree);
+        return out;
+    }
+
+    private matchesFilters(t: TaskWidgetItem): boolean {
         const q = this.SearchText.trim().toLowerCase();
         const pri = this.FilterValues['priority'] as string | null;
         const showCompleted = this.FilterValues['showCompleted'] === 'show';
 
-        return this.AllTasks.filter((t) => {
-            if (!showCompleted && (t.Status === 'Completed' || t.Status === 'Cancelled')) return false;
-            if (pri && t.Priority !== pri) return false;
-            if (this.UrgencyFilter === 'overdue' && !IsTaskOverdue(t.DueAt, t.Status)) return false;
-            if (this.UrgencyFilter === 'blocked' && t.Status !== 'Blocked') return false;
-            if (this.UrgencyFilter === 'approvals' && !t.IsApproval) return false;
-            if (this.UrgencyFilter === 'sla' && !IsTaskSlaAtRisk(t)) return false;
-            if (
-                q &&
-                !t.Name.toLowerCase().includes(q) &&
-                !(t.Description?.toLowerCase().includes(q) ?? false) &&
-                !(t.CategoryName?.toLowerCase().includes(q) ?? false)
-            ) {
-                return false;
-            }
-            return true;
-        });
+        if (!showCompleted && (t.Status === 'Completed' || t.Status === 'Cancelled')) return false;
+        if (pri && t.Priority !== pri) return false;
+        if (this.UrgencyFilter === 'overdue' && !IsTaskOverdue(t.DueAt, t.Status)) return false;
+        if (this.UrgencyFilter === 'blocked' && t.Status !== 'Blocked') return false;
+        if (this.UrgencyFilter === 'approvals' && !t.IsApproval) return false;
+        if (this.UrgencyFilter === 'sla' && !IsTaskSlaAtRisk(t)) return false;
+        if (
+            q &&
+            !t.Name.toLowerCase().includes(q) &&
+            !(t.Description?.toLowerCase().includes(q) ?? false) &&
+            !(t.CategoryName?.toLowerCase().includes(q) ?? false)
+        ) {
+            return false;
+        }
+        return true;
     }
 
     public get DecisionTasks(): TaskWidgetItem[] {
@@ -704,6 +800,10 @@ export class MyTasksPageComponent implements OnInit {
     }
 
     public async ngOnInit(): Promise<void> {
+        await this.userPrefs.EnsureReady(this.Provider);
+        this.savedPrefs = this.userPrefs.LoadMyWork(this.Provider);
+        const resolved = ApplyMyWorkQueryParams(this.savedPrefs, this.InitialQueryParams);
+        this.applyPreferencesState(resolved.Prefs, resolved.SearchText);
         try {
             this.PersonID = await ResolveCurrentPersonID();
         } catch (err) {
@@ -717,54 +817,152 @@ export class MyTasksPageComponent implements OnInit {
         this.cdr.markForCheck();
     }
 
+    public ngOnDestroy(): void {
+        this.userPrefs.FlushPending(this.Provider);
+    }
+
+    public ApplyQueryParams(params: Record<string, string>): void {
+        const resolved = ApplyMyWorkQueryParams(this.savedPrefs, params);
+        this.applyPreferencesState(resolved.Prefs, resolved.SearchText);
+        this.cdr.markForCheck();
+    }
+
+    public IsHorizonOpen(section: MyWorkHorizonKey): boolean {
+        const explicit = this.HorizonOpenState[section];
+        if (typeof explicit === 'boolean') return explicit;
+        if (section === 'blocked') return true;
+        if (section === 'coming-up') return this.FocusTodayTasks.length === 0 && this.DecisionTasks.length === 0;
+        return false;
+    }
+
+    public OnHorizonSummaryClick(section: MyWorkHorizonKey, event?: Event): void {
+        event?.preventDefault();
+        const nextOpen = !this.IsHorizonOpen(section);
+        this.HorizonOpenState = { ...this.HorizonOpenState, [section]: nextOpen };
+        this.savedPrefs = {
+            ...this.savedPrefs,
+            HorizonOpenState: { ...this.savedPrefs.HorizonOpenState, [section]: nextOpen },
+        };
+        this.userPrefs.SaveMyWork(this.savedPrefs, this.Provider);
+        this.cdr.markForCheck();
+    }
+
+    public SetViewMode(mode: MyTasksViewMode): void {
+        this.ViewMode = mode;
+        this.savedPrefs = { ...this.savedPrefs, ViewMode: mode };
+        this.userPrefs.WriteRawDebounced(MY_TASKS_VIEW_MODE_SETTING, mode, this.Provider);
+        this.userPrefs.SaveMyWork(this.savedPrefs, this.Provider);
+        this.cdr.markForCheck();
+    }
+
+    public OnSearchTextChange(value: string): void {
+        this.SearchText = value ?? '';
+        this.cdr.markForCheck();
+    }
+
+    public OnUrgencyFilterChange(bucket: TaskUrgencyFilterKey): void {
+        this.UrgencyFilter = bucket;
+        this.savedPrefs = { ...this.savedPrefs, UrgencyFilter: bucket };
+        this.userPrefs.SaveMyWork(this.savedPrefs, this.Provider);
+        this.cdr.markForCheck();
+    }
+
+    private applyPreferencesState(prefs: MyWorkPreferences, searchText: string): void {
+        this.ViewMode = prefs.ViewMode;
+        this.FilterValues = {
+            priority: prefs.Priority,
+            showCompleted: prefs.ShowCompleted,
+        };
+        this.UrgencyFilter = prefs.UrgencyFilter;
+        this.SearchText = searchText;
+        this.HorizonOpenState = { ...prefs.HorizonOpenState };
+    }
+
+    private normalizePriorityFilter(raw: unknown): TaskPriorityValue | null {
+        return raw === 'Critical' || raw === 'High' || raw === 'Medium' || raw === 'Low' ? raw : null;
+    }
+
+    private normalizeShowCompletedFilter(raw: unknown): MyWorkShowCompletedPref {
+        return raw === 'show' ? 'show' : 'hide';
+    }
+
+    public OnViewToggleChange(key: string): void {
+        if (key === 'list' || key === 'wbs') {
+            this.SetViewMode(key);
+        }
+    }
+
     public async LoadMyWork(bypassCache: boolean): Promise<void> {
         if (!this.PersonID) return;
         this.Loading = true;
         this.cdr.markForCheck();
         try {
-            const filter = AssignedToFilter(this.PersonID, CurrentUserRoleIDs());
-            const [tasksRes, typesRes, peopleRes] = await Promise.all([
-                new RunView().RunView<MyWorkTaskRow>({
-                    EntityName: 'MJ_BizApps_Tasks: Tasks',
-                    ExtraFilter: `${filter} AND Status <> 'Cancelled'`,
-                    OrderBy: 'DueAt ASC, Sequence ASC',
-                    ResultType: 'simple',
-                    BypassCache: bypassCache,
-                }),
-                new RunView().RunView<{
-                    ID: string;
-                    Code: string;
-                    IsApproval: boolean;
-                    OnCompleteAction: string | null;
-                    OnRejectAction: string | null;
-                    OnCancelAction: string | null;
-                }>({
-                    EntityName: 'MJ_BizApps_Tasks: Task Types',
-                    Fields: ['ID', 'Code', 'IsApproval', 'OnCompleteAction', 'OnRejectAction', 'OnCancelAction'],
-                    ResultType: 'simple',
-                }),
-                new RunView().RunView<{ ID: string; FirstName: string; LastName: string }>({
-                    EntityName: 'MJ_BizApps_Common: People',
-                    Fields: ['ID', 'FirstName', 'LastName'],
-                    ResultType: 'simple',
-                }),
+            const effectiveProvider = this.Provider ?? Metadata.Provider;
+            const roleIDs = CurrentUserRoleIDs(effectiveProvider?.CurrentUser);
+            const assignedRes = await LoadMyWorkTaskIDs(this.PersonID, roleIDs, effectiveProvider, bypassCache);
+            if (!assignedRes.Success) {
+                const msg = assignedRes.ErrorMessage || 'Failed to load task assignments.';
+                LogError(msg);
+                this.ToastMessage = msg;
+                this.AllTasks = [];
+                return;
+            }
+            if (assignedRes.TaskIDs.length === 0) {
+                this.AllTasks = [];
+                return;
+            }
+
+            const chunks = ChunkTaskIDs(assignedRes.TaskIDs);
+            const rv = CreateTasksRunView(effectiveProvider);
+            const chunkParams: RunViewParams[] = chunks.map((chunk) => ({
+                EntityName: 'MJ_BizApps_Tasks: Tasks',
+                ExtraFilter: `${BuildTaskIDsInFilter(chunk)} AND Status <> 'Cancelled'`,
+                OrderBy: 'DueAt ASC, Sequence ASC',
+                ResultType: 'simple',
+                BypassCache: bypassCache,
+            }));
+
+            const [taskChunkResults, engine, people] = await Promise.all([
+                RunViewsBatch(rv, chunkParams),
+                EnsureTasksEngineLoaded(effectiveProvider),
+                TasksEngineBase.Instance.GetOrLoadAllPeople(effectiveProvider).catch(() => []),
             ]);
 
-            this.peopleLookup = peopleRes?.Results ?? [];
-            const typeMap = new Map(
-                (typesRes?.Results ?? []).map((tt) => [tt.ID.toLowerCase(), tt]),
-            );
-            const rows = tasksRes?.Results ?? [];
+            const failedChunk = taskChunkResults.find((res) => !res?.Success);
+            if (failedChunk) {
+                const msg = failedChunk.ErrorMessage || 'Failed to load tasks.';
+                LogError(msg);
+                this.ToastMessage = msg;
+                this.AllTasks = [];
+                return;
+            }
+
+            this.peopleLookup = people.map((p) => ({
+                ID: p.ID,
+                FirstName: p.FirstName,
+                LastName: p.LastName,
+            }));
+            const seenIds = new Set<string>();
+            const rows: MyWorkTaskRow[] = [];
+            for (const res of taskChunkResults) {
+                for (const row of (res.Results ?? []) as MyWorkTaskRow[]) {
+                    const key = row.ID.toLowerCase();
+                    if (!seenIds.has(key)) {
+                        seenIds.add(key);
+                        rows.push(row);
+                    }
+                }
+            }
             let linksMap = new Map<string, { EntityName: string; RecordID: string; Name: string }[]>();
             try {
-                linksMap = await LoadTaskRecordLinks(rows.map((r) => r.ID));
+                linksMap = await LoadTaskRecordLinks(rows.map((r) => r.ID), effectiveProvider);
             } catch {
                 // optional enrichment
             }
 
             const rollups = ComputeChildRollups(rows);
             this.AllTasks = rows.map((r) => {
-                const tt = typeMap.get(r.TypeID.toLowerCase());
+                const tt = engine.TaskTypeById(r.TypeID);
                 const childStat = rollups.get(r.ID.toLowerCase());
                 const links = (linksMap.get(r.ID.toLowerCase()) ?? []).map((l) => ({
                     EntityName: l.EntityName,
@@ -809,7 +1007,28 @@ export class MyTasksPageComponent implements OnInit {
     }
 
     public OnFilterValuesChange(values: Record<string, unknown>): void {
+        const prevPriority = this.normalizePriorityFilter(this.FilterValues['priority']);
+        const prevShowCompleted = this.normalizeShowCompletedFilter(this.FilterValues['showCompleted']);
+        const nextPriority = this.normalizePriorityFilter(values['priority']);
+        const nextShowCompleted = this.normalizeShowCompletedFilter(values['showCompleted']);
         this.FilterValues = { ...values };
+        let prefsChanged = false;
+        const nextSaved: MyWorkPreferences = {
+            ...this.savedPrefs,
+            HorizonOpenState: { ...this.savedPrefs.HorizonOpenState },
+        };
+        if (nextPriority !== prevPriority) {
+            nextSaved.Priority = nextPriority;
+            prefsChanged = true;
+        }
+        if (nextShowCompleted !== prevShowCompleted) {
+            nextSaved.ShowCompleted = nextShowCompleted;
+            prefsChanged = true;
+        }
+        if (prefsChanged) {
+            this.savedPrefs = nextSaved;
+            this.userPrefs.SaveMyWork(this.savedPrefs, this.Provider);
+        }
         this.cdr.markForCheck();
     }
 
@@ -817,6 +1036,13 @@ export class MyTasksPageComponent implements OnInit {
         this.FilterValues = { priority: null, showCompleted: 'hide' };
         this.UrgencyFilter = '';
         this.SearchText = '';
+        this.savedPrefs = {
+            ...this.savedPrefs,
+            Priority: null,
+            ShowCompleted: 'hide',
+            UrgencyFilter: '',
+        };
+        this.userPrefs.SaveMyWork(this.savedPrefs, this.Provider);
         this.cdr.markForCheck();
     }
 
@@ -825,15 +1051,11 @@ export class MyTasksPageComponent implements OnInit {
         this.Busy = true;
         this.cdr.markForCheck();
         try {
-            const typeRes = await new RunView().RunView<{ ID: string }>({
-                EntityName: 'MJ_BizApps_Tasks: Task Types',
-                ExtraFilter: 'IsActive = 1',
-                OrderBy: "CASE WHEN Code = 'GENERAL' THEN 0 ELSE 1 END, Name ASC",
-                Fields: ['ID'],
-                MaxRows: 1,
-                ResultType: 'simple',
-            });
-            const typeID = typeRes?.Results?.[0]?.ID;
+            const effectiveProvider = this.Provider ?? Metadata.Provider;
+            const engine = await EnsureTasksEngineLoaded(effectiveProvider);
+            const cachedTypeId =
+                engine.TaskTypes.length > 0 ? SelectDefaultGenericTaskTypeID(engine.TaskTypes) : null;
+            const typeID = cachedTypeId ?? (await ResolveDefaultGenericTaskTypeID(CreateTasksRunView(effectiveProvider)));
             if (!typeID) return;
 
             const task = await Metadata.Provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
@@ -879,19 +1101,22 @@ export class MyTasksPageComponent implements OnInit {
 
                 // Persist #Tags if parsed
                 for (const tagName of event.TagNames) {
-                    const existing = await new RunView().RunView<{ ID: string }>({
-                        EntityName: 'MJ_BizApps_Tasks: Task Tags',
-                        ExtraFilter: `Name = '${EscapeSQLString(tagName)}'`,
-                        Fields: ['ID'],
-                        MaxRows: 1,
-                        ResultType: 'simple',
-                    });
-                    let tagID = existing?.Results?.[0]?.ID;
+                    let tagID: string | undefined = engine.TaskTagByName(tagName)?.ID;
+                    if (!tagID && engine.TaskTags.length === 0) {
+                        const existing = await CreateTasksRunView(effectiveProvider).RunView<{ ID: string }>({
+                            EntityName: 'MJ_BizApps_Tasks: Task Tags',
+                            ExtraFilter: `Name = '${EscapeSQLString(tagName)}'`,
+                            Fields: ['ID'],
+                            MaxRows: 1,
+                            ResultType: 'simple',
+                        });
+                        tagID = existing?.Results?.[0]?.ID;
+                    }
                     if (!tagID) {
                         const newTag = await Metadata.Provider.GetEntityObject<mjBizAppsTasksTaskTagEntity>('MJ_BizApps_Tasks: Task Tags');
                         newTag.NewRecord();
                         newTag.Name = tagName;
-                        newTag.ColorCode = '#0076b6';
+                        newTag.ColorCode = null;
                         if (await newTag.Save()) tagID = newTag.ID;
                     }
                     if (tagID) {
@@ -986,11 +1211,14 @@ export class MyTasksPageComponent implements OnInit {
         } else if (item.ID === 'new-task') {
             this.OpenCreate();
         } else if (item.ID === 'filter-overdue') {
-            this.UrgencyFilter = 'overdue';
+            this.OnUrgencyFilterChange('overdue');
+            return;
         } else if (item.ID === 'filter-approvals') {
-            this.UrgencyFilter = 'approvals';
+            this.OnUrgencyFilterChange('approvals');
+            return;
         } else if (item.ID === 'reset-filters') {
             this.ResetFilters();
+            return;
         }
         this.cdr.markForCheck();
     }
@@ -1003,7 +1231,7 @@ export class MyTasksPageComponent implements OnInit {
         return IsTaskSlaAtRisk(task);
     }
 
-    public priorityClass(priority: string): string {
+    public priorityClass(priority: string | null | undefined): string {
         switch (priority) {
             case 'Critical': return 'mjt-badge--error';
             case 'High': return 'mjt-badge--warn';

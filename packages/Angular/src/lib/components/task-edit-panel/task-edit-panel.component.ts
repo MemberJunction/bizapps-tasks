@@ -11,14 +11,19 @@ import {
     inject,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { CompositeKey, Metadata, RunView } from '@memberjunction/core';
+import { CompositeKey, Metadata, type IMetadataProvider, type RunViewParams } from '@memberjunction/core';
 import { EscapeSQLString, IsValidUUID, UUIDsEqual } from '@memberjunction/global';
 import { MJButtonDirective } from '@memberjunction/ng-ui-components';
-import { ResolveTaskUiArchetype, TasksSettings, type TaskUiArchetype } from '@mj-biz-apps/tasks-core';
+import { ResolveTaskUiArchetype, TasksEngineBase, TasksSettings, type TaskUiArchetype } from '@mj-biz-apps/tasks-core';
 import type {
     mjBizAppsTasksTaskEntity,
     mjBizAppsTasksTaskRoleEntity,
     mjBizAppsTasksTaskTagEntity,
+} from '@mj-biz-apps/tasks-entities';
+import {
+    FilterGenericCreatableTaskTypes,
+    HasTaskTypeExtensionEntity,
+    IsGenericCreatableTaskType,
 } from '@mj-biz-apps/tasks-entities';
 import type {
     TaskCheckInCadenceValue,
@@ -30,6 +35,12 @@ import type {
 } from '@mj-biz-apps/tasks-ng-widgets';
 import { RecordLinkPickerDialogComponent } from '../record-link-picker/record-link-picker-dialog.component';
 import { ROLES_ENTITY } from '../../role-assignees';
+import {
+    CreateTasksRunView,
+    EnsureTasksEngineLoaded,
+    MapTaskTypeStatusesToWidget,
+    RunViewsBatch,
+} from '../../tasks-engine.helper';
 
 interface AssigneeRow {
     AssigneeKind?: 'person' | 'role';
@@ -48,7 +59,7 @@ interface PersonRow {
     LastName: string | null;
 }
 
-interface TaskTypeOption {
+export interface TaskTypeOption {
     ID: string;
     Name: string;
     Code: string;
@@ -58,6 +69,8 @@ interface TaskTypeOption {
     OnCompleteAction: string | null;
     OnRejectAction: string | null;
     OnCancelAction: string | null;
+    ExtensionEntity?: string | null;
+    IsActive?: boolean | null;
 }
 
 interface TagOption {
@@ -130,10 +143,16 @@ export class BeforeTaskSaveEvent {
             } @else {
                 <form class="mjt-ep-form" (ngSubmit)="save()">
                     <div class="mjt-ep-scroll">
-                        <!-- 1. TaskType Pill Strip -->
-                        @if (taskTypes.length > 0) {
+                        <!-- 1. TaskType Pill Strip (excludes extension-managed & inactive types on create) -->
+                        @if (isCurrentTypeLocked && activeTaskType) {
+                            <div class="mjt-type-locked" role="status" aria-label="Task type">
+                                <i [class]="activeTaskType.IconClass || 'fa-solid fa-bullseye'" aria-hidden="true"></i>
+                                <span>{{ activeTaskType.Name }}</span>
+                                <span class="mjt-type-locked-note">{{ currentTypeOwnershipNote }}</span>
+                            </div>
+                        } @else if (creatableTaskTypes.length > 0) {
                             <div class="mjt-type-strip" role="radiogroup" aria-label="Task type">
-                                @for (tt of taskTypes; track tt.ID) {
+                                @for (tt of creatableTaskTypes; track tt.ID) {
                                     <button
                                         type="button"
                                         role="radio"
@@ -149,7 +168,7 @@ export class BeforeTaskSaveEvent {
                             </div>
                         }
 
-                        <!-- 2. Primary Title & Description (WCAG 3.3.2 persistent visible labels) -->
+                        <!-- 2. Primary Title (WCAG 3.3.2 persistent visible label) -->
                         <div class="mjt-ep-hero-fields">
                             <div class="mjt-ep-field">
                                 <label for="mjtEpTitle">Task title <span class="mjt-req" aria-hidden="true">*</span></label>
@@ -163,20 +182,9 @@ export class BeforeTaskSaveEvent {
                                     required
                                     placeholder="What needs to get done?" />
                             </div>
-                            <div class="mjt-ep-field">
-                                <label for="mjtEpDesc">Description (optional)</label>
-                                <textarea
-                                    id="mjtEpDesc"
-                                    name="desc"
-                                    rows="2"
-                                    class="mjt-ep-desc-input"
-                                    [(ngModel)]="form.Description"
-                                    [disabled]="ReadOnly"
-                                    placeholder="Add context, links, or acceptance criteria..."></textarea>
-                            </div>
                         </div>
 
-                        <!-- 3. Quick Metadata Strip (When / Priority / Category / Status) -->
+                        <!-- 3. Quick Metadata Strip (Due Date / Priority / Category / Status / Organization) -->
                         <div class="mjt-ep-quick-grid">
                             <div class="mjt-ep-field">
                                 <label for="mjtEpDue">Due date</label>
@@ -223,38 +231,11 @@ export class BeforeTaskSaveEvent {
                             }
                         </div>
 
-                        <!-- 4. Connected Business Records (Task Links) -->
-                        <div class="mjt-ep-section">
-                            <div class="mjt-ep-section-head">
-                                <span class="mjt-ep-label">Connected Business Records</span>
-                                @if (!ReadOnly) {
-                                    <button type="button" mjButton variant="flat" size="sm" (click)="showLinkPicker = true">
-                                        <i class="fa-solid fa-link" aria-hidden="true"></i> Link Record
-                                    </button>
-                                }
-                            </div>
-                            @if (linkedRecords.length > 0) {
-                                <div class="mjt-chip-row">
-                                    @for (rec of linkedRecords; track rec.EntityName + ':' + rec.RecordID; let i = $index) {
-                                        <span class="mjt-link-pill">
-                                            <i [class]="rec.IconClass || 'fa-solid fa-link'" aria-hidden="true"></i>
-                                            <span>{{ rec.DisplayName }}</span>
-                                            @if (!ReadOnly) {
-                                                <button type="button" class="mjt-chip-x" aria-label="Remove linked record" (click)="removeLinkedRecord(i)">
-                                                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-                                                </button>
-                                            }
-                                        </span>
-                                    }
-                                </div>
-                            }
-                        </div>
-
-                        <!-- 5. Assignees (Supports BOTH People AND MJ Roles) -->
-                        <div class="mjt-ep-section">
+                        <!-- 4. Assigned To (Promoted to top of Details alongside Title / Status / Priority / Due Date; supports BOTH People AND MJ Roles) -->
+                        <div class="mjt-ep-section" data-section="assigned-to">
                             <div class="mjt-ep-section-head">
                                 <span class="mjt-ep-label">
-                                    {{ ActiveArchetype === 'approval' ? 'Approvers (Person or MJ Role)' : 'Assignees' }}
+                                    {{ ActiveArchetype === 'approval' ? 'Approvers (Person or MJ Role)' : 'Assigned To' }}
                                 </span>
                                 @if (!ReadOnly) {
                                     <div class="mjt-ep-btn-pair">
@@ -300,6 +281,46 @@ export class BeforeTaskSaveEvent {
                                         <button type="button" class="mjt-icon-btn" aria-label="Remove assignee" (click)="removeAssignee(i)">
                                             <i class="fa-solid fa-xmark" aria-hidden="true"></i>
                                         </button>
+                                    }
+                                </div>
+                            }
+                        </div>
+
+                        <!-- 5. Description -->
+                        <div class="mjt-ep-field">
+                            <label for="mjtEpDesc">Description (optional)</label>
+                            <textarea
+                                id="mjtEpDesc"
+                                name="desc"
+                                rows="2"
+                                class="mjt-ep-desc-input"
+                                [(ngModel)]="form.Description"
+                                [disabled]="ReadOnly"
+                                placeholder="Add context, links, or acceptance criteria..."></textarea>
+                        </div>
+
+                        <!-- 6. Connected Business Records (Task Links) -->
+                        <div class="mjt-ep-section">
+                            <div class="mjt-ep-section-head">
+                                <span class="mjt-ep-label">Connected Business Records</span>
+                                @if (!ReadOnly) {
+                                    <button type="button" mjButton variant="flat" size="sm" (click)="showLinkPicker = true">
+                                        <i class="fa-solid fa-link" aria-hidden="true"></i> Link Record
+                                    </button>
+                                }
+                            </div>
+                            @if (linkedRecords.length > 0) {
+                                <div class="mjt-chip-row">
+                                    @for (rec of linkedRecords; track rec.EntityName + ':' + rec.RecordID; let i = $index) {
+                                        <span class="mjt-link-pill">
+                                            <i [class]="rec.IconClass || 'fa-solid fa-link'" aria-hidden="true"></i>
+                                            <span>{{ rec.DisplayName }}</span>
+                                            @if (!ReadOnly) {
+                                                <button type="button" class="mjt-chip-x" aria-label="Remove linked record" (click)="removeLinkedRecord(i)">
+                                                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                                                </button>
+                                            }
+                                        </span>
                                     }
                                 </div>
                             }
@@ -387,40 +408,40 @@ export class BeforeTaskSaveEvent {
                             </div>
                         }
 
-                        <!-- 8. Type-Adaptive Section: Key Result / OKR -->
-                        @if (ActiveArchetype === 'key-result') {
+                        <!-- 8. Type-Adaptive / Measurable Task Section: Metric & Check-In Cadence -->
+                        @if (ActiveArchetype === 'key-result' || trackMetrics) {
                             <div class="mjt-ep-adaptive mjt-ep-adaptive--brand">
                                 <div class="mjt-ep-adaptive-title">
-                                    <i class="fa-solid fa-bullseye" aria-hidden="true"></i> Key Result Metric &amp; Cadence
+                                    <i class="fa-solid fa-chart-line" aria-hidden="true"></i> Measurable Metric &amp; Check-In Cadence
                                 </div>
                                 <div class="mjt-ep-okr-grid">
                                     <div class="mjt-ep-field">
-                                        <label>Baseline</label>
-                                        <input type="number" name="baseline" step="any" class="mjt-ep-input" [(ngModel)]="form.BaselineValue" [disabled]="ReadOnly" />
+                                        <label for="mjtEpBaseline" title="Starting numeric value for measurable task progress tracking">Baseline</label>
+                                        <input id="mjtEpBaseline" type="number" name="baseline" step="any" class="mjt-ep-input" [(ngModel)]="form.BaselineValue" [disabled]="ReadOnly" title="Starting numeric value for measurable task progress tracking" />
                                     </div>
                                     <div class="mjt-ep-field">
-                                        <label>Current</label>
-                                        <input type="number" name="currentVal" step="any" class="mjt-ep-input" [(ngModel)]="form.CurrentValue" [disabled]="ReadOnly" />
+                                        <label for="mjtEpCurrent" title="Current measured value used to compute measurable task progress">Current</label>
+                                        <input id="mjtEpCurrent" type="number" name="currentVal" step="any" class="mjt-ep-input" [(ngModel)]="form.CurrentValue" [disabled]="ReadOnly" title="Current measured value used to compute measurable task progress" />
                                     </div>
                                     <div class="mjt-ep-field">
-                                        <label>Target</label>
-                                        <input type="number" name="targetVal" step="any" class="mjt-ep-input" [(ngModel)]="form.TargetValue" [disabled]="ReadOnly" />
+                                        <label for="mjtEpTarget" title="Target numeric goal for measurable task completion">Target</label>
+                                        <input id="mjtEpTarget" type="number" name="targetVal" step="any" class="mjt-ep-input" [(ngModel)]="form.TargetValue" [disabled]="ReadOnly" title="Target numeric goal for measurable task completion" />
                                     </div>
                                     <div class="mjt-ep-field">
-                                        <label>Unit</label>
-                                        <input type="text" name="unit" class="mjt-ep-input" [(ngModel)]="form.UnitOfMeasure" [disabled]="ReadOnly" placeholder="%, $, deals..." />
+                                        <label for="mjtEpUnit" title="Unit of measure for task metric tracking (e.g., %, $, deals, hours)">Unit</label>
+                                        <input id="mjtEpUnit" type="text" name="unit" class="mjt-ep-input" [(ngModel)]="form.UnitOfMeasure" [disabled]="ReadOnly" placeholder="%, $, deals..." title="Unit of measure for task metric tracking (e.g., %, $, deals, hours)" />
                                     </div>
                                     <div class="mjt-ep-field">
-                                        <label>Direction</label>
-                                        <select name="direction" class="mjt-ep-input" [(ngModel)]="form.MetricDirection" [disabled]="ReadOnly">
+                                        <label for="mjtEpDirection" title="Whether progress toward target increases, decreases, or maintains the baseline">Direction</label>
+                                        <select id="mjtEpDirection" name="direction" class="mjt-ep-input" [(ngModel)]="form.MetricDirection" [disabled]="ReadOnly" title="Whether progress toward target increases, decreases, or maintains the baseline">
                                             <option [ngValue]="'Increase'">Increase</option>
                                             <option [ngValue]="'Decrease'">Decrease</option>
                                             <option [ngValue]="'Maintain'">Maintain</option>
                                         </select>
                                     </div>
                                     <div class="mjt-ep-field">
-                                        <label>Check-In Cadence</label>
-                                        <select name="cadence" class="mjt-ep-input" [(ngModel)]="form.CheckInCadence" [disabled]="ReadOnly">
+                                        <label for="mjtEpCadence" title="Recurring check-in frequency for measurable task progress updates">Check-In Cadence</label>
+                                        <select id="mjtEpCadence" name="cadence" class="mjt-ep-input" [(ngModel)]="form.CheckInCadence" [disabled]="ReadOnly" title="Recurring check-in frequency for measurable task progress updates">
                                             <option [ngValue]="'Weekly'">Weekly</option>
                                             <option [ngValue]="'BiWeekly'">Bi-Weekly</option>
                                             <option [ngValue]="'Monthly'">Monthly</option>
@@ -430,8 +451,8 @@ export class BeforeTaskSaveEvent {
                                         </select>
                                     </div>
                                     <div class="mjt-ep-field mjt-span-2">
-                                        <label>Planning Period</label>
-                                        <input type="text" name="period" class="mjt-ep-input" [(ngModel)]="form.PlanningPeriod" [disabled]="ReadOnly" placeholder="e.g. Q4 2026" />
+                                        <label for="mjtEpPeriod" title="Target time period label for this measurable task (e.g., Q4 2026)">Target Period</label>
+                                        <input id="mjtEpPeriod" type="text" name="period" class="mjt-ep-input" [(ngModel)]="form.PlanningPeriod" [disabled]="ReadOnly" placeholder="e.g. Q4 2026" title="Target time period label for this measurable task (e.g., Q4 2026)" />
                                     </div>
                                 </div>
                             </div>
@@ -491,6 +512,13 @@ export class BeforeTaskSaveEvent {
                                         <input type="number" name="pct" min="0" max="100" class="mjt-ep-input" [(ngModel)]="form.PercentComplete" [disabled]="ReadOnly" />
                                     </div>
                                 </div>
+
+                                @if (ActiveArchetype !== 'key-result') {
+                                    <label class="mjt-ep-metric-toggle" title="Set baseline, target, unit, and check-in cadence to track progress on any measurable task.">
+                                        <input type="checkbox" name="trackMetrics" [(ngModel)]="trackMetrics" [disabled]="ReadOnly" />
+                                        <span>Track measurable metric target &amp; check-in cadence</span>
+                                    </label>
+                                }
 
                                 <!-- Tags -->
                                 <div class="mjt-ep-field">
@@ -631,7 +659,33 @@ export class BeforeTaskSaveEvent {
         .mjt-type-pill.is-active {
             background: var(--mj-brand-primary);
             border-color: var(--mj-brand-primary);
-            color: var(--mj-brand-on-primary, #ffffff);
+            color: var(--mj-text-inverse);
+        }
+        .mjt-type-locked {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            padding: 6px 12px;
+            border-radius: var(--mj-radius-full, 9999px);
+            border: 1px solid var(--mj-border-default);
+            background: var(--mj-bg-surface-sunken);
+            color: var(--mj-text-primary);
+            font-size: var(--mj-text-xs, 12px);
+            font-weight: var(--mj-font-semibold, 600);
+            align-self: flex-start;
+        }
+        .mjt-type-locked-note {
+            color: var(--mj-text-muted);
+            font-weight: var(--mj-font-normal, 400);
+        }
+        .mjt-ep-metric-toggle {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            font-size: var(--mj-text-xs, 12px);
+            font-weight: var(--mj-font-medium, 500);
+            color: var(--mj-text-secondary);
+            cursor: pointer;
         }
         .mjt-ep-hero-fields {
             display: flex;
@@ -874,7 +928,7 @@ export class BeforeTaskSaveEvent {
             font-size: 10.5px;
             padding: 1px 5px;
             border-radius: 4px;
-            background: rgba(255, 255, 255, 0.2);
+            background: color-mix(in srgb, var(--mj-text-inverse) 20%, transparent);
             color: inherit;
             margin-left: 4px;
         }
@@ -890,6 +944,7 @@ export class BeforeTaskSaveEvent {
     `],
 })
 export class TaskEditPanelComponent implements OnChanges {
+    @Input() Provider: IMetadataProvider | null = null;
     @Input() TaskID: string | null = null;
     @Input() DefaultCategoryID: string | null = null;
     @Input() DefaultOrganizationID: string | null = null;
@@ -898,6 +953,10 @@ export class TaskEditPanelComponent implements OnChanges {
     @Input() AssigneeScope: string | string[] | null = null;
     @Input() ParentTaskFilter: string | null = null;
     @Input() ReadOnly = false;
+
+    public get ProviderToUse(): IMetadataProvider {
+        return this.Provider ?? Metadata.Provider;
+    }
 
     @Output() BeforeSave = new EventEmitter<BeforeTaskSaveEvent>();
     @Output() Saved = new EventEmitter<string>();
@@ -927,13 +986,43 @@ export class TaskEditPanelComponent implements OnChanges {
     public creatingTag = false;
     public isNew = true;
     public timeTrackingEnabled = false;
+    public trackMetrics = false;
 
     private peopleEntityID: string | null = null;
     private rolesEntityID: string | null = null;
     private cdr = inject(ChangeDetectorRef);
 
+    /** Task types eligible for generic task creation (excludes extension-managed & inactive types). */
+    public get creatableTaskTypes(): TaskTypeOption[] {
+        return FilterGenericCreatableTaskTypes(this.taskTypes);
+    }
+
     public get activeTaskType(): TaskTypeOption | undefined {
-        return this.taskTypes.find((t) => t.ID === this.form.TypeID);
+        return this.taskTypes.find((t) => UUIDsEqual(t.ID, this.form.TypeID));
+    }
+
+    /** True when editing an existing task whose Type is extension-managed or inactive. */
+    public get isCurrentTypeLocked(): boolean {
+        return !this.isNew && Boolean(this.activeTaskType) && !IsGenericCreatableTaskType(this.activeTaskType);
+    }
+
+    public get currentTypeOwnershipNote(): string {
+        const tt = this.activeTaskType;
+        if (!tt) return '';
+        if (HasTaskTypeExtensionEntity(tt)) {
+            return 'Managed by extension app (read-only)';
+        }
+        return 'Inactive type (read-only)';
+    }
+
+    private hasMetricValues(): boolean {
+        return (
+            this.form.BaselineValue != null ||
+            this.form.TargetValue != null ||
+            this.form.CurrentValue != null ||
+            Boolean(this.form.UnitOfMeasure.trim()) ||
+            Boolean(this.form.PlanningPeriod.trim())
+        );
     }
 
     public get ActiveArchetype(): TaskUiArchetype {
@@ -946,9 +1035,8 @@ export class TaskEditPanelComponent implements OnChanges {
 
     public get activeTypeStatuses(): TaskWidgetTypeStatus[] {
         if (!this.form.TypeID) return [];
-        const target = this.form.TypeID.toLowerCase();
         return this.allTypeStatuses
-            .filter((s) => s.TaskTypeID.toLowerCase() === target)
+            .filter((s) => UUIDsEqual(s.TaskTypeID, this.form.TypeID))
             .sort((a, b) => a.Sequence - b.Sequence);
     }
 
@@ -1008,6 +1096,7 @@ export class TaskEditPanelComponent implements OnChanges {
     private async init(): Promise<void> {
         this.isNew = !this.TaskID;
         this.saveError = null;
+        this.trackMetrics = false;
         this.draftSubtasks = [];
         this.newSubtaskDraft = '';
         await this.loadLookups();
@@ -1018,15 +1107,26 @@ export class TaskEditPanelComponent implements OnChanges {
             this.assignees = [];
             this.selectedTags = [];
             this.linkedRecords = [];
-            if (!this.form.TypeID && this.taskTypes.length > 0) {
-                const general = this.taskTypes.find((t) => t.Code === 'GENERAL') ?? this.taskTypes[0];
+            const creatable = this.creatableTaskTypes;
+            const matchedRequested = this.form.TypeID
+                ? creatable.find((t) => UUIDsEqual(t.ID, this.form.TypeID))
+                : undefined;
+            if (matchedRequested) {
+                this.form.TypeID = matchedRequested.ID;
+            } else if (creatable.length > 0) {
+                const general = creatable.find((t) => t.Code === 'GENERAL') ?? creatable[0];
                 this.form.TypeID = general.ID;
+            } else {
+                this.form.TypeID = '';
             }
             this.cdr.markForCheck();
         }
     }
 
     public selectTaskType(tt: TaskTypeOption): void {
+        if (!IsGenericCreatableTaskType(tt)) {
+            return;
+        }
         this.form.TypeID = tt.ID;
         if (this.isNew && tt.DefaultPriority) {
             this.form.Priority = tt.DefaultPriority;
@@ -1061,7 +1161,7 @@ export class TaskEditPanelComponent implements OnChanges {
     public onLinkedRecordAdded(record: TaskWidgetLinkedRecord): void {
         this.showLinkPicker = false;
         const exists = this.linkedRecords.some(
-            (r) => r.EntityName === record.EntityName && r.RecordID.toLowerCase() === record.RecordID.toLowerCase(),
+            (r) => r.EntityName === record.EntityName && UUIDsEqual(r.RecordID, record.RecordID),
         );
         if (!exists) {
             this.linkedRecords = [...this.linkedRecords, record];
@@ -1075,60 +1175,53 @@ export class TaskEditPanelComponent implements OnChanges {
     }
 
     private async loadLookups(): Promise<void> {
-        const rv = new RunView();
-        const [types, typeStatuses, cats, orgs, ppl, rls, tasks, tags] = await Promise.all([
-            rv.RunView<TaskTypeOption>({
-                EntityName: 'MJ_BizApps_Tasks: Task Types',
-                ExtraFilter: 'IsActive = 1',
-                OrderBy: 'Name ASC',
-                ResultType: 'simple',
-            }),
-            new RunView().RunView<TaskWidgetTypeStatus>({
-                EntityName: 'MJ_BizApps_Tasks: Task Type Status',
-                ExtraFilter: 'IsActive = 1',
-                OrderBy: 'Sequence ASC',
-                ResultType: 'simple',
-            }),
-            new RunView().RunView<{ ID: string; Name: string }>({
-                EntityName: 'MJ_BizApps_Tasks: Task Categories',
-                ExtraFilter: 'IsActive = 1',
-                OrderBy: 'Sequence ASC',
-                ResultType: 'simple',
-            }),
-            new RunView().RunView<OrgOption>({
-                EntityName: 'MJ_BizApps_Common: Organizations',
-                ExtraFilter: "Status = 'Active'",
-                Fields: ['ID', 'Name', 'LinkedCompanyID'],
-                OrderBy: 'Name ASC',
-                ResultType: 'simple',
-            }),
-            new RunView().RunView<PersonRow>({
-                EntityName: 'MJ_BizApps_Common: People',
-                ExtraFilter: this.buildAssigneeScopeFilter(),
-                OrderBy: 'FirstName ASC, LastName ASC',
-                ResultType: 'simple',
-            }),
-            new RunView().RunView<{ ID: string; Name: string }>({
-                EntityName: 'MJ_BizApps_Tasks: Task Roles',
-                OrderBy: 'Sequence ASC',
-                ResultType: 'simple',
-            }),
-            new RunView().RunView<{ ID: string; Name: string }>({
+        const provider = this.ProviderToUse;
+        const rv = CreateTasksRunView(provider);
+        const scopeFilter = this.buildAssigneeScopeFilter();
+
+        const dynamicParams: RunViewParams[] = [
+            {
                 EntityName: 'MJ_BizApps_Tasks: Tasks',
                 ExtraFilter: this.ParentTaskFilter || "Status <> 'Cancelled'",
                 OrderBy: 'Name ASC',
                 MaxRows: 250,
                 ResultType: 'simple',
-            }),
-            new RunView().RunView<TagOption>({
-                EntityName: 'MJ_BizApps_Tasks: Task Tags',
-                OrderBy: 'Name ASC',
+            },
+        ];
+        if (scopeFilter) {
+            dynamicParams.push({
+                EntityName: 'MJ_BizApps_Common: People',
+                ExtraFilter: scopeFilter,
+                OrderBy: 'FirstName ASC, LastName ASC',
                 ResultType: 'simple',
-            }),
+            });
+        }
+
+        const [engine, orgs, allPeople, dynamicResults] = await Promise.all([
+            EnsureTasksEngineLoaded(provider),
+            TasksEngineBase.Instance.GetOrLoadActiveOrganizations(provider).catch(() => []),
+            scopeFilter ? Promise.resolve(null) : TasksEngineBase.Instance.GetOrLoadAllPeople(provider).catch(() => []),
+            RunViewsBatch(rv, dynamicParams).catch(() => []),
         ]);
 
-        const order = ['GENERAL', 'ACTION_ITEM', 'DELIVERABLE', 'APPROVAL_REQUEST', 'KEY_RESULT', 'FOLLOW_UP'];
-        this.taskTypes = [...(types?.Results ?? [])].sort((a, b) => {
+        const tasksRes = dynamicResults[0];
+        const scopedPeopleRes = scopeFilter ? dynamicResults[1] : undefined;
+
+        const order = ['GENERAL', 'ACTION_ITEM', 'DELIVERABLE', 'APPROVAL_REQUEST', 'AGENT_TASK', 'FOLLOW_UP'];
+        const rawTypes: TaskTypeOption[] = engine.TaskTypes.map((tt) => ({
+            ID: tt.ID,
+            Name: tt.Name,
+            Code: tt.Code,
+            IconClass: tt.IconClass,
+            DefaultPriority: tt.DefaultPriority,
+            IsApproval: tt.IsApproval,
+            ExtensionEntity: tt.ExtensionEntity,
+            IsActive: tt.IsActive,
+            OnCompleteAction: tt.OnCompleteAction,
+            OnRejectAction: tt.OnRejectAction,
+            OnCancelAction: tt.OnCancelAction,
+        }));
+        this.taskTypes = [...rawTypes].sort((a, b) => {
             const ia = order.indexOf(a.Code);
             const ib = order.indexOf(b.Code);
             if (ia >= 0 && ib >= 0) return ia - ib;
@@ -1136,26 +1229,25 @@ export class TaskEditPanelComponent implements OnChanges {
             if (ib >= 0) return 1;
             return a.Name.localeCompare(b.Name);
         });
-        this.allTypeStatuses = typeStatuses?.Results ?? [];
-        this.categories = cats?.Results ?? [];
-        this.organizations = [...(orgs?.Results ?? [])].sort((a, b) => {
-            if (Boolean(a.LinkedCompanyID) !== Boolean(b.LinkedCompanyID)) {
-                return a.LinkedCompanyID ? -1 : 1;
-            }
-            return a.Name.localeCompare(b.Name);
-        });
-        this.people = ppl?.Results ?? [];
-        this.roles = rls?.Results ?? [];
-        this.mjRoles = (Metadata.Provider.Roles ?? []).map((r) => ({ ID: r.ID, Name: r.Name }));
-        this.availableTasks = (tasks?.Results ?? []).filter((t) => t.ID !== this.TaskID);
-        this.allTags = tags?.Results ?? [];
-        this.peopleEntityID = Metadata.Provider.EntityByName('MJ_BizApps_Common: People')?.ID ?? null;
-        this.rolesEntityID = Metadata.Provider.EntityByName(ROLES_ENTITY)?.ID ?? null;
+        this.allTypeStatuses = MapTaskTypeStatusesToWidget(engine.ActiveTypeStatuses);
+        this.categories = engine.ActiveCategories.map((c) => ({ ID: c.ID, Name: c.Name }));
+        this.organizations = [...orgs];
+        this.people = scopeFilter
+            ? ((scopedPeopleRes?.Results ?? []) as PersonRow[])
+            : (allPeople ?? []).map((p) => ({ ID: p.ID, FirstName: p.FirstName, LastName: p.LastName }));
+        this.roles = engine.TaskRoles.map((r) => ({ ID: r.ID, Name: r.Name }));
+        this.mjRoles = (provider.Roles ?? []).map((r) => ({ ID: r.ID, Name: r.Name }));
+        this.availableTasks = ((tasksRes?.Results ?? []) as Array<{ ID: string; Name: string }>).filter(
+            (t) => t.ID !== this.TaskID,
+        );
+        this.allTags = engine.TaskTags.map((t) => ({ ID: t.ID, Name: t.Name, ColorCode: t.ColorCode }));
+        this.peopleEntityID = provider.EntityByName('MJ_BizApps_Common: People')?.ID ?? null;
+        this.rolesEntityID = provider.EntityByName(ROLES_ENTITY)?.ID ?? null;
         try {
-            await TasksSettings.Load(Metadata.Provider);
-            this.timeTrackingEnabled = TasksSettings.TimeTrackingEnabled(Metadata.Provider);
+            await TasksSettings.Load(provider);
+            this.timeTrackingEnabled = TasksSettings.TimeTrackingEnabled(provider);
         } catch {
-            this.timeTrackingEnabled = TasksSettings.TimeTrackingEnabled(Metadata.Provider);
+            this.timeTrackingEnabled = TasksSettings.TimeTrackingEnabled(provider);
         }
         this.cdr.markForCheck();
     }
@@ -1165,8 +1257,37 @@ export class TaskEditPanelComponent implements OnChanges {
         this.loading = true;
         this.cdr.markForCheck();
         try {
-            const entity = await Metadata.Provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
-            await entity.InnerLoad(CompositeKey.FromID(this.TaskID));
+            const provider = this.ProviderToUse;
+            const safeTaskId = EscapeSQLString(this.TaskID);
+            const rv = CreateTasksRunView(provider);
+
+            const entityPromise = (async () => {
+                const entity = await provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
+                await entity.InnerLoad(CompositeKey.FromID(this.TaskID!));
+                return entity;
+            })();
+
+            const [entity, [assignRes, tagLinksRes, linksRes]] = await Promise.all([
+                entityPromise,
+                RunViewsBatch(rv, [
+                    {
+                        EntityName: 'MJ_BizApps_Tasks: Task Assignments',
+                        ExtraFilter: `TaskID = '${safeTaskId}'`,
+                        ResultType: 'simple',
+                    },
+                    {
+                        EntityName: 'MJ_BizApps_Tasks: Task Tag Links',
+                        ExtraFilter: `TaskID = '${safeTaskId}'`,
+                        ResultType: 'simple',
+                    },
+                    {
+                        EntityName: 'MJ_BizApps_Tasks: Task Links',
+                        ExtraFilter: `TaskID = '${safeTaskId}'`,
+                        ResultType: 'simple',
+                    },
+                ]),
+            ]);
+
             this.form = {
                 Name: entity.Name ?? '',
                 Description: entity.Description ?? '',
@@ -1192,66 +1313,51 @@ export class TaskEditPanelComponent implements OnChanges {
                 PlanningPeriod: entity.PlanningPeriod ?? '',
                 CheckInCadence: entity.CheckInCadence ?? 'Weekly',
             };
-            await Promise.all([this.loadExistingAssignees(), this.loadExistingTags(), this.loadExistingLinks()]);
+            this.trackMetrics = this.hasMetricValues();
+
+            const assignmentRows = (assignRes?.Results ?? []) as Array<{
+                ID: string;
+                AssigneeEntityID: string;
+                AssigneeRecordID: string;
+                RoleID: string | null;
+            }>;
+            this.assignees = assignmentRows.map((a) => {
+                const isRole = Boolean(this.rolesEntityID && UUIDsEqual(a.AssigneeEntityID, this.rolesEntityID));
+                return {
+                    AssigneeKind: isRole ? 'role' : 'person',
+                    AssigneeRecordID: a.AssigneeRecordID,
+                    DisplayName: '',
+                    RoleID: a.RoleID ?? '',
+                    IsNew: false,
+                    ExistingID: a.ID,
+                };
+            });
+
+            const tagLinkRows = (tagLinksRes?.Results ?? []) as Array<{ TagID: string }>;
+            const tagIDs = new Set(tagLinkRows.map((l) => l.TagID.toLowerCase()));
+            this.selectedTags = this.allTags.filter((t) => tagIDs.has(t.ID.toLowerCase()));
+
+            const linkRows = (linksRes?.Results ?? []) as Array<{
+                EntityID: string;
+                RecordID: string;
+                Description: string | null;
+            }>;
+            this.linkedRecords = linkRows.flatMap((l) => {
+                const linkedEntity = provider.EntityByID(l.EntityID);
+                if (!linkedEntity) return [];
+                return [
+                    {
+                        EntityName: linkedEntity.Name,
+                        RecordID: l.RecordID,
+                        DisplayName: l.Description || linkedEntity.DisplayNameOrName,
+                        IconClass: linkedEntity.Icon || 'fa-solid fa-link',
+                    },
+                ];
+            });
         } finally {
             this.loading = false;
             this.cdr.markForCheck();
         }
-    }
-
-    private async loadExistingAssignees(): Promise<void> {
-        if (!this.TaskID) return;
-        const rv = new RunView();
-        const result = await rv.RunView<{ ID: string; AssigneeEntityID: string; AssigneeRecordID: string; RoleID: string | null }>({
-            EntityName: 'MJ_BizApps_Tasks: Task Assignments',
-            ExtraFilter: `TaskID = '${EscapeSQLString(this.TaskID)}'`,
-            ResultType: 'simple',
-        });
-        this.assignees = (result?.Results ?? []).map((a) => {
-            const isRole = Boolean(this.rolesEntityID && a.AssigneeEntityID.toLowerCase() === this.rolesEntityID.toLowerCase());
-            return {
-                AssigneeKind: isRole ? 'role' : 'person',
-                AssigneeRecordID: a.AssigneeRecordID,
-                DisplayName: '',
-                RoleID: a.RoleID ?? '',
-                IsNew: false,
-                ExistingID: a.ID,
-            };
-        });
-    }
-
-    private async loadExistingTags(): Promise<void> {
-        if (!this.TaskID) return;
-        const rv = new RunView();
-        const result = await rv.RunView<{ TagID: string }>({
-            EntityName: 'MJ_BizApps_Tasks: Task Tag Links',
-            ExtraFilter: `TaskID = '${EscapeSQLString(this.TaskID)}'`,
-            ResultType: 'simple',
-        });
-        const tagIDs = new Set((result?.Results ?? []).map((l) => l.TagID.toLowerCase()));
-        this.selectedTags = this.allTags.filter((t) => tagIDs.has(t.ID.toLowerCase()));
-    }
-
-    private async loadExistingLinks(): Promise<void> {
-        if (!this.TaskID) return;
-        const rv = new RunView();
-        const result = await rv.RunView<{ EntityID: string; RecordID: string; Description: string | null }>({
-            EntityName: 'MJ_BizApps_Tasks: Task Links',
-            ExtraFilter: `TaskID = '${EscapeSQLString(this.TaskID)}'`,
-            ResultType: 'simple',
-        });
-        this.linkedRecords = (result?.Results ?? []).flatMap((l) => {
-            const entity = Metadata.Provider.EntityByID(l.EntityID);
-            if (!entity) return [];
-            return [
-                {
-                    EntityName: entity.Name,
-                    RecordID: l.RecordID,
-                    DisplayName: l.Description || entity.DisplayNameOrName,
-                    IconClass: entity.Icon || 'fa-solid fa-link',
-                },
-            ];
-        });
     }
 
     private buildAssigneeScopeFilter(): string | undefined {
@@ -1314,16 +1420,13 @@ export class TaskEditPanelComponent implements OnChanges {
             return;
         }
 
-        const palette = ['#0076b6', '#0d9488', '#16a34a', '#d97706', '#dc2626', '#0891b2'];
-        const color = palette[this.allTags.length % palette.length];
-
         this.creatingTag = true;
         this.cdr.markForCheck();
         try {
             const tag = await Metadata.Provider.GetEntityObject<mjBizAppsTasksTaskTagEntity>('MJ_BizApps_Tasks: Task Tags');
             tag.NewRecord();
             tag.Name = name;
-            tag.ColorCode = color;
+            tag.ColorCode = null;
             const saved = await tag.Save();
             if (!saved) {
                 this.saveError = tag.LatestResult?.CompleteMessage || 'The tag could not be saved.';
@@ -1398,7 +1501,7 @@ export class TaskEditPanelComponent implements OnChanges {
             entity.CategoryID = this.form.CategoryID;
             entity.OrganizationID = this.form.OrganizationID;
 
-            if (this.ActiveArchetype === 'key-result') {
+            if (this.ActiveArchetype === 'key-result' || this.trackMetrics || this.hasMetricValues()) {
                 entity.BaselineValue = this.form.BaselineValue;
                 entity.TargetValue = this.form.TargetValue;
                 entity.CurrentValue = this.form.CurrentValue;
@@ -1496,7 +1599,10 @@ export class TaskEditPanelComponent implements OnChanges {
 
     private async persistDraftSubtasks(parentTaskID: string): Promise<void> {
         if (!this.isNew || this.draftSubtasks.length === 0) return;
-        const generalType = this.taskTypes.find((t) => t.Code === 'GENERAL')?.ID ?? this.form.TypeID;
+        const generalType =
+            this.creatableTaskTypes.find((t) => t.Code === 'GENERAL')?.ID ??
+            this.creatableTaskTypes[0]?.ID ??
+            this.form.TypeID;
         for (let i = 0; i < this.draftSubtasks.length; i++) {
             const child = await Metadata.Provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
             child.NewRecord();

@@ -1,7 +1,7 @@
 {
   "name": "@mj-biz-apps/tasks-actions",
   "type": "module",
-  "version": "1.16.0",
+  "version": "7.0.0",
   "description": "BizApps Tasks Action Subclasses",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
@@ -18,25 +18,39 @@
   "author": "MemberJunction.com",
   "license": "BUSL-1.1",
   "devDependencies": {
-    "@memberjunction/actions": "6.2.1",
-    "@memberjunction/actions-base": "6.2.1",
-    "@memberjunction/core": "6.2.1",
-    "@memberjunction/core-entities": "6.2.1",
-    "@memberjunction/global": "6.2.1",
+    "@memberjunction/actions": "6.3.0-edge.4",
+    "@memberjunction/actions-base": "6.3.0-edge.4",
+    "@memberjunction/core": "6.3.0-edge.4",
+    "@memberjunction/core-entities": "6.3.0-edge.4",
+    "@memberjunction/global": "6.3.0-edge.4",
+    "@memberjunction/meeting-providers": "6.3.0-edge.4",
     "typescript": "^5.9.3",
-    "vitest": "1.6.1"
+    "vitest": "1.6.1",
+    "@memberjunction/ai-core-plus": "6.3.0-edge.4",
+    "@memberjunction/ai-agents": "6.3.0-edge.4",
+    "@memberjunction/aiengine": "6.3.0-edge.4",
+    "@memberjunction/generic-database-provider": "6.3.0-edge.4",
+    "@memberjunction/storage": "6.3.0-edge.4",
+    "@mj-biz-apps/common-entities": "7.0.0"
   },
   "dependencies": {
-    "@mj-biz-apps/tasks-entities": "^1.16.0",
-    "@mj-biz-apps/tasks-core": "^1.16.0"
+    "@mj-biz-apps/tasks-entities": "^7.0.0",
+    "@mj-biz-apps/tasks-core": "^7.0.0"
   },
   "peerDependencies": {
-    "@memberjunction/core": ">=6.2.1 <6.3.0",
-    "@memberjunction/core-entities": ">=6.2.1 <6.3.0",
-    "@memberjunction/global": ">=6.2.1 <6.3.0",
-    "@memberjunction/actions-base": ">=6.2.1 <6.3.0",
-    "@memberjunction/actions": ">=6.2.1 <6.3.0",
-    "@memberjunction/credentials": ">=6.2.1 <6.3.0"
+    "@memberjunction/core": ">=6.3.0-edge.4 <6.4.0",
+    "@memberjunction/core-entities": ">=6.3.0-edge.4 <6.4.0",
+    "@memberjunction/global": ">=6.3.0-edge.4 <6.4.0",
+    "@memberjunction/meeting-providers": ">=6.3.0-edge.4 <6.4.0",
+    "@memberjunction/actions-base": ">=6.3.0-edge.4 <6.4.0",
+    "@memberjunction/actions": ">=6.3.0-edge.4 <6.4.0",
+    "@memberjunction/credentials": ">=6.3.0-edge.4 <6.4.0",
+    "@memberjunction/ai-core-plus": ">=6.3.0-edge.4 <6.4.0",
+    "@memberjunction/ai-agents": ">=6.3.0-edge.4 <6.4.0",
+    "@memberjunction/aiengine": ">=6.3.0-edge.4 <6.4.0",
+    "@memberjunction/generic-database-provider": ">=6.3.0-edge.4 <6.4.0",
+    "@memberjunction/storage": ">=6.3.0-edge.4 <6.4.0",
+    "@mj-biz-apps/common-entities": ">=7.0.0 <8.0.0"
   },
   "repository": {
     "type": "git",

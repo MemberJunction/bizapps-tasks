@@ -5,6 +5,7 @@
  */
 import { Assert, IntegrationCheckRegistry, type IntegrationCheckContext, type NamedCheck } from '@memberjunction/testing-integration/registry';
 import { CompositeKey, type IMetadataProvider } from '@memberjunction/core';
+import type { MJMeetingProviderEntity } from '@memberjunction/core-entities';
 import type {
     mjBizAppsTasksMeetingAgendaItemEntity,
     mjBizAppsTasksMeetingAttendeeEntity,
@@ -12,9 +13,9 @@ import type {
     mjBizAppsTasksMeetingEntity,
     mjBizAppsTasksMeetingSeriesAttendeeEntity,
     mjBizAppsTasksMeetingSeriesEntity,
-    mjBizAppsTasksVideoProviderEntity,
 } from '@mj-biz-apps/tasks-entities';
 import {
+    CORE_MEETING_PROVIDER_ENTITY,
     MEETING_AGENDA_ITEM_ENTITY,
     MEETING_ATTENDEE_ENTITY,
     MEETING_ENTITY,
@@ -26,7 +27,6 @@ import {
     MeetingCalendarFile,
     MeetingNotesService,
     MeetingService,
-    VIDEO_PROVIDER_ENTITY,
     defaultMeetingNotesPromptRunner,
     parseProposedTasks,
 } from '@mj-biz-apps/tasks-core';
@@ -489,21 +489,19 @@ const checks: NamedCheck[] = [
             let meetingId: string | null = null;
             let providerId: string | null = null;
             try {
-                const existing = await FindRows<{ ID: string }>(ctx, VIDEO_PROVIDER_ENTITY, `Code = 'FAKE'`, ['ID']);
-                const fake = await ctx.Provider.GetEntityObject<mjBizAppsTasksVideoProviderEntity>(VIDEO_PROVIDER_ENTITY, ctx.User);
+                const existing = await FindRows<{ ID: string }>(ctx, CORE_MEETING_PROVIDER_ENTITY, `Code = 'FAKE'`, ['ID']);
+                const fake = await ctx.Provider.GetEntityObject<MJMeetingProviderEntity>(CORE_MEETING_PROVIDER_ENTITY, ctx.User);
                 if (existing[0]) await fake.Load(existing[0].ID);
                 else fake.NewRecord();
                 fake.Name = `${MARK} fake provider`;
                 fake.Code = 'FAKE';
-                fake.DriverClass = FAKE_DRIVER;
+                fake.MeetingDriverClass = FAKE_DRIVER;
                 fake.IsActive = true;
-                fake.IsDefault = false;
-                fake.SupportsTranscripts = false;
-                await RequireSave(fake, 'the fake video provider');
+                await RequireSave(fake, 'the fake meeting provider');
                 providerId = fake.ID;
 
                 const videoMeetingId = `fake-${Date.now()}`;
-                const meeting = await service.createMeeting({ name: `${MARK} on video`, organizerPersonId: world.ivy.personId, startsAt: nextWeek(), status: 'Draft', videoProviderId: fake.ID }, ctx.User);
+                const meeting = await service.createMeeting({ name: `${MARK} on video`, organizerPersonId: world.ivy.personId, startsAt: nextWeek(), status: 'Draft', meetingProviderId: fake.ID }, ctx.User);
                 meetingId = meeting.ID;
                 const withVideo = await ctx.Provider.GetEntityObject<mjBizAppsTasksMeetingEntity>(MEETING_ENTITY, ctx.User);
                 Assert(await withVideo.Load(meeting.ID), 'load');
@@ -521,7 +519,7 @@ const checks: NamedCheck[] = [
                 );
             } finally {
                 if (meetingId) await deleteMeeting(ctx, meetingId);
-                if (providerId) await deleteRows(ctx, VIDEO_PROVIDER_ENTITY, `ID = '${providerId}'`);
+                if (providerId) await deleteRows(ctx, CORE_MEETING_PROVIDER_ENTITY, `ID = '${providerId}'`);
             }
         },
     },
@@ -621,7 +619,7 @@ const checks: NamedCheck[] = [
     },
     {
         Id: 'meetings.M10',
-        Name: 'M10 — video provider lifecycle: scheduling a meeting with a VideoProviderID provisions VideoJoinURL and VideoMeetingID after the commit, and renaming or moving it calls UpdateMeeting after the commit',
+        Name: 'M10 — meeting provider lifecycle: scheduling a meeting with a MeetingProviderID provisions VideoJoinURL and VideoMeetingID after the commit, and renaming or moving it calls UpdateMeeting after the commit',
         RequiresMutation: true,
         Fn: async (ctx: IntegrationCheckContext) => {
             const world = await LoadMeetingWorld(ctx);
@@ -629,17 +627,15 @@ const checks: NamedCheck[] = [
             let meetingId: string | null = null;
             let providerId: string | null = null;
             try {
-                const existing = await FindRows<{ ID: string }>(ctx, VIDEO_PROVIDER_ENTITY, `Code = 'FAKE'`, ['ID']);
-                const fake = await ctx.Provider.GetEntityObject<mjBizAppsTasksVideoProviderEntity>(VIDEO_PROVIDER_ENTITY, ctx.User);
+                const existing = await FindRows<{ ID: string }>(ctx, CORE_MEETING_PROVIDER_ENTITY, `Code = 'FAKE'`, ['ID']);
+                const fake = await ctx.Provider.GetEntityObject<MJMeetingProviderEntity>(CORE_MEETING_PROVIDER_ENTITY, ctx.User);
                 if (existing[0]) await fake.Load(existing[0].ID);
                 else fake.NewRecord();
                 fake.Name = `${MARK} fake provider`;
                 fake.Code = 'FAKE';
-                fake.DriverClass = FAKE_DRIVER;
+                fake.MeetingDriverClass = FAKE_DRIVER;
                 fake.IsActive = true;
-                fake.IsDefault = false;
-                fake.SupportsTranscripts = false;
-                await RequireSave(fake, 'the fake video provider');
+                await RequireSave(fake, 'the fake meeting provider');
                 providerId = fake.ID;
 
                 const meeting = await service.createMeeting(
@@ -647,7 +643,7 @@ const checks: NamedCheck[] = [
                         name: `${MARK} auto-provision video`,
                         organizerPersonId: world.ivy.personId,
                         startsAt: nextWeek(),
-                        videoProviderId: fake.ID,
+                        meetingProviderId: fake.ID,
                     },
                     ctx.User,
                 );
@@ -685,7 +681,7 @@ const checks: NamedCheck[] = [
                 );
             } finally {
                 if (meetingId) await deleteMeeting(ctx, meetingId);
-                if (providerId) await deleteRows(ctx, VIDEO_PROVIDER_ENTITY, `ID = '${providerId}'`);
+                if (providerId) await deleteRows(ctx, CORE_MEETING_PROVIDER_ENTITY, `ID = '${providerId}'`);
             }
         },
     },

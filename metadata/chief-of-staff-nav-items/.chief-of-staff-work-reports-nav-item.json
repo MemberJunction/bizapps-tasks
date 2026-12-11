@@ -1,13 +1,17 @@
 [
   {
     "fields": {
-      "ApplicationID": "@lookup:MJ: Applications.Name=Chief of Staff",
+      "ApplicationID": "@lookup:MJ: Applications.Name=My Agents",
       "Name": "NavItem.bizapps-tasks.work-reports",
-      "Value": "{\"Label\": \"Reports\", \"Description\": \"Daily 15Five work reports drafted from Tasks and GitHub, plus supervisor reviews for direct reports\", \"Icon\": \"fa-solid fa-clipboard-check\", \"ResourceType\": \"Custom\", \"DriverClass\": \"BizAppsTasksChiefOfStaffWorkReports\", \"Sequence\": 25}",
-      "Comments": "Adds the Tasks app's 15Five Work Reports page to the Chief of Staff application after Approvals & Wakes (20). Read by BaseApplication.GetNavItems() in MJ core; removed by this app's teardown."
+      "Value": "{\"Label\": \"Reports\", \"Description\": \"Daily work reports drafted from Tasks and GitHub, plus supervisor reviews for direct reports\", \"Icon\": \"fa-solid fa-clipboard-check\", \"ResourceType\": \"Custom\", \"DriverClass\": \"BizAppsTasksChiefOfStaffWorkReports\", \"Sequence\": 25}",
+      "Comments": "Adds the Tasks app's Work Reports page to the Chief of Staff application after Approvals & Wakes (20). Read by BaseApplication.GetNavItems() in MJ core; removed by this app's teardown."
     },
     "primaryKey": {
       "ID": "3503CDCE-C0F2-48AC-B034-5D74C9E0432B"
+    },
+    "sync": {
+      "lastModified": "2026-11-28T22:52:29.184Z",
+      "checksum": "8fe73d3ea7666b5912c8af79307646392f6907cae0baac5df62461ab3acfe41e"
     }
   }
 ]

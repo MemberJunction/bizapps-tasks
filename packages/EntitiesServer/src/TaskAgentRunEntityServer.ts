@@ -21,10 +21,13 @@ import {
     RunView,
     ValidationErrorInfo,
     ValidationResult,
+    type IMetadataProvider,
 } from '@memberjunction/core';
-import { RegisterClass } from '@memberjunction/global';
-import { AncestorRunIDsFor, GuidLiteral as guid, UserCanManageTimeEntries } from '@mj-biz-apps/tasks-core';
+import { NormalizeUUID, RegisterClass, UUIDsEqual } from '@memberjunction/global';
+import { AncestorRunIDsFor, GuidLiteral as guid, TasksLimitsResolver, UserCanManageTimeEntries } from '@mj-biz-apps/tasks-core';
 import { mjBizAppsTasksTaskAgentRunEntity } from '@mj-biz-apps/tasks-entities';
+import { IsSystemActor } from './ApprovalActor.js';
+import { CheckTaskChildAccess, RecordEntityDeleteRefusal } from './TaskAccessGuard.js';
 
 export const TASK_AGENT_RUN_ENTITY = 'MJ_BizApps_Tasks: Task Agent Runs';
 const AI_AGENT_RUNS_ENTITY = 'MJ: AI Agent Runs';
@@ -66,6 +69,17 @@ export class TaskAgentRunEntityServer extends mjBizAppsTasksTaskAgentRunEntity {
     }
 
     public override async Delete(options?: EntityDeleteOptions): Promise<boolean> {
+        const taskAccessRefusal = this.IsSaved
+            ? await CheckTaskChildAccess({
+                  Entity: this,
+                  ChildEntityName: TASK_AGENT_RUN_ENTITY,
+                  Operation: 'delete',
+                  Source: `${SOURCE}.Delete`,
+              })
+            : null;
+        if (taskAccessRefusal) {
+            return RecordEntityDeleteRefusal(this, `${SOURCE}.Delete`, taskAccessRefusal);
+        }
         try {
             const refusal = await this.checkRunOwnership();
             if (refusal) {
@@ -91,6 +105,17 @@ export class TaskAgentRunEntityServer extends mjBizAppsTasksTaskAgentRunEntity {
 
     public override async ValidateAsync(): Promise<ValidationResult> {
         const result = await super.ValidateAsync();
+        const taskAccessRefusal = await CheckTaskChildAccess({
+            Entity: this,
+            ChildEntityName: TASK_AGENT_RUN_ENTITY,
+            Operation: this.IsSaved ? 'update' : 'create',
+            Source: `${SOURCE}.ValidateAsync`,
+        });
+        if (taskAccessRefusal) {
+            result.Success = false;
+            result.Errors.push(new ValidationErrorInfo(`${SOURCE}.ValidateAsync`, taskAccessRefusal, null));
+            return result;
+        }
         try {
             const refusal = await this.checkRunOwnership();
             if (refusal) {
@@ -108,9 +133,17 @@ export class TaskAgentRunEntityServer extends mjBizAppsTasksTaskAgentRunEntity {
         return result;
     }
 
+    private get metadataProvider(): IMetadataProvider {
+        const candidate = this.ProviderToUse as Partial<IMetadataProvider> | undefined;
+        return typeof candidate?.GetEntityObject === 'function' ? (candidate as IMetadataProvider) : Metadata.Provider;
+    }
+
     private async checkRunOwnership(): Promise<string | null> {
-        const provider = Metadata.Provider;
+        const provider = this.metadataProvider;
         const user = this.ContextCurrentUser;
+        if (IsSystemActor(user)) {
+            return null;
+        }
         if (!user) {
             return 'A signed-in user is required to link or unlink AI agent runs.';
         }
@@ -122,7 +155,7 @@ export class TaskAgentRunEntityServer extends mjBizAppsTasksTaskAgentRunEntity {
                 EntityName: AI_AGENT_RUNS_ENTITY,
                 ExtraFilter: `ID = ${runLit}`,
                 Fields: ['ID', 'UserID', 'ParentRunID', 'ParentRunIDPath'],
-                MaxRows: 1,
+                MaxRows: TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow,
                 ResultType: 'simple',
                 BypassCache: true,
             },
@@ -140,7 +173,7 @@ export class TaskAgentRunEntityServer extends mjBizAppsTasksTaskAgentRunEntity {
             return null;
         }
 
-        if (run.UserID && run.UserID.trim().toLowerCase() !== user.ID.trim().toLowerCase()) {
+        if (run.UserID && !UUIDsEqual(run.UserID, user.ID)) {
             return 'You can only link or unlink AI agent runs that you started yourself unless you hold Manage Time Entries.';
         }
         return null;
@@ -157,7 +190,16 @@ export class TaskAgentRunEntityServer extends mjBizAppsTasksTaskAgentRunEntity {
         const taskLit = guid(this.TaskID, 'TaskID');
         const runLit = guid(this.AIAgentRunID, 'AIAgentRunID');
 
-        // Check ownership first before mutating any existing links
+        // Check parent-task access AND run ownership first before mutating any existing links
+        const taskAccessRefusal = await CheckTaskChildAccess({
+            Entity: this,
+            ChildEntityName: TASK_AGENT_RUN_ENTITY,
+            Operation: 'create',
+            Source: `${SOURCE}.normalizeTaskLinksPreSave`,
+        });
+        if (taskAccessRefusal) {
+            throw new Error(taskAccessRefusal);
+        }
         const refusal = await this.checkRunOwnership();
         if (refusal) {
             throw new Error(refusal);
@@ -182,9 +224,7 @@ export class TaskAgentRunEntityServer extends mjBizAppsTasksTaskAgentRunEntity {
         }
 
         // Exact duplicate check
-        const exactMatch = existingLinks.find(
-            (l) => l.AIAgentRunID.trim().toLowerCase() === this.AIAgentRunID.trim().toLowerCase(),
-        );
+        const exactMatch = existingLinks.find((l) => UUIDsEqual(l.AIAgentRunID, this.AIAgentRunID));
         if (exactMatch) {
             await this.Load(exactMatch.ID);
             return 'skip_covered_by_ancestor';
@@ -212,11 +252,11 @@ export class TaskAgentRunEntityServer extends mjBizAppsTasksTaskAgentRunEntity {
         const parentMap = new Map<string, string>();
         for (const r of runRows) {
             if (r.ParentRunID) {
-                parentMap.set(r.ID.trim().toLowerCase(), r.ParentRunID.trim().toLowerCase());
+                parentMap.set(NormalizeUUID(r.ID), NormalizeUUID(r.ParentRunID));
             }
         }
 
-        const newRunRow = runRows.find((r) => r.ID.trim().toLowerCase() === this.AIAgentRunID.trim().toLowerCase());
+        const newRunRow = runRows.find((r) => UUIDsEqual(r.ID, this.AIAgentRunID));
         if (!newRunRow) {
             return 'proceed';
         }
@@ -231,7 +271,7 @@ export class TaskAgentRunEntityServer extends mjBizAppsTasksTaskAgentRunEntity {
             parentMap,
         );
         const coveringAncestorLink = existingLinks.find((l) =>
-            newRunAncestors.has(l.AIAgentRunID.trim().toLowerCase()),
+            newRunAncestors.has(NormalizeUUID(l.AIAgentRunID)),
         );
         if (coveringAncestorLink) {
             await this.Load(coveringAncestorLink.ID);
@@ -239,11 +279,11 @@ export class TaskAgentRunEntityServer extends mjBizAppsTasksTaskAgentRunEntity {
         }
 
         // 2. Check if any existing links on this task are DESCENDANTS of the new run
-        const selfNorm = this.AIAgentRunID.trim().toLowerCase();
+        const selfNorm = NormalizeUUID(this.AIAgentRunID);
         const descendantLinksToDelete: string[] = [];
 
         for (const link of existingLinks) {
-            const linkedRow = runRows.find((r) => r.ID.trim().toLowerCase() === link.AIAgentRunID.trim().toLowerCase());
+            const linkedRow = runRows.find((r) => UUIDsEqual(r.ID, link.AIAgentRunID));
             if (!linkedRow) continue;
             const ancestors = AncestorRunIDsFor(
                 {
@@ -259,7 +299,7 @@ export class TaskAgentRunEntityServer extends mjBizAppsTasksTaskAgentRunEntity {
         }
 
         if (descendantLinksToDelete.length > 0) {
-            const md = new Metadata();
+            const md = this.metadataProvider;
             for (const delId of descendantLinksToDelete) {
                 const childLink = await md.GetEntityObject<mjBizAppsTasksTaskAgentRunEntity>(
                     TASK_AGENT_RUN_ENTITY,

@@ -5,14 +5,15 @@ import {
     EventEmitter,
     HostListener,
     Input,
+    OnDestroy,
     OnInit,
     Output,
     ViewChild,
     inject,
 } from '@angular/core';
 import { FormsModule } from '@angular/forms';
-import { LogError, Metadata, RunView, type IMetadataProvider, type IRunViewProvider } from '@memberjunction/core';
-import { UserInfoEngine } from '@memberjunction/core-entities';
+import { CompositeKey, LogError, Metadata, RunView, type IMetadataProvider, type IRunViewProvider, type RunViewParams } from '@memberjunction/core';
+import { EscapeSQLString, IsValidUUID, NormalizeUUID, UUIDsEqual } from '@memberjunction/global';
 import {
     MJButtonDirective,
     MJFilterPanelComponent,
@@ -20,6 +21,7 @@ import {
     MJLeftNavComponent,
     MJLeftNavContentComponent,
     MJPageBodyComponent,
+    MJPageBodyInteriorComponent,
     MJPageHeaderComponent,
     MJPageLayoutComponent,
     MJPageSearchComponent,
@@ -34,40 +36,82 @@ import {
 import {
     TaskBulkActionDockComponent,
     TaskCommandPaletteComponent,
+    TaskQuickCaptureComponent,
+    TaskWbsSummaryStripComponent,
+    TaskWbsTreeComponent,
     type TaskBulkActionRequest,
     type TaskBulkLookupOption,
     type TaskBulkPatch,
     type TaskCommandPaletteItem,
+    type TaskPriorityValue,
+    type TaskQuickCaptureSubmitEvent,
+    type TaskStatusValue,
+    type TaskWbsKindLabel,
+    type TaskWbsRowTone,
+    type TaskWidgetAssignee,
+    type TaskWidgetItem,
+    type TaskWidgetLinkedRecord,
+    type TaskWidgetTag,
+    type TaskWidgetTypeStatus,
 } from '@mj-biz-apps/tasks-ng-widgets';
 import {
+    BuildWbsTree,
+    ComputeWbsSummary,
     DeleteSavedTaskFilterView,
+    FilterWbsTreePreservingAncestors,
+    MatchesAssigneeFilter,
+    MatchesDueDateFilter,
     ParseSavedTaskFilterViews,
     SAVED_TASK_VIEWS_SETTING,
     SerializeSavedTaskFilterViews,
     TasksBulkUpdateOperation,
+    TasksEngineBase,
     UpsertSavedTaskFilterView,
     type SavedTaskFilterMap,
     type SavedTaskFilterValue,
     type SavedTaskFilterView,
+    type TaskBadgeDescriptor,
     type TaskDueDateFilterKey,
+    type TaskWbsNode,
+    type TaskWbsSummaryMetrics,
 } from '@mj-biz-apps/tasks-core';
+import {
+    FilterActiveSelectableTaskTypes,
+    FilterGenericCreatableTaskTypes,
+    type mjBizAppsTasksTaskDependencyEntity,
+    type mjBizAppsTasksTaskEntity,
+    type TaskTypeClassificationInput,
+} from '@mj-biz-apps/tasks-entities';
 import { ResolveCurrentPersonID } from '../current-person';
 import { OpenTaskRecord } from '../open-task-record';
+import { ChunkTaskIDs, CurrentUserRoleIDs, RoleAssigneeName } from '../role-assignees';
+import { ResolveTaskRecordLinksFromRows, type TaskLinkRow } from '../task-record-links';
+import { EnsureTasksEngineLoaded, MapTaskTypeStatusesToWidget, RunViewsBatch } from '../tasks-engine.helper';
+import { ResolveDefaultGenericTaskTypeID, SelectGenericQuickAddTaskTypeID } from '../task-type-filter.helper';
 import { TaskDetailPanelComponent } from '../components/task-detail-panel/task-detail-panel.component';
 import { TaskDrawerShellComponent } from '../components/task-drawer-shell/task-drawer-shell.component';
 import { TaskEditPanelComponent } from '../components/task-edit-panel/task-edit-panel.component';
-import { TaskGanttComponent } from '../components/task-gantt/task-gantt.component';
-import { TaskKanbanComponent } from '../components/task-kanban/task-kanban.component';
-import { TaskListComponent } from '../components/task-list/task-list.component';
+import { TaskGanttComponent, type TaskGanttDependencyInput } from '../components/task-gantt/task-gantt.component';
+import { TaskKanbanComponent, type KanbanTaskMutatedEvent } from '../components/task-kanban/task-kanban.component';
+import { TaskListComponent, type TaskListControlledItem, type TaskRow } from '../components/task-list/task-list.component';
 import type { TaskViewMode } from '../components/task-panel/task-panel.component';
 import { TaskTemplateWizardComponent } from '../components/task-template-wizard/task-template-wizard.component';
 import { RunningTimerChipComponent } from '../components/running-timer-chip/running-timer-chip.component';
 import {
     BuildPendingSuggestionsSqlFilter,
     CountTotalPendingSuggestions,
+    FormatPendingSuggestionTooltip,
     TaskFieldSuggestionsHelper,
     type TaskPendingSuggestionsSummary,
 } from '../task-field-suggestions.helper';
+import {
+    ApplyAllWorkQueryParams,
+    DefaultAllWorkPreferences,
+    TASKS_USER_PREF_KEYS,
+    type AllWorkPreferences,
+    type AllWorkStatusFilter,
+} from '../preferences/tasks-user-preferences';
+import { TasksUserPreferencesService } from '../preferences/tasks-user-preferences.service';
 
 export type { TaskViewMode };
 export type TasksDashboardPanelMode = 'none' | 'detail' | 'edit' | 'template';
@@ -86,14 +130,220 @@ export interface TaskKPIs {
     AvgPercentComplete: number;
 }
 
-const VIEW_MODE_SETTING = 'mj.tasks.dashboardViewMode.v1';
-const RAIL_COLLAPSED_SETTING = 'mj.tasks.categoryRailCollapsed.v1';
+export interface WbsDashboardFilterCriteria {
+    CategoryID: string | null;
+    SearchText: string;
+    Status: string | null;
+    Priority: string | null;
+    TypeID: string | null;
+    Assignee: string | null;
+    DueDate: TaskDueDateFilterKey | null;
+    OrganizationID: string | null;
+    CurrentPersonID: string | null;
+    CurrentRoleIDs: readonly string[];
+    OnlyPendingSuggestions: boolean;
+    PendingSuggestionsByTask: ReadonlyMap<string, TaskPendingSuggestionsSummary>;
+}
+
+export interface DashboardSharedTaskItem extends TaskListControlledItem {
+    LoggedMinutes?: number | null;
+}
+
+interface WbsTaskQueryRow {
+    ID: string;
+    Name: string;
+    Description: string | null;
+    Status: TaskStatusValue;
+    Priority: TaskPriorityValue;
+    DueAt: string | null;
+    StartedAt: string | null;
+    PercentComplete: number | null;
+    HoursEstimated: number | null;
+    HoursActual: number | null;
+    LoggedMinutes?: number | null;
+    ParentID: string | null;
+    TypeID: string;
+    Type: string | null;
+    CategoryID: string | null;
+    Category: string | null;
+    OrganizationID: string | null;
+    Organization: string | null;
+    TaskTypeStatusID: string | null;
+    TaskTypeStatus: string | null;
+    BlockedReason: string | null;
+    Sequence: number | null;
+}
+
+interface WbsAssignmentQueryRow {
+    TaskID: string;
+    AssigneeEntityID: string;
+    AssigneeRecordID: string;
+    RoleID: string | null;
+    Status: TaskWidgetAssignee['Status'] | null;
+}
+
+interface WbsDependencyQueryRow {
+    ID?: string;
+    TaskID: string;
+    DependsOnTaskID: string;
+    DependencyType: mjBizAppsTasksTaskDependencyEntity['DependencyType'] | null;
+}
+
+interface WbsTagLinkQueryRow {
+    TaskID: string;
+    TagID: string;
+}
+
+function resolveWbsKindLabel(typeCode: string | null | undefined): TaskWbsKindLabel | null {
+    const code = (typeCode ?? '').trim().toUpperCase();
+    if (code === 'PHASE') return 'Phase';
+    if (code === 'MILESTONE') return 'Milestone';
+    if (code === 'SUBTASK') return 'Subtask';
+    return null;
+}
+
+function matchesWbsDashboardFilter(item: TaskWidgetItem, criteria: WbsDashboardFilterCriteria): boolean {
+    if (criteria.CategoryID) {
+        if (!item.CategoryID || !UUIDsEqual(item.CategoryID, criteria.CategoryID)) {
+            return false;
+        }
+    }
+    if (criteria.Status && item.Status !== criteria.Status) {
+        return false;
+    }
+    if (criteria.Priority && item.Priority !== criteria.Priority) {
+        return false;
+    }
+    if (criteria.TypeID) {
+        if (!item.TypeID || !UUIDsEqual(item.TypeID, criteria.TypeID)) {
+            return false;
+        }
+    }
+    if (criteria.OrganizationID === '__none__') {
+        if (item.OrganizationID) {
+            return false;
+        }
+    } else if (criteria.OrganizationID) {
+        if (!item.OrganizationID || !UUIDsEqual(item.OrganizationID, criteria.OrganizationID)) {
+            return false;
+        }
+    }
+    if (!MatchesDueDateFilter(item.DueAt ?? item.DueDate ?? null, item.Status, criteria.DueDate)) {
+        return false;
+    }
+    if (criteria.Assignee) {
+        const assigneeRefs = (item.Assignees ?? [])
+            .filter((a) => Boolean(a.RecordID))
+            .map((a) => ({ RecordID: a.RecordID, EntityName: a.EntityName }));
+        if (!MatchesAssigneeFilter(assigneeRefs, criteria.Assignee, criteria.CurrentPersonID, criteria.CurrentRoleIDs)) {
+            return false;
+        }
+    }
+    const q = criteria.SearchText.trim().toLowerCase();
+    if (q) {
+        const assigneeNames = item.AssigneeNames ?? (item.Assignees ?? []).map((a) => a.DisplayName);
+        const haystacks = [
+            item.Name,
+            item.Description ?? '',
+            item.BlockedReason ?? '',
+            item.OrganizationName ?? '',
+            item.CategoryName ?? '',
+            item.TaskTypeName ?? item.TypeName ?? '',
+            item.TaskTypeStatusName ?? '',
+            ...assigneeNames,
+        ];
+        if (!haystacks.some((h) => h.toLowerCase().includes(q))) {
+            return false;
+        }
+    }
+    if (criteria.OnlyPendingSuggestions) {
+        const summary = criteria.PendingSuggestionsByTask.get(NormalizeUUID(item.ID));
+        if (!summary || summary.pendingCount <= 0) {
+            return false;
+        }
+    }
+    return true;
+}
+
+/**
+ * Projects a flat task list through all active dashboard filters while keeping
+ * every matching task's full WBS ancestor chain (Phase / Milestone / Parent) intact.
+ */
+export function ProjectFilteredWbsTasks<T extends TaskWidgetItem>(
+    allTasks: readonly T[],
+    criteria: WbsDashboardFilterCriteria,
+): T[] {
+    if (allTasks.length === 0) {
+        return [];
+    }
+    const hasFilter = Boolean(
+        criteria.CategoryID ||
+            criteria.SearchText.trim() ||
+            criteria.Status ||
+            criteria.Priority ||
+            criteria.TypeID ||
+            criteria.Assignee ||
+            criteria.DueDate ||
+            criteria.OrganizationID ||
+            criteria.OnlyPendingSuggestions,
+    );
+    if (!hasFilter) {
+        return [...allTasks];
+    }
+
+    const tree = BuildWbsTree(allTasks);
+    const filteredTree = FilterWbsTreePreservingAncestors(tree, (item) =>
+        matchesWbsDashboardFilter(item, criteria),
+    );
+    const out: T[] = [];
+    const flatten = (nodes: readonly TaskWbsNode<T>[]): void => {
+        for (const node of nodes) {
+            out.push(node.Item);
+            if (node.Children.length > 0) {
+                flatten(node.Children);
+            }
+        }
+    };
+    flatten(filteredTree);
+    return out;
+}
+
+/**
+ * Projects a flat task list through all active dashboard filters without injecting
+ * non-matching ancestor rows (used by flat Board and Timeline views).
+ */
+export function ProjectFilteredFlatTasks<T extends TaskWidgetItem>(
+    allTasks: readonly T[],
+    criteria: WbsDashboardFilterCriteria,
+): T[] {
+    if (allTasks.length === 0) {
+        return [];
+    }
+    const hasFilter = Boolean(
+        criteria.CategoryID ||
+            criteria.SearchText.trim() ||
+            criteria.Status ||
+            criteria.Priority ||
+            criteria.TypeID ||
+            criteria.Assignee ||
+            criteria.DueDate ||
+            criteria.OrganizationID ||
+            criteria.OnlyPendingSuggestions,
+    );
+    if (!hasFilter) {
+        return [...allTasks];
+    }
+    return allTasks.filter((item) => matchesWbsDashboardFilter(item, criteria));
+}
+
+const VIEW_MODE_SETTING = TASKS_USER_PREF_KEYS.AllWorkLegacyViewMode;
+const RAIL_COLLAPSED_SETTING = TASKS_USER_PREF_KEYS.AllWorkLegacyRailCollapsed;
 
 /**
  * All Work Dashboard Page — official MJ Chrome Trio
  * (`<mj-page-layout>` + `<mj-page-header>` + `<mj-page-body>`) + collapsible
  * `<mj-left-nav>` Category rail + UserInfoEngine-persisted Saved Filter Views +
- * unified filtered List / 5-Mode Smart Board / Critical-Path Split Gantt +
+ * unified filtered List / 5-Mode Board / Critical-Path Split Gantt +
  * shared `<mjt-bulk-action-dock>` (`BizAppsTasks.BulkUpdateTasks`) across all three views.
  */
 @Component({
@@ -104,6 +354,7 @@ const RAIL_COLLAPSED_SETTING = 'mj.tasks.categoryRailCollapsed.v1';
         MJPageLayoutComponent,
         MJPageHeaderComponent,
         MJPageBodyComponent,
+        MJPageBodyInteriorComponent,
         MJPageSearchComponent,
         MJFilterPopoverComponent,
         MJFilterPanelComponent,
@@ -122,6 +373,9 @@ const RAIL_COLLAPSED_SETTING = 'mj.tasks.categoryRailCollapsed.v1';
         TaskDrawerShellComponent,
         TaskCommandPaletteComponent,
         TaskBulkActionDockComponent,
+        TaskQuickCaptureComponent,
+        TaskWbsSummaryStripComponent,
+        TaskWbsTreeComponent,
         RunningTimerChipComponent,
     ],
     changeDetection: ChangeDetectionStrategy.OnPush,
@@ -130,7 +384,7 @@ const RAIL_COLLAPSED_SETTING = 'mj.tasks.categoryRailCollapsed.v1';
             <mj-page-header
                 Title="All Work"
                 Icon="fa-solid fa-list-check"
-                Subtitle="Hierarchical tree lists, workflow boards, and critical-path Gantt timelines.">
+                Subtitle="Hierarchical WBS breakdown, tree lists, workflow boards, and critical-path Gantt timelines.">
                 <div meta class="mjt-meta-strip">
                     <mj-stat-badge
                         [Count]="KPIs.TotalActive"
@@ -190,7 +444,7 @@ const RAIL_COLLAPSED_SETTING = 'mj.tasks.categoryRailCollapsed.v1';
                         class="mjt-search-flex"
                         Placeholder="Search tasks across projects..."
                         [Value]="SearchText"
-                        (ValueChange)="SearchText = $event; ActiveSavedViewID = null; cdr.markForCheck()">
+                        (ValueChange)="OnSearchTextChange($event)">
                     </mj-page-search>
 
                     <mj-filter-popover
@@ -256,7 +510,8 @@ const RAIL_COLLAPSED_SETTING = 'mj.tasks.categoryRailCollapsed.v1';
                 </mj-left-nav>
 
                 <mj-left-nav-content>
-                    <div class="mjt-proj-stage">
+                    <mj-page-body-interior [Padding]="false" [Flex]="ViewMode === 'gantt'">
+                        <div class="mjt-proj-stage" [class.mjt-proj-stage--fill]="ViewMode === 'gantt'">
                         @if (SavedViews.length > 0 || ShowSaveViewInput) {
                             <div class="mjt-saved-views-bar" role="region" aria-label="Saved filter views">
                                 <span class="mjt-saved-views-lbl">
@@ -327,77 +582,139 @@ const RAIL_COLLAPSED_SETTING = 'mj.tasks.categoryRailCollapsed.v1';
                             </div>
                         }
 
-                        @if (ViewMode === 'list') {
-                            <bizapps-task-list
-                                #taskList
-                                [Provider]="Provider"
-                                [CategoryID]="SelectedCategoryID"
-                                [SearchText]="SearchText"
-                                [StatusFilter]="StatusFilterValue"
-                                [PriorityFilter]="PriorityFilterValue"
-                                [TypeIDFilter]="TypeFilterValue"
-                                [AssigneeFilter]="AssigneeFilterValue"
-                                [DueDateFilter]="DueDateFilterValue"
-                                [OrganizationIDFilter]="OrganizationFilterValue"
-                                [CurrentPersonID]="CurrentPersonID"
-                                [PendingSuggestionsOnly]="OnlyPendingSuggestions"
-                                (PendingSuggestionsOnlyChange)="OnPendingSuggestionsChanged($event)"
-                                [HideToolbar]="true"
-                                [ShowCreateButton]="false"
-                                [ShowQuickAdd]="true"
-                                [ExternalBulkDock]="true"
-                                [SelectedIDs]="SelectedTaskIDs"
-                                (SelectedIDsChange)="OnSelectedTaskIDsChange($event)"
-                                (VisibleTaskIDsChange)="OnVisibleTaskIDsChange($event)"
-                                (AfterTaskSelected)="OpenPanel('detail', $event.ID)"
-                                (TaskDoubleClicked)="OpenFullRecord($event.ID)"
-                                (AfterTaskCreated)="LoadKPIs()"
-                                (AfterStatusChange)="LoadKPIs()"
-                                (CreateTask)="OpenPanel('edit', null)">
-                            </bizapps-task-list>
+                        @if (ViewMode === 'wbs') {
+                            <div class="mjt-wbs-stage">
+                                <mjt-wbs-summary-strip
+                                    [Summary]="WbsSummary"
+                                    [ActiveFilterKey]="WbsSummaryActiveKey"
+                                    (TileClicked)="OnWbsSummaryTileClicked($event)">
+                                </mjt-wbs-summary-strip>
+
+                                <mjt-quick-capture
+                                    [Compact]="true"
+                                    [Busy]="WbsQuickAdding"
+                                    Placeholder="Quick add task... (try 'Draft deck tomorrow @Jordan !high')"
+                                    (Submitted)="OnWbsQuickCapture($event)">
+                                </mjt-quick-capture>
+
+                                @if ((!PrefsReady || WbsLoading) && WbsAllTasks.length === 0) {
+                                    <div class="mjt-wbs-loading">Loading WBS hierarchy...</div>
+                                } @else if (WbsLoadError) {
+                                    <div class="mjt-bulk-banner mjt-bulk-banner--error" role="alert">
+                                        <span>{{ WbsLoadError }}</span>
+                                        <button type="button" class="mjt-bulk-dismiss" (click)="LoadWbsTasks()">Retry</button>
+                                    </div>
+                                } @else {
+                                    <mjt-wbs-tree
+                                        #taskWbs
+                                        [Tasks]="FilteredWbsTasks"
+                                        [ShowWbsCodes]="true"
+                                        [ShowTreeConnectors]="true"
+                                        [ShowProgressBars]="true"
+                                        [ShowStatusPill]="true"
+                                        [ShowTypeBadge]="true"
+                                        [ShowBlockedReason]="true"
+                                        [ShowToolbar]="true"
+                                        [EnableBulkSelect]="true"
+                                        [SelectedIDs]="SelectedTaskIDs"
+                                        [ShowAddSubtaskAction]="true"
+                                        [RowBadgeResolver]="WbsRowBadgeResolver"
+                                        [RowToneResolver]="WbsRowToneResolver"
+                                        EmptyTitle="No matching tasks"
+                                        EmptyMessage="Adjust your filters or add a task above to build your WBS hierarchy."
+                                        (SelectedIDsChange)="OnSelectedTaskIDsChange($event)"
+                                        (TaskClicked)="SelectTask($event.ID)"
+                                        (TaskDoubleClicked)="OpenFullRecord($event.ID)"
+                                        (StatusToggled)="OnWbsStatusToggled($event)"
+                                        (CreateTaskRequested)="OnWbsCreateTaskRequested($event)">
+                                    </mjt-wbs-tree>
+                                }
+                            </div>
                         }
-                        @if (ViewMode === 'kanban') {
-                            <bizapps-task-kanban
-                                #taskKanban
-                                [Provider]="Provider"
-                                [CategoryID]="SelectedCategoryID"
-                                [SearchText]="SearchText"
-                                [PriorityFilter]="PriorityFilterValue"
-                                [TypeIDFilter]="TypeFilterValue"
-                                [AssigneeFilter]="AssigneeFilterValue"
-                                [DueDateFilter]="DueDateFilterValue"
-                                [OrganizationIDFilter]="OrganizationFilterValue"
-                                [CurrentPersonID]="CurrentPersonID"
-                                [PendingSuggestionsOnly]="OnlyPendingSuggestions"
-                                [EnableBulkSelect]="true"
-                                [SelectedIDs]="SelectedTaskIDs"
-                                (SelectedIDsChange)="OnSelectedTaskIDsChange($event)"
-                                (VisibleTaskIDsChange)="OnVisibleTaskIDsChange($event)"
-                                (TaskClicked)="OpenPanel('detail', $event)"
-                                (TaskDoubleClicked)="OpenFullRecord($event)"
-                                (AfterStatusChange)="LoadKPIs()">
-                            </bizapps-task-kanban>
+                        @if (PrefsReady && ViewMode === 'list') {
+                            @if (WbsLoading && !DatasetLoaded) {
+                                <div class="mjt-wbs-loading">Loading tasks...</div>
+                            } @else if (WbsLoadError) {
+                                <div class="mjt-bulk-banner mjt-bulk-banner--error" role="alert">
+                                    <span>{{ WbsLoadError }}</span>
+                                    <button type="button" class="mjt-bulk-dismiss" (click)="LoadWbsTasks()">Retry</button>
+                                </div>
+                            } @else {
+                                <bizapps-task-list
+                                    #taskList
+                                    [Provider]="Provider"
+                                    [Tasks]="FilteredWbsTasks"
+                                    [HasExternalFilter]="HasActiveDashboardFilter"
+                                    [PendingSuggestionsByTask]="PendingSuggestionsByTask"
+                                    [CategoryID]="SelectedCategoryID"
+                                    [CurrentPersonID]="CurrentPersonID"
+                                    (PendingSuggestionsOnlyChange)="OnPendingSuggestionsChanged($event)"
+                                    [HideToolbar]="true"
+                                    [ShowCreateButton]="false"
+                                    [ShowQuickAdd]="true"
+                                    [ExternalBulkDock]="true"
+                                    [SelectedIDs]="SelectedTaskIDs"
+                                    (SelectedIDsChange)="OnSelectedTaskIDsChange($event)"
+                                    (VisibleTaskIDsChange)="OnVisibleTaskIDsChange($event)"
+                                    (AfterTaskSelected)="OpenPanel('detail', $event.ID)"
+                                    (TaskDoubleClicked)="OpenFullRecord($event.ID)"
+                                    (AfterTaskCreated)="OnChildTaskMutated()"
+                                    (AfterStatusChange)="OnListStatusChanged($event)"
+                                    (CreateTask)="OpenPanel('edit', null)">
+                                </bizapps-task-list>
+                            }
                         }
-                        @if (ViewMode === 'gantt') {
-                            <bizapps-task-gantt
-                                #taskGantt
-                                [CategoryID]="SelectedCategoryID"
-                                [ExtraFilter]="GanttExtraFilter"
-                                [SearchText]="SearchText"
-                                [PriorityFilter]="PriorityFilterValue"
-                                [TypeIDFilter]="TypeFilterValue"
-                                [AssigneeFilter]="AssigneeFilterValue"
-                                [DueDateFilter]="DueDateFilterValue"
-                                [OrganizationIDFilter]="OrganizationFilterValue"
-                                [CurrentPersonID]="CurrentPersonID"
-                                [EnableBulkSelect]="true"
-                                [SelectedIDs]="SelectedTaskIDs"
-                                (SelectedIDsChange)="OnSelectedTaskIDsChange($event)"
-                                (VisibleTaskIDsChange)="OnVisibleTaskIDsChange($event)"
-                                [Height]="'calc(100vh - 250px)'"
-                                (TaskClicked)="OpenPanel('detail', $event)"
-                                (TaskDoubleClicked)="OpenFullRecord($event)">
-                            </bizapps-task-gantt>
+                        @if (PrefsReady && ViewMode === 'kanban') {
+                            @if (WbsLoading && !DatasetLoaded) {
+                                <div class="mjt-wbs-loading">Loading board...</div>
+                            } @else if (WbsLoadError) {
+                                <div class="mjt-bulk-banner mjt-bulk-banner--error" role="alert">
+                                    <span>{{ WbsLoadError }}</span>
+                                    <button type="button" class="mjt-bulk-dismiss" (click)="LoadWbsTasks()">Retry</button>
+                                </div>
+                            } @else {
+                                <bizapps-task-kanban
+                                    #taskKanban
+                                    [Provider]="Provider"
+                                    [Tasks]="FilteredFlatTasks"
+                                    [WorkflowStatuses]="KanbanWorkflowStatuses"
+                                    [PendingSuggestionsByTask]="PendingSuggestionsByTask"
+                                    [CurrentPersonID]="CurrentPersonID"
+                                    [EnableBulkSelect]="true"
+                                    [SelectedIDs]="SelectedTaskIDs"
+                                    (SelectedIDsChange)="OnSelectedTaskIDsChange($event)"
+                                    (VisibleTaskIDsChange)="OnVisibleTaskIDsChange($event)"
+                                    (TaskClicked)="OpenPanel('detail', $event)"
+                                    (TaskDoubleClicked)="OpenFullRecord($event)"
+                                    (AfterTaskMutated)="OnKanbanTaskMutated($event)">
+                                </bizapps-task-kanban>
+                            }
+                        }
+                        @if (PrefsReady && ViewMode === 'gantt') {
+                            @if (WbsLoading && !DatasetLoaded) {
+                                <div class="mjt-wbs-loading">Loading timeline...</div>
+                            } @else if (WbsLoadError) {
+                                <div class="mjt-bulk-banner mjt-bulk-banner--error" role="alert">
+                                    <span>{{ WbsLoadError }}</span>
+                                    <button type="button" class="mjt-bulk-dismiss" (click)="LoadWbsTasks()">Retry</button>
+                                </div>
+                            } @else {
+                                <bizapps-task-gantt
+                                    #taskGantt
+                                    [Provider]="Provider"
+                                    [Tasks]="FilteredFlatTasks"
+                                    [Dependencies]="SharedDependencies"
+                                    [CurrentPersonID]="CurrentPersonID"
+                                    [EnableBulkSelect]="true"
+                                    [SelectedIDs]="SelectedTaskIDs"
+                                    (SelectedIDsChange)="OnSelectedTaskIDsChange($event)"
+                                    (VisibleTaskIDsChange)="OnVisibleTaskIDsChange($event)"
+                                    [Height]="'calc(100vh - 250px)'"
+                                    (TaskClicked)="OpenPanel('detail', $event)"
+                                    (TaskDoubleClicked)="OpenFullRecord($event)"
+                                    (AfterStatusChange)="OnGanttStatusChanged($event)">
+                                </bizapps-task-gantt>
+                            }
                         }
 
                         <mjt-bulk-action-dock
@@ -414,7 +731,8 @@ const RAIL_COLLAPSED_SETTING = 'mj.tasks.categoryRailCollapsed.v1';
                             [TagOptions]="BulkTagOptions"
                             (ActionRequested)="OnBulkDockAction($event)">
                         </mjt-bulk-action-dock>
-                    </div>
+                        </div>
+                    </mj-page-body-interior>
                 </mj-left-nav-content>
             </mj-page-body>
         </mj-page-layout>
@@ -442,6 +760,7 @@ const RAIL_COLLAPSED_SETTING = 'mj.tasks.categoryRailCollapsed.v1';
                     [TaskID]="SelectedTaskID"
                     [DefaultCategoryID]="SelectedCategoryID"
                     [DefaultOrganizationID]="ActiveOrganizationDefaultID"
+                    [DefaultParentID]="DefaultParentTaskID"
                     (Saved)="OnTaskSaved($event)"
                     (Cancel)="ClosePanel()">
                 </bizapps-task-edit-panel>
@@ -635,6 +954,28 @@ const RAIL_COLLAPSED_SETTING = 'mj.tasks.categoryRailCollapsed.v1';
             width: 100%;
             box-sizing: border-box;
         }
+        .mjt-proj-stage--fill {
+            display: flex;
+            flex-direction: column;
+            flex: 1 1 auto;
+            min-height: 0;
+            height: 100%;
+            overflow: hidden;
+        }
+        .mjt-wbs-stage {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            min-width: 0;
+            width: 100%;
+            padding-bottom: 80px;
+        }
+        .mjt-wbs-loading {
+            padding: 32px;
+            text-align: center;
+            color: var(--mj-text-muted);
+            font-size: var(--mj-text-sm, 14px);
+        }
         @media (max-width: 640px) {
             .mjt-desktop-only { display: none !important; }
             .mjt-save-view-btn .action-btn-label { display: none; }
@@ -643,8 +984,9 @@ const RAIL_COLLAPSED_SETTING = 'mj.tasks.categoryRailCollapsed.v1';
         }
     `],
 })
-export class TasksDashboardPageComponent implements OnInit {
+export class TasksDashboardPageComponent implements OnInit, OnDestroy {
     @Input() Provider: IMetadataProvider | null = null;
+    @Input() InitialQueryParams: Record<string, string> | null = null;
 
     private _onlyPendingSuggestions = false;
 
@@ -668,22 +1010,50 @@ export class TasksDashboardPageComponent implements OnInit {
     }
 
     public ViewToggleOptions: ViewToggleOption[] = [
+        { key: 'wbs', icon: 'fa-solid fa-sitemap', label: 'WBS', title: 'Work Breakdown Structure' },
         { key: 'list', icon: 'fa-solid fa-list', label: 'List', title: 'Tree List View' },
-        { key: 'kanban', icon: 'fa-solid fa-table-columns', label: 'Board', title: 'Smart Board View' },
+        { key: 'kanban', icon: 'fa-solid fa-table-columns', label: 'Board', title: 'Board View' },
         { key: 'gantt', icon: 'fa-solid fa-chart-gantt', label: 'Timeline', title: 'Gantt Timeline View' },
     ];
-    public ViewMode: TaskViewMode = 'list';
+    public ViewMode: TaskViewMode = 'wbs';
     public PanelMode: TasksDashboardPanelMode = 'none';
     public SelectedTaskID: string | null = null;
+    public DefaultParentTaskID: string | null = null;
     public SelectedCategoryID: string | null = null;
     public CurrentPersonID: string | null = null;
     public RailCollapsed = false;
     public Loading = false;
+    public PrefsReady = false;
     public SearchText = '';
     public ShowCmdK = false;
     public FieldSuggestionsAvailable = false;
     public PendingSuggestionsByTask = new Map<string, TaskPendingSuggestionsSummary>();
     public TotalPendingSuggestionsCount = 0;
+
+    // Shared All Work dataset across WBS, List, Board (Kanban), Timeline (Gantt), and KPIs
+    public WbsAllTasks: DashboardSharedTaskItem[] = [];
+    public FilteredWbsTasks: DashboardSharedTaskItem[] = [];
+    public FilteredFlatTasks: DashboardSharedTaskItem[] = [];
+    public SharedDependencies: TaskGanttDependencyInput[] = [];
+    public KanbanWorkflowStatuses: TaskWidgetTypeStatus[] = [];
+    public WbsSummary: TaskWbsSummaryMetrics = {
+        TotalCount: 0,
+        CompletedCount: 0,
+        InProgressCount: 0,
+        BlockedCount: 0,
+        OpenCount: 0,
+        OverdueCount: 0,
+        OverallCompletionPercent: 0,
+    };
+    public WbsLoading = false;
+    public WbsLoadError: string | null = null;
+    public WbsQuickAdding = false;
+    private wbsLoaded = false;
+    private wbsLoadSeq = 0;
+
+    public get DatasetLoaded(): boolean {
+        return this.wbsLoaded;
+    }
 
     // Saved Filter Views (UserInfoEngine persisted — zero localStorage)
     public SavedViews: SavedTaskFilterView[] = [];
@@ -691,7 +1061,7 @@ export class TasksDashboardPageComponent implements OnInit {
     public ShowSaveViewInput = false;
     public NewViewName = '';
 
-    // Shared multi-select Bulk Action Dock across List, Smart Board, AND Gantt
+    // Shared multi-select Bulk Action Dock across List, Board, AND Gantt
     public SelectedTaskIDs: string[] = [];
     public VisibleTaskIDs: string[] = [];
     public BulkBusy = false;
@@ -708,7 +1078,7 @@ export class TasksDashboardPageComponent implements OnInit {
 
     public Categories: TaskCategoryOption[] = [];
     public CategoryNavSections: MJLeftNavSection[] = [];
-    public TaskTypes: { ID: string; Name: string }[] = [];
+    public TaskTypes: Array<TaskTypeClassificationInput & { ID: string; Name: string }> = [];
     public PeopleOptions: { ID: string; Name: string }[] = [];
     public OrganizationOptions: { ID: string; Name: string; LinkedCompanyID: string | null }[] = [];
     public FilterValues: Record<string, unknown> = {
@@ -728,11 +1098,14 @@ export class TasksDashboardPageComponent implements OnInit {
         AvgPercentComplete: 0,
     };
 
+    @ViewChild('taskWbs') public taskWbs?: TaskWbsTreeComponent;
     @ViewChild('taskGantt') public taskGantt?: TaskGanttComponent;
     @ViewChild('taskKanban') public taskKanban?: TaskKanbanComponent;
     @ViewChild('taskList') public taskList?: TaskListComponent;
 
     public cdr = inject(ChangeDetectorRef);
+    private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
+    private savedPrefs: AllWorkPreferences = DefaultAllWorkPreferences();
     private categoryCounts = new Map<string, number>();
 
     @HostListener('window:keydown', ['$event'])
@@ -790,6 +1163,15 @@ export class TasksDashboardPageComponent implements OnInit {
         return count;
     }
 
+    public get HasActiveDashboardFilter(): boolean {
+        return Boolean(
+            this.SelectedCategoryID ||
+                this.ActiveFilterCount > 0 ||
+                this.SearchText.trim().length > 0 ||
+                this._onlyPendingSuggestions,
+        );
+    }
+
     public get CommandItems(): TaskCommandPaletteItem[] {
         const savedViewCommands: TaskCommandPaletteItem[] = this.SavedViews.map((v) => ({
             ID: `saved-view:${v.ID}`,
@@ -800,13 +1182,72 @@ export class TasksDashboardPageComponent implements OnInit {
         return [
             { ID: 'new-task', Label: 'Create New Task', Group: 'Actions', IconClass: 'fa-solid fa-plus' },
             { ID: 'from-template', Label: 'Launch from Template', Group: 'Actions', IconClass: 'fa-solid fa-copy' },
+            { ID: 'view-wbs', Label: 'Switch to WBS Hierarchy View', Group: 'Views', IconClass: 'fa-solid fa-sitemap' },
             { ID: 'view-list', Label: 'Switch to Tree List View', Group: 'Views', IconClass: 'fa-solid fa-list' },
-            { ID: 'view-kanban', Label: 'Switch to Smart Board View', Group: 'Views', IconClass: 'fa-solid fa-table-columns' },
+            { ID: 'view-kanban', Label: 'Switch to Board View', Group: 'Views', IconClass: 'fa-solid fa-table-columns' },
             { ID: 'view-gantt', Label: 'Switch to Timeline / Gantt View', Group: 'Views', IconClass: 'fa-solid fa-chart-gantt' },
             ...savedViewCommands,
             { ID: 'reset-filters', Label: 'Clear All Filters', Group: 'Actions', IconClass: 'fa-solid fa-filter-circle-xmark' },
         ];
     }
+
+    public get WbsSummaryActiveKey(): string | null {
+        switch (this.StatusFilterValue) {
+            case 'InProgress':
+                return 'in-progress';
+            case 'Blocked':
+                return 'blocked';
+            case 'Completed':
+                return 'completed';
+            default:
+                return null;
+        }
+    }
+
+    public readonly WbsRowBadgeResolver = (task: TaskWidgetItem): readonly TaskBadgeDescriptor[] => {
+        const badges: TaskBadgeDescriptor[] = [];
+        if (task.Priority === 'Critical') {
+            badges.push({ Label: 'Critical', Icon: 'fa-solid fa-fire', Tone: 'error', Tooltip: 'Critical priority' });
+        } else if (task.Priority === 'High') {
+            badges.push({ Label: 'High', Icon: 'fa-solid fa-flag', Tone: 'warning', Tooltip: 'High priority' });
+        }
+        if (task.TaskTypeStatusName) {
+            badges.push({ Label: task.TaskTypeStatusName, Tone: 'info', Tooltip: `Stage: ${task.TaskTypeStatusName}` });
+        }
+        if (task.OrganizationName) {
+            badges.push({
+                Label: task.OrganizationName,
+                Icon: 'fa-solid fa-building',
+                Tone: 'neutral',
+                Tooltip: `Organization: ${task.OrganizationName}`,
+            });
+        }
+        if (task.DependencyCount && task.DependencyCount > 0) {
+            const noun = task.DependencyCount === 1 ? 'dep' : 'deps';
+            badges.push({
+                Label: `${task.DependencyCount} ${noun}`,
+                Icon: 'fa-solid fa-link',
+                Tone: 'neutral',
+                Tooltip: `${task.DependencyCount} linked ${task.DependencyCount === 1 ? 'dependency' : 'dependencies'}`,
+            });
+        }
+        const suggestionSummary = this.PendingSuggestionsByTask.get(NormalizeUUID(task.ID));
+        if (suggestionSummary && suggestionSummary.pendingCount > 0) {
+            badges.push({
+                Label: `${suggestionSummary.pendingCount}`,
+                Icon: 'fa-solid fa-wand-magic-sparkles',
+                Tone: 'info',
+                Tooltip: FormatPendingSuggestionTooltip(suggestionSummary),
+            });
+        }
+        return badges;
+    };
+
+    public readonly WbsRowToneResolver = (task: TaskWidgetItem): TaskWbsRowTone => {
+        if (task.Status === 'Blocked') return 'error';
+        if (task.Status === 'Completed') return 'muted';
+        return 'default';
+    };
 
     public get GanttExtraFilter(): string | null {
         return BuildPendingSuggestionsSqlFilter(this._onlyPendingSuggestions, this.PendingSuggestionsByTask);
@@ -831,6 +1272,9 @@ export class TasksDashboardPageComponent implements OnInit {
         if (normalized !== this._onlyPendingSuggestions) {
             this._onlyPendingSuggestions = normalized;
             this.OnlyPendingSuggestionsChange.emit(normalized);
+            this.savedPrefs = { ...this.savedPrefs, OnlyPendingSuggestions: normalized };
+            this.userPrefs.SaveAllWork(this.savedPrefs, this.Provider);
+            this.recomputeWbsProjection();
             this.cdr.markForCheck();
         }
     }
@@ -843,23 +1287,32 @@ export class TasksDashboardPageComponent implements OnInit {
         return new RunView();
     }
 
+    private canReadEntity(entityName: string): boolean {
+        const provider = this.ProviderToUse;
+        const currentUser = provider?.CurrentUser;
+        if (!currentUser) return true;
+        const entity = provider?.EntityByName?.(entityName);
+        if (!entity) return false;
+        return Boolean(entity.GetUserPermisions(currentUser)?.CanRead);
+    }
+
+    public SelectTask(taskID: string): void {
+        this.OpenPanel('detail', taskID);
+    }
+
     public OpenFullRecord(taskID: string | null): void {
         this.ClosePanel();
         OpenTaskRecord(taskID);
     }
 
     public async ngOnInit(): Promise<void> {
-        const savedView = UserInfoEngine.Instance.GetSetting(VIEW_MODE_SETTING);
-        if (savedView === 'list' || savedView === 'kanban' || savedView === 'gantt') {
-            this.ViewMode = savedView;
-        }
-        const savedRail = UserInfoEngine.Instance.GetSetting(RAIL_COLLAPSED_SETTING);
-        if (savedRail === 'true') {
-            this.RailCollapsed = true;
-        }
+        await this.userPrefs.EnsureReady(this.Provider);
         this.SavedViews = ParseSavedTaskFilterViews(
-            UserInfoEngine.Instance.GetSetting(SAVED_TASK_VIEWS_SETTING),
+            this.userPrefs.ReadRaw(SAVED_TASK_VIEWS_SETTING, this.Provider),
         );
+        this.savedPrefs = this.userPrefs.LoadAllWork(this.Provider);
+        const resolved = ApplyAllWorkQueryParams(this.savedPrefs, this.InitialQueryParams);
+        this.applyPreferencesState(resolved.Prefs, resolved.SearchText);
 
         const [personID] = await Promise.all([
             ResolveCurrentPersonID().catch((err) => {
@@ -867,39 +1320,161 @@ export class TasksDashboardPageComponent implements OnInit {
                 return null;
             }),
             this.LoadCategoriesAndTypes(),
-            this.LoadKPIs(),
         ]);
         this.CurrentPersonID = personID;
+        this.pruneStaleLookupFilters();
+        this.PrefsReady = true;
         this.buildCategoryNav();
         this.buildFilterFields();
         this.cdr.markForCheck();
+
+        await this.LoadWbsTasks();
+        await this.LoadKPIs();
+        this.recomputeWbsProjection();
+        this.cdr.markForCheck();
+    }
+
+    public ngOnDestroy(): void {
+        this.userPrefs.FlushPending(this.Provider);
+    }
+
+    public ApplyQueryParams(params: Record<string, string>): void {
+        const prevView = this.ViewMode;
+        const prevCategory = this.SelectedCategoryID;
+        const prevSearch = this.SearchText;
+        const prevAssignee = this.AssigneeFilterValue;
+        const prevDueDate = this.DueDateFilterValue;
+        const prevOrg = this.OrganizationFilterValue;
+        const prevStatus = this.StatusFilterValue;
+        const prevPriority = this.PriorityFilterValue;
+        const prevType = this.TypeFilterValue;
+        const prevPending = this._onlyPendingSuggestions;
+
+        const resolved = ApplyAllWorkQueryParams(this.savedPrefs, params);
+        this.applyPreferencesState(resolved.Prefs, resolved.SearchText);
+
+        const viewChanged = this.ViewMode !== prevView;
+        const categoryChanged = !this.sameOptionalId(this.SelectedCategoryID, prevCategory);
+        const filterChanged =
+            this.SearchText !== prevSearch ||
+            this.AssigneeFilterValue !== prevAssignee ||
+            this.DueDateFilterValue !== prevDueDate ||
+            !this.sameOptionalId(this.OrganizationFilterValue, prevOrg) ||
+            this.StatusFilterValue !== prevStatus ||
+            this.PriorityFilterValue !== prevPriority ||
+            !this.sameOptionalId(this.TypeFilterValue, prevType) ||
+            this._onlyPendingSuggestions !== prevPending;
+
+        if (this.ViewMode === 'wbs' && viewChanged && !this.wbsLoaded) {
+            void this.LoadWbsTasks();
+        }
+        if (categoryChanged) {
+            this.OnCategoryChanged();
+        } else if (viewChanged || filterChanged) {
+            this.recomputeWbsProjection();
+            this.cdr.markForCheck();
+        } else {
+            this.cdr.markForCheck();
+        }
     }
 
     public SetView(mode: TaskViewMode): void {
         this.ViewMode = mode;
-        UserInfoEngine.Instance.SetSettingDebounced(VIEW_MODE_SETTING, mode);
+        this.savedPrefs = { ...this.savedPrefs, ViewMode: mode };
+        this.userPrefs.WriteRawDebounced(VIEW_MODE_SETTING, mode, this.Provider);
+        this.userPrefs.SaveAllWork(this.savedPrefs, this.Provider);
+        if (!this.wbsLoaded) {
+            void this.LoadWbsTasks();
+        } else {
+            this.recomputeWbsProjection();
+        }
         this.cdr.markForCheck();
     }
 
     public onViewToggleChange(key: string): void {
-        this.SetView(key as TaskViewMode);
+        if (key === 'wbs' || key === 'list' || key === 'kanban' || key === 'gantt') {
+            this.SetView(key);
+        }
+    }
+
+    public OnSearchTextChange(value: string): void {
+        this.SearchText = value;
+        this.ActiveSavedViewID = null;
+        this.recomputeWbsProjection();
+        this.cdr.markForCheck();
     }
 
     public OnRailCollapsedChange(collapsed: boolean): void {
         this.RailCollapsed = collapsed;
-        UserInfoEngine.Instance.SetSettingDebounced(RAIL_COLLAPSED_SETTING, String(collapsed));
+        this.savedPrefs = { ...this.savedPrefs, RailCollapsed: collapsed };
+        this.userPrefs.WriteRawDebounced(RAIL_COLLAPSED_SETTING, String(collapsed), this.Provider);
+        this.userPrefs.SaveAllWork(this.savedPrefs, this.Provider);
         this.cdr.markForCheck();
     }
 
     public OnCategoryNavClicked(item: MJLeftNavItem): void {
-        this.SelectedCategoryID = item.id === '__all__' ? null : item.id;
+        const nextCategory = item.id === '__all__' ? null : item.id;
+        this.SelectedCategoryID = nextCategory;
         this.ActiveSavedViewID = null;
+        this.savedPrefs = {
+            ...this.savedPrefs,
+            SelectedCategoryID: nextCategory,
+            ActiveSavedViewID: null,
+        };
+        this.userPrefs.SaveAllWork(this.savedPrefs, this.Provider);
         this.OnCategoryChanged();
     }
 
     public OnFilterValuesChange(values: Record<string, unknown>): void {
+        const prevAssignee = this.AssigneeFilterValue;
+        const prevDueDate = this.DueDateFilterValue;
+        const prevOrg = this.OrganizationFilterValue;
+        const prevStatus = this.StatusFilterValue;
+        const prevPriority = this.PriorityFilterValue;
+        const prevType = this.TypeFilterValue;
+
         this.FilterValues = { ...values };
         this.ActiveSavedViewID = null;
+
+        const nextAssignee = this.AssigneeFilterValue;
+        const nextDueDate = this.DueDateFilterValue;
+        const nextOrg = this.OrganizationFilterValue;
+        const nextStatus = this.normalizeStatusFilter(this.StatusFilterValue);
+        const nextPriority = this.normalizePriorityFilter(this.PriorityFilterValue);
+        const nextType = this.TypeFilterValue;
+
+        const nextSaved: AllWorkPreferences = { ...this.savedPrefs };
+        let prefsChanged = false;
+        if (nextAssignee !== prevAssignee) {
+            nextSaved.Assignee = nextAssignee;
+            prefsChanged = true;
+        }
+        if (nextDueDate !== prevDueDate) {
+            nextSaved.DueDate = nextDueDate;
+            prefsChanged = true;
+        }
+        if (!this.sameOptionalId(nextOrg, prevOrg)) {
+            nextSaved.OrganizationID = nextOrg;
+            prefsChanged = true;
+        }
+        if (nextStatus !== prevStatus) {
+            nextSaved.Status = nextStatus;
+            prefsChanged = true;
+        }
+        if (nextPriority !== prevPriority) {
+            nextSaved.Priority = nextPriority;
+            prefsChanged = true;
+        }
+        if (!this.sameOptionalId(nextType, prevType)) {
+            nextSaved.TypeID = nextType;
+            prefsChanged = true;
+        }
+        if (prefsChanged) {
+            nextSaved.ActiveSavedViewID = null;
+            this.savedPrefs = nextSaved;
+            this.userPrefs.SaveAllWork(this.savedPrefs, this.Provider);
+        }
+        this.recomputeWbsProjection();
         this.cdr.markForCheck();
     }
 
@@ -914,8 +1489,672 @@ export class TasksDashboardPageComponent implements OnInit {
         };
         this.SearchText = '';
         this.ActiveSavedViewID = null;
-        this.OnPendingSuggestionsChanged(false);
+        if (this._onlyPendingSuggestions) {
+            this._onlyPendingSuggestions = false;
+            this.OnlyPendingSuggestionsChange.emit(false);
+        }
+        this.savedPrefs = {
+            ...this.savedPrefs,
+            Assignee: null,
+            DueDate: null,
+            OrganizationID: null,
+            Status: null,
+            Priority: null,
+            TypeID: null,
+            OnlyPendingSuggestions: false,
+            ActiveSavedViewID: null,
+        };
+        this.userPrefs.SaveAllWork(this.savedPrefs, this.Provider);
+        this.recomputeWbsProjection();
         this.cdr.markForCheck();
+    }
+
+    public OnWbsSummaryTileClicked(key: string): void {
+        let nextStatus: AllWorkStatusFilter | null = null;
+        if (key === 'in-progress') {
+            nextStatus = this.StatusFilterValue === 'InProgress' ? null : 'InProgress';
+        } else if (key === 'blocked') {
+            nextStatus = this.StatusFilterValue === 'Blocked' ? null : 'Blocked';
+        } else if (key === 'completed') {
+            nextStatus = this.StatusFilterValue === 'Completed' ? null : 'Completed';
+        }
+        this.FilterValues = {
+            ...this.FilterValues,
+            status: nextStatus,
+        };
+        this.ActiveSavedViewID = null;
+        this.savedPrefs = {
+            ...this.savedPrefs,
+            Status: nextStatus,
+            ActiveSavedViewID: null,
+        };
+        this.userPrefs.SaveAllWork(this.savedPrefs, this.Provider);
+        this.recomputeWbsProjection();
+        this.cdr.markForCheck();
+    }
+
+    private applyPreferencesState(prefs: AllWorkPreferences, searchText: string): void {
+        this.ViewMode = prefs.ViewMode;
+        this.RailCollapsed = prefs.RailCollapsed;
+        this.SelectedCategoryID = prefs.SelectedCategoryID;
+        this.SearchText = searchText;
+        this.FilterValues = {
+            assignee: prefs.Assignee,
+            dueDate: prefs.DueDate,
+            organizationId: prefs.OrganizationID,
+            status: prefs.Status,
+            priority: prefs.Priority,
+            typeId: prefs.TypeID,
+        };
+        this._onlyPendingSuggestions = prefs.OnlyPendingSuggestions;
+        this.ActiveSavedViewID =
+            prefs.ActiveSavedViewID && this.SavedViews.some((v) => v.ID === prefs.ActiveSavedViewID)
+                ? prefs.ActiveSavedViewID
+                : null;
+    }
+
+    private pruneStaleLookupFilters(): void {
+        let changed = false;
+        if (
+            this.SelectedCategoryID &&
+            this.Categories.length > 0 &&
+            !this.Categories.some((c) => UUIDsEqual(c.ID, this.SelectedCategoryID!))
+        ) {
+            this.SelectedCategoryID = null;
+            changed = true;
+        }
+        if (
+            this.savedPrefs.SelectedCategoryID &&
+            this.Categories.length > 0 &&
+            !this.Categories.some((c) => UUIDsEqual(c.ID, this.savedPrefs.SelectedCategoryID!))
+        ) {
+            this.savedPrefs = { ...this.savedPrefs, SelectedCategoryID: null };
+        }
+        if (
+            this.TypeFilterValue &&
+            this.TaskTypes.length > 0 &&
+            !this.TaskTypes.some((t) => UUIDsEqual(t.ID, this.TypeFilterValue!))
+        ) {
+            this.FilterValues = { ...this.FilterValues, typeId: null };
+            changed = true;
+        }
+        if (
+            this.savedPrefs.TypeID &&
+            this.TaskTypes.length > 0 &&
+            !this.TaskTypes.some((t) => UUIDsEqual(t.ID, this.savedPrefs.TypeID!))
+        ) {
+            this.savedPrefs = { ...this.savedPrefs, TypeID: null };
+        }
+        if (
+            this.OrganizationFilterValue &&
+            this.OrganizationFilterValue !== '__none__' &&
+            this.OrganizationOptions.length > 0 &&
+            !this.OrganizationOptions.some((o) => UUIDsEqual(o.ID, this.OrganizationFilterValue!))
+        ) {
+            this.FilterValues = { ...this.FilterValues, organizationId: null };
+            changed = true;
+        }
+        if (
+            this.savedPrefs.OrganizationID &&
+            this.savedPrefs.OrganizationID !== '__none__' &&
+            this.OrganizationOptions.length > 0 &&
+            !this.OrganizationOptions.some((o) => UUIDsEqual(o.ID, this.savedPrefs.OrganizationID!))
+        ) {
+            this.savedPrefs = { ...this.savedPrefs, OrganizationID: null };
+        }
+        if (changed) {
+            this.ActiveSavedViewID = null;
+        }
+    }
+
+    private sameOptionalId(a: string | null | undefined, b: string | null | undefined): boolean {
+        if (a === b) return true;
+        if (!a || !b) return false;
+        return UUIDsEqual(a, b);
+    }
+
+    private normalizeStatusFilter(raw: unknown): AllWorkStatusFilter | null {
+        return raw === 'Open' || raw === 'InProgress' || raw === 'Blocked' || raw === 'Completed'
+            ? raw
+            : null;
+    }
+
+    private normalizePriorityFilter(raw: unknown): TaskPriorityValue | null {
+        return raw === 'Critical' || raw === 'High' || raw === 'Medium' || raw === 'Low' ? raw : null;
+    }
+
+    public OnWbsCreateTaskRequested(event: { GroupID?: string; ParentTaskID?: string }): void {
+        this.OpenPanel('edit', null, event.ParentTaskID ?? null);
+    }
+
+    public async OnWbsStatusToggled(event: { TaskID: string; NewStatus: TaskStatusValue }): Promise<void> {
+        const provider = this.ProviderToUse;
+        if (typeof provider?.GetEntityObject !== 'function') return;
+        try {
+            const entity = await provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
+            await entity.InnerLoad(CompositeKey.FromID(event.TaskID));
+            entity.Status = event.NewStatus;
+            entity.PercentComplete = event.NewStatus === 'Completed' ? 100 : 0;
+            if (await entity.Save()) {
+                this.patchSharedTaskOptimistically(event.TaskID, {
+                    Status: event.NewStatus,
+                    PercentComplete: entity.PercentComplete,
+                });
+                await this.LoadWbsTasks();
+                await this.LoadKPIs();
+            }
+        } catch (err) {
+            LogError(err);
+        } finally {
+            this.cdr.markForCheck();
+        }
+    }
+
+    public async OnWbsQuickCapture(event: TaskQuickCaptureSubmitEvent): Promise<void> {
+        if (!event.Title || this.WbsQuickAdding) return;
+        this.WbsQuickAdding = true;
+        this.cdr.markForCheck();
+        try {
+            const provider = this.ProviderToUse;
+            const engine = await EnsureTasksEngineLoaded(provider);
+            const typeID =
+                engine.TaskTypes.length > 0
+                    ? SelectGenericQuickAddTaskTypeID(engine.TaskTypes)
+                    : await ResolveDefaultGenericTaskTypeID(this.createRunView());
+            if (!typeID || typeof provider?.GetEntityObject !== 'function') return;
+
+            const entity = await provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
+            entity.NewRecord();
+            entity.Name = event.Title;
+            entity.TypeID = typeID;
+            entity.Status = 'Open';
+            entity.Priority = event.Priority ?? 'Medium';
+            if (this.SelectedCategoryID) entity.CategoryID = this.SelectedCategoryID;
+            if (this.ActiveOrganizationDefaultID) entity.OrganizationID = this.ActiveOrganizationDefaultID;
+            if (this.CurrentPersonID) entity.CreatedByPersonID = this.CurrentPersonID;
+            if (event.DueAt) entity.DueAt = event.DueAt;
+            if (event.HoursEstimated != null) entity.HoursEstimated = event.HoursEstimated;
+
+            if (event.AssigneeQuery) {
+                const q = event.AssigneeQuery.toLowerCase();
+                const match = this.PeopleOptions.find((p) => p.Name.toLowerCase().includes(q));
+                const peopleEntityID = provider.EntityByName?.('MJ_BizApps_Common: People')?.ID;
+                if (match && peopleEntityID && entity.Assignments) {
+                    const assignment = await entity.Assignments.Create();
+                    assignment.AssigneeEntityID = peopleEntityID;
+                    assignment.AssigneeRecordID = match.ID;
+                    assignment.Status = 'Pending';
+                }
+            }
+
+            if (await entity.Save()) {
+                await this.LoadWbsTasks();
+                await this.LoadKPIs();
+            }
+        } catch (err) {
+            LogError(err);
+        } finally {
+            this.WbsQuickAdding = false;
+            this.cdr.markForCheck();
+        }
+    }
+
+    /**
+     * Loads the shared All Work dataset (tasks + assignees + dependencies + tags + record links +
+     * pending field suggestions) once using `TasksEngineBase.Instance` (cached taxonomy & directory)
+     * and a single batched `rv.RunViews([...])` call for dynamic relations, then derives KPIs and
+     * view projections for WBS, List, Board (Kanban), and Timeline (Gantt) with zero extra RunViews
+     * on view switching.
+     */
+    public async LoadWbsTasks(): Promise<void> {
+        const seq = ++this.wbsLoadSeq;
+        this.Loading = true;
+        this.WbsLoading = true;
+        this.WbsLoadError = null;
+        this.cdr.markForCheck();
+        try {
+            const provider = this.ProviderToUse;
+            const rv = this.createRunView();
+            const [engine, peopleList, orgsList, tasksRes] = await Promise.all([
+                EnsureTasksEngineLoaded(provider),
+                TasksEngineBase.Instance.GetOrLoadAllPeople(provider).catch(() => []),
+                TasksEngineBase.Instance.GetOrLoadActiveOrganizations(provider).catch(() => []),
+                rv.RunView<WbsTaskQueryRow>({
+                    EntityName: 'MJ_BizApps_Tasks: Tasks',
+                    ExtraFilter: "Status <> 'Cancelled'",
+                    OrderBy: 'Sequence ASC, DueAt ASC',
+                    Fields: [
+                        'ID',
+                        'Name',
+                        'Description',
+                        'Status',
+                        'Priority',
+                        'DueAt',
+                        'StartedAt',
+                        'PercentComplete',
+                        'HoursEstimated',
+                        'HoursActual',
+                        'LoggedMinutes',
+                        'ParentID',
+                        'TypeID',
+                        'Type',
+                        'CategoryID',
+                        'Category',
+                        'OrganizationID',
+                        'Organization',
+                        'TaskTypeStatusID',
+                        'TaskTypeStatus',
+                        'BlockedReason',
+                        'Sequence',
+                    ],
+                    ResultType: 'simple',
+                    BypassCache: true,
+                }),
+            ]);
+            if (seq !== this.wbsLoadSeq) return;
+
+            if (tasksRes && tasksRes.Success === false) {
+                const msg = tasksRes.ErrorMessage || 'Failed to load WBS tasks.';
+                LogError(msg);
+                this.WbsLoadError = msg;
+                this.WbsAllTasks = [];
+                this.SharedDependencies = [];
+                this.recomputeWbsProjection();
+                return;
+            }
+
+            const rawTasks = tasksRes?.Results ?? [];
+            const taskIds = rawTasks.map((t) => t.ID).filter((id) => IsValidUUID(id));
+            const idChunks = ChunkTaskIDs(taskIds);
+
+            type WbsBatchSlot = 'assignments' | 'dependencies' | 'tagLinks' | 'links';
+            const batchParams: RunViewParams[] = [];
+            const batchSlots: WbsBatchSlot[] = [];
+
+            const canReadAssignments = this.canReadEntity('MJ_BizApps_Tasks: Task Assignments');
+            const canReadDependencies = this.canReadEntity('MJ_BizApps_Tasks: Task Dependencies');
+            const canReadTagLinks = this.canReadEntity('MJ_BizApps_Tasks: Task Tag Links');
+            const canReadTaskLinks = this.canReadEntity('MJ_BizApps_Tasks: Task Links');
+
+            for (const chunk of idChunks) {
+                const inList = chunk.map((id) => `'${EscapeSQLString(id)}'`).join(',');
+                const scopeClause = `TaskID IN (${inList})`;
+                const depScopeClause = `TaskID IN (${inList}) OR DependsOnTaskID IN (${inList})`;
+
+                if (canReadAssignments) {
+                    batchParams.push({
+                        EntityName: 'MJ_BizApps_Tasks: Task Assignments',
+                        ExtraFilter: scopeClause,
+                        Fields: ['TaskID', 'AssigneeEntityID', 'AssigneeRecordID', 'RoleID', 'Status'],
+                        ResultType: 'simple',
+                        BypassCache: true,
+                    });
+                    batchSlots.push('assignments');
+                }
+                if (canReadDependencies) {
+                    batchParams.push({
+                        EntityName: 'MJ_BizApps_Tasks: Task Dependencies',
+                        ExtraFilter: depScopeClause,
+                        Fields: ['ID', 'TaskID', 'DependsOnTaskID', 'DependencyType'],
+                        ResultType: 'simple',
+                        BypassCache: true,
+                    });
+                    batchSlots.push('dependencies');
+                }
+                if (canReadTagLinks) {
+                    batchParams.push({
+                        EntityName: 'MJ_BizApps_Tasks: Task Tag Links',
+                        ExtraFilter: scopeClause,
+                        Fields: ['TaskID', 'TagID'],
+                        ResultType: 'simple',
+                    });
+                    batchSlots.push('tagLinks');
+                }
+                if (canReadTaskLinks) {
+                    batchParams.push({
+                        EntityName: 'MJ_BizApps_Tasks: Task Links',
+                        ExtraFilter: scopeClause,
+                        Fields: ['TaskID', 'EntityID', 'RecordID', 'Description'],
+                        ResultType: 'simple',
+                    });
+                    batchSlots.push('links');
+                }
+            }
+
+            const [batchResults, suggestionsRes] = await Promise.all([
+                batchParams.length > 0 ? RunViewsBatch(rv, batchParams).catch(() => []) : Promise.resolve([]),
+                taskIds.length > 0
+                    ? TaskFieldSuggestionsHelper.LoadPendingSuggestions(provider, { taskIds }).catch(() => ({
+                          available: false,
+                          byTaskId: new Map<string, TaskPendingSuggestionsSummary>(),
+                      }))
+                    : Promise.resolve({
+                          available: TaskFieldSuggestionsHelper.IsAvailable(provider),
+                          byTaskId: new Map<string, TaskPendingSuggestionsSummary>(),
+                      }),
+            ]);
+            if (seq !== this.wbsLoadSeq) return;
+
+            const assignmentRows: WbsAssignmentQueryRow[] = [];
+            const dependencyRows: WbsDependencyQueryRow[] = [];
+            const seenDependencyKeys = new Set<string>();
+            const tagLinkRows: WbsTagLinkQueryRow[] = [];
+            const linkRows: TaskLinkRow[] = [];
+
+            for (let i = 0; i < batchSlots.length; i++) {
+                const res = batchResults[i];
+                if (!res?.Success) continue;
+                switch (batchSlots[i]) {
+                    case 'assignments':
+                        assignmentRows.push(...((res.Results ?? []) as WbsAssignmentQueryRow[]));
+                        break;
+                    case 'dependencies':
+                        for (const dep of (res.Results ?? []) as WbsDependencyQueryRow[]) {
+                            const depKey = dep.ID
+                                ? `id:${NormalizeUUID(dep.ID)}`
+                                : `edge:${NormalizeUUID(dep.DependsOnTaskID)}->${NormalizeUUID(dep.TaskID)}:${dep.DependencyType ?? 'FinishToStart'}`;
+                            if (!seenDependencyKeys.has(depKey)) {
+                                seenDependencyKeys.add(depKey);
+                                dependencyRows.push(dep);
+                            }
+                        }
+                        break;
+                    case 'tagLinks':
+                        tagLinkRows.push(...((res.Results ?? []) as WbsTagLinkQueryRow[]));
+                        break;
+                    case 'links':
+                        linkRows.push(...((res.Results ?? []) as TaskLinkRow[]));
+                        break;
+                }
+            }
+
+            const linksMap = await ResolveTaskRecordLinksFromRows(linkRows, provider).catch(
+                () => new Map<string, Array<{ TaskID: string; EntityName: string; RecordID: string; Name: string }>>(),
+            );
+            if (seq !== this.wbsLoadSeq) return;
+
+            this.FieldSuggestionsAvailable = suggestionsRes.available;
+            this.PendingSuggestionsByTask = suggestionsRes.byTaskId;
+            this.TotalPendingSuggestionsCount = CountTotalPendingSuggestions(suggestionsRes.byTaskId);
+            if (this.KanbanWorkflowStatuses.length === 0 && engine.ActiveTypeStatuses.length > 0) {
+                this.KanbanWorkflowStatuses = MapTaskTypeStatusesToWidget(engine.ActiveTypeStatuses);
+            }
+
+            const personNameById = new Map<string, string>();
+            for (const p of peopleList) {
+                personNameById.set(NormalizeUUID(p.ID), p.FullName);
+            }
+            const orgNameById = new Map<string, string>();
+            for (const o of orgsList) {
+                orgNameById.set(NormalizeUUID(o.ID), o.Name);
+            }
+            const roleNameById = new Map<string, string>();
+            for (const r of engine.TaskRoles) {
+                roleNameById.set(NormalizeUUID(r.ID), r.Name);
+            }
+            const canReadTags = this.canReadEntity('MJ_BizApps_Tasks: Task Tags');
+            const tagById = new Map<string, TaskWidgetTag>();
+            if (canReadTags) {
+                for (const t of engine.TaskTags) {
+                    tagById.set(NormalizeUUID(t.ID), {
+                        ID: t.ID,
+                        Name: t.Name,
+                        ColorCode: t.ColorCode ?? null,
+                    });
+                }
+            }
+            const rolesEntityID = provider.EntityByName?.('MJ: Roles')?.ID ?? null;
+
+            const assigneesByTask = new Map<string, TaskWidgetAssignee[]>();
+            for (const a of assignmentRows) {
+                if (!a.TaskID || !a.AssigneeRecordID) continue;
+                const taskKey = NormalizeUUID(a.TaskID);
+                const isRole = Boolean(rolesEntityID && UUIDsEqual(a.AssigneeEntityID, rolesEntityID));
+                const displayName =
+                    personNameById.get(NormalizeUUID(a.AssigneeRecordID)) ??
+                    RoleAssigneeName(a.AssigneeEntityID, a.AssigneeRecordID) ??
+                    a.AssigneeRecordID;
+                const list = assigneesByTask.get(taskKey) ?? [];
+                list.push({
+                    DisplayName: displayName,
+                    RoleName: a.RoleID ? (roleNameById.get(NormalizeUUID(a.RoleID)) ?? null) : null,
+                    Status: a.Status ?? 'Pending',
+                    EntityName: isRole ? 'MJ: Roles' : 'MJ_BizApps_Common: People',
+                    RecordID: a.AssigneeRecordID,
+                    IsRole: isRole,
+                });
+                assigneesByTask.set(taskKey, list);
+            }
+
+            const tagsByTask = new Map<string, TaskWidgetTag[]>();
+            for (const tl of tagLinkRows) {
+                const tag = tagById.get(NormalizeUUID(tl.TagID));
+                if (!tag || !tl.TaskID) continue;
+                const taskKey = NormalizeUUID(tl.TaskID);
+                const list = tagsByTask.get(taskKey) ?? [];
+                list.push(tag);
+                tagsByTask.set(taskKey, list);
+            }
+
+            const depCountByTask = new Map<string, number>();
+            const sharedDeps: TaskGanttDependencyInput[] = [];
+            for (const d of dependencyRows) {
+                if (d.TaskID) {
+                    const k = NormalizeUUID(d.TaskID);
+                    depCountByTask.set(k, (depCountByTask.get(k) ?? 0) + 1);
+                }
+                if (d.DependsOnTaskID) {
+                    const k = NormalizeUUID(d.DependsOnTaskID);
+                    depCountByTask.set(k, (depCountByTask.get(k) ?? 0) + 1);
+                }
+                if (d.TaskID && d.DependsOnTaskID) {
+                    sharedDeps.push({
+                        ID: d.ID,
+                        TaskID: d.TaskID,
+                        DependsOnTaskID: d.DependsOnTaskID,
+                        DependencyType: d.DependencyType ?? 'FinishToStart',
+                    });
+                }
+            }
+            this.SharedDependencies = sharedDeps;
+
+            this.WbsAllTasks = rawTasks.map((r) => {
+                const taskKey = NormalizeUUID(r.ID);
+                const taskType = engine.TaskTypeById(r.TypeID);
+                const category = engine.CategoryById(r.CategoryID);
+                const typeStatus = engine.TaskTypeStatusById(r.TaskTypeStatusID);
+                const assignees = assigneesByTask.get(taskKey) ?? [];
+                const tags = tagsByTask.get(taskKey);
+                const linkedRaw = linksMap.get(r.ID.toLowerCase());
+                const linkedRecords: TaskWidgetLinkedRecord[] | undefined = linkedRaw?.map((l) => ({
+                    EntityName: l.EntityName,
+                    RecordID: l.RecordID,
+                    DisplayName: l.Name,
+                }));
+                const orgName =
+                    r.Organization ?? (r.OrganizationID ? (orgNameById.get(NormalizeUUID(r.OrganizationID)) ?? null) : null);
+
+                return {
+                    ID: r.ID,
+                    Name: r.Name,
+                    Description: r.Description,
+                    ParentID: r.ParentID,
+                    Status: r.Status,
+                    Priority: r.Priority,
+                    DueAt: r.DueAt,
+                    StartedAt: r.StartedAt,
+                    PercentComplete: r.PercentComplete,
+                    HoursEstimated: r.HoursEstimated,
+                    HoursActual: r.HoursActual,
+                    LoggedMinutes: r.LoggedMinutes ?? null,
+                    Sequence: r.Sequence,
+                    TypeID: r.TypeID,
+                    TypeName: taskType?.Name ?? r.Type ?? null,
+                    TaskTypeName: taskType?.Name ?? r.Type ?? null,
+                    TypeCode: taskType?.Code ?? null,
+                    KindLabel: resolveWbsKindLabel(taskType?.Code),
+                    CategoryID: r.CategoryID,
+                    CategoryName: category?.Name ?? r.Category ?? null,
+                    OrganizationID: r.OrganizationID,
+                    OrganizationName: orgName,
+                    TaskTypeStatusID: r.TaskTypeStatusID,
+                    TaskTypeStatusName: typeStatus?.Name ?? r.TaskTypeStatus ?? null,
+                    BlockedReason: r.BlockedReason,
+                    Assignees: assignees,
+                    AssigneeNames: assignees.map((a) => a.DisplayName),
+                    Tags: tags,
+                    LinkedRecords: linkedRecords,
+                    DependencyCount: depCountByTask.get(taskKey) ?? 0,
+                };
+            });
+
+            this.wbsLoaded = true;
+            this.recomputeKPIsFromTasks();
+            this.recomputeWbsProjection();
+        } catch (err) {
+            if (seq !== this.wbsLoadSeq) return;
+            LogError(err);
+            this.WbsLoadError = err instanceof Error ? err.message : 'Failed to load WBS tasks.';
+            this.WbsAllTasks = [];
+            this.SharedDependencies = [];
+            this.recomputeWbsProjection();
+        } finally {
+            if (seq === this.wbsLoadSeq) {
+                this.Loading = false;
+                this.WbsLoading = false;
+                this.cdr.markForCheck();
+            }
+        }
+    }
+
+    public recomputeWbsProjection(): void {
+        const criteria: WbsDashboardFilterCriteria = {
+            CategoryID: this.SelectedCategoryID,
+            SearchText: this.SearchText,
+            Status: this.StatusFilterValue,
+            Priority: this.PriorityFilterValue,
+            TypeID: this.TypeFilterValue,
+            Assignee: this.AssigneeFilterValue,
+            DueDate: this.DueDateFilterValue,
+            OrganizationID: this.OrganizationFilterValue,
+            CurrentPersonID: this.CurrentPersonID,
+            CurrentRoleIDs: CurrentUserRoleIDs(this.ProviderToUse?.CurrentUser),
+            OnlyPendingSuggestions: this._onlyPendingSuggestions,
+            PendingSuggestionsByTask: this.PendingSuggestionsByTask,
+        };
+        const projectedWbs = ProjectFilteredWbsTasks(this.WbsAllTasks, criteria);
+        const projectedFlat = ProjectFilteredFlatTasks(this.WbsAllTasks, criteria);
+        this.FilteredWbsTasks = projectedWbs;
+        this.FilteredFlatTasks = projectedFlat;
+        this.WbsSummary = ComputeWbsSummary(BuildWbsTree(projectedWbs));
+        if (this.ViewMode === 'wbs') {
+            this.VisibleTaskIDs = projectedWbs.map((t) => t.ID);
+        } else if (this.ViewMode === 'list') {
+            this.VisibleTaskIDs = projectedWbs.map((t) => t.ID);
+        } else {
+            this.VisibleTaskIDs = projectedFlat.map((t) => t.ID);
+        }
+    }
+
+    private recomputeKPIsFromTasks(): void {
+        const now = new Date();
+        this.categoryCounts.clear();
+
+        let active = 0;
+        let inProg = 0;
+        let blocked = 0;
+        let overdue = 0;
+        let totalPct = 0;
+
+        for (const t of this.WbsAllTasks) {
+            const isActive = t.Status !== 'Cancelled' && t.Status !== 'Completed';
+            if (isActive && t.CategoryID) {
+                const k = NormalizeUUID(t.CategoryID);
+                this.categoryCounts.set(k, (this.categoryCounts.get(k) ?? 0) + 1);
+            }
+            if (this.SelectedCategoryID && (!t.CategoryID || !UUIDsEqual(t.CategoryID, this.SelectedCategoryID))) {
+                continue;
+            }
+            if (isActive) {
+                active++;
+                totalPct += t.PercentComplete ?? 0;
+                if (t.Status === 'InProgress') inProg++;
+                if (t.Status === 'Blocked') blocked++;
+                const dueRaw = t.DueAt ?? t.DueDate ?? null;
+                if (dueRaw) {
+                    const due = dueRaw instanceof Date ? dueRaw : new Date(dueRaw);
+                    if (!Number.isNaN(due.getTime()) && due < now) overdue++;
+                }
+            }
+        }
+
+        this.KPIs = {
+            TotalActive: active,
+            InProgress: inProg,
+            Blocked: blocked,
+            Overdue: overdue,
+            AvgPercentComplete: active > 0 ? Math.round(totalPct / active) : 0,
+        };
+        this.buildCategoryNav();
+    }
+
+    private patchSharedTaskOptimistically(taskID: string, patch: Partial<DashboardSharedTaskItem>): void {
+        if (this.WbsAllTasks.length === 0) return;
+        this.WbsAllTasks = this.WbsAllTasks.map((t) => (UUIDsEqual(t.ID, taskID) ? { ...t, ...patch } : t));
+        this.recomputeKPIsFromTasks();
+        this.recomputeWbsProjection();
+        this.cdr.markForCheck();
+    }
+
+    public async OnChildTaskMutated(): Promise<void> {
+        await this.refreshSharedDataset();
+    }
+
+    public async OnListStatusChanged(row: TaskRow): Promise<void> {
+        const status =
+            row.Status === 'Open' ||
+            row.Status === 'InProgress' ||
+            row.Status === 'Blocked' ||
+            row.Status === 'Completed' ||
+            row.Status === 'Cancelled'
+                ? row.Status
+                : undefined;
+        if (status) {
+            this.patchSharedTaskOptimistically(row.ID, {
+                Status: status,
+                PercentComplete: row.PercentComplete,
+            });
+        }
+        await this.refreshSharedDataset();
+    }
+
+    public async OnKanbanTaskMutated(event: KanbanTaskMutatedEvent): Promise<void> {
+        const patch: Partial<DashboardSharedTaskItem> = {};
+        if (event.Status !== undefined) patch.Status = event.Status;
+        if (event.Priority !== undefined) patch.Priority = event.Priority;
+        if (event.TaskTypeStatusID !== undefined) patch.TaskTypeStatusID = event.TaskTypeStatusID;
+        if (event.TaskTypeStatusName !== undefined) patch.TaskTypeStatusName = event.TaskTypeStatusName;
+        if (event.PercentComplete !== undefined) patch.PercentComplete = event.PercentComplete;
+        this.patchSharedTaskOptimistically(event.TaskID, patch);
+        await this.refreshSharedDataset();
+    }
+
+    public async OnGanttStatusChanged(event: { TaskID: string; NewStatus: TaskStatusValue }): Promise<void> {
+        this.patchSharedTaskOptimistically(event.TaskID, {
+            Status: event.NewStatus,
+            PercentComplete: event.NewStatus === 'Completed' ? 100 : 0,
+        });
+        await this.refreshSharedDataset();
+    }
+
+    private async refreshSharedDataset(): Promise<void> {
+        if (this.wbsLoaded) {
+            await this.LoadWbsTasks();
+            await this.LoadKPIs();
+            return;
+        }
+        await this.LoadKPIs();
+        this.RefreshActiveView();
     }
 
     public ToggleSaveViewComposer(): void {
@@ -940,10 +2179,13 @@ export class TasksDashboardPageComponent implements OnInit {
             Filters: cleanFilters,
         });
         this.ActiveSavedViewID = this.SavedViews.find((v) => v.Name.toLowerCase() === name.toLowerCase())?.ID ?? null;
-        UserInfoEngine.Instance.SetSettingDebounced(
+        this.userPrefs.WriteRawDebounced(
             SAVED_TASK_VIEWS_SETTING,
             SerializeSavedTaskFilterViews(this.SavedViews),
+            this.Provider,
         );
+        this.savedPrefs = { ...this.savedPrefs, ActiveSavedViewID: this.ActiveSavedViewID };
+        this.userPrefs.SaveAllWork(this.savedPrefs, this.Provider);
         this.NewViewName = '';
         this.ShowSaveViewInput = false;
         this.cdr.markForCheck();
@@ -960,10 +2202,29 @@ export class TasksDashboardPageComponent implements OnInit {
             priority: view.Filters['priority'] ?? null,
             typeId: view.Filters['typeId'] ?? null,
         };
+        const nextViewMode: TaskViewMode = view.ViewMode ?? this.ViewMode;
         if (view.ViewMode && view.ViewMode !== this.ViewMode) {
-            this.SetView(view.ViewMode);
+            this.ViewMode = view.ViewMode;
+            this.userPrefs.WriteRawDebounced(VIEW_MODE_SETTING, view.ViewMode, this.Provider);
+            if (view.ViewMode === 'wbs' && !this.wbsLoaded) {
+                void this.LoadWbsTasks();
+            }
         }
         this.ActiveSavedViewID = view.ID;
+        this.savedPrefs = {
+            ...this.savedPrefs,
+            ViewMode: nextViewMode,
+            SelectedCategoryID: this.SelectedCategoryID,
+            Assignee: this.AssigneeFilterValue,
+            DueDate: this.DueDateFilterValue,
+            OrganizationID: this.OrganizationFilterValue,
+            Status: this.normalizeStatusFilter(this.StatusFilterValue),
+            Priority: this.normalizePriorityFilter(this.PriorityFilterValue),
+            TypeID: this.TypeFilterValue,
+            ActiveSavedViewID: view.ID,
+        };
+        this.userPrefs.SaveAllWork(this.savedPrefs, this.Provider);
+        this.recomputeWbsProjection();
         this.OnCategoryChanged();
     }
 
@@ -972,10 +2233,15 @@ export class TasksDashboardPageComponent implements OnInit {
         if (this.ActiveSavedViewID === viewId) {
             this.ActiveSavedViewID = null;
         }
-        UserInfoEngine.Instance.SetSettingDebounced(
+        this.userPrefs.WriteRawDebounced(
             SAVED_TASK_VIEWS_SETTING,
             SerializeSavedTaskFilterViews(this.SavedViews),
+            this.Provider,
         );
+        if (this.savedPrefs.ActiveSavedViewID === viewId) {
+            this.savedPrefs = { ...this.savedPrefs, ActiveSavedViewID: null };
+            this.userPrefs.SaveAllWork(this.savedPrefs, this.Provider);
+        }
         this.cdr.markForCheck();
     }
 
@@ -1035,8 +2301,7 @@ export class TasksDashboardPageComponent implements OnInit {
                 this.BulkSuccess = `Updated ${out.UpdatedCount} ${out.UpdatedCount === 1 ? 'task' : 'tasks'}.`;
             }
             this.SelectedTaskIDs = [];
-            await this.LoadKPIs();
-            this.RefreshActiveView();
+            await this.refreshSharedDataset();
         } catch (err) {
             this.BulkError = err instanceof Error ? err.message : 'Bulk update failed.';
         } finally {
@@ -1046,72 +2311,39 @@ export class TasksDashboardPageComponent implements OnInit {
     }
 
     public async RefreshAll(): Promise<void> {
-        await Promise.all([this.LoadCategoriesAndTypes(), this.LoadKPIs()]);
+        await Promise.all([this.LoadCategoriesAndTypes(), this.LoadWbsTasks()]);
+        await this.LoadKPIs();
         this.buildCategoryNav();
         this.buildFilterFields();
-        this.RefreshActiveView();
+        this.cdr.markForCheck();
     }
 
     private async LoadCategoriesAndTypes(): Promise<void> {
-        const rv = this.createRunView();
-        const [catsRes, typesRes, peopleRes, orgsRes, taskRolesRes, stagesRes, tagsRes] = await Promise.all([
-            rv.RunView<TaskCategoryOption>({
-                EntityName: 'MJ_BizApps_Tasks: Task Categories',
-                ExtraFilter: 'IsActive = 1',
-                OrderBy: 'Sequence ASC, Name ASC',
-                ResultType: 'simple',
-            }),
-            rv.RunView<{ ID: string; Name: string }>({
-                EntityName: 'MJ_BizApps_Tasks: Task Types',
-                ExtraFilter: 'IsActive = 1',
-                OrderBy: 'Name ASC',
-                ResultType: 'simple',
-            }),
-            rv.RunView<{ ID: string; FirstName: string | null; LastName: string | null }>({
-                EntityName: 'MJ_BizApps_Common: People',
-                Fields: ['ID', 'FirstName', 'LastName'],
-                OrderBy: 'FirstName ASC, LastName ASC',
-                ResultType: 'simple',
-            }),
-            rv.RunView<{ ID: string; Name: string; LinkedCompanyID: string | null }>({
-                EntityName: 'MJ_BizApps_Common: Organizations',
-                ExtraFilter: "Status = 'Active'",
-                Fields: ['ID', 'Name', 'LinkedCompanyID'],
-                OrderBy: 'Name ASC',
-                ResultType: 'simple',
-            }),
-            rv.RunView<{ ID: string; Name: string }>({
-                EntityName: 'MJ_BizApps_Tasks: Task Roles',
-                Fields: ['ID', 'Name'],
-                OrderBy: 'Sequence ASC',
-                ResultType: 'simple',
-            }),
-            rv.RunView<{ ID: string; Name: string }>({
-                EntityName: 'MJ_BizApps_Tasks: Task Type Status',
-                ExtraFilter: 'IsActive = 1',
-                Fields: ['ID', 'Name'],
-                OrderBy: 'Sequence ASC',
-                ResultType: 'simple',
-            }),
-            rv.RunView<{ ID: string; Name: string }>({
-                EntityName: 'MJ_BizApps_Tasks: Task Tags',
-                Fields: ['ID', 'Name'],
-                OrderBy: 'Name ASC',
-                ResultType: 'simple',
-            }),
+        const provider = this.ProviderToUse;
+        const [engine, people, orgs] = await Promise.all([
+            EnsureTasksEngineLoaded(provider),
+            TasksEngineBase.Instance.GetOrLoadAllPeople(provider).catch(() => []),
+            TasksEngineBase.Instance.GetOrLoadActiveOrganizations(provider).catch(() => []),
         ]);
-        this.Categories = catsRes?.Results ?? [];
-        this.TaskTypes = typesRes?.Results ?? [];
-        this.PeopleOptions = (peopleRes?.Results ?? []).map((p) => ({
-            ID: p.ID,
-            Name: `${p.FirstName ?? ''} ${p.LastName ?? ''}`.trim(),
+
+        this.Categories = engine.ActiveCategories.map((c) => ({
+            ID: c.ID,
+            Name: c.Name,
+            ParentID: c.ParentID,
+            ColorCode: c.ColorCode,
         }));
-        this.OrganizationOptions = [...(orgsRes?.Results ?? [])].sort((a, b) => {
-            if (Boolean(a.LinkedCompanyID) !== Boolean(b.LinkedCompanyID)) {
-                return a.LinkedCompanyID ? -1 : 1;
-            }
-            return a.Name.localeCompare(b.Name);
-        });
+        this.TaskTypes = engine.ActiveTaskTypes.map((t) => ({
+            ID: t.ID,
+            Name: t.Name,
+            Code: t.Code,
+            ExtensionEntity: t.ExtensionEntity,
+            IsActive: t.IsActive,
+        }));
+        this.PeopleOptions = people.map((p) => ({
+            ID: p.ID,
+            Name: p.FullName,
+        }));
+        this.OrganizationOptions = [...orgs];
 
         // Populate shared Bulk Action Dock lookups once for List, Board, and Gantt
         this.BulkPeopleOptions = this.PeopleOptions.map((p) => ({
@@ -1119,24 +2351,34 @@ export class TasksDashboardPageComponent implements OnInit {
             Label: p.Name,
             EntityName: 'MJ_BizApps_Common: People',
         }));
-        this.BulkRoleOptions = (this.ProviderToUse.Roles ?? []).map((r) => ({
+        this.BulkRoleOptions = (provider?.Roles ?? []).map((r) => ({
             ID: r.ID,
             Label: r.Name,
             EntityName: 'MJ: Roles',
         }));
-        this.BulkTaskRoleOptions = (taskRolesRes?.Results ?? []).map((r) => ({ ID: r.ID, Label: r.Name }));
+        this.BulkTaskRoleOptions = engine.TaskRoles.map((r) => ({ ID: r.ID, Label: r.Name }));
         this.BulkOrgOptions = this.OrganizationOptions.map((o) => ({
             ID: o.ID,
             Label: o.Name,
             Sublabel: o.LinkedCompanyID ? 'Company' : undefined,
         }));
         this.BulkCategoryOptions = this.Categories.map((c) => ({ ID: c.ID, Label: c.Name }));
-        this.BulkTaskTypeOptions = this.TaskTypes.map((t) => ({ ID: t.ID, Label: t.Name }));
-        this.BulkStageOptions = (stagesRes?.Results ?? []).map((s) => ({ ID: s.ID, Label: s.Name }));
-        this.BulkTagOptions = (tagsRes?.Results ?? []).map((t) => ({ ID: t.ID, Label: t.Name }));
+        this.BulkTaskTypeOptions = FilterGenericCreatableTaskTypes(this.TaskTypes).map((t) => ({
+            ID: t.ID,
+            Label: t.Name,
+        }));
+        this.BulkStageOptions = engine.ActiveTypeStatuses.map((s) => ({ ID: s.ID, Label: s.Name }));
+        this.BulkTagOptions = engine.TaskTags.map((t) => ({ ID: t.ID, Label: t.Name }));
+        this.KanbanWorkflowStatuses = MapTaskTypeStatusesToWidget(engine.ActiveTypeStatuses);
     }
 
     public async LoadKPIs(): Promise<void> {
+        if (this.wbsLoaded) {
+            this.recomputeKPIsFromTasks();
+            this.recomputeWbsProjection();
+            this.cdr.markForCheck();
+            return;
+        }
         this.Loading = true;
         this.cdr.markForCheck();
         try {
@@ -1198,6 +2440,7 @@ export class TasksDashboardPageComponent implements OnInit {
             this.FieldSuggestionsAvailable = suggestions.available;
             this.PendingSuggestionsByTask = suggestions.byTaskId;
             this.TotalPendingSuggestionsCount = CountTotalPendingSuggestions(suggestions.byTaskId);
+            this.recomputeWbsProjection();
         } finally {
             this.Loading = false;
             this.cdr.markForCheck();
@@ -1209,7 +2452,7 @@ export class TasksDashboardPageComponent implements OnInit {
         for (const n of this.categoryCounts.values()) totalActive += n;
 
         const catItems: MJLeftNavItem[] = this.Categories.map((c) => {
-            const count = this.categoryCounts.get(c.ID.toLowerCase()) ?? 0;
+            const count = this.categoryCounts.get(NormalizeUUID(c.ID)) ?? 0;
             return {
                 id: c.ID,
                 label: c.Name,
@@ -1235,7 +2478,7 @@ export class TasksDashboardPageComponent implements OnInit {
     }
 
     private buildFilterFields(): void {
-        const mjRoles = (this.ProviderToUse.Roles ?? []).map((r) => ({
+        const mjRoles = (this.ProviderToUse?.Roles ?? []).map((r) => ({
             text: `${r.Name} (Role)`,
             value: `role:${r.ID}`,
         }));
@@ -1320,20 +2563,32 @@ export class TasksDashboardPageComponent implements OnInit {
                 placeholder: 'All task types',
                 options: [
                     { text: 'All task types', value: null },
-                    ...this.TaskTypes.map((t) => ({ text: t.Name, value: t.ID })),
+                    ...FilterActiveSelectableTaskTypes(this.TaskTypes).map((t) => ({ text: t.Name, value: t.ID })),
                 ],
             },
         ];
     }
 
     public OnCategoryChanged(): void {
+        if (this.wbsLoaded) {
+            this.recomputeKPIsFromTasks();
+            this.recomputeWbsProjection();
+            this.cdr.markForCheck();
+            return;
+        }
+        this.recomputeWbsProjection();
         void this.LoadKPIs();
         this.RefreshActiveView();
     }
 
-    public OpenPanel(mode: TasksDashboardPanelMode, taskID: string | null = null): void {
+    public OpenPanel(
+        mode: TasksDashboardPanelMode,
+        taskID: string | null = null,
+        defaultParentTaskID: string | null = null,
+    ): void {
         this.PanelMode = mode;
         this.SelectedTaskID = taskID;
+        this.DefaultParentTaskID = mode === 'edit' && !taskID ? defaultParentTaskID : null;
         this.DrawerOpenChange.emit(mode !== 'none');
         this.cdr.markForCheck();
     }
@@ -1341,31 +2596,28 @@ export class TasksDashboardPageComponent implements OnInit {
     public ClosePanel(): void {
         this.PanelMode = 'none';
         this.SelectedTaskID = null;
+        this.DefaultParentTaskID = null;
         this.DrawerOpenChange.emit(false);
         this.cdr.markForCheck();
     }
 
     public async OnTaskSaved(_taskID: string): Promise<void> {
         this.ClosePanel();
-        await this.LoadKPIs();
-        this.RefreshActiveView();
+        await this.refreshSharedDataset();
     }
 
     public async OnTaskMutated(): Promise<void> {
-        await this.LoadKPIs();
-        this.RefreshActiveView();
+        await this.refreshSharedDataset();
     }
 
     public async OnTaskDeleted(): Promise<void> {
         this.ClosePanel();
-        await this.LoadKPIs();
-        this.RefreshActiveView();
+        await this.refreshSharedDataset();
     }
 
     public async OnTemplateCreated(_result: unknown): Promise<void> {
         this.ClosePanel();
-        await this.LoadKPIs();
-        this.RefreshActiveView();
+        await this.refreshSharedDataset();
     }
 
     public OnCommandSelected(item: TaskCommandPaletteItem): void {
@@ -1376,6 +2628,7 @@ export class TasksDashboardPageComponent implements OnInit {
             if (match) this.ApplySavedView(match);
         } else if (item.ID === 'new-task') this.OpenPanel('edit', null);
         else if (item.ID === 'from-template') this.OpenPanel('template');
+        else if (item.ID === 'view-wbs') this.SetView('wbs');
         else if (item.ID === 'view-list') this.SetView('list');
         else if (item.ID === 'view-kanban') this.SetView('kanban');
         else if (item.ID === 'view-gantt') this.SetView('gantt');
@@ -1384,6 +2637,14 @@ export class TasksDashboardPageComponent implements OnInit {
     }
 
     private RefreshActiveView(): void {
+        if (this.wbsLoaded) {
+            void this.LoadWbsTasks();
+            this.cdr.markForCheck();
+            return;
+        }
+        if (this.ViewMode === 'wbs') {
+            void this.LoadWbsTasks();
+        }
         this.taskGantt?.Refresh();
         this.taskKanban?.Refresh();
         void this.taskList?.Refresh();

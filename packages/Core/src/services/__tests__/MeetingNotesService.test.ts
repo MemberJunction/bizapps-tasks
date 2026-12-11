@@ -5,6 +5,7 @@ import {
     MEETING_ATTENDEE_ENTITY,
     MEETING_ENTITY,
     MEETING_NOTE_ENTITY,
+    MEETING_TRANSCRIPT_ENTITY,
     MEETING_TYPE_ENTITY,
 } from '../../meetings/entity-names.js';
 import { PEOPLE_ENTITY } from '../../meetings/person-user.js';
@@ -272,21 +273,60 @@ describe('MeetingNotesService', () => {
         expect(proposals[0].assigneePersonId).toBe(PERSON_JUN);
     });
 
-    it('enforces the organizer gate and transcript length limit on draftFromTranscript, and recovers from task.Save() failures or expired in-flight claims', async () => {
+    it('chunks long transcripts, enforces D8 attendee/organizer gates, redacts attendee emails, and recovers from task.Save() failures or expired in-flight claims', async () => {
         const world = buildFakeWorld();
         const service = new MeetingNotesService(world.provider);
 
-        // Oversized transcript is rejected
+        // Long transcripts (> MAX_MEETING_TRANSCRIPT_CHARS) are chunked instead of rejected (Phase T2)
+        const chunkedNote = await service.draftFromTranscript(
+            MEETING_ID,
+            'x'.repeat(MAX_MEETING_TRANSCRIPT_CHARS + 1),
+            USER,
+            { promptRunner: defaultMeetingNotesPromptRunner },
+        );
+        expect(chunkedNote.Body).toContain('### Part 1 of 2');
+        expect(chunkedNote.Body).toContain('### Part 2 of 2');
+
+        // Transcripts exceeding MaxMeetingTranscriptChunks * MaxMeetingTranscriptChars are rejected (ADV-4 runaway cap)
         await expect(
             service.draftFromTranscript(
                 MEETING_ID,
-                'x'.repeat(MAX_MEETING_TRANSCRIPT_CHARS + 1),
+                'x'.repeat(MAX_MEETING_TRANSCRIPT_CHARS * 10 + 1),
                 USER,
                 { promptRunner: defaultMeetingNotesPromptRunner },
             ),
-        ).rejects.toThrow(/exceeds the maximum allowed length/);
+        ).rejects.toThrow(/exceeds the maximum allowed total length/);
 
-        // Non-organizer is rejected
+        // Attendee emails are redacted before reaching the prompt runner (Phase T1) and restored in saved output (ADV-6)
+        let seenTranscript = '';
+        let seenAttendeeEmails: Array<string | null | undefined> = [];
+        const redactionNote = await service.draftFromTranscript(
+            MEETING_ID,
+            'Reach out to jun@example.com and outside@partner.org for follow-up.',
+            USER,
+            {
+                promptRunner: async (ctx) => {
+                    seenTranscript = ctx.transcript;
+                    seenAttendeeEmails = ctx.attendees.map((a) => a.Email);
+                    return {
+                        summary: 'Follow up with [ATTENDEE_EMAIL_1] and [EMAIL_REDACTED_1].',
+                        proposedTasks: [{ title: 'Email [ATTENDEE_EMAIL_1] slides' }],
+                    };
+                },
+            },
+        );
+        expect(seenTranscript).not.toContain('jun@example.com');
+        expect(seenTranscript).not.toContain('outside@partner.org');
+        expect(seenTranscript).toContain('[ATTENDEE_EMAIL_1]');
+        expect(seenTranscript).toContain('[EMAIL_REDACTED_1]');
+        expect(seenAttendeeEmails).toContain('[ATTENDEE_EMAIL_1]');
+        expect(redactionNote.Body).toContain('jun@example.com');
+        expect(redactionNote.Body).toContain('outside@partner.org');
+        expect(redactionNote.Body).not.toContain('[ATTENDEE_EMAIL_1]');
+        expect(parseProposedTasks(redactionNote.ProposedTasks)[0].title).toContain('jun@example.com');
+
+        // Non-organizer attendee may draft Private notes (D8) but is rejected for Shared notes
+        const junUser = { ID: '44444444-4444-4444-8444-444444444444' } as unknown as UserInfo;
         const baseRunView = world.provider.RunView.bind(world.provider);
         (world.provider as unknown as { RunView: typeof world.provider.RunView }).RunView = async (params) => {
             if (params.EntityName === PEOPLE_ENTITY) {
@@ -294,14 +334,43 @@ describe('MeetingNotesService', () => {
             }
             return baseRunView(params);
         };
+        const junPrivateNote = await service.draftFromTranscript(
+            MEETING_ID,
+            'ACTION: Jun Park to send updated slides',
+            junUser,
+            { promptRunner: defaultMeetingNotesPromptRunner },
+        );
+        expect(junPrivateNote.Scope).toBe('Private');
+        expect(junPrivateNote.OwnerUserID).toBe(junUser.ID);
+
         await expect(
             service.draftFromTranscript(
                 MEETING_ID,
                 'ACTION: Jun Park to send updated slides',
-                { ID: 'user-jun' } as unknown as UserInfo,
-                { promptRunner: defaultMeetingNotesPromptRunner },
+                junUser,
+                { scope: 'Shared', promptRunner: defaultMeetingNotesPromptRunner },
             ),
         ).rejects.toThrow(/Only the meeting organizer/);
+
+        // Non-attendee is rejected even for Private notes
+        const outsiderUser = { ID: '55555555-5555-4555-8555-555555555555' } as unknown as UserInfo;
+        (world.provider as unknown as { RunView: typeof world.provider.RunView }).RunView = async (params) => {
+            if (params.EntityName === PEOPLE_ENTITY) {
+                return { Success: true, Results: [{ ID: '66666666-6666-4666-8666-666666666666' }] } as never;
+            }
+            if (params.EntityName === 'MJ_BizApps_Tasks: Meeting Attendees') {
+                return { Success: true, Results: [] } as never;
+            }
+            return baseRunView(params);
+        };
+        await expect(
+            service.draftFromTranscript(
+                MEETING_ID,
+                'ACTION: Outsider snooping',
+                outsiderUser,
+                { scope: 'Private', promptRunner: defaultMeetingNotesPromptRunner },
+            ),
+        ).rejects.toThrow(/Only a meeting attendee/);
 
         // Restore organizer RunView and verify task.Save() failure rolls back the in-flight claim
         (world.provider as unknown as { RunView: typeof world.provider.RunView }).RunView = baseRunView;
@@ -340,31 +409,33 @@ describe('MeetingNotesService', () => {
         expect(recovered.proposal.taskId).toBe(recovered.task.ID);
     });
 
-    it('reads TranscriptFileID via GetFileContents and executes RunAIPrompt when no transcript string is passed', async () => {
+    it('reads primary linked core Transcript and executes RunAIPrompt when no transcript string is passed', async () => {
         const world = buildFakeWorld();
         const executeGqlCalls: Array<{ query: string; variables?: Record<string, unknown> }> = [];
-        const baseGetEntityObject = world.provider.GetEntityObject.bind(world.provider);
-        (world.provider as unknown as { GetEntityObject: typeof world.provider.GetEntityObject }).GetEntityObject = async (
-            entityName: string,
-            user?: UserInfo,
+        const baseRunView = (world.provider as unknown as { RunView: (p: { EntityName: string }) => Promise<{ Success: boolean; Results: unknown[] }> }).RunView;
+        (world.provider as unknown as { RunView: (p: { EntityName: string }) => Promise<{ Success: boolean; Results: unknown[] }> }).RunView = async (
+            params: { EntityName: string },
         ) => {
-            const obj = await baseGetEntityObject(entityName, user);
-            if (entityName === MEETING_ENTITY) {
-                (obj as unknown as Record<string, unknown>).TranscriptFileID = 'file-transcript-1';
+            if (params.EntityName === MEETING_TRANSCRIPT_ENTITY) {
+                return { Success: true, Results: [{ TranscriptID: 'tr-1', IsPrimary: true }] };
             }
-            return obj;
+            if (params.EntityName === 'MJ: Transcripts') {
+                return {
+                    Success: true,
+                    Results: [{ ID: 'tr-1', Title: 'Q4 Forecast', Status: 'Ready', ActiveTranscriptionRunID: 'run-1' }],
+                };
+            }
+            if (params.EntityName === 'MJ: Transcript Segments') {
+                return {
+                    Success: true,
+                    Results: [{ SpeakerLabel: 'Ivy', Text: 'Ivy and Jun reviewed the Q4 forecast.' }],
+                };
+            }
+            return baseRunView(params);
         };
         (world.provider as unknown as { ExecuteGQL: (query: string, variables?: Record<string, unknown>) => Promise<Record<string, unknown>> }).ExecuteGQL =
             async (query: string, variables?: Record<string, unknown>) => {
                 executeGqlCalls.push({ query, variables });
-                if (query.includes('GetFileContents')) {
-                    return {
-                        GetFileContents: {
-                            Success: true,
-                            Base64: Buffer.from('Ivy and Jun reviewed the Q4 forecast.').toString('base64'),
-                        },
-                    };
-                }
                 if (query.includes('RunAIPrompt')) {
                     return {
                         RunAIPrompt: {
@@ -392,7 +463,10 @@ describe('MeetingNotesService', () => {
         const note = await service.draftFromTranscript(MEETING_ID, null, USER);
         expect(note.Title).toBe('Q4 Forecast Notes');
         expect(note.AIPromptRunID).toBe('ai-run-777');
-        expect(executeGqlCalls).toHaveLength(2);
+        expect(note.Scope).toBe('Private');
+        expect(note.OwnerUserID).toBe(USER.ID);
+        expect(note.TranscriptID).toBe('tr-1');
+        expect(executeGqlCalls).toHaveLength(1);
         const proposals = parseProposedTasks(note.ProposedTasks);
         expect(proposals).toHaveLength(1);
         expect(proposals[0].title).toBe('Publish approved forecast');

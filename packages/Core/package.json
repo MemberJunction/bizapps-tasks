@@ -1,10 +1,21 @@
 {
   "name": "@mj-biz-apps/tasks-core",
   "type": "module",
-  "version": "1.16.0",
+  "version": "7.0.0",
   "description": "BizApps Tasks Core Services - TaskService, TaskAssignmentService, TaskTemplateService, and the meetings services",
   "main": "dist/index.js",
   "types": "dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./limits": {
+      "types": "./dist/config/TasksLimits.d.ts",
+      "default": "./dist/config/TasksLimits.js"
+    },
+    "./package.json": "./package.json"
+  },
   "publishConfig": {
     "access": "public"
   },
@@ -18,24 +29,24 @@
   "author": "MemberJunction.com",
   "license": "BUSL-1.1",
   "devDependencies": {
-    "@memberjunction/core": "6.2.1",
-    "@memberjunction/core-entities": "6.2.1",
-    "@memberjunction/global": "6.2.1",
-    "@mj-biz-apps/common-entities": "5.63.0",
+    "@memberjunction/core": "6.3.0-edge.4",
+    "@memberjunction/core-entities": "6.3.0-edge.4",
+    "@memberjunction/global": "6.3.0-edge.4",
+    "@mj-biz-apps/common-entities": "7.0.0",
     "@types/luxon": "3.7.6",
     "typescript": "^5.9.3",
     "vitest": "1.6.1"
   },
   "dependencies": {
-    "@mj-biz-apps/tasks-entities": "^1.16.0",
+    "@mj-biz-apps/tasks-entities": "^7.0.0",
     "luxon": "^3.7.2",
     "rrule": "^2.8.1"
   },
   "peerDependencies": {
-    "@memberjunction/core": ">=6.2.1 <6.3.0",
-    "@memberjunction/core-entities": ">=6.2.1 <6.3.0",
-    "@memberjunction/global": ">=6.2.1 <6.3.0",
-    "@mj-biz-apps/common-entities": "^5.55.0"
+    "@memberjunction/core": ">=6.3.0-edge.4 <6.4.0",
+    "@memberjunction/core-entities": ">=6.3.0-edge.4 <6.4.0",
+    "@memberjunction/global": ">=6.3.0-edge.4 <6.4.0",
+    "@mj-biz-apps/common-entities": ">=7.0.0 <8.0.0"
   },
   "repository": {
     "type": "git",

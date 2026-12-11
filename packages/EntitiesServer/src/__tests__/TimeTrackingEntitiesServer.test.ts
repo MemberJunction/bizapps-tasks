@@ -40,6 +40,7 @@ vi.mock('@memberjunction/global', async (importOriginal) => {
             Instance: {
                 ClassFactory: {
                     GetAllRegistrations: () => [],
+                    CreateInstance: () => null,
                 },
             },
         },
@@ -95,7 +96,7 @@ vi.mock('@mj-biz-apps/tasks-core', async (importOriginal) => {
     };
 });
 
-vi.mock('@memberjunction/core', () => {
+vi.mock('@memberjunction/core', async (importOriginal) => {
     class ValidationResult {
         Success = true;
         Errors: Array<{ Source: string; Message: string; Value: unknown }> = [];
@@ -124,8 +125,12 @@ vi.mock('@memberjunction/core', () => {
         ],
         EntityByID: (id: string) =>
             id === PEOPLE_ID ? { Name: 'MJ_BizApps_Common: People', ParentChain: [] } : null,
+        GetEntityObject: async () => ({
+            Load: vi.fn(async () => true),
+            Delete: deleteDescendantSpy,
+        }),
     };
-    return {
+    return { ...(await importOriginal<typeof import('@memberjunction/core')>()),
         BaseEntity: class {},
         BaseEntityResult,
         BaseEngine: class {
@@ -133,6 +138,7 @@ vi.mock('@memberjunction/core', () => {
                 return {};
             }
         },
+        RegisterForStartup: () => () => {},
         BaseRemotableOperation: class {},
         EntityPermissionType: { Read: 'Read' },
         LogError: vi.fn(),
@@ -161,6 +167,8 @@ vi.mock('@memberjunction/core', () => {
                         return { Success: true, Results: fakeDb.agentRuns };
                     case 'MJ_BizApps_Tasks: Task Agent Runs':
                         return { Success: true, Results: fakeDb.taskAgentRuns };
+                    case 'MJ_BizApps_Tasks: Task Timers':
+                        return { Success: true, Results: [{ ID: 'E0000000-0000-0000-0000-000000000001', TaskID: TASK_ID }] };
                     default:
                         return { Success: true, Results: [] };
                 }
@@ -169,6 +177,7 @@ vi.mock('@memberjunction/core', () => {
         ValidationResult,
         ValidationErrorInfo,
         ValidationErrorType: { Failure: 'Failure' },
+        WellKnownUserSource: { Instance: { IsSystemUser: () => false } },
     };
 });
 

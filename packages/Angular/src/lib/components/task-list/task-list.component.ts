@@ -2,30 +2,41 @@ import {
     ChangeDetectionStrategy,
     ChangeDetectorRef,
     Component,
+    ContentChild,
     EventEmitter,
     Input,
     OnChanges,
     OnInit,
     Output,
     SimpleChanges,
+    TemplateRef,
     inject,
 } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { DatePipe, NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { CompositeKey, Metadata, RunView, type IMetadataProvider, type IRunViewProvider } from '@memberjunction/core';
-import { EscapeSQLString, NormalizeUUID, UUIDsEqual } from '@memberjunction/global';
+import { CompositeKey, LogError, Metadata, RunView, type IMetadataProvider, type IRunViewProvider, type RunViewParams } from '@memberjunction/core';
+import { EscapeSQLString, IsValidUUID, NormalizeUUID, UUIDsEqual } from '@memberjunction/global';
 import { BaseFormsModule } from '@memberjunction/ng-base-forms';
 import { MJButtonDirective, MJEmptyStateComponent } from '@memberjunction/ng-ui-components';
 import {
+    BuildWbsTree,
     MatchesAssigneeFilter,
     MatchesDueDateFilter,
     TasksBulkUpdateOperation,
+    TasksEngineBase,
+    type TaskBadgeDescriptor,
     type TaskDueDateFilterKey,
+    type TaskWbsNode,
 } from '@mj-biz-apps/tasks-core';
 import type {
     mjBizAppsTasksTaskAssignmentEntity,
     mjBizAppsTasksTaskEntity,
 } from '@mj-biz-apps/tasks-entities';
+import { FilterGenericCreatableTaskTypes } from '@mj-biz-apps/tasks-entities';
+import {
+    ResolveDefaultGenericTaskTypeID,
+    SelectGenericQuickAddTaskTypeID,
+} from '../../task-type-filter.helper';
 import {
     TaskBulkActionDockComponent,
     TaskCompletionRingComponent,
@@ -36,9 +47,12 @@ import {
     type TaskPriorityValue,
     type TaskQuickCaptureSubmitEvent,
     type TaskStatusValue,
+    type TaskWbsRowTemplateContext,
+    type TaskWidgetItem,
 } from '@mj-biz-apps/tasks-ng-widgets';
-import { CurrentUserRoleIDs, RoleAssigneeName } from '../../role-assignees';
-import { LoadTaskRecordLinks, type TaskRecordLink } from '../../task-record-links';
+import { BuildTaskIDsInFilter, ChunkTaskIDs, CurrentUserRoleIDs, RoleAssigneeName } from '../../role-assignees';
+import { ResolveTaskRecordLinksFromRows, type TaskLinkRow, type TaskRecordLink } from '../../task-record-links';
+import { EnsureTasksEngineLoaded, RunViewsBatch } from '../../tasks-engine.helper';
 import {
     CountTotalPendingSuggestions,
     FilterTasksByPendingSuggestions,
@@ -51,6 +65,19 @@ export interface TaskListPersonRow {
     ID: string;
     FirstName: string;
     LastName: string;
+}
+
+export interface TaskListBulkMutationEvent {
+    UpdatedTaskIDs: string[];
+    Patch: TaskBulkPatch;
+}
+
+export interface TaskListControlledItem extends TaskWidgetItem {
+    LoggedMinutes?: number | null;
+    PendingSuggestionCount?: number;
+    PendingSuggestionFields?: string[];
+    PendingSuggestionTooltip?: string;
+    PendingSuggestionPreview?: string;
 }
 
 export interface TaskRow {
@@ -126,6 +153,7 @@ export class BeforeStatusChangeEvent {
     changeDetection: ChangeDetectionStrategy.OnPush,
     imports: [
         DatePipe,
+        NgTemplateOutlet,
         FormsModule,
         BaseFormsModule,
         MJButtonDirective,
@@ -194,6 +222,14 @@ export class BeforeStatusChangeEvent {
 
             @if (loading) {
                 <div class="mjt-list-loading">Loading tasks...</div>
+            } @else if (loadError) {
+                <mj-empty-state
+                    Icon="fa-solid fa-triangle-exclamation"
+                    Title="Unable to load tasks"
+                    [Message]="loadError"
+                    Variant="error"
+                    Size="compact">
+                </mj-empty-state>
             } @else if (filteredTasks.length === 0) {
                 <mj-empty-state
                     Icon="fa-solid fa-clipboard-check"
@@ -263,6 +299,22 @@ export class BeforeStatusChangeEvent {
                                         <div class="mjt-row-copy">
                                             <div class="mjt-row-title-line">
                                                 <span class="mjt-row-title">{{ task.Name }}</span>
+                                                @if (EffectiveRowBadgesTemplate) {
+                                                    <span class="mjt-row-slot-badges" (click)="$event.stopPropagation()">
+                                                        <ng-container *ngTemplateOutlet="EffectiveRowBadgesTemplate; context: rowBadgeContext(task)"></ng-container>
+                                                    </span>
+                                                }
+                                                @for (badge of resolveRowBadges(task); track badge.Label) {
+                                                    <span
+                                                        class="mjt-badge-pill"
+                                                        [class]="'mjt-badge-pill mjt-badge-pill--' + badge.Tone"
+                                                        [attr.title]="badge.Tooltip || badge.Label">
+                                                        @if (badge.Icon) {
+                                                            <i [class]="badge.Icon" aria-hidden="true"></i>
+                                                        }
+                                                        <span>{{ badge.Label }}</span>
+                                                    </span>
+                                                }
                                                 @if (task.TaskTypeStatusName) {
                                                     <span class="mjt-stage-pill">{{ task.TaskTypeStatusName }}</span>
                                                 }
@@ -387,7 +439,7 @@ export class BeforeStatusChangeEvent {
             cursor: pointer;
         }
         .mjt-s-pill.is-active {
-            background: var(--mj-brand-primary); border-color: var(--mj-brand-primary); color: var(--mj-brand-on-primary, #ffffff);
+            background: var(--mj-brand-primary); border-color: var(--mj-brand-primary); color: var(--mj-text-inverse);
         }
         .mjt-s-count { opacity: 0.85; font-size: 11px; }
         .mjt-list-loading { padding: 32px; text-align: center; color: var(--mj-text-muted); font-size: var(--mj-text-sm, 14px); }
@@ -483,6 +535,17 @@ export class BeforeStatusChangeEvent {
             font-size: var(--mj-text-sm, 14px); font-weight: var(--mj-font-medium, 500);
             color: var(--mj-text-primary); line-height: 1.35;
         }
+        .mjt-row-slot-badges { display: inline-flex; align-items: center; gap: 5px; flex-wrap: wrap; }
+        .mjt-badge-pill {
+            display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px;
+            border-radius: var(--mj-radius-full, 9999px); font-size: 11px; font-weight: var(--mj-font-semibold, 600);
+            border: 1px solid transparent; white-space: nowrap;
+        }
+        .mjt-badge-pill--neutral { background: var(--mj-bg-surface-sunken); color: var(--mj-text-secondary); border-color: var(--mj-border-default); }
+        .mjt-badge-pill--info { background: var(--mj-status-info-bg); color: var(--mj-status-info-text); border-color: color-mix(in oklab, var(--mj-brand-primary) 26%, transparent); }
+        .mjt-badge-pill--success { background: var(--mj-status-success-bg); color: var(--mj-status-success-text); border-color: color-mix(in oklab, var(--mj-status-success) 30%, transparent); }
+        .mjt-badge-pill--warning { background: var(--mj-status-warning-bg); color: var(--mj-status-warning-text); border-color: color-mix(in oklab, var(--mj-status-warning) 32%, transparent); }
+        .mjt-badge-pill--error { background: var(--mj-status-error-bg); color: var(--mj-status-error-text); border-color: color-mix(in oklab, var(--mj-status-error) 32%, transparent); }
         .mjt-stage-pill {
             font-size: 11px; font-weight: var(--mj-font-semibold, 600); padding: 1px 7px;
             border-radius: var(--mj-radius-full, 9999px);
@@ -553,7 +616,17 @@ export class BeforeStatusChangeEvent {
 })
 export class TaskListComponent implements OnInit, OnChanges {
     @Input() Provider: IMetadataProvider | null = null;
+    /** Optional pre-loaded controlled tasks. When non-null, zero internal RunView queries fire. */
+    @Input() Tasks: readonly TaskListControlledItem[] | null = null;
+    /** When true with controlled `[Tasks]`, auto-expands all intermediate ancestor rows so Depth >= 2 matches are visible immediately. */
+    @Input() HasExternalFilter = false;
+    /** Optional pre-loaded pending field suggestions map paired with `[Tasks]`. */
+    @Input() PendingSuggestionsByTask: ReadonlyMap<string, TaskPendingSuggestionsSummary> | null = null;
+    /** Optional project root TaskID to reuse {@link TasksEngineBase.LoadProjectSubtree} across WBS/Kanban/Gantt. */
+    @Input() ProjectRootTaskID: string | null = null;
     @Input() CategoryID: string | null = null;
+    /** Optional pre-resolved Task IDs to fetch (RLS-safe alternative to subquery ExtraFilters). */
+    @Input() PreloadedTaskIds: string[] | null = null;
     @Input() ExtraFilter: string | null = null;
     @Input() StatusFilter: string | null = null;
     @Input() PriorityFilter: string | null = null;
@@ -572,6 +645,38 @@ export class TaskListComponent implements OnInit, OnChanges {
     @Input() ReadOnly = false;
     @Input() ExternalBulkDock = false;
     @Input() SelectedIDs: string[] | null = null;
+    /** Optional resolver returning declarative badges rendered on each row. */
+    @Input() RowBadgeResolver: ((task: TaskRow) => readonly TaskBadgeDescriptor[]) | null = null;
+    /** Optional forwarded template for row badges (e.g. from TaskPanelComponent). */
+    @Input() RowBadgesTemplate: TemplateRef<TaskWbsRowTemplateContext> | null = null;
+
+    @ContentChild('rowBadges') public contentRowBadges?: TemplateRef<TaskWbsRowTemplateContext>;
+
+    public get EffectiveRowBadgesTemplate(): TemplateRef<TaskWbsRowTemplateContext> | null {
+        return this.contentRowBadges ?? this.RowBadgesTemplate ?? null;
+    }
+
+    public rowBadgeContext(task: TaskRow): TaskWbsRowTemplateContext {
+        const controlled = this.Tasks?.find((t) => UUIDsEqual(t.ID, task.ID));
+        const item: TaskWidgetItem = controlled ?? {
+            ID: task.ID,
+            Name: task.Name,
+            Description: task.Description,
+            ParentID: task.ParentID,
+            Status: this.asStatus(task.Status),
+            DueAt: task.DueAt,
+            PercentComplete: task.PercentComplete,
+            HoursEstimated: task.HoursEstimated,
+            OrganizationID: task.OrganizationID ?? null,
+            OrganizationName: task.OrganizationName ?? null,
+            TaskTypeStatusName: task.TaskTypeStatusName ?? null,
+        };
+        return { $implicit: item, depth: task.Depth };
+    }
+
+    public resolveRowBadges(task: TaskRow): readonly TaskBadgeDescriptor[] {
+        return this.RowBadgeResolver ? this.RowBadgeResolver(task) : [];
+    }
 
     private _pendingSuggestionsOnly = false;
     private isInitialized = false;
@@ -602,6 +707,7 @@ export class TaskListComponent implements OnInit, OnChanges {
     @Output() TaskDoubleClicked = new EventEmitter<TaskRow>();
     @Output() BeforeStatusChange = new EventEmitter<BeforeStatusChangeEvent>();
     @Output() AfterStatusChange = new EventEmitter<TaskRow>();
+    @Output() AfterBulkMutation = new EventEmitter<TaskListBulkMutationEvent>();
     @Output() CreateTask = new EventEmitter<void>();
     @Output() AfterTaskCreated = new EventEmitter<string>();
 
@@ -627,6 +733,7 @@ export class TaskListComponent implements OnInit, OnChanges {
     public bulkStageOptions: TaskBulkLookupOption[] = [];
     public bulkTagOptions: TaskBulkLookupOption[] = [];
     public loading = false;
+    public loadError: string | null = null;
     public searchText = '';
     public statusFilter = '';
     public fieldSuggestionsAvailable = false;
@@ -669,34 +776,55 @@ export class TaskListComponent implements OnInit, OnChanges {
         this.isInitialized = true;
         if (this.StatusFilter) this.statusFilter = this.StatusFilter;
         if (this.SearchText) this.searchText = this.SearchText;
-        void this.loadTasks();
-        if (this.ShowQuickAdd) void this.loadQuickAddPeople();
+        if (this.SelectedIDs !== null) this.selectedIDs = [...this.SelectedIDs];
+        if (this.Tasks !== null) {
+            this.applyControlledTasks();
+        } else {
+            void this.loadTasks();
+            if (this.ShowQuickAdd && !this.ReadOnly) void this.loadQuickAddPeople();
+        }
     }
 
     public ngOnChanges(changes: SimpleChanges): void {
-        const reloadNeeded =
-            (changes['ExtraFilter'] && !changes['ExtraFilter'].firstChange) ||
-            (changes['CategoryID'] && !changes['CategoryID'].firstChange) ||
-            (changes['PriorityFilter'] && !changes['PriorityFilter'].firstChange) ||
-            (changes['TypeIDFilter'] && !changes['TypeIDFilter'].firstChange) ||
-            (changes['OrganizationIDFilter'] && !changes['OrganizationIDFilter'].firstChange);
+        if (changes['SelectedIDs'] && this.SelectedIDs !== null) {
+            this.selectedIDs = [...this.SelectedIDs];
+        }
         if (changes['StatusFilter'] && !changes['StatusFilter'].firstChange) {
             this.statusFilter = this.StatusFilter ?? '';
-            this.applyFilters();
         }
         if (changes['SearchText'] && !changes['SearchText'].firstChange) {
             this.searchText = this.SearchText ?? '';
-            this.applyFilters();
-        }
-        if (changes['SelectedIDs'] && this.SelectedIDs !== null) {
-            this.selectedIDs = [...this.SelectedIDs];
-            this.cdr.markForCheck();
         }
         if (
+            changes['Tasks'] ||
+            ((changes['PendingSuggestionsByTask'] || changes['HasExternalFilter']) && this.Tasks !== null)
+        ) {
+            if (this.Tasks !== null) {
+                this.applyControlledTasks();
+                return;
+            } else if (changes['Tasks'] && !changes['Tasks'].firstChange) {
+                void this.loadTasks();
+                return;
+            }
+        }
+        const reloadNeeded =
+            this.Tasks === null &&
+            ((changes['ProjectRootTaskID'] && !changes['ProjectRootTaskID'].firstChange) ||
+                (changes['PreloadedTaskIds'] && !changes['PreloadedTaskIds'].firstChange) ||
+                (changes['ExtraFilter'] && !changes['ExtraFilter'].firstChange) ||
+                (changes['CategoryID'] && !changes['CategoryID'].firstChange) ||
+                (changes['PriorityFilter'] && !changes['PriorityFilter'].firstChange) ||
+                (changes['TypeIDFilter'] && !changes['TypeIDFilter'].firstChange) ||
+                (changes['OrganizationIDFilter'] && !changes['OrganizationIDFilter'].firstChange));
+        if (
+            (changes['StatusFilter'] && !changes['StatusFilter'].firstChange) ||
+            (changes['SearchText'] && !changes['SearchText'].firstChange) ||
             (changes['AssigneeFilter'] && !changes['AssigneeFilter'].firstChange) ||
             (changes['DueDateFilter'] && !changes['DueDateFilter'].firstChange)
         ) {
             this.applyFilters();
+        } else if (changes['SelectedIDs'] && this.SelectedIDs !== null) {
+            this.cdr.markForCheck();
         }
         if (reloadNeeded) {
             void this.loadTasks();
@@ -704,6 +832,10 @@ export class TaskListComponent implements OnInit, OnChanges {
     }
 
     public async Refresh(): Promise<void> {
+        if (this.Tasks !== null) {
+            this.applyControlledTasks();
+            return;
+        }
         await this.loadTasks();
     }
 
@@ -718,10 +850,23 @@ export class TaskListComponent implements OnInit, OnChanges {
         this.cdr.markForCheck();
     }
 
+    private isIdExpanded(taskID: string): boolean {
+        if (this.expandedIDs.has(taskID)) return true;
+        for (const id of this.expandedIDs) {
+            if (UUIDsEqual(id, taskID)) return true;
+        }
+        return false;
+    }
+
     public ToggleExpand(taskID: string): void {
-        if (this.expandedIDs.has(taskID)) {
-            this.expandedIDs.delete(taskID);
-        } else {
+        let removed = false;
+        for (const id of [...this.expandedIDs]) {
+            if (UUIDsEqual(id, taskID)) {
+                this.expandedIDs.delete(id);
+                removed = true;
+            }
+        }
+        if (!removed) {
             this.expandedIDs.add(taskID);
         }
         this.cdr.markForCheck();
@@ -731,9 +876,30 @@ export class TaskListComponent implements OnInit, OnChanges {
         this.ToggleExpand(taskID);
     }
 
+    /**
+     * Walks the entire ancestor chain up to depth 0 so collapsing any ancestor
+     * hides all of its descendants (preventing orphaned grandchildren).
+     */
     public isParentExpanded(task: TaskRow): boolean {
         if (!task.ParentID) return true;
-        return this.expandedIDs.has(task.ParentID);
+        const byId = new Map<string, TaskRow>();
+        for (const row of this.tasks) {
+            byId.set(row.ID.toLowerCase(), row);
+        }
+        const visited = new Set<string>([task.ID.toLowerCase()]);
+        let curParentId: string | null = task.ParentID;
+        while (curParentId) {
+            const norm = curParentId.toLowerCase();
+            if (visited.has(norm)) break;
+            visited.add(norm);
+            if (!this.isIdExpanded(curParentId)) {
+                return false;
+            }
+            const parentRow = byId.get(norm);
+            if (!parentRow) break;
+            curParentId = parentRow.ParentID;
+        }
+        return true;
     }
 
     public isSelected(taskID: string): boolean {
@@ -854,7 +1020,16 @@ export class TaskListComponent implements OnInit, OnChanges {
     public applyFilters(): void {
         const q = this.searchText.trim().toLowerCase();
         const currentRoles = CurrentUserRoleIDs();
-        let list = this.tasks.filter((t) => {
+        const hasActiveFilter = Boolean(
+            q ||
+                this.statusFilter ||
+                this.OrganizationIDFilter ||
+                this.DueDateFilter ||
+                this.AssigneeFilter ||
+                this._pendingSuggestionsOnly,
+        );
+
+        let matched = this.tasks.filter((t) => {
             if (this.statusFilter && t.Status !== this.statusFilter) return false;
             if (this.OrganizationIDFilter === '__none__') {
                 if (t.OrganizationID) return false;
@@ -882,14 +1057,142 @@ export class TaskListComponent implements OnInit, OnChanges {
         });
         if (this._pendingSuggestionsOnly) {
             if (this.pendingSuggestionsByTask.size > 0) {
-                list = FilterTasksByPendingSuggestions(list, true, this.pendingSuggestionsByTask);
+                matched = FilterTasksByPendingSuggestions(matched, true, this.pendingSuggestionsByTask);
             } else {
-                list = list.filter((t) => (t.PendingSuggestionCount ?? 0) > 0);
+                matched = matched.filter((t) => (t.PendingSuggestionCount ?? 0) > 0);
             }
         }
+
+        // Preserve full ancestor chains for hierarchical tasks when filters are active
+        let list = matched;
+        if (hasActiveFilter && matched.length > 0 && matched.length < this.tasks.length) {
+            const byId = new Map<string, TaskRow>();
+            for (const row of this.tasks) {
+                byId.set(row.ID.toLowerCase(), row);
+            }
+            const keepIds = new Set<string>();
+            for (const row of matched) {
+                keepIds.add(row.ID.toLowerCase());
+                let curParentId = row.ParentID;
+                const seen = new Set<string>([row.ID.toLowerCase()]);
+                while (curParentId) {
+                    const norm = curParentId.toLowerCase();
+                    if (seen.has(norm)) break;
+                    seen.add(norm);
+                    const parentRow = byId.get(norm);
+                    if (!parentRow) break;
+                    keepIds.add(norm);
+                    this.expandedIDs.add(parentRow.ID);
+                    curParentId = parentRow.ParentID;
+                }
+            }
+            list = this.tasks.filter((row) => keepIds.has(row.ID.toLowerCase()));
+        }
+
         this.filteredTasks = list;
         this.VisibleTaskIDsChange.emit(list.map((t) => t.ID));
         this.cdr.markForCheck();
+    }
+
+    private applyControlledTasks(): void {
+        const inputTasks = this.Tasks ?? [];
+        if (this.PendingSuggestionsByTask !== null) {
+            this.pendingSuggestionsByTask = new Map(this.PendingSuggestionsByTask);
+            this.fieldSuggestionsAvailable = this.pendingSuggestionsByTask.size > 0;
+        } else {
+            this.pendingSuggestionsByTask.clear();
+            this.fieldSuggestionsAvailable = false;
+        }
+        const tree = BuildWbsTree(inputTasks);
+        const ordered: TaskRow[] = [];
+        const now = new Date();
+
+        const visit = (node: TaskWbsNode<TaskListControlledItem>): void => {
+            const item = node.Item;
+            const dueRaw = item.DueAt ?? item.DueDate ?? null;
+            const dueAt = dueRaw ? (dueRaw instanceof Date ? dueRaw : new Date(dueRaw)) : null;
+            const validDue = dueAt && !Number.isNaN(dueAt.getTime()) ? dueAt : null;
+            const { isOverdue, isDueSoon } = computeDueStatus(validDue, item.Status, now);
+
+            const assignees =
+                item.Assignees && item.Assignees.length > 0
+                    ? item.Assignees.map((a) => ({
+                          Name: a.DisplayName,
+                          Role: a.RoleName ?? '',
+                          Status: a.Status,
+                          RecordID: a.RecordID,
+                          EntityName: a.EntityName,
+                          IsRole: a.IsRole,
+                      }))
+                    : item.AssigneeNames && item.AssigneeNames.length > 0
+                      ? item.AssigneeNames.map((name) => ({
+                            Name: name,
+                            Role: '',
+                            Status: 'Pending',
+                        }))
+                      : undefined;
+
+            const tags = item.Tags?.map((t) => ({
+                Name: t.Name,
+                Color: t.ColorCode ?? 'var(--mj-brand-primary)',
+            }));
+
+            const linkedRecords = item.LinkedRecords?.map((l) => ({
+                TaskID: item.ID,
+                EntityName: l.EntityName,
+                RecordID: l.RecordID,
+                Name: l.DisplayName,
+            }));
+
+            const completedDirectChildren = node.Children.filter((c) => c.Item.Status === 'Completed').length;
+            const suggestionSummary = this.pendingSuggestionsByTask.get(NormalizeUUID(item.ID)) ?? null;
+
+            ordered.push({
+                ID: item.ID,
+                Name: item.Name,
+                Description: item.Description ?? null,
+                Status: item.Status,
+                Priority: item.Priority ?? 'Medium',
+                DueAt: validDue,
+                PercentComplete: node.EffectivePercentComplete,
+                HoursEstimated: item.HoursEstimated ?? null,
+                LoggedMinutes: item.LoggedMinutes ?? null,
+                ParentID: item.ParentID ?? null,
+                Depth: node.Depth,
+                OrganizationID: item.OrganizationID ?? null,
+                OrganizationName: item.OrganizationName ?? null,
+                Assignees: assignees,
+                Tags: tags,
+                LinkedRecords: linkedRecords,
+                TaskTypeStatusName: item.TaskTypeStatusName ?? null,
+                IsOverdue: isOverdue,
+                IsDueSoon: isDueSoon,
+                ChildCount: node.Children.length,
+                CompletedChildCount: completedDirectChildren,
+                PendingSuggestionCount: suggestionSummary?.pendingCount ?? item.PendingSuggestionCount ?? 0,
+                PendingSuggestionFields: suggestionSummary?.fieldNames ?? item.PendingSuggestionFields ?? [],
+                PendingSuggestionTooltip: suggestionSummary
+                    ? FormatPendingSuggestionTooltip(suggestionSummary)
+                    : item.PendingSuggestionTooltip,
+                PendingSuggestionPreview: suggestionSummary?.topPreviewLabel ?? item.PendingSuggestionPreview,
+            });
+
+            if (node.Children.length > 0 && (node.Depth === 0 || this.HasExternalFilter)) {
+                this.expandedIDs.add(item.ID);
+            }
+            for (const child of node.Children) {
+                visit(child);
+            }
+        };
+
+        for (const root of tree) {
+            visit(root);
+        }
+
+        this.loading = false;
+        this.loadError = null;
+        this.tasks = ordered;
+        this.applyFilters();
     }
 
     public onTaskClick(task: TaskRow): void {
@@ -908,7 +1211,7 @@ export class TaskListComponent implements OnInit, OnChanges {
         this.BeforeStatusChange.emit(before);
         if (before.Cancel) return;
 
-        const entity = await Metadata.Provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
+        const entity = await this.ProviderToUse.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
         await entity.InnerLoad(CompositeKey.FromID(task.ID));
         entity.Status = nextStatus;
         entity.PercentComplete = nextStatus === 'Completed' ? 100 : 0;
@@ -916,7 +1219,11 @@ export class TaskListComponent implements OnInit, OnChanges {
             task.Status = nextStatus;
             task.PercentComplete = entity.PercentComplete;
             this.AfterStatusChange.emit(task);
-            await this.loadTasks();
+            if (this.Tasks === null) {
+                await this.loadTasks();
+            } else {
+                this.applyFilters();
+            }
         }
     }
 
@@ -971,7 +1278,53 @@ export class TaskListComponent implements OnInit, OnChanges {
                 this.bulkSuccess = `Updated ${out.UpdatedCount} ${out.UpdatedCount === 1 ? 'task' : 'tasks'}.`;
             }
             this.selectedIDs = [];
-            await this.loadTasks();
+            this.SelectedIDsChange.emit([]);
+            if (this.Tasks === null) {
+                await this.loadTasks();
+            } else {
+                const updatedSet = new Set(out.UpdatedTaskIDs.map((id) => NormalizeUUID(id)));
+                const now = new Date();
+                this.tasks = this.tasks.map((row) => {
+                    if (!updatedSet.has(NormalizeUUID(row.ID))) return row;
+                    const nextStatus = patch.Status ?? row.Status;
+                    const nextPriority = patch.Priority ?? row.Priority;
+                    let nextDueAt = row.DueAt;
+                    if (patch.DueDateMode === 'clear') {
+                        nextDueAt = null;
+                    } else if (patch.DueDateMode === 'set') {
+                        nextDueAt = patch.DueAt ? new Date(patch.DueAt) : null;
+                    } else if (patch.DueDateMode === 'shift' && patch.ShiftDays != null && row.DueAt) {
+                        nextDueAt = new Date(row.DueAt.getTime() + patch.ShiftDays * 86_400_000);
+                    }
+                    const nextOrgId =
+                        patch.OrganizationMode === 'clear'
+                            ? null
+                            : patch.OrganizationMode === 'set'
+                              ? (patch.OrganizationID ?? null)
+                              : row.OrganizationID;
+                    const nextOrgName =
+                        patch.OrganizationMode === 'clear'
+                            ? null
+                            : row.OrganizationName;
+                    const nextPercent = patch.Status === 'Completed' ? 100 : row.PercentComplete;
+                    const { isOverdue, isDueSoon } = computeDueStatus(nextDueAt, nextStatus, now);
+                    return {
+                        ...row,
+                        Status: nextStatus,
+                        Priority: nextPriority,
+                        DueAt: nextDueAt,
+                        PercentComplete: nextPercent,
+                        OrganizationID: nextOrgId,
+                        OrganizationName: nextOrgName,
+                        IsOverdue: isOverdue,
+                        IsDueSoon: isDueSoon,
+                    };
+                });
+                this.applyFilters();
+            }
+            if (out.UpdatedTaskIDs.length > 0) {
+                this.AfterBulkMutation.emit({ UpdatedTaskIDs: [...out.UpdatedTaskIDs], Patch: { ...patch } });
+            }
             const firstUpdated = this.tasks.find((t) => out.UpdatedTaskIDs.some((id) => UUIDsEqual(id, t.ID)));
             if (firstUpdated) {
                 this.AfterStatusChange.emit(firstUpdated);
@@ -987,6 +1340,8 @@ export class TaskListComponent implements OnInit, OnChanges {
     public async applyBulkStatus(): Promise<void> {
         if (!this.bulkStatus || this.selectedIDs.length === 0) return;
         this.bulkError = '';
+        const appliedStatus = this.bulkStatus as TaskStatusValue;
+        const updatedIds: string[] = [];
 
         for (const id of [...this.selectedIDs]) {
             const task = this.tasks.find((t) => UUIDsEqual(t.ID, id));
@@ -995,12 +1350,12 @@ export class TaskListComponent implements OnInit, OnChanges {
             this.BeforeStatusChange.emit(before);
             if (before.Cancel) continue;
 
-            const entity = await Metadata.Provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
+            const entity = await this.ProviderToUse.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
             await entity.InnerLoad(CompositeKey.FromID(task.ID));
-            entity.Status = this.bulkStatus as TaskStatusValue;
-            if (this.bulkStatus === 'Completed') {
+            entity.Status = appliedStatus;
+            if (appliedStatus === 'Completed') {
                 entity.PercentComplete = 100;
-            } else if (this.bulkStatus === 'InProgress' && this.bulkPercent != null) {
+            } else if (appliedStatus === 'InProgress' && this.bulkPercent != null) {
                 entity.PercentComplete = this.bulkPercent;
             }
             const saved = await entity.Save();
@@ -1008,40 +1363,84 @@ export class TaskListComponent implements OnInit, OnChanges {
                 this.bulkError = entity.LatestResult?.CompleteMessage || 'Bulk update failed.';
                 break;
             }
-            task.Status = this.bulkStatus;
+            task.Status = appliedStatus;
+            task.PercentComplete = entity.PercentComplete;
+            const { isOverdue, isDueSoon } = computeDueStatus(task.DueAt, appliedStatus);
+            task.IsOverdue = isOverdue;
+            task.IsDueSoon = isDueSoon;
+            updatedIds.push(task.ID);
             this.AfterStatusChange.emit(task);
         }
 
         this.selectedIDs = [];
+        this.SelectedIDsChange.emit([]);
         this.bulkStatus = '';
-        await this.loadTasks();
+        if (updatedIds.length > 0) {
+            this.AfterBulkMutation.emit({ UpdatedTaskIDs: updatedIds, Patch: { Status: appliedStatus } });
+        }
+        if (this.Tasks === null) {
+            await this.loadTasks();
+        } else {
+            this.applyFilters();
+        }
     }
 
-    private async applyBulkPriority(priority: TaskPriorityValue): Promise<void> {
+    public async applyBulkPriority(priority: TaskPriorityValue): Promise<void> {
         this.bulkError = '';
+        const updatedIds: string[] = [];
+        let firstUpdated: TaskRow | undefined;
         for (const id of [...this.selectedIDs]) {
             const task = this.tasks.find((t) => UUIDsEqual(t.ID, id));
             if (!task) continue;
-            const entity = await Metadata.Provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
+            const entity = await this.ProviderToUse.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
             await entity.InnerLoad(CompositeKey.FromID(task.ID));
             entity.Priority = priority;
             if (!(await entity.Save())) {
                 this.bulkError = entity.LatestResult?.CompleteMessage || 'Bulk priority update failed.';
                 break;
             }
+            task.Priority = priority;
+            updatedIds.push(task.ID);
+            if (!firstUpdated) firstUpdated = task;
         }
         this.selectedIDs = [];
-        await this.loadTasks();
+        this.SelectedIDsChange.emit([]);
+        if (updatedIds.length > 0) {
+            this.AfterBulkMutation.emit({ UpdatedTaskIDs: updatedIds, Patch: { Priority: priority } });
+        }
+        if (firstUpdated) {
+            this.AfterStatusChange.emit(firstUpdated);
+        }
+        if (this.Tasks === null) {
+            await this.loadTasks();
+        } else {
+            this.applyFilters();
+        }
     }
 
     private async loadQuickAddPeople(): Promise<void> {
+        if (!this.canReadEntity('MJ_BizApps_Common: People')) {
+            this.quickAddPeople = [];
+            this.cdr.markForCheck();
+            return;
+        }
+        if (!this.AssigneeScope) {
+            const people = await TasksEngineBase.Instance.GetOrLoadAllPeople(this.ProviderToUse).catch(() => []);
+            this.quickAddPeople = people.map((p) => ({
+                ID: p.ID,
+                FirstName: p.FirstName,
+                LastName: p.LastName,
+            }));
+            this.cdr.markForCheck();
+            return;
+        }
         let extraFilter: string | undefined;
         if (Array.isArray(this.AssigneeScope) && this.AssigneeScope.length > 0) {
             extraFilter = `ID IN (${this.AssigneeScope.map((id) => `'${EscapeSQLString(id)}'`).join(',')})`;
         } else if (typeof this.AssigneeScope === 'string' && this.AssigneeScope) {
             extraFilter = this.AssigneeScope;
         }
-        const res = await new RunView().RunView<TaskListPersonRow>({
+        const res = await this.createRunView().RunView<TaskListPersonRow>({
             EntityName: 'MJ_BizApps_Common: People',
             ExtraFilter: extraFilter,
             OrderBy: 'LastName ASC, FirstName ASC',
@@ -1049,6 +1448,20 @@ export class TaskListComponent implements OnInit, OnChanges {
         });
         this.quickAddPeople = res?.Results ?? [];
         this.cdr.markForCheck();
+    }
+
+    /**
+     * Checks whether the current user has Read permission on `entityName` before issuing
+     * optional enrichment `RunView` queries, preventing avoidable GraphQL permission errors
+     * for restricted roles (e.g. Space Participants).
+     */
+    public canReadEntity(entityName: string): boolean {
+        const provider = this.ProviderToUse;
+        const currentUser = provider?.CurrentUser;
+        if (!currentUser) return true;
+        const entity = provider?.EntityByName?.(entityName);
+        if (!entity) return false;
+        return Boolean(entity.GetUserPermisions(currentUser)?.CanRead);
     }
 
     private createRunView(): RunView {
@@ -1059,27 +1472,25 @@ export class TaskListComponent implements OnInit, OnChanges {
         return new RunView();
     }
 
+    private async resolveQuickAddTypeId(): Promise<string | null> {
+        const engine = await EnsureTasksEngineLoaded(this.ProviderToUse);
+        if (engine.TaskTypes.length > 0) {
+            return SelectGenericQuickAddTaskTypeID(engine.TaskTypes, this.QuickAddDefaultTypeID);
+        }
+        return ResolveDefaultGenericTaskTypeID(this.createRunView(), this.QuickAddDefaultTypeID);
+    }
+
     public async quickAddTask(): Promise<void> {
         const name = this.quickAddName.trim();
         if (!name || this.quickAdding) return;
         this.quickAdding = true;
         this.cdr.markForCheck();
         try {
-            let typeID = this.QuickAddDefaultTypeID;
-            if (!typeID) {
-                const res = await this.createRunView().RunView<{ ID: string }>({
-                    EntityName: 'MJ_BizApps_Tasks: Task Types',
-                    ExtraFilter: 'IsActive = 1',
-                    OrderBy: "CASE WHEN Code = 'GENERAL' THEN 0 ELSE 1 END, Name ASC",
-                    Fields: ['ID'],
-                    MaxRows: 1,
-                    ResultType: 'simple',
-                });
-                typeID = res.Results?.[0]?.ID ?? null;
-            }
+            const typeID = await this.resolveQuickAddTypeId();
             if (!typeID) return;
 
-            const entity = await Metadata.Provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
+            const provider = this.ProviderToUse;
+            const entity = await provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
             entity.NewRecord();
             entity.Name = name;
             entity.TypeID = typeID;
@@ -1088,7 +1499,7 @@ export class TaskListComponent implements OnInit, OnChanges {
             if (this.CategoryID) entity.CategoryID = this.CategoryID;
 
             if (this.quickAddPersonID) {
-                const peopleEntityID = Metadata.Provider.EntityByName('MJ_BizApps_Common: People')?.ID;
+                const peopleEntityID = provider.EntityByName?.('MJ_BizApps_Common: People')?.ID;
                 if (peopleEntityID) {
                     const assignment = await entity.Assignments.Create();
                     assignment.AssigneeEntityID = peopleEntityID;
@@ -1101,7 +1512,9 @@ export class TaskListComponent implements OnInit, OnChanges {
                 this.quickAddName = '';
                 this.quickAddPersonID = '';
                 this.AfterTaskCreated.emit(entity.ID);
-                await this.loadTasks();
+                if (this.Tasks === null) {
+                    await this.loadTasks();
+                }
             }
         } finally {
             this.quickAdding = false;
@@ -1114,21 +1527,11 @@ export class TaskListComponent implements OnInit, OnChanges {
         this.quickAdding = true;
         this.cdr.markForCheck();
         try {
-            let typeID = this.QuickAddDefaultTypeID;
-            if (!typeID) {
-                const res = await new RunView().RunView<{ ID: string }>({
-                    EntityName: 'MJ_BizApps_Tasks: Task Types',
-                    ExtraFilter: "IsActive = 1",
-                    OrderBy: "CASE WHEN Code = 'GENERAL' THEN 0 ELSE 1 END, Name ASC",
-                    Fields: ['ID'],
-                    MaxRows: 1,
-                    ResultType: 'simple',
-                });
-                typeID = res.Results?.[0]?.ID ?? null;
-            }
+            const typeID = await this.resolveQuickAddTypeId();
             if (!typeID) return;
 
-            const entity = await Metadata.Provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
+            const provider = this.ProviderToUse;
+            const entity = await provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
             entity.NewRecord();
             entity.Name = event.Title;
             entity.TypeID = typeID;
@@ -1140,13 +1543,21 @@ export class TaskListComponent implements OnInit, OnChanges {
 
             if (await entity.Save()) {
                 if (event.AssigneeQuery) {
+                    if (this.quickAddPeople.length === 0 && !this.AssigneeScope && this.canReadEntity('MJ_BizApps_Common: People')) {
+                        const cachedPeople = await TasksEngineBase.Instance.GetOrLoadAllPeople(provider).catch(() => []);
+                        this.quickAddPeople = cachedPeople.map((p) => ({
+                            ID: p.ID,
+                            FirstName: p.FirstName,
+                            LastName: p.LastName,
+                        }));
+                    }
                     const q = event.AssigneeQuery.toLowerCase();
                     const match = this.quickAddPeople.find((p) =>
                         `${p.FirstName} ${p.LastName}`.toLowerCase().includes(q),
                     );
-                    const peopleEntityID = Metadata.Provider.EntityByName('MJ_BizApps_Common: People')?.ID;
+                    const peopleEntityID = provider.EntityByName?.('MJ_BizApps_Common: People')?.ID;
                     if (match && peopleEntityID) {
-                        const a = await Metadata.Provider.GetEntityObject<mjBizAppsTasksTaskAssignmentEntity>('MJ_BizApps_Tasks: Task Assignments');
+                        const a = await provider.GetEntityObject<mjBizAppsTasksTaskAssignmentEntity>('MJ_BizApps_Tasks: Task Assignments');
                         a.NewRecord();
                         a.TaskID = entity.ID;
                         a.AssigneeEntityID = peopleEntityID;
@@ -1155,7 +1566,9 @@ export class TaskListComponent implements OnInit, OnChanges {
                     }
                 }
                 this.AfterTaskCreated.emit(entity.ID);
-                await this.loadTasks();
+                if (this.Tasks === null) {
+                    await this.loadTasks();
+                }
             }
         } finally {
             this.quickAdding = false;
@@ -1164,9 +1577,25 @@ export class TaskListComponent implements OnInit, OnChanges {
     }
 
     public async loadTasks(): Promise<void> {
+        if (this.Tasks !== null) {
+            this.loadError = null;
+            this.applyControlledTasks();
+            return;
+        }
         this.loading = true;
+        this.loadError = null;
         this.cdr.markForCheck();
         try {
+            if (this.PreloadedTaskIds !== null) {
+                const chunks = ChunkTaskIDs(this.PreloadedTaskIds);
+                if (chunks.length === 0) {
+                    this.tasks = [];
+                    this.filteredTasks = [];
+                    this.VisibleTaskIDsChange.emit([]);
+                    return;
+                }
+            }
+
             const filters: string[] = ["Status <> 'Cancelled'"];
             if (this.CategoryID) filters.push(`CategoryID = '${EscapeSQLString(this.CategoryID)}'`);
             if (this.PriorityFilter) filters.push(`Priority = '${EscapeSQLString(this.PriorityFilter)}'`);
@@ -1178,148 +1607,292 @@ export class TaskListComponent implements OnInit, OnChanges {
             }
             if (this.ExtraFilter) filters.push(this.ExtraFilter);
 
-            const [tasksRes, assignmentsRes, peopleRes, rolesRes, tagLinksRes, tagsRes, orgsRes, catsRes, typesRes, stagesRes] = await Promise.all([
-                this.createRunView().RunView<{
-                    ID: string;
-                    Name: string;
-                    Description: string | null;
-                    Status: string;
-                    Priority: string;
-                    DueAt: string | null;
-                    PercentComplete: number | null;
-                    HoursEstimated: number | null;
-                    LoggedMinutes?: number | null;
-                    ParentID: string | null;
-                    TaskTypeStatus: string | null;
-                    OrganizationID?: string | null;
-                    Organization?: string | null;
-                }>({
+            type TaskQueryRow = {
+                ID: string;
+                Name: string;
+                Description: string | null;
+                Status: string;
+                Priority: string;
+                DueAt: string | null;
+                PercentComplete: number | null;
+                HoursEstimated: number | null;
+                LoggedMinutes?: number | null;
+                ParentID: string | null;
+                TaskTypeStatus: string | null;
+                OrganizationID?: string | null;
+                Organization?: string | null;
+            };
+            type TaskAssignmentRow = {
+                TaskID: string;
+                AssigneeEntityID: string;
+                AssigneeRecordID: string;
+                RoleID: string | null;
+                Status: string | null;
+            };
+
+            const provider = this.ProviderToUse;
+            const useProjectSubtree =
+                Boolean(this.ProjectRootTaskID && IsValidUUID(this.ProjectRootTaskID)) &&
+                this.PreloadedTaskIds === null &&
+                !this.ExtraFilter &&
+                !this.CategoryID &&
+                !this.PriorityFilter &&
+                !this.TypeIDFilter &&
+                !this.OrganizationIDFilter;
+
+            let raw: TaskQueryRow[] = [];
+            let subtreeAssignments: TaskAssignmentRow[] | null = null;
+
+            const enginePromise = EnsureTasksEngineLoaded(provider);
+
+            if (useProjectSubtree && this.ProjectRootTaskID) {
+                const bundle = await TasksEngineBase.Instance.LoadProjectSubtree(this.ProjectRootTaskID, {
+                    provider,
+                });
+                raw = bundle.Tasks.map((t) => ({
+                    ID: t.ID,
+                    Name: t.Name,
+                    Description: t.Description,
+                    Status: t.Status,
+                    Priority: t.Priority,
+                    DueAt: t.DueAt,
+                    PercentComplete: t.PercentComplete,
+                    HoursEstimated: t.HoursEstimated,
+                    LoggedMinutes: t.LoggedMinutes ?? null,
+                    ParentID: t.ParentID,
+                    TaskTypeStatus: t.TaskTypeStatus ?? null,
+                    OrganizationID: t.OrganizationID ?? null,
+                    Organization: t.Organization ?? null,
+                }));
+                subtreeAssignments = bundle.Assignments.map((a) => ({
+                    TaskID: a.TaskID,
+                    AssigneeEntityID: a.AssigneeEntityID,
+                    AssigneeRecordID: a.AssigneeRecordID,
+                    RoleID: a.RoleID,
+                    Status: a.Status,
+                }));
+            } else if (this.PreloadedTaskIds !== null) {
+                const chunks = ChunkTaskIDs(this.PreloadedTaskIds);
+                const chunkParams: RunViewParams[] = chunks.map((chunk) => ({
+                    EntityName: 'MJ_BizApps_Tasks: Tasks',
+                    ExtraFilter: [...filters, BuildTaskIDsInFilter(chunk)].join(' AND '),
+                    OrderBy: 'Sequence ASC, DueAt ASC',
+                    ResultType: 'simple',
+                    BypassCache: true,
+                }));
+                const chunkResults = await RunViewsBatch(this.createRunView(), chunkParams);
+                const failed = chunkResults.find((res) => !res?.Success);
+                if (failed) {
+                    const msg = failed.ErrorMessage || 'Failed to load tasks.';
+                    LogError(msg);
+                    this.loadError = msg;
+                    this.tasks = [];
+                    this.filteredTasks = [];
+                    this.VisibleTaskIDsChange.emit([]);
+                    return;
+                }
+                const seenIds = new Set<string>();
+                for (const res of chunkResults) {
+                    for (const row of (res.Results ?? []) as TaskQueryRow[]) {
+                        const key = row.ID.toLowerCase();
+                        if (!seenIds.has(key)) {
+                            seenIds.add(key);
+                            raw.push(row);
+                        }
+                    }
+                }
+            } else {
+                const tasksRes = await this.createRunView().RunView<TaskQueryRow>({
                     EntityName: 'MJ_BizApps_Tasks: Tasks',
                     ExtraFilter: filters.join(' AND '),
                     OrderBy: 'Sequence ASC, DueAt ASC',
                     ResultType: 'simple',
                     BypassCache: true,
-                }),
-                this.createRunView().RunView<{ TaskID: string; AssigneeEntityID: string; AssigneeRecordID: string; RoleID: string | null; Status: string | null }>({
+                });
+                if (!tasksRes?.Success) {
+                    const msg = tasksRes?.ErrorMessage || 'Failed to load tasks.';
+                    LogError(msg);
+                    this.loadError = msg;
+                    this.tasks = [];
+                    this.filteredTasks = [];
+                    this.VisibleTaskIDsChange.emit([]);
+                    return;
+                }
+                raw = tasksRes.Results ?? [];
+            }
+
+            const taskIds = raw.map((r) => r.ID);
+            const scopeFilter =
+                taskIds.length > 0 && taskIds.length <= 500
+                    ? `TaskID IN (${taskIds.map((id) => `'${EscapeSQLString(id)}'`).join(',')})`
+                    : undefined;
+
+            type ListBatchSlot = 'assignments' | 'tagLinks' | 'links';
+            const dynamicBatchParams: RunViewParams[] = [];
+            const dynamicBatchSlots: ListBatchSlot[] = [];
+
+            if (
+                subtreeAssignments === null &&
+                taskIds.length > 0 &&
+                this.canReadEntity('MJ_BizApps_Tasks: Task Assignments')
+            ) {
+                dynamicBatchParams.push({
                     EntityName: 'MJ_BizApps_Tasks: Task Assignments',
+                    ExtraFilter: scopeFilter,
                     ResultType: 'simple',
                     BypassCache: true,
-                }),
-                this.createRunView().RunView<TaskListPersonRow>({
-                    EntityName: 'MJ_BizApps_Common: People',
-                    Fields: ['ID', 'FirstName', 'LastName'],
-                    OrderBy: 'FirstName ASC, LastName ASC',
-                    ResultType: 'simple',
-                }),
-                this.createRunView().RunView<{ ID: string; Name: string }>({
-                    EntityName: 'MJ_BizApps_Tasks: Task Roles',
-                    Fields: ['ID', 'Name'],
-                    OrderBy: 'Sequence ASC',
-                    ResultType: 'simple',
-                }),
-                this.createRunView().RunView<{ TaskID: string; TagID: string }>({
+                });
+                dynamicBatchSlots.push('assignments');
+            }
+            if (taskIds.length > 0 && this.canReadEntity('MJ_BizApps_Tasks: Task Tag Links')) {
+                dynamicBatchParams.push({
                     EntityName: 'MJ_BizApps_Tasks: Task Tag Links',
+                    ExtraFilter: scopeFilter,
                     Fields: ['TaskID', 'TagID'],
                     ResultType: 'simple',
-                }),
-                this.createRunView().RunView<{ ID: string; Name: string; ColorCode: string | null }>({
-                    EntityName: 'MJ_BizApps_Tasks: Task Tags',
-                    Fields: ['ID', 'Name', 'ColorCode'],
-                    OrderBy: 'Name ASC',
+                });
+                dynamicBatchSlots.push('tagLinks');
+            }
+            const validLinkTaskIds = taskIds.filter((id) => IsValidUUID(id));
+            if (validLinkTaskIds.length > 0 && validLinkTaskIds.length <= 500 && this.canReadEntity('MJ_BizApps_Tasks: Task Links')) {
+                dynamicBatchParams.push({
+                    EntityName: 'MJ_BizApps_Tasks: Task Links',
+                    ExtraFilter: `TaskID IN (${validLinkTaskIds.map((id) => `'${EscapeSQLString(id)}'`).join(',')})`,
+                    Fields: ['TaskID', 'EntityID', 'RecordID', 'Description'],
                     ResultType: 'simple',
-                }),
-                this.createRunView().RunView<{ ID: string; Name: string; LinkedCompanyID: string | null }>({
-                    EntityName: 'MJ_BizApps_Common: Organizations',
-                    ExtraFilter: "Status = 'Active'",
-                    Fields: ['ID', 'Name', 'LinkedCompanyID'],
-                    OrderBy: 'Name ASC',
-                    ResultType: 'simple',
-                }),
-                this.createRunView().RunView<{ ID: string; Name: string }>({
-                    EntityName: 'MJ_BizApps_Tasks: Task Categories',
-                    ExtraFilter: 'IsActive = 1',
-                    Fields: ['ID', 'Name'],
-                    OrderBy: 'Sequence ASC, Name ASC',
-                    ResultType: 'simple',
-                }),
-                this.createRunView().RunView<{ ID: string; Name: string }>({
-                    EntityName: 'MJ_BizApps_Tasks: Task Types',
-                    ExtraFilter: 'IsActive = 1',
-                    Fields: ['ID', 'Name'],
-                    OrderBy: 'Name ASC',
-                    ResultType: 'simple',
-                }),
-                this.createRunView().RunView<{ ID: string; Name: string }>({
-                    EntityName: 'MJ_BizApps_Tasks: Task Type Status',
-                    ExtraFilter: 'IsActive = 1',
-                    Fields: ['ID', 'Name'],
-                    OrderBy: 'Sequence ASC',
-                    ResultType: 'simple',
-                }),
+                });
+                dynamicBatchSlots.push('links');
+            }
+
+            const [engine, orgs, dynamicBatchResults, suggestionsRes] = await Promise.all([
+                enginePromise,
+                !this.ReadOnly && this.canReadEntity('MJ_BizApps_Common: Organizations')
+                    ? TasksEngineBase.Instance.GetOrLoadActiveOrganizations(provider).catch(() => [])
+                    : Promise.resolve([]),
+                dynamicBatchParams.length > 0
+                    ? RunViewsBatch(this.createRunView(), dynamicBatchParams).catch(() => [])
+                    : Promise.resolve([]),
+                taskIds.length > 0
+                    ? TaskFieldSuggestionsHelper.LoadPendingSuggestions(provider, { taskIds }).catch(() => ({
+                          available: false,
+                          byTaskId: new Map<string, TaskPendingSuggestionsSummary>(),
+                      }))
+                    : Promise.resolve({
+                          available: false,
+                          byTaskId: new Map<string, TaskPendingSuggestionsSummary>(),
+                      }),
             ]);
 
-            this.bulkPeopleOptions = (peopleRes?.Results ?? []).map((p) => ({
-                ID: p.ID,
-                Label: `${p.FirstName ?? ''} ${p.LastName ?? ''}`.trim(),
-                EntityName: 'MJ_BizApps_Common: People',
-            }));
-            this.bulkRoleOptions = (this.ProviderToUse.Roles ?? []).map((r) => ({
-                ID: r.ID,
-                Label: r.Name,
-                EntityName: 'MJ: Roles',
-            }));
-            this.bulkTaskRoleOptions = (rolesRes?.Results ?? []).map((r) => ({ ID: r.ID, Label: r.Name }));
-            this.bulkOrgOptions = [...(orgsRes?.Results ?? [])]
-                .sort((a, b) => {
-                    if (Boolean(a.LinkedCompanyID) !== Boolean(b.LinkedCompanyID)) {
-                        return a.LinkedCompanyID ? -1 : 1;
-                    }
-                    return a.Name.localeCompare(b.Name);
-                })
-                .map((o) => ({
+            let assignmentRows: TaskAssignmentRow[] = subtreeAssignments ?? [];
+            let tagLinkRows: Array<{ TaskID: string; TagID: string }> = [];
+            let linkRows: TaskLinkRow[] = [];
+
+            for (let i = 0; i < dynamicBatchSlots.length; i++) {
+                const res = dynamicBatchResults[i];
+                if (!res?.Success) continue;
+                switch (dynamicBatchSlots[i]) {
+                    case 'assignments':
+                        assignmentRows = (res.Results ?? []) as TaskAssignmentRow[];
+                        break;
+                    case 'tagLinks':
+                        tagLinkRows = (res.Results ?? []) as Array<{ TaskID: string; TagID: string }>;
+                        break;
+                    case 'links':
+                        linkRows = (res.Results ?? []) as TaskLinkRow[];
+                        break;
+                }
+            }
+
+            const rolesEntityID = provider.EntityByName?.('MJ: Roles')?.ID ?? null;
+            const assignedPersonIds = [
+                ...new Set(
+                    assignmentRows
+                        .filter((a) => !rolesEntityID || !UUIDsEqual(a.AssigneeEntityID, rolesEntityID))
+                        .map((a) => a.AssigneeRecordID)
+                        .filter(Boolean),
+                ),
+            ];
+            const canReadPeople = this.canReadEntity('MJ_BizApps_Common: People');
+
+            const [peopleList, peopleByIdMap, linksMap] = await Promise.all([
+                !this.ReadOnly && canReadPeople
+                    ? TasksEngineBase.Instance.GetOrLoadAllPeople(provider).catch(() => [])
+                    : Promise.resolve([]),
+                this.ReadOnly && canReadPeople && assignedPersonIds.length > 0
+                    ? TasksEngineBase.Instance.GetOrLoadPeopleByIds(assignedPersonIds, provider).catch(() => new Map())
+                    : Promise.resolve(new Map()),
+                ResolveTaskRecordLinksFromRows(linkRows, provider).catch(() => new Map<string, TaskRecordLink[]>()),
+            ]);
+
+            const canReadRoles = this.canReadEntity('MJ_BizApps_Tasks: Task Roles');
+            const canReadTags = this.canReadEntity('MJ_BizApps_Tasks: Task Tags');
+            const canReadCategories = this.canReadEntity('MJ_BizApps_Tasks: Task Categories');
+            const canReadTypes = this.canReadEntity('MJ_BizApps_Tasks: Task Types');
+            const canReadStages = this.canReadEntity('MJ_BizApps_Tasks: Task Type Status');
+
+            const effectiveTagRows = canReadTags ? engine.TaskTags : [];
+            const effectiveRoles = canReadRoles ? engine.TaskRoles : [];
+
+            if (!this.ReadOnly) {
+                this.bulkPeopleOptions = peopleList.map((p) => ({
+                    ID: p.ID,
+                    Label: p.FullName,
+                    EntityName: 'MJ_BizApps_Common: People',
+                }));
+                this.bulkRoleOptions = (provider.Roles ?? []).map((r) => ({
+                    ID: r.ID,
+                    Label: r.Name,
+                    EntityName: 'MJ: Roles',
+                }));
+                this.bulkTaskRoleOptions = effectiveRoles.map((r) => ({ ID: r.ID, Label: r.Name }));
+                this.bulkOrgOptions = orgs.map((o) => ({
                     ID: o.ID,
                     Label: o.Name,
                     Sublabel: o.LinkedCompanyID ? 'Company' : undefined,
                 }));
-            this.bulkCategoryOptions = (catsRes?.Results ?? []).map((c) => ({ ID: c.ID, Label: c.Name }));
-            this.bulkTaskTypeOptions = (typesRes?.Results ?? []).map((t) => ({ ID: t.ID, Label: t.Name }));
-            this.bulkStageOptions = (stagesRes?.Results ?? []).map((s) => ({ ID: s.ID, Label: s.Name }));
-            this.bulkTagOptions = (tagsRes?.Results ?? []).map((t) => ({ ID: t.ID, Label: t.Name }));
+                this.bulkCategoryOptions = (canReadCategories ? engine.ActiveCategories : []).map((c) => ({
+                    ID: c.ID,
+                    Label: c.Name,
+                }));
+                this.bulkTaskTypeOptions = FilterGenericCreatableTaskTypes(
+                    canReadTypes ? engine.ActiveTaskTypes : [],
+                ).map((t) => ({
+                    ID: t.ID,
+                    Label: t.Name,
+                }));
+                this.bulkStageOptions = (canReadStages ? engine.ActiveTypeStatuses : []).map((s) => ({
+                    ID: s.ID,
+                    Label: s.Name,
+                }));
+                this.bulkTagOptions = effectiveTagRows.map((t) => ({ ID: t.ID, Label: t.Name }));
+            }
 
-            const raw = tasksRes?.Results ?? [];
-            const taskIds = raw.map((r) => r.ID);
-            const [linksMap, suggestionsRes] = await Promise.all([
-                LoadTaskRecordLinks(taskIds).catch(() => new Map<string, TaskRecordLink[]>()),
-                TaskFieldSuggestionsHelper.LoadPendingSuggestions(this.ProviderToUse, { taskIds }).catch(() => ({
-                    available: false,
-                    byTaskId: new Map<string, TaskPendingSuggestionsSummary>(),
-                })),
-            ]);
             this.fieldSuggestionsAvailable = suggestionsRes.available;
             this.pendingSuggestionsByTask = suggestionsRes.byTaskId;
 
             const personMap = new Map<string, string>();
-            for (const p of peopleRes?.Results ?? []) {
-                personMap.set(p.ID.toLowerCase(), `${p.FirstName} ${p.LastName}`.trim());
+            for (const p of peopleList) {
+                personMap.set(p.ID.toLowerCase(), p.FullName);
+            }
+            for (const [k, p] of peopleByIdMap.entries()) {
+                personMap.set(k, p.FullName);
             }
             const roleMap = new Map<string, string>();
-            for (const r of rolesRes?.Results ?? []) {
+            for (const r of effectiveRoles) {
                 roleMap.set(r.ID.toLowerCase(), r.Name);
             }
             const tagMap = new Map<string, { Name: string; Color: string }>();
-            for (const t of tagsRes?.Results ?? []) {
-                tagMap.set(t.ID.toLowerCase(), { Name: t.Name, Color: t.ColorCode ?? '#0076b6' });
+            for (const t of effectiveTagRows) {
+                tagMap.set(t.ID.toLowerCase(), { Name: t.Name, Color: t.ColorCode ?? 'var(--mj-brand-primary)' });
             }
-
-            const rolesEntityID = this.ProviderToUse.EntityByName?.('MJ: Roles')?.ID?.toLowerCase() ?? null;
             const assigneesByTask = new Map<
                 string,
                 { Name: string; Role: string; Status: string; RecordID: string; EntityName: string; IsRole: boolean }[]
             >();
-            for (const a of assignmentsRes?.Results ?? []) {
+            for (const a of assignmentRows) {
                 const key = a.TaskID.toLowerCase();
                 const list = assigneesByTask.get(key) ?? [];
-                const isRole = Boolean(rolesEntityID && a.AssigneeEntityID.toLowerCase() === rolesEntityID);
+                const isRole = Boolean(rolesEntityID && UUIDsEqual(a.AssigneeEntityID, rolesEntityID));
                 const displayName =
                     personMap.get(a.AssigneeRecordID.toLowerCase()) ??
                     RoleAssigneeName(a.AssigneeEntityID, a.AssigneeRecordID) ??
@@ -1336,7 +1909,7 @@ export class TaskListComponent implements OnInit, OnChanges {
             }
 
             const tagsByTask = new Map<string, { Name: string; Color: string }[]>();
-            for (const tl of tagLinksRes?.Results ?? []) {
+            for (const tl of tagLinkRows) {
                 const tag = tagMap.get(tl.TagID.toLowerCase());
                 if (!tag) continue;
                 const key = tl.TaskID.toLowerCase();
@@ -1411,6 +1984,12 @@ export class TaskListComponent implements OnInit, OnChanges {
 
             this.tasks = ordered;
             this.applyFilters();
+        } catch (err) {
+            LogError(err);
+            this.loadError = err instanceof Error ? err.message : 'Failed to load tasks.';
+            this.tasks = [];
+            this.filteredTasks = [];
+            this.VisibleTaskIDsChange.emit([]);
         } finally {
             this.loading = false;
             this.cdr.markForCheck();

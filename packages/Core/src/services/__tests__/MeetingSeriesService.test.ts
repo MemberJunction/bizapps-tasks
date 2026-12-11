@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 
 const runViewMock = vi.fn();
 
-vi.mock('@memberjunction/core', () => ({
+vi.mock('@memberjunction/core', async (importOriginal) => ({ ...(await importOriginal<typeof import('@memberjunction/core')>()),
     RunView: { FromMetadataProvider: () => ({ RunView: (...args: unknown[]) => runViewMock(...args) }) },
     Metadata: { Provider: {} },
     BaseEntity: class {},
@@ -79,7 +79,7 @@ const user = { ID: 'U-ADA' };
 // after daylight saving ends on 2026-11-01 (9:00 CST is 15:00Z)
 const series = (values: Row = {}): Row => ({
     ID: 'S1', Name: 'Staff sync', Description: null, TypeID: null, OrganizerPersonID: 'P-ADA', RecurrenceRule: 'FREQ=WEEKLY;BYDAY=TU', TimeZone: 'America/Chicago',
-    FirstStartsAt: new Date('2026-10-20T14:00:00Z'), DurationMinutes: 30, LocationType: 'Virtual', Location: null, VideoProviderID: null, Visibility: 'Standard', Status: 'Active',
+    FirstStartsAt: new Date('2026-10-20T14:00:00Z'), DurationMinutes: 30, LocationType: 'Virtual', Location: null, MeetingProviderID: null, Visibility: 'Standard', Status: 'Active',
     MaterializedThrough: null, CreatedByPersonID: null, ...values,
 });
 const slot = (iso: string): Date => new Date(iso);
