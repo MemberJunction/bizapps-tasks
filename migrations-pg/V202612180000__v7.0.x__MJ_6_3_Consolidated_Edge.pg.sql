@@ -25584,3 +25584,10 @@ BEGIN
      );
 END $backfill$;
 
+
+-- Normalize any mixed-case Entity.SchemaName rows inserted by the consolidated edge sections
+-- (Task Risk Assessments, Meeting Transcripts, Meeting Decisions) so OpenApp's post-migrate
+-- metadata refresh matches the physical lowercase schema and preserves all EntityField rows.
+UPDATE ${mjSchema}."Entity"
+SET "SchemaName" = '__mj_bizappstasks'
+WHERE "SchemaName" = '__mj_BizAppsTasks';
