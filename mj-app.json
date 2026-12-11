@@ -4,7 +4,7 @@
   "name": "mj-bizapps-tasks",
   "displayName": "Tasks",
   "description": "Reusable task management with multi-person assignment, sub-tasks, dependencies, Kanban/Gantt views, templates, and activity tracking",
-  "version": "1.15.0",
+  "version": "1.16.0",
   "license": "BUSL-1.1",
   "icon": "fa-solid fa-list-check",
   "publisher": {
@@ -16,7 +16,7 @@
   "mjVersionRange": ">=6.2.1 <6.3.0",
   "dependencies": {
     "mj-bizapps-common": {
-      "version": ">=5.33.1 <6.0.0",
+      "version": ">=5.55.0 <6.0.0",
       "repository": "https://github.com/MemberJunction/bizapps-common"
     }
   },
@@ -26,7 +26,8 @@
   },
   "migrations": {
     "directory": "migrations",
-    "engine": "skyway"
+    "engine": "skyway",
+    "teardownDirectory": "teardown"
   },
   "metadata": {
     "directory": "metadata"

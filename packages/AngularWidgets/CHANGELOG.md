@@ -1,5 +1,25 @@
 # @mj-biz-apps/tasks-ng-widgets
 
+## 1.16.0
+
+### Minor Changes
+
+- 4643986: Golden Hybrid Tasks UX redesign with canonical Organization scoping (`OrganizationID` on aggregate roots `Task`, `TaskCategory`, `TaskTemplate` + server parent-org inheritance in `TaskEntityServer`), unified Assignee / Due Date / Organization filters and indicators across Tree List, Smart Board (including Group by Organization / Company), and Gantt Timeline (`Assignee` & `Organization` columns), and authoritative server-side Remotable Operations (`BizAppsTasks.BulkUpdateTasks` for Asana-grade multi-field bulk editing and `BizAppsTasks.InstantiateTemplate` for hierarchical playbook launch).
+
+### Patch Changes
+
+- Updated dependencies [5692b84]
+- Updated dependencies [f0c1dca]
+- Updated dependencies [349608c]
+- Updated dependencies [271f2b5]
+- Updated dependencies [df007b1]
+- Updated dependencies [fcce69d]
+- Updated dependencies [4643986]
+- Updated dependencies [0aae668]
+- Updated dependencies [271f2b5]
+  - @mj-biz-apps/tasks-core@1.16.0
+  - @mj-biz-apps/tasks-entities@1.16.0
+
 ## 1.15.0
 
 ### Patch Changes

@@ -1,5 +1,62 @@
 # @mj-biz-apps/tasks-server
 
+## 1.16.0
+
+### Minor Changes
+
+- 271f2b5: Declare 15 database-backed `RelatedRecordCollection` metadata relationships and strongly-typed `DeclareRelatedRecords` accessors across `Tasks`, `Task Types`, `Task Templates`, `Task Template Items`, and `Work Reports`; harden server transactional boundaries (`TransactionGroup` activity attachment, `BeginEntityTransaction()` around standalone check-in sync and template instantiation, single-owner lifecycle hook dispatch in `TaskEntityServer` with fixed `OnReject` vs `OnCancel` classification, composite-graph coordination for `Task.CheckIns` and `WorkReport.Items`, portable ISO timestamps in `OverdueTaskNotificationJob`); modernize core services (`WorkReportService`, `TaskOrchestrationService`, `TaskTemplateService`, `TaskAssignmentService`, `TaskService`) to use atomic composite saves and batched `IncludeRelatedRecords` loading; and fix Angular UX bugs (`TaskHeaderPanel` typed hours fields, atomic `TaskEditPanel`/`TaskList`/`TaskDetailPanel` graph saves/deletes, and scoped `People` queries).
+- df007b1: Security hardening across Tasks entities, core services, server subclasses, notification handler, overdue scheduled job, and approval defaults:
+
+  - **Secure-by-default `PreventSelfApproval`**: flipped the seeded default in `metadata/application-settings/.tasks-settings.json` and the `TasksSettings.PreventSelfApproval` code fallback from `false` to `true`, and hardened `asBoolean` so empty or unrecognized values retain the secure fallback rather than silently disabling the guard. Only an explicit `false` setting turns the guard off.
+  - **Single lifecycle hook dispatch & corrected `OnReject`/`OnCancel` routing**: removed duplicate `OnComplete`/`OnCancel`/`OnReject` action invocations from `TaskNotificationHandler` so lifecycle hooks dispatch solely from `TaskEntityServer` on actual status transitions (preventing double execution and post-completion replays). Fixed `TaskEntityServer` so `Blocked` never fires `OnReject`, and `Cancelled` fires at most one hook — `OnReject` when landing on a `REJECTED` stage or when a `Rejected` `TaskDecision` exists, otherwise `OnCancel`.
+  - **Unified UUID/SQL filter validation (`GuidLiteral` / `IsValidUUID`)**: exported a single shared `GuidLiteral` helper from `@mj-biz-apps/tasks-core` and routed interpolated `RunView` filter IDs through strict UUID validation across `TaskEntityServer` (including pre-save `loadDefaultTaskTypeStatus`), `TaskDependencyEntitySubclass` (with `ContextCurrentUser` threaded into cycle checks), `TaskService`, `TaskAssignmentService`, `TaskTemplateService`, `TaskNotificationHandler` (including polymorphic `AssigneeRecordID` guards), and `OverdueTaskNotificationJob`.
+  - **Checked entity saves**: `TaskService.rollupParentProgress`, `TaskService.logActivity`, and `TaskAssignmentService.assignToTask` log `LatestResult.CompleteMessage` on failed saves (stopping parent rollup recursion on save failure).
+
+- 4643986: Golden Hybrid Tasks UX redesign with canonical Organization scoping (`OrganizationID` on aggregate roots `Task`, `TaskCategory`, `TaskTemplate` + server parent-org inheritance in `TaskEntityServer`), unified Assignee / Due Date / Organization filters and indicators across Tree List, Smart Board (including Group by Organization / Company), and Gantt Timeline (`Assignee` & `Organization` columns), and authoritative server-side Remotable Operations (`BizAppsTasks.BulkUpdateTasks` for Asana-grade multi-field bulk editing and `BizAppsTasks.InstantiateTemplate` for hierarchical playbook launch).
+- 0aae668: Add end-to-end Time Tracking, AI Agent Effort attribution, and Timesheets with per-project approval workflows:
+
+  - **Schema & Entities**: 9 new entities (`TaskTimeEntry`, `TaskTimer`, `TaskAgentRun`, `Timesheet`, `TimesheetApproval`, `TimeApprover`, `TimesheetLink`, `TaskTimeEntryLink`, `TimesheetSchedule`), `TaskType.RequiresAssigneeDecision`, and `vwTasks` virtual effort columns (`LoggedMinutes`, `AgentRunCount`, `AgentCost`, `AgentTokens`).
+  - **Core (`@mj-biz-apps/tasks-core`)**: Shared `TasksSettings` reader, pure functions for business-day timer splitting, period calculation across `Weekly`/`BiWeekly`/`SemiMonthly`/`Monthly` cadences, time-entry lock refusal, ancestor-deduplicated agent run rollups, approver resolution, deterministic SHA-256 part snapshot hashing, and `TimeTrackingService`.
+  - **Server (`@mj-biz-apps/tasks-entities-server`, `@mj-biz-apps/tasks-actions`, `@mj-biz-apps/tasks-server`)**: `BaseTimeApproverResolver` extension point, 9 server entity classes, `LinkAgentRunToTaskAction`, 6 transactional Remote Operations (`Tasks.StartTimer`, `Tasks.StopTimer`, `Tasks.GetTaskEffort`, `Tasks.SubmitTimesheet`, `Tasks.WithdrawTimesheet`, `Tasks.ReopenTimesheet`), and `TimesheetApprovalReconcileJob`.
+  - **Angular (`@mj-biz-apps/tasks-ng`)**: Running-timer header chip, Start/Stop timer controls, Log Time dialog, Task Effort section + Link Agent Run dialog, Task Time form panel, `MyTimeSectionResource` weekly & period timesheet view, `TimeApproversComponent`, and `BaseApprovalSubjectPanel` + `TimesheetPartApprovalPanelComponent`.
+
+- 4eb5962: Task completed and task overdue notifications now carry a notification type and go through MJ's NotificationEngine, so users can filter them, mute them, and get them by email in Notification Preferences. `metadata/notification-types/` adds the "Task Completed" and "Task Overdue" types (in-app and email on by default, user preference allowed), each with an HTML email template in `metadata/templates/`. Task assignment notifications use MJ's existing "Task Assignment" type. Titles and messages are unchanged. A failed send is logged and does not stop the task's OnComplete action or the overdue job.
+
+### Patch Changes
+
+- 5692b84: Closes three ways around who may decide an approval task (bizapps-tasks#209). On a task whose type has `IsApproval` set, the server now checks these writes, whoever makes them:
+
+  - **Adding an assignee.** Creating a Task Assignment was never checked, so a user could add themselves to an approval and then decide it. Now the person recorded as the task's creator names its approvers while the request is open; anyone else needs the reassign right (`ApprovalReassignRoles`, which everyone holds while the setting is empty) and can never add themselves, as a person, as a user or through a role they hold. Changing an assignment to a role the user holds is refused the same way.
+  - **Closing the task.** `Completed` follows an approving decision and `Cancelled` a rejecting one. With no such decision, only someone who could record the decision can complete the task. A cancel is a withdrawal: the creator, an active assignee or a holder of the reassign right can make it, and it never approves a timesheet part, a workflow step or an agent's request. An approval task's type can no longer be changed to a type that is not an approval.
+  - **Naming the creator.** A new task's `CreatedByPersonID` must be one of the saving user's own People, on every task type, and a user cannot record a creator on a task that was saved without one.
+
+  A refused save returns `false` with the reason in `LatestResult.CompleteMessage`.
+
+  Server code that decides these itself vouches for one save of one record with `SanctionOnBehalfCreator(task)`, `SanctionApprovalAssignment(assignment)` or `SanctionApprovalWithdrawal(task)` from `@mj-biz-apps/tasks-entities-server`. `TaskOrchestrationService.CreateTask` and `CreateApprovalRequest` take a `BeforeSave` callback, and `TaskAssignmentService.assignToTask` a `beforeSave` one, so a caller can vouch through the services. The MJ system user needs no vouching for these three. Nothing vouches for completing an approval.
+
+  What an app built on Tasks has to change:
+
+  - A flow that creates a task for someone other than the user running it, as a user who is not the system user, passes `BeforeSave: SanctionOnBehalfCreator`.
+  - A flow that adds an assignee to an approval task someone else created, or cancels one, on an install that names roles in `ApprovalReassignRoles`, vouches for that save or runs as a user who holds one of the roles.
+  - A flow that completes an approval task by setting its status, with no decision recorded, now needs the saving user to be one of its active assignees and not its creator. Record the decision (`TaskOrchestrationService.RecordDecision`) instead.
+
+  Also: the Tasks human-task provider records no creator on a task raised for an agent's question to the user who ran the agent, so that user can answer it; and `MeetingNotesService.acceptProposedTask` records the accepting user as the task's creator instead of falling back to the note's author.
+
+- fcce69d: Task saves, assignments, orchestration verbs (`CreateTask`, `CreateApprovalRequest`, `TransitionStatus`, `RecordDecision`), and activity rows now read and write on the provider passed or attached to the entity rather than the process-global provider. Lifecycle action hooks, parent-progress rollup, and task/assignment/comment notifications (`OnAssign`, `OnComplete`, `OnReject`, `OnCancel`) are scheduled via `RunAfterCommit` so they run after the caller's transaction commits and are dropped on rollback.
+- Updated dependencies [5692b84]
+- Updated dependencies [f0c1dca]
+- Updated dependencies [349608c]
+- Updated dependencies [271f2b5]
+- Updated dependencies [df007b1]
+- Updated dependencies [fcce69d]
+- Updated dependencies [4643986]
+- Updated dependencies [0aae668]
+- Updated dependencies [271f2b5]
+  - @mj-biz-apps/tasks-entities-server@1.16.0
+  - @mj-biz-apps/tasks-core@1.16.0
+  - @mj-biz-apps/tasks-entities@1.16.0
+  - @mj-biz-apps/tasks-actions@1.16.0
+
 ## 1.15.0
 
 ### Patch Changes
