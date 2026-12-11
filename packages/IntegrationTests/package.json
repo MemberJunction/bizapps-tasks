@@ -1,7 +1,7 @@
 {
   "name": "@mj-biz-apps/tasks-integration-tests",
   "type": "module",
-  "version": "6.3.0-edge.1",
+  "version": "7.0.0",
   "private": true,
   "description": "Integration check bundles for BizApps Tasks, dispatched by `mj test` or standalone runner.",
   "main": "dist/index.js",
@@ -40,11 +40,11 @@
     "@memberjunction/task-graph": ">=6.3.0-edge.4 <6.4.0",
     "@memberjunction/testing-integration": ">=6.3.0-edge.4 <6.4.0",
     "@mj-biz-apps/common-entities": "^7.0.0",
-    "@mj-biz-apps/tasks-actions": "^6.3.0-edge.1",
-    "@mj-biz-apps/tasks-core": "^6.3.0-edge.1",
-    "@mj-biz-apps/tasks-entities": "^6.3.0-edge.1",
-    "@mj-biz-apps/tasks-entities-server": "^6.3.0-edge.1",
-    "@mj-biz-apps/tasks-server": "^6.3.0-edge.1"
+    "@mj-biz-apps/tasks-actions": "^7.0.0",
+    "@mj-biz-apps/tasks-core": "^7.0.0",
+    "@mj-biz-apps/tasks-entities": "^7.0.0",
+    "@mj-biz-apps/tasks-entities-server": "^7.0.0",
+    "@mj-biz-apps/tasks-server": "^7.0.0"
   },
   "repository": {
     "type": "git",
