@@ -1,4 +1,10357 @@
--- @mj-pg-provenance: split-bake v1 source=V202612051000__v1.18.x__Replace_VideoProvider_With_Core_MeetingProvider.sql source-sha256=a9df2848c3d44e5a4863da1491ddf69c8412e51517eea6e6304967ba184535b2 mode=baked
+-- @mj-pg-provenance: split-bake v1 source=V202612180000__v7.0.x__MJ_6_3_Consolidated_Edge.sql source-sha256=dfc5ab156b869421550a4f6eef4721502b54c1556f9bcf8ae18ff268cb2e7221 mode=needs-hand-rebaked
+-- =============================================================================
+-- MJ 6.3 (v7.0.x) Consolidated Edge Migration — MemberJunction BizApps Tasks (PostgreSQL)
+-- =============================================================================
+-- Distills the 9 next-only (MJ 6.3 edge) PostgreSQL migrations into a single
+-- consolidated migration stamped +1 week after the latest lts/6.2 migration
+-- (V202612101500__v1.16.x__Metadata_Sync.pg.sql):
+--   1. V202611211100__v1.16.x__Task_Visibility.pg.sql
+--   2. V202611221800__v1.16.x__Deactivate_Legacy_OKR_TaskTypes.pg.sql
+--   3. V202611222000__v1.16.x__Task_Risk_Assessments.pg.sql
+--   4. V202611222115__v1.16.x__Task_Visibility_Team_Organization.pg.sql
+--   5. V202611230210__v1.16.x__Recurring_Playbook_Unique_Index.pg.sql
+--   6. V202611261400__v1.16.x__WorkReport_MeetingNote_ArtifactID.pg.sql
+--   7. V202612031600__v1.17.x__ChiefOfStaff_Meetings_Transcripts_Decisions.pg.sql
+--   8. V202612051000__v1.18.x__Replace_VideoProvider_With_Core_MeetingProvider.pg.sql
+--   9. V202612081200__v1.19.x__RecordAccess_Slice5_Triggers_ComputedUUID_And_Backfill.pg.sql
+--
+-- Includes PG 17 fixes for pre-existing defects in V202612031600 (COALESCE
+-- boolean/integer type mismatch) and V202612051000 (PL/pgSQL DO $$ wrapping).
+-- =============================================================================
+
+
+-- -----------------------------------------------------------------------------
+-- Section: V202611211100__v1.16.x__Task_Visibility.pg.sql
+-- -----------------------------------------------------------------------------
+-- ============================================================================
+-- MemberJunction PostgreSQL Migration
+-- Converted from SQL Server using TypeScript conversion pipeline
+-- ============================================================================
+
+-- Extensions
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+-- Schema
+--
+-- The schema name is emitted UNQUOTED, so PostgreSQL folds it to lowercase. That is deliberate and
+-- self-consistent: everything downstream in a converted migration refers to it unquoted too, so
+-- both definition and lookup land on the same folded name.
+--
+-- DOWNSTREAM NOTE for the build engineer: a PostgreSQL database that was populated by an EARLIER
+-- converter — one that emitted a quoted, case-preserved name — already holds that mixed-case
+-- schema: for a target named MySchema_Name, the quoted "MySchema_Name". Re-converting against
+-- that database creates a SECOND, empty schema myschema_name rather than reusing the existing
+-- one, because IF NOT EXISTS compares the folded name and finds no match. The repo's own committed
+-- migrations-pg files are unaffected (the only quoted CREATE SCHEMAs there are the four pg_dump
+-- baselines, which this path does not produce), so this is an open-app / downstream concern, not
+-- one for this repo's Flyway history.
+CREATE SCHEMA IF NOT EXISTS __mj_BizAppsTasks;
+SET search_path TO __mj_BizAppsTasks, public;
+
+-- Ensure backslashes in string literals are treated literally (not as escape sequences)
+SET standard_conforming_strings = on;
+
+-- NOTE: Earlier converter versions made INTEGER to BOOLEAN cast implicit by
+-- modifying the system catalog so SS-style INSERT INTO bool_col VALUES (1)
+-- would work. That modification required pg_catalog write privileges, which
+-- managed PG (RDS, Aurora, Cloud SQL, Azure) does not grant. As of v5.30 all
+-- bulk INSERTs are emitted with native TRUE/FALSE values directly, so the
+-- cast modification is no longer needed. Removed to support managed-PG
+-- installs out of the box.
+
+
+-- ===================== DDL: Tables, PKs, Indexes =====================
+
+-- =============================================================================
+-- Migration: V202611211100__v1.16.x__Task_Visibility.sql
+-- Description: Add Visibility column ('Standard' default, 'Private' opt-in) to
+--              [__mj_BizAppsTasks].[Task] so Tasks and their child entities
+--              enforce Row-Level Security (RLS) matching Meetings.
+-- =============================================================================
+
+ALTER TABLE __mj_BizAppsTasks."Task"
+ ADD COLUMN IF NOT EXISTS "Visibility" VARCHAR(20) NOT NULL DEFAULT 'Standard';
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint c
+        JOIN pg_class t ON t.oid = c.conrelid
+        JOIN pg_namespace n ON n.oid = t.relnamespace
+        WHERE n.nspname = '__mj_bizappstasks'
+          AND t.relname = 'Task'
+          AND c.conname = 'CK_Task_Visibility'
+    ) THEN
+        ALTER TABLE __mj_BizAppsTasks."Task"
+            ADD CONSTRAINT "CK_Task_Visibility" CHECK ("Visibility" IN ('Standard', 'Private'));
+    END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_Task_TypeID" ON __mj_BizAppsTasks."Task" ("TypeID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_Task_CategoryID" ON __mj_BizAppsTasks."Task" ("CategoryID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_Task_ParentID" ON __mj_BizAppsTasks."Task" ("ParentID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_Task_CreatedByPersonID" ON __mj_BizAppsTasks."Task" ("CreatedByPersonID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_Task_TaskTypeStatusID" ON __mj_BizAppsTasks."Task" ("TaskTypeStatusID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_Task_OrganizationID" ON __mj_BizAppsTasks."Task" ("OrganizationID");
+
+
+-- ===================== Views =====================
+
+-- Drop dependent custom view vwTasks (and spCreateTask/spUpdateTask returning SETOF vwTasks)
+-- so both vwTasksGenerated and vwTasks carry the new Visibility column.
+DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTasks" CASCADE;
+DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTasksGenerated";
+
+CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTasksGenerated"
+AS SELECT
+    t.*,
+    "mjBizAppsTasksTaskType_TypeID"."Name" AS "Type",
+    "mjBizAppsTasksTaskCategory_CategoryID"."Name" AS "Category",
+    "mjBizAppsTasksTask_ParentID"."Name" AS "Parent",
+    "mjBizAppsCommonPerson_CreatedByPersonID"."DisplayName" AS "CreatedByPerson",
+    "mjBizAppsTasksTaskTypeStatus_TaskTypeStatusID"."Name" AS "TaskTypeStatus",
+    "mjBizAppsCommonOrganization_OrganizationID"."Name" AS "Organization"
+FROM
+    __mj_BizAppsTasks."Task" AS t
+LEFT OUTER JOIN
+    __mj_BizAppsTasks."TaskType" AS "mjBizAppsTasksTaskType_TypeID"
+  ON
+    t."TypeID" = "mjBizAppsTasksTaskType_TypeID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsTasks."TaskCategory" AS "mjBizAppsTasksTaskCategory_CategoryID"
+  ON
+    t."CategoryID" = "mjBizAppsTasksTaskCategory_CategoryID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsTasks."Task" AS "mjBizAppsTasksTask_ParentID"
+  ON
+    t."ParentID" = "mjBizAppsTasksTask_ParentID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsCommon."Person" AS "mjBizAppsCommonPerson_CreatedByPersonID"
+  ON
+    t."CreatedByPersonID" = "mjBizAppsCommonPerson_CreatedByPersonID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsTasks."TaskTypeStatus" AS "mjBizAppsTasksTaskTypeStatus_TaskTypeStatusID"
+  ON
+    t."TaskTypeStatusID" = "mjBizAppsTasksTaskTypeStatus_TaskTypeStatusID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsCommon."Organization" AS "mjBizAppsCommonOrganization_OrganizationID"
+  ON
+    t."OrganizationID" = "mjBizAppsCommonOrganization_OrganizationID"."ID";
+
+CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTasks"
+AS
+SELECT
+    g.*,
+    root_ParentID.root_id AS "RootParentID",
+    CASE
+        WHEN g."CompletedAt" IS NOT NULL AND g."DueAt" IS NOT NULL THEN
+            CASE WHEN g."CompletedAt" > g."DueAt" THEN 'Breached' ELSE 'Met' END
+        ELSE NULL
+    END AS "IsSLABreached",
+    CASE
+        WHEN g."StartedAt" IS NOT NULL AND g."DueAt" IS NOT NULL THEN
+            (g."DueAt" AT TIME ZONE 'UTC')::date - (g."StartedAt" AT TIME ZONE 'UTC')::date
+        WHEN g."__mj_CreatedAt" IS NOT NULL AND g."DueAt" IS NOT NULL THEN
+            (g."DueAt" AT TIME ZONE 'UTC')::date - (g."__mj_CreatedAt" AT TIME ZONE 'UTC')::date
+        ELSE NULL
+    END AS "LeadDays",
+    COALESCE(a."AssignmentsCount", 0) AS "AssignmentsCount",
+    COALESCE(c."CommentsCount", 0) AS "CommentsCount"
+FROM
+    __mj_BizAppsTasks."vwTasksGenerated" AS g
+LEFT JOIN LATERAL (
+    SELECT __mj_BizAppsTasks.fn_task_parent_id_get_root_id(g."ID", g."ParentID") AS root_id
+) AS root_ParentID ON true
+LEFT OUTER JOIN (
+    SELECT "TaskID", COUNT(*)::INTEGER AS "AssignmentsCount"
+    FROM __mj_BizAppsTasks."TaskAssignment"
+    GROUP BY "TaskID"
+) AS a ON a."TaskID" = g."ID"
+LEFT OUTER JOIN (
+    SELECT "TaskID", COUNT(*)::INTEGER AS "CommentsCount"
+    FROM __mj_BizAppsTasks."TaskComment"
+    GROUP BY "TaskID"
+) AS c ON c."TaskID" = g."ID";
+
+
+-- ===================== Stored Procedures (sp*) =====================
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spCreateTask'
+             AND pronamespace = '__mj_bizappstasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTask"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_Name VARCHAR(255) DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description TEXT DEFAULT NULL,
+    IN p_TypeID UUID DEFAULT NULL,
+    IN p_CategoryID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CategoryID UUID DEFAULT NULL,
+    IN p_ParentID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ParentID UUID DEFAULT NULL,
+    IN p_Status VARCHAR(50) DEFAULT NULL,
+    IN p_Priority VARCHAR(20) DEFAULT NULL,
+    IN p_StartedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_StartedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_DueAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_DueAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_CompletedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CompletedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_HoursEstimated_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HoursEstimated NUMERIC(8,2) DEFAULT NULL,
+    IN p_HoursActual_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HoursActual NUMERIC(8,2) DEFAULT NULL,
+    IN p_PercentComplete INTEGER DEFAULT NULL,
+    IN p_Sequence INTEGER DEFAULT NULL,
+    IN p_BlockedReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_BlockedReason TEXT DEFAULT NULL,
+    IN p_CompletionNotes_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CompletionNotes TEXT DEFAULT NULL,
+    IN p_CreatedByPersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CreatedByPersonID UUID DEFAULT NULL,
+    IN p_OverdueNotifiedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OverdueNotifiedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_TaskTypeStatusID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TaskTypeStatusID UUID DEFAULT NULL,
+    IN p_PredictedSLABreachProbability_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLABreachProbability NUMERIC(5,4) DEFAULT NULL,
+    IN p_PredictedSLARiskBand_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLARiskBand VARCHAR(20) DEFAULT NULL,
+    IN p_PredictedSLAScoredAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLAScoredAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_HealthStatus_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HealthStatus VARCHAR(20) DEFAULT NULL,
+    IN p_ConfidenceScore_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ConfidenceScore INTEGER DEFAULT NULL,
+    IN p_BaselineValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_BaselineValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_TargetValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TargetValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_CurrentValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CurrentValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_UnitOfMeasure_Clear BOOLEAN DEFAULT FALSE,
+    IN p_UnitOfMeasure VARCHAR(50) DEFAULT NULL,
+    IN p_MetricDirection_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MetricDirection VARCHAR(20) DEFAULT NULL,
+    IN p_RollupWeight NUMERIC(8,2) DEFAULT NULL,
+    IN p_PlanningPeriod_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PlanningPeriod VARCHAR(50) DEFAULT NULL,
+    IN p_CheckInCadence_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CheckInCadence VARCHAR(20) DEFAULT NULL,
+    IN p_LastCheckInAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LastCheckInAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_NextCheckInDueAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_NextCheckInDueAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_OrganizationID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OrganizationID UUID DEFAULT NULL,
+    IN p_Visibility VARCHAR(20) DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsTasks."vwTasks" AS
+$$
+BEGIN
+IF p_ID IS NOT NULL THEN
+        -- User provided a value, use it
+        INSERT INTO __mj_BizAppsTasks."Task"
+            (
+                "ID",
+                "Name",
+                "Description",
+                "TypeID",
+                "CategoryID",
+                "ParentID",
+                "Status",
+                "Priority",
+                "StartedAt",
+                "DueAt",
+                "CompletedAt",
+                "HoursEstimated",
+                "HoursActual",
+                "PercentComplete",
+                "Sequence",
+                "BlockedReason",
+                "CompletionNotes",
+                "CreatedByPersonID",
+                "OverdueNotifiedAt",
+                "TaskTypeStatusID",
+                "PredictedSLABreachProbability",
+                "PredictedSLARiskBand",
+                "PredictedSLAScoredAt",
+                "HealthStatus",
+                "ConfidenceScore",
+                "BaselineValue",
+                "TargetValue",
+                "CurrentValue",
+                "UnitOfMeasure",
+                "MetricDirection",
+                "RollupWeight",
+                "PlanningPeriod",
+                "CheckInCadence",
+                "LastCheckInAt",
+                "NextCheckInDueAt",
+                "OrganizationID",
+                "Visibility"
+            )
+        VALUES
+            (
+                p_ID,
+                p_Name,
+                CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END,
+                p_TypeID,
+                CASE WHEN p_CategoryID_Clear = TRUE THEN NULL ELSE COALESCE(p_CategoryID, NULL) END,
+                CASE WHEN p_ParentID_Clear = TRUE THEN NULL ELSE COALESCE(p_ParentID, NULL) END,
+                COALESCE(p_Status, 'Open'),
+                COALESCE(p_Priority, 'Medium'),
+                CASE WHEN p_StartedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_StartedAt, NULL) END,
+                CASE WHEN p_DueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_DueAt, NULL) END,
+                CASE WHEN p_CompletedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletedAt, NULL) END,
+                CASE WHEN p_HoursEstimated_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursEstimated, NULL) END,
+                CASE WHEN p_HoursActual_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursActual, NULL) END,
+                COALESCE(p_PercentComplete, 0),
+                COALESCE(p_Sequence, 100),
+                CASE WHEN p_BlockedReason_Clear = TRUE THEN NULL ELSE COALESCE(p_BlockedReason, NULL) END,
+                CASE WHEN p_CompletionNotes_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletionNotes, NULL) END,
+                CASE WHEN p_CreatedByPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_CreatedByPersonID, NULL) END,
+                CASE WHEN p_OverdueNotifiedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_OverdueNotifiedAt, NULL) END,
+                CASE WHEN p_TaskTypeStatusID_Clear = TRUE THEN NULL ELSE COALESCE(p_TaskTypeStatusID, NULL) END,
+                CASE WHEN p_PredictedSLABreachProbability_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLABreachProbability, NULL) END,
+                CASE WHEN p_PredictedSLARiskBand_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLARiskBand, NULL) END,
+                CASE WHEN p_PredictedSLAScoredAt_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLAScoredAt, NULL) END,
+                CASE WHEN p_HealthStatus_Clear = TRUE THEN NULL ELSE COALESCE(p_HealthStatus, NULL) END,
+                CASE WHEN p_ConfidenceScore_Clear = TRUE THEN NULL ELSE COALESCE(p_ConfidenceScore, NULL) END,
+                CASE WHEN p_BaselineValue_Clear = TRUE THEN NULL ELSE COALESCE(p_BaselineValue, NULL) END,
+                CASE WHEN p_TargetValue_Clear = TRUE THEN NULL ELSE COALESCE(p_TargetValue, NULL) END,
+                CASE WHEN p_CurrentValue_Clear = TRUE THEN NULL ELSE COALESCE(p_CurrentValue, NULL) END,
+                CASE WHEN p_UnitOfMeasure_Clear = TRUE THEN NULL ELSE COALESCE(p_UnitOfMeasure, NULL) END,
+                CASE WHEN p_MetricDirection_Clear = TRUE THEN NULL ELSE COALESCE(p_MetricDirection, NULL) END,
+                COALESCE(p_RollupWeight, 1.00),
+                CASE WHEN p_PlanningPeriod_Clear = TRUE THEN NULL ELSE COALESCE(p_PlanningPeriod, NULL) END,
+                CASE WHEN p_CheckInCadence_Clear = TRUE THEN NULL ELSE COALESCE(p_CheckInCadence, NULL) END,
+                CASE WHEN p_LastCheckInAt_Clear = TRUE THEN NULL ELSE COALESCE(p_LastCheckInAt, NULL) END,
+                CASE WHEN p_NextCheckInDueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_NextCheckInDueAt, NULL) END,
+                CASE WHEN p_OrganizationID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrganizationID, NULL) END,
+                COALESCE(p_Visibility, 'Standard')
+            );
+    ELSE
+        -- No value provided, let database use its default (e.g., gen_random_uuid())
+        INSERT INTO __mj_BizAppsTasks."Task"
+            (
+                "Name",
+                "Description",
+                "TypeID",
+                "CategoryID",
+                "ParentID",
+                "Status",
+                "Priority",
+                "StartedAt",
+                "DueAt",
+                "CompletedAt",
+                "HoursEstimated",
+                "HoursActual",
+                "PercentComplete",
+                "Sequence",
+                "BlockedReason",
+                "CompletionNotes",
+                "CreatedByPersonID",
+                "OverdueNotifiedAt",
+                "TaskTypeStatusID",
+                "PredictedSLABreachProbability",
+                "PredictedSLARiskBand",
+                "PredictedSLAScoredAt",
+                "HealthStatus",
+                "ConfidenceScore",
+                "BaselineValue",
+                "TargetValue",
+                "CurrentValue",
+                "UnitOfMeasure",
+                "MetricDirection",
+                "RollupWeight",
+                "PlanningPeriod",
+                "CheckInCadence",
+                "LastCheckInAt",
+                "NextCheckInDueAt",
+                "OrganizationID",
+                "Visibility"
+            )
+        VALUES
+            (
+                p_Name,
+                CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END,
+                p_TypeID,
+                CASE WHEN p_CategoryID_Clear = TRUE THEN NULL ELSE COALESCE(p_CategoryID, NULL) END,
+                CASE WHEN p_ParentID_Clear = TRUE THEN NULL ELSE COALESCE(p_ParentID, NULL) END,
+                COALESCE(p_Status, 'Open'),
+                COALESCE(p_Priority, 'Medium'),
+                CASE WHEN p_StartedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_StartedAt, NULL) END,
+                CASE WHEN p_DueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_DueAt, NULL) END,
+                CASE WHEN p_CompletedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletedAt, NULL) END,
+                CASE WHEN p_HoursEstimated_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursEstimated, NULL) END,
+                CASE WHEN p_HoursActual_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursActual, NULL) END,
+                COALESCE(p_PercentComplete, 0),
+                COALESCE(p_Sequence, 100),
+                CASE WHEN p_BlockedReason_Clear = TRUE THEN NULL ELSE COALESCE(p_BlockedReason, NULL) END,
+                CASE WHEN p_CompletionNotes_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletionNotes, NULL) END,
+                CASE WHEN p_CreatedByPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_CreatedByPersonID, NULL) END,
+                CASE WHEN p_OverdueNotifiedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_OverdueNotifiedAt, NULL) END,
+                CASE WHEN p_TaskTypeStatusID_Clear = TRUE THEN NULL ELSE COALESCE(p_TaskTypeStatusID, NULL) END,
+                CASE WHEN p_PredictedSLABreachProbability_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLABreachProbability, NULL) END,
+                CASE WHEN p_PredictedSLARiskBand_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLARiskBand, NULL) END,
+                CASE WHEN p_PredictedSLAScoredAt_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLAScoredAt, NULL) END,
+                CASE WHEN p_HealthStatus_Clear = TRUE THEN NULL ELSE COALESCE(p_HealthStatus, NULL) END,
+                CASE WHEN p_ConfidenceScore_Clear = TRUE THEN NULL ELSE COALESCE(p_ConfidenceScore, NULL) END,
+                CASE WHEN p_BaselineValue_Clear = TRUE THEN NULL ELSE COALESCE(p_BaselineValue, NULL) END,
+                CASE WHEN p_TargetValue_Clear = TRUE THEN NULL ELSE COALESCE(p_TargetValue, NULL) END,
+                CASE WHEN p_CurrentValue_Clear = TRUE THEN NULL ELSE COALESCE(p_CurrentValue, NULL) END,
+                CASE WHEN p_UnitOfMeasure_Clear = TRUE THEN NULL ELSE COALESCE(p_UnitOfMeasure, NULL) END,
+                CASE WHEN p_MetricDirection_Clear = TRUE THEN NULL ELSE COALESCE(p_MetricDirection, NULL) END,
+                COALESCE(p_RollupWeight, 1.00),
+                CASE WHEN p_PlanningPeriod_Clear = TRUE THEN NULL ELSE COALESCE(p_PlanningPeriod, NULL) END,
+                CASE WHEN p_CheckInCadence_Clear = TRUE THEN NULL ELSE COALESCE(p_CheckInCadence, NULL) END,
+                CASE WHEN p_LastCheckInAt_Clear = TRUE THEN NULL ELSE COALESCE(p_LastCheckInAt, NULL) END,
+                CASE WHEN p_NextCheckInDueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_NextCheckInDueAt, NULL) END,
+                CASE WHEN p_OrganizationID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrganizationID, NULL) END,
+                COALESCE(p_Visibility, 'Standard')
+            );
+    END IF;
+    -- return the new record from the base view, which might have some calculated fields
+    RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwTasks" WHERE "ID" = p_ID;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spUpdateTask'
+             AND pronamespace = '__mj_bizappstasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spUpdateTask"(
+    IN p_ID UUID,
+    IN p_Name VARCHAR(255) DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description TEXT DEFAULT NULL,
+    IN p_TypeID UUID DEFAULT NULL,
+    IN p_CategoryID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CategoryID UUID DEFAULT NULL,
+    IN p_ParentID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ParentID UUID DEFAULT NULL,
+    IN p_Status VARCHAR(50) DEFAULT NULL,
+    IN p_Priority VARCHAR(20) DEFAULT NULL,
+    IN p_StartedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_StartedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_DueAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_DueAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_CompletedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CompletedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_HoursEstimated_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HoursEstimated NUMERIC(8,2) DEFAULT NULL,
+    IN p_HoursActual_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HoursActual NUMERIC(8,2) DEFAULT NULL,
+    IN p_PercentComplete INTEGER DEFAULT NULL,
+    IN p_Sequence INTEGER DEFAULT NULL,
+    IN p_BlockedReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_BlockedReason TEXT DEFAULT NULL,
+    IN p_CompletionNotes_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CompletionNotes TEXT DEFAULT NULL,
+    IN p_CreatedByPersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CreatedByPersonID UUID DEFAULT NULL,
+    IN p_OverdueNotifiedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OverdueNotifiedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_TaskTypeStatusID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TaskTypeStatusID UUID DEFAULT NULL,
+    IN p_PredictedSLABreachProbability_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLABreachProbability NUMERIC(5,4) DEFAULT NULL,
+    IN p_PredictedSLARiskBand_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLARiskBand VARCHAR(20) DEFAULT NULL,
+    IN p_PredictedSLAScoredAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLAScoredAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_HealthStatus_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HealthStatus VARCHAR(20) DEFAULT NULL,
+    IN p_ConfidenceScore_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ConfidenceScore INTEGER DEFAULT NULL,
+    IN p_BaselineValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_BaselineValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_TargetValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TargetValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_CurrentValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CurrentValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_UnitOfMeasure_Clear BOOLEAN DEFAULT FALSE,
+    IN p_UnitOfMeasure VARCHAR(50) DEFAULT NULL,
+    IN p_MetricDirection_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MetricDirection VARCHAR(20) DEFAULT NULL,
+    IN p_RollupWeight NUMERIC(8,2) DEFAULT NULL,
+    IN p_PlanningPeriod_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PlanningPeriod VARCHAR(50) DEFAULT NULL,
+    IN p_CheckInCadence_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CheckInCadence VARCHAR(20) DEFAULT NULL,
+    IN p_LastCheckInAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LastCheckInAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_NextCheckInDueAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_NextCheckInDueAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_OrganizationID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OrganizationID UUID DEFAULT NULL,
+    IN p_Visibility VARCHAR(20) DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsTasks."vwTasks" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+UPDATE
+        __mj_BizAppsTasks."Task"
+    SET
+        "Name" = COALESCE(p_Name, "Name"),
+        "Description" = CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, "Description") END,
+        "TypeID" = COALESCE(p_TypeID, "TypeID"),
+        "CategoryID" = CASE WHEN p_CategoryID_Clear = TRUE THEN NULL ELSE COALESCE(p_CategoryID, "CategoryID") END,
+        "ParentID" = CASE WHEN p_ParentID_Clear = TRUE THEN NULL ELSE COALESCE(p_ParentID, "ParentID") END,
+        "Status" = COALESCE(p_Status, "Status"),
+        "Priority" = COALESCE(p_Priority, "Priority"),
+        "StartedAt" = CASE WHEN p_StartedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_StartedAt, "StartedAt") END,
+        "DueAt" = CASE WHEN p_DueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_DueAt, "DueAt") END,
+        "CompletedAt" = CASE WHEN p_CompletedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletedAt, "CompletedAt") END,
+        "HoursEstimated" = CASE WHEN p_HoursEstimated_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursEstimated, "HoursEstimated") END,
+        "HoursActual" = CASE WHEN p_HoursActual_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursActual, "HoursActual") END,
+        "PercentComplete" = COALESCE(p_PercentComplete, "PercentComplete"),
+        "Sequence" = COALESCE(p_Sequence, "Sequence"),
+        "BlockedReason" = CASE WHEN p_BlockedReason_Clear = TRUE THEN NULL ELSE COALESCE(p_BlockedReason, "BlockedReason") END,
+        "CompletionNotes" = CASE WHEN p_CompletionNotes_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletionNotes, "CompletionNotes") END,
+        "CreatedByPersonID" = CASE WHEN p_CreatedByPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_CreatedByPersonID, "CreatedByPersonID") END,
+        "OverdueNotifiedAt" = CASE WHEN p_OverdueNotifiedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_OverdueNotifiedAt, "OverdueNotifiedAt") END,
+        "TaskTypeStatusID" = CASE WHEN p_TaskTypeStatusID_Clear = TRUE THEN NULL ELSE COALESCE(p_TaskTypeStatusID, "TaskTypeStatusID") END,
+        "PredictedSLABreachProbability" = CASE WHEN p_PredictedSLABreachProbability_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLABreachProbability, "PredictedSLABreachProbability") END,
+        "PredictedSLARiskBand" = CASE WHEN p_PredictedSLARiskBand_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLARiskBand, "PredictedSLARiskBand") END,
+        "PredictedSLAScoredAt" = CASE WHEN p_PredictedSLAScoredAt_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLAScoredAt, "PredictedSLAScoredAt") END,
+        "HealthStatus" = CASE WHEN p_HealthStatus_Clear = TRUE THEN NULL ELSE COALESCE(p_HealthStatus, "HealthStatus") END,
+        "ConfidenceScore" = CASE WHEN p_ConfidenceScore_Clear = TRUE THEN NULL ELSE COALESCE(p_ConfidenceScore, "ConfidenceScore") END,
+        "BaselineValue" = CASE WHEN p_BaselineValue_Clear = TRUE THEN NULL ELSE COALESCE(p_BaselineValue, "BaselineValue") END,
+        "TargetValue" = CASE WHEN p_TargetValue_Clear = TRUE THEN NULL ELSE COALESCE(p_TargetValue, "TargetValue") END,
+        "CurrentValue" = CASE WHEN p_CurrentValue_Clear = TRUE THEN NULL ELSE COALESCE(p_CurrentValue, "CurrentValue") END,
+        "UnitOfMeasure" = CASE WHEN p_UnitOfMeasure_Clear = TRUE THEN NULL ELSE COALESCE(p_UnitOfMeasure, "UnitOfMeasure") END,
+        "MetricDirection" = CASE WHEN p_MetricDirection_Clear = TRUE THEN NULL ELSE COALESCE(p_MetricDirection, "MetricDirection") END,
+        "RollupWeight" = COALESCE(p_RollupWeight, "RollupWeight"),
+        "PlanningPeriod" = CASE WHEN p_PlanningPeriod_Clear = TRUE THEN NULL ELSE COALESCE(p_PlanningPeriod, "PlanningPeriod") END,
+        "CheckInCadence" = CASE WHEN p_CheckInCadence_Clear = TRUE THEN NULL ELSE COALESCE(p_CheckInCadence, "CheckInCadence") END,
+        "LastCheckInAt" = CASE WHEN p_LastCheckInAt_Clear = TRUE THEN NULL ELSE COALESCE(p_LastCheckInAt, "LastCheckInAt") END,
+        "NextCheckInDueAt" = CASE WHEN p_NextCheckInDueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_NextCheckInDueAt, "NextCheckInDueAt") END,
+        "OrganizationID" = CASE WHEN p_OrganizationID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrganizationID, "OrganizationID") END,
+        "Visibility" = COALESCE(p_Visibility, "Visibility"),
+        "__mj_UpdatedAt" = NOW()
+    WHERE
+        "ID" = p_ID;
+
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwTasks" WHERE 1=0;
+    ELSE
+        RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwTasks" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spDeleteTask'
+             AND pronamespace = '__mj_bizappstasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spDeleteTask"(
+    IN p_ID UUID
+)
+RETURNS TABLE("_result_id" UUID) AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+DELETE FROM
+        __mj_BizAppsTasks."Task"
+    WHERE
+        "ID" = p_ID;
+
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT NULL::UUID AS "_result_id";
+    ELSE
+        RETURN QUERY SELECT p_ID::UUID AS "_result_id";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+
+
+-- ===================== Triggers =====================
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgUpdateTask_func"()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW."__mj_UpdatedAt" = NOW();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS "trgUpdateTask" ON __mj_BizAppsTasks."Task";
+CREATE TRIGGER "trgUpdateTask"
+    BEFORE UPDATE ON __mj_BizAppsTasks."Task"
+    FOR EACH ROW
+    EXECUTE FUNCTION __mj_BizAppsTasks."trgUpdateTask_func"();
+
+
+-- ===================== Data (INSERT/UPDATE/DELETE) =====================
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '3823d7f6-c43c-496d-b351-f1e3731d7719' OR ("EntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' AND "Name" = 'Visibility')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '3823d7f6-c43c-496d-b351-f1e3731d7719',
+        'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466', -- "Entity": "MJ_BizApps_Tasks": "Tasks"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'),
+        'Visibility',
+        'Visibility',
+        'Controls who may read this task and its child records (assignments, check-ins, comments, activities). Standard (default) is visible across the organization; Private restricts visibility to the creator, assignees (direct Person or MJ Role members), and creator/assignees of the root parent task.',
+        'nvarchar',
+        40,
+        0,
+        0,
+        FALSE,
+        'Standard',
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+INSERT INTO ${mjSchema}."EntityFieldValue"
+                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+                                    VALUES
+                                       ('3557b267-ca22-4476-b28e-aaa1cb423c6b', '3823D7F6-C43C-496D-B351-F1E3731D7719', 1, 'Private', 'Private', 'Check', NOW(), NOW());
+
+INSERT INTO ${mjSchema}."EntityFieldValue"
+                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+                                    VALUES
+                                       ('8e42028d-f756-47cd-b07b-4a94261453df', '3823D7F6-C43C-496D-B351-F1E3731D7719', 2, 'Standard', 'Standard', 'Check', NOW(), NOW());
+
+/* SQL text to update ValueListType for entity field ID 3823D7F6-C43C-496D-B351-F1E3731D7719 */
+
+UPDATE ${mjSchema}."EntityField" SET "ValueListType"='List' WHERE "ID"='3823D7F6-C43C-496D-B351-F1E3731D7719';
+
+/* SQL text to sync schema info from database schemas */
+
+
+-- ===================== Grants =====================
+
+DO $$
+BEGIN
+    IF to_regclass('__mj_BizAppsTasks."vwTasks"') IS NOT NULL THEN
+        BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwTasks" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END;
+        BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwTasks" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END;
+        BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwTasks" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END;
+        BEGIN GRANT SELECT ON __mj_BizAppsTasks."vwTasks" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END;
+    END IF;
+    IF to_regclass('__mj_BizAppsTasks."vwTasksGenerated"') IS NOT NULL THEN
+        BEGIN GRANT SELECT ON __mj_BizAppsTasks."vwTasksGenerated" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END;
+    END IF;
+END $$;
+
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateTask" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateTask" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateTask" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateTask" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* spCreate Permissions for MJ_BizApps_Tasks: Tasks */
+
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateTask" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateTask" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateTask" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateTask" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* spUpdate SQL for MJ_BizApps_Tasks: Tasks */
+-----------------------------------------------------------------
+-- SQL Code Generation
+-- Entity: MJ_BizApps_Tasks: Tasks
+-- Item: spUpdateTask
+--
+-- This was generated by the MemberJunction CodeGen tool.
+-- This file should NOT be edited by hand.
+-----------------------------------------------------------------
+
+------------------------------------------------------------
+----- UPDATE PROCEDURE FOR Task
+------------------------------------------------------------;
+
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateTask" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateTask" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateTask" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateTask" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateTask" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateTask" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateTask" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateTask" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* spDelete SQL for MJ_BizApps_Tasks: Tasks */
+-----------------------------------------------------------------
+-- SQL Code Generation
+-- Entity: MJ_BizApps_Tasks: Tasks
+-- Item: spDeleteTask
+--
+-- This was generated by the MemberJunction CodeGen tool.
+-- This file should NOT be edited by hand.
+-----------------------------------------------------------------
+
+------------------------------------------------------------
+----- DELETE PROCEDURE FOR Task
+------------------------------------------------------------;
+
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteTask" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteTask" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteTask" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* spDelete Permissions for MJ_BizApps_Tasks: Tasks */
+
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteTask" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteTask" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteTask" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* SQL text to update existing entity fields from schema (1 scoped entities) */
+
+
+-- ===================== Comments =====================
+
+COMMENT ON COLUMN __mj_BizAppsTasks."Task"."Visibility" IS 'Controls who may read this task and its child records (assignments, check-ins, comments, activities). Standard (default) is visible across the organization; Private restricts visibility to the creator, assignees (direct Person or MJ Role members), and creator/assignees of the root parent task.';
+
+
+-- ===================== Other =====================
+
+-- =============================================================================
+-- GENERATED BY MemberJunction CodeGen — DO NOT EDIT BY HAND
+-- Contains EntityField/EntityFieldValue inserts, FK index checks, vwTasksGenerated
+-- + vwTasks refresh, spCreateTask/spUpdateTask/spDeleteTask, trgUpdateTask, and
+-- permissions for Task.Visibility. (spDeleteUnneededEntityFields omitted per CI guard.)
+-- =============================================================================
+
+/* SQL text to update existing entities from schema */
+
+/* Views vwTasksGenerated and vwTasks rebuilt above with Visibility column */
+
+/* Base View Permissions SQL for MJ_BizApps_Tasks: Tasks */
+-----------------------------------------------------------------
+-- SQL Code Generation
+-- Entity: MJ_BizApps_Tasks: Tasks
+-- Item: Permissions for vwTasks
+--
+-- This was generated by the MemberJunction CodeGen tool.
+-- This file should NOT be edited by hand.
+-----------------------------------------------------------------
+
+/* spUpdate Permissions for MJ_BizApps_Tasks: Tasks */
+
+/* Views vwTasksGenerated and vwTasks rebuilt above with Visibility column */
+
+
+-- -----------------------------------------------------------------------------
+-- Section: V202611221800__v1.16.x__Deactivate_Legacy_OKR_TaskTypes.pg.sql
+-- -----------------------------------------------------------------------------
+-- ============================================================================
+-- MemberJunction PostgreSQL Migration
+-- Counterpart of migrations/V202611221800__v1.16.x__Deactivate_Legacy_OKR_TaskTypes.sql
+-- ============================================================================
+
+CREATE SCHEMA IF NOT EXISTS __mj_BizAppsTasks;
+SET search_path TO __mj_BizAppsTasks, public;
+SET standard_conforming_strings = on;
+
+UPDATE __mj_BizAppsTasks."TaskType"
+   SET "IsActive" = FALSE,
+       "Description" = 'Legacy strategic objective task type superseded by Planning-owned Priority Tasks.'
+ WHERE ("ID" = '8D42A1B9-3E71-4C5A-9F20-1B6E8D3A9C01'::uuid OR "Code" = 'PRIORITY_OBJECTIVE')
+   AND ("IsActive" = TRUE OR "Description" IS DISTINCT FROM 'Legacy strategic objective task type superseded by Planning-owned Priority Tasks.');
+
+UPDATE __mj_BizAppsTasks."TaskType"
+   SET "IsActive" = FALSE,
+       "Description" = 'Legacy measurable key result task type superseded by generic measurable tasks and Planning-owned Key Results.'
+ WHERE ("ID" = '8D42A1B9-3E71-4C5A-9F20-1B6E8D3A9C02'::uuid OR "Code" = 'KEY_RESULT')
+   AND ("IsActive" = TRUE OR "Description" IS DISTINCT FROM 'Legacy measurable key result task type superseded by generic measurable tasks and Planning-owned Key Results.');
+
+
+-- -----------------------------------------------------------------------------
+-- Section: V202611222000__v1.16.x__Task_Risk_Assessments.pg.sql
+-- -----------------------------------------------------------------------------
+-- ============================================================================
+-- MemberJunction PostgreSQL Migration
+-- Counterpart of migrations/V202611222000__v1.16.x__Task_Risk_Assessments.sql
+-- ============================================================================
+
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+CREATE SCHEMA IF NOT EXISTS __mj_BizAppsTasks;
+SET search_path TO __mj_BizAppsTasks, public;
+SET standard_conforming_strings = on;
+
+-- ===================== DDL: Tables, PKs, Indexes =====================
+
+ALTER TABLE __mj_BizAppsTasks."Task"
+    ADD COLUMN IF NOT EXISTS "ForecastCompletionDate" TIMESTAMPTZ NULL;
+
+CREATE TABLE IF NOT EXISTS __mj_BizAppsTasks."TaskRiskAssessment" (
+    "ID"                     UUID NOT NULL DEFAULT gen_random_uuid(),
+    "TaskID"                 UUID NOT NULL,
+    "AssessedAt"             TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    "ForecastCompletionDate" TIMESTAMPTZ NULL,
+    "ForecastConfidence"     INTEGER NULL,
+    "HealthStatus"           VARCHAR(20) NOT NULL DEFAULT 'OnTrack',
+    "MLBreachProbability"    NUMERIC(5, 4) NULL,
+    "Risks"                  TEXT NOT NULL DEFAULT '[]',
+    "AgentRunID"             UUID NULL,
+    "PromptTokens"           INTEGER NULL,
+    "CompletionTokens"       INTEGER NULL,
+    "TotalCostUSD"           NUMERIC(19, 8) NULL,
+    "__mj_CreatedAt"         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    "__mj_UpdatedAt"         TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+
+    CONSTRAINT "PK_TaskRiskAssessment" PRIMARY KEY ("ID"),
+    CONSTRAINT "FK_TaskRiskAssessment_Task"
+        FOREIGN KEY ("TaskID") REFERENCES __mj_BizAppsTasks."Task"("ID"),
+    CONSTRAINT "FK_TaskRiskAssessment_AIAgentRun"
+        FOREIGN KEY ("AgentRunID") REFERENCES ${mjSchema}."AIAgentRun"("ID"),
+    CONSTRAINT "CK_TaskRiskAssessment_ForecastConfidence"
+        CHECK ("ForecastConfidence" IS NULL OR ("ForecastConfidence" >= 0 AND "ForecastConfidence" <= 100)),
+    CONSTRAINT "CK_TaskRiskAssessment_HealthStatus"
+        CHECK ("HealthStatus" IN ('OnTrack', 'AtRisk', 'OffTrack', 'Completed', 'Paused')),
+    CONSTRAINT "CK_TaskRiskAssessment_MLBreachProbability"
+        CHECK ("MLBreachProbability" IS NULL OR ("MLBreachProbability" >= 0 AND "MLBreachProbability" <= 1)),
+    CONSTRAINT "CK_TaskRiskAssessment_Risks_JSON"
+        CHECK (jsonb_typeof("Risks"::jsonb) = 'array'),
+    CONSTRAINT "CK_TaskRiskAssessment_PromptTokens"
+        CHECK ("PromptTokens" IS NULL OR "PromptTokens" >= 0),
+    CONSTRAINT "CK_TaskRiskAssessment_CompletionTokens"
+        CHECK ("CompletionTokens" IS NULL OR "CompletionTokens" >= 0),
+    CONSTRAINT "CK_TaskRiskAssessment_TotalCostUSD"
+        CHECK ("TotalCostUSD" IS NULL OR "TotalCostUSD" >= 0)
+);
+
+CREATE INDEX IF NOT EXISTS "IX_TaskRiskAssessment_Task_AssessedAt"
+    ON __mj_BizAppsTasks."TaskRiskAssessment" ("TaskID", "AssessedAt" DESC);
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_TaskRiskAssessment_TaskID"
+    ON __mj_BizAppsTasks."TaskRiskAssessment" ("TaskID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_TaskRiskAssessment_AgentRunID"
+    ON __mj_BizAppsTasks."TaskRiskAssessment" ("AgentRunID");
+
+-- ===================== Views =====================
+
+DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTaskRiskAssessments" CASCADE;
+CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTaskRiskAssessments"
+AS
+SELECT
+    tra.*,
+    "mjBizAppsTasksTask_TaskID"."Name" AS "Task",
+    "MJAIAgentRun_AgentRunID"."RunName" AS "AgentRun"
+FROM
+    __mj_BizAppsTasks."TaskRiskAssessment" AS tra
+LEFT OUTER JOIN
+    __mj_BizAppsTasks."Task" AS "mjBizAppsTasksTask_TaskID"
+  ON
+    tra."TaskID" = "mjBizAppsTasksTask_TaskID"."ID"
+LEFT OUTER JOIN
+    ${mjSchema}."AIAgentRun" AS "MJAIAgentRun_AgentRunID"
+  ON
+    tra."AgentRunID" = "MJAIAgentRun_AgentRunID"."ID";
+
+DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTasks" CASCADE;
+DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTasksGenerated";
+
+CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTasksGenerated"
+AS SELECT
+    t.*,
+    "mjBizAppsTasksTaskType_TypeID"."Name" AS "Type",
+    "mjBizAppsTasksTaskCategory_CategoryID"."Name" AS "Category",
+    "mjBizAppsTasksTask_ParentID"."Name" AS "Parent",
+    "mjBizAppsCommonPerson_CreatedByPersonID"."DisplayName" AS "CreatedByPerson",
+    "mjBizAppsTasksTaskTypeStatus_TaskTypeStatusID"."Name" AS "TaskTypeStatus",
+    "mjBizAppsCommonOrganization_OrganizationID"."Name" AS "Organization"
+FROM
+    __mj_BizAppsTasks."Task" AS t
+LEFT OUTER JOIN
+    __mj_BizAppsTasks."TaskType" AS "mjBizAppsTasksTaskType_TypeID"
+  ON
+    t."TypeID" = "mjBizAppsTasksTaskType_TypeID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsTasks."TaskCategory" AS "mjBizAppsTasksTaskCategory_CategoryID"
+  ON
+    t."CategoryID" = "mjBizAppsTasksTaskCategory_CategoryID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsTasks."Task" AS "mjBizAppsTasksTask_ParentID"
+  ON
+    t."ParentID" = "mjBizAppsTasksTask_ParentID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsCommon."Person" AS "mjBizAppsCommonPerson_CreatedByPersonID"
+  ON
+    t."CreatedByPersonID" = "mjBizAppsCommonPerson_CreatedByPersonID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsTasks."TaskTypeStatus" AS "mjBizAppsTasksTaskTypeStatus_TaskTypeStatusID"
+  ON
+    t."TaskTypeStatusID" = "mjBizAppsTasksTaskTypeStatus_TaskTypeStatusID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsCommon."Organization" AS "mjBizAppsCommonOrganization_OrganizationID"
+  ON
+    t."OrganizationID" = "mjBizAppsCommonOrganization_OrganizationID"."ID";
+
+CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTasks"
+AS
+SELECT
+    g.*,
+    root_ParentID.root_id AS "RootParentID",
+    CASE
+        WHEN g."CompletedAt" IS NOT NULL AND g."DueAt" IS NOT NULL THEN
+            CASE WHEN g."CompletedAt" > g."DueAt" THEN 'Breached' ELSE 'Met' END
+        ELSE NULL
+    END AS "IsSLABreached",
+    CASE
+        WHEN g."StartedAt" IS NOT NULL AND g."DueAt" IS NOT NULL THEN
+            (g."DueAt" AT TIME ZONE 'UTC')::date - (g."StartedAt" AT TIME ZONE 'UTC')::date
+        WHEN g."__mj_CreatedAt" IS NOT NULL AND g."DueAt" IS NOT NULL THEN
+            (g."DueAt" AT TIME ZONE 'UTC')::date - (g."__mj_CreatedAt" AT TIME ZONE 'UTC')::date
+        ELSE NULL
+    END AS "LeadDays",
+    COALESCE(a."AssignmentsCount", 0) AS "AssignmentsCount",
+    COALESCE(c."CommentsCount", 0) AS "CommentsCount"
+FROM
+    __mj_BizAppsTasks."vwTasksGenerated" AS g
+LEFT JOIN LATERAL (
+    SELECT __mj_BizAppsTasks.fn_task_parent_id_get_root_id(g."ID", g."ParentID") AS root_id
+) AS root_ParentID ON true
+LEFT OUTER JOIN (
+    SELECT "TaskID", COUNT(*)::INTEGER AS "AssignmentsCount"
+    FROM __mj_BizAppsTasks."TaskAssignment"
+    GROUP BY "TaskID"
+) AS a ON a."TaskID" = g."ID"
+LEFT OUTER JOIN (
+    SELECT "TaskID", COUNT(*)::INTEGER AS "CommentsCount"
+    FROM __mj_BizAppsTasks."TaskComment"
+    GROUP BY "TaskID"
+) AS c ON c."TaskID" = g."ID";
+
+-- ===================== Stored Procedures (sp*) =====================
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spCreateTaskRiskAssessment'
+             AND pronamespace = '__mj_bizappstasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskRiskAssessment"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_TaskID UUID DEFAULT NULL,
+    IN p_AssessedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_ForecastCompletionDate_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ForecastCompletionDate TIMESTAMPTZ DEFAULT NULL,
+    IN p_ForecastConfidence_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ForecastConfidence INTEGER DEFAULT NULL,
+    IN p_HealthStatus VARCHAR(20) DEFAULT NULL,
+    IN p_MLBreachProbability_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MLBreachProbability NUMERIC(5,4) DEFAULT NULL,
+    IN p_Risks TEXT DEFAULT NULL,
+    IN p_AgentRunID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_AgentRunID UUID DEFAULT NULL,
+    IN p_PromptTokens_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PromptTokens INTEGER DEFAULT NULL,
+    IN p_CompletionTokens_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CompletionTokens INTEGER DEFAULT NULL,
+    IN p_TotalCostUSD_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TotalCostUSD NUMERIC(19,8) DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsTasks."vwTaskRiskAssessments" AS
+$$
+DECLARE
+    _v_id UUID;
+BEGIN
+    IF p_ID IS NOT NULL THEN
+        INSERT INTO __mj_BizAppsTasks."TaskRiskAssessment"
+            (
+                "ID", "TaskID", "AssessedAt", "ForecastCompletionDate", "ForecastConfidence",
+                "HealthStatus", "MLBreachProbability", "Risks", "AgentRunID",
+                "PromptTokens", "CompletionTokens", "TotalCostUSD"
+            )
+        VALUES
+            (
+                p_ID,
+                p_TaskID,
+                COALESCE(p_AssessedAt, NOW()),
+                CASE WHEN p_ForecastCompletionDate_Clear = TRUE THEN NULL ELSE COALESCE(p_ForecastCompletionDate, NULL) END,
+                CASE WHEN p_ForecastConfidence_Clear = TRUE THEN NULL ELSE COALESCE(p_ForecastConfidence, NULL) END,
+                COALESCE(p_HealthStatus, 'OnTrack'),
+                CASE WHEN p_MLBreachProbability_Clear = TRUE THEN NULL ELSE COALESCE(p_MLBreachProbability, NULL) END,
+                COALESCE(p_Risks, '[]'),
+                CASE WHEN p_AgentRunID_Clear = TRUE THEN NULL ELSE COALESCE(p_AgentRunID, NULL) END,
+                CASE WHEN p_PromptTokens_Clear = TRUE THEN NULL ELSE COALESCE(p_PromptTokens, NULL) END,
+                CASE WHEN p_CompletionTokens_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletionTokens, NULL) END,
+                CASE WHEN p_TotalCostUSD_Clear = TRUE THEN NULL ELSE COALESCE(p_TotalCostUSD, NULL) END
+            )
+        RETURNING "ID" INTO _v_id;
+    ELSE
+        INSERT INTO __mj_BizAppsTasks."TaskRiskAssessment"
+            (
+                "TaskID", "AssessedAt", "ForecastCompletionDate", "ForecastConfidence",
+                "HealthStatus", "MLBreachProbability", "Risks", "AgentRunID",
+                "PromptTokens", "CompletionTokens", "TotalCostUSD"
+            )
+        VALUES
+            (
+                p_TaskID,
+                COALESCE(p_AssessedAt, NOW()),
+                CASE WHEN p_ForecastCompletionDate_Clear = TRUE THEN NULL ELSE COALESCE(p_ForecastCompletionDate, NULL) END,
+                CASE WHEN p_ForecastConfidence_Clear = TRUE THEN NULL ELSE COALESCE(p_ForecastConfidence, NULL) END,
+                COALESCE(p_HealthStatus, 'OnTrack'),
+                CASE WHEN p_MLBreachProbability_Clear = TRUE THEN NULL ELSE COALESCE(p_MLBreachProbability, NULL) END,
+                COALESCE(p_Risks, '[]'),
+                CASE WHEN p_AgentRunID_Clear = TRUE THEN NULL ELSE COALESCE(p_AgentRunID, NULL) END,
+                CASE WHEN p_PromptTokens_Clear = TRUE THEN NULL ELSE COALESCE(p_PromptTokens, NULL) END,
+                CASE WHEN p_CompletionTokens_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletionTokens, NULL) END,
+                CASE WHEN p_TotalCostUSD_Clear = TRUE THEN NULL ELSE COALESCE(p_TotalCostUSD, NULL) END
+            )
+        RETURNING "ID" INTO _v_id;
+    END IF;
+    RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwTaskRiskAssessments" WHERE "ID" = _v_id;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spUpdateTaskRiskAssessment'
+             AND pronamespace = '__mj_bizappstasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spUpdateTaskRiskAssessment"(
+    IN p_ID UUID,
+    IN p_TaskID UUID DEFAULT NULL,
+    IN p_AssessedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_ForecastCompletionDate_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ForecastCompletionDate TIMESTAMPTZ DEFAULT NULL,
+    IN p_ForecastConfidence_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ForecastConfidence INTEGER DEFAULT NULL,
+    IN p_HealthStatus VARCHAR(20) DEFAULT NULL,
+    IN p_MLBreachProbability_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MLBreachProbability NUMERIC(5,4) DEFAULT NULL,
+    IN p_Risks TEXT DEFAULT NULL,
+    IN p_AgentRunID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_AgentRunID UUID DEFAULT NULL,
+    IN p_PromptTokens_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PromptTokens INTEGER DEFAULT NULL,
+    IN p_CompletionTokens_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CompletionTokens INTEGER DEFAULT NULL,
+    IN p_TotalCostUSD_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TotalCostUSD NUMERIC(19,8) DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsTasks."vwTaskRiskAssessments" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    UPDATE
+        __mj_BizAppsTasks."TaskRiskAssessment"
+    SET
+        "TaskID" = COALESCE(p_TaskID, "TaskID"),
+        "AssessedAt" = COALESCE(p_AssessedAt, "AssessedAt"),
+        "ForecastCompletionDate" = CASE WHEN p_ForecastCompletionDate_Clear = TRUE THEN NULL ELSE COALESCE(p_ForecastCompletionDate, "ForecastCompletionDate") END,
+        "ForecastConfidence" = CASE WHEN p_ForecastConfidence_Clear = TRUE THEN NULL ELSE COALESCE(p_ForecastConfidence, "ForecastConfidence") END,
+        "HealthStatus" = COALESCE(p_HealthStatus, "HealthStatus"),
+        "MLBreachProbability" = CASE WHEN p_MLBreachProbability_Clear = TRUE THEN NULL ELSE COALESCE(p_MLBreachProbability, "MLBreachProbability") END,
+        "Risks" = COALESCE(p_Risks, "Risks"),
+        "AgentRunID" = CASE WHEN p_AgentRunID_Clear = TRUE THEN NULL ELSE COALESCE(p_AgentRunID, "AgentRunID") END,
+        "PromptTokens" = CASE WHEN p_PromptTokens_Clear = TRUE THEN NULL ELSE COALESCE(p_PromptTokens, "PromptTokens") END,
+        "CompletionTokens" = CASE WHEN p_CompletionTokens_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletionTokens, "CompletionTokens") END,
+        "TotalCostUSD" = CASE WHEN p_TotalCostUSD_Clear = TRUE THEN NULL ELSE COALESCE(p_TotalCostUSD, "TotalCostUSD") END,
+        "__mj_UpdatedAt" = NOW()
+    WHERE
+        "ID" = p_ID;
+
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwTaskRiskAssessments" WHERE 1=0;
+    ELSE
+        RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwTaskRiskAssessments" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spDeleteTaskRiskAssessment'
+             AND pronamespace = '__mj_bizappstasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spDeleteTaskRiskAssessment"(
+    IN p_ID UUID
+)
+RETURNS TABLE("_result_id" UUID) AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    DELETE FROM
+        __mj_BizAppsTasks."TaskRiskAssessment"
+    WHERE
+        "ID" = p_ID;
+
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT NULL::UUID AS "_result_id";
+    ELSE
+        RETURN QUERY SELECT p_ID::UUID AS "_result_id";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spCreateTask'
+             AND pronamespace = '__mj_bizappstasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTask"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_Name VARCHAR(255) DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description TEXT DEFAULT NULL,
+    IN p_TypeID UUID DEFAULT NULL,
+    IN p_CategoryID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CategoryID UUID DEFAULT NULL,
+    IN p_ParentID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ParentID UUID DEFAULT NULL,
+    IN p_Status VARCHAR(50) DEFAULT NULL,
+    IN p_Priority VARCHAR(20) DEFAULT NULL,
+    IN p_StartedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_StartedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_DueAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_DueAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_CompletedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CompletedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_HoursEstimated_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HoursEstimated NUMERIC(8,2) DEFAULT NULL,
+    IN p_HoursActual_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HoursActual NUMERIC(8,2) DEFAULT NULL,
+    IN p_PercentComplete INTEGER DEFAULT NULL,
+    IN p_Sequence INTEGER DEFAULT NULL,
+    IN p_BlockedReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_BlockedReason TEXT DEFAULT NULL,
+    IN p_CompletionNotes_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CompletionNotes TEXT DEFAULT NULL,
+    IN p_CreatedByPersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CreatedByPersonID UUID DEFAULT NULL,
+    IN p_OverdueNotifiedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OverdueNotifiedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_TaskTypeStatusID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TaskTypeStatusID UUID DEFAULT NULL,
+    IN p_PredictedSLABreachProbability_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLABreachProbability NUMERIC(5,4) DEFAULT NULL,
+    IN p_PredictedSLARiskBand_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLARiskBand VARCHAR(20) DEFAULT NULL,
+    IN p_PredictedSLAScoredAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLAScoredAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_HealthStatus_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HealthStatus VARCHAR(20) DEFAULT NULL,
+    IN p_ConfidenceScore_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ConfidenceScore INTEGER DEFAULT NULL,
+    IN p_BaselineValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_BaselineValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_TargetValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TargetValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_CurrentValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CurrentValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_UnitOfMeasure_Clear BOOLEAN DEFAULT FALSE,
+    IN p_UnitOfMeasure VARCHAR(50) DEFAULT NULL,
+    IN p_MetricDirection_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MetricDirection VARCHAR(20) DEFAULT NULL,
+    IN p_RollupWeight NUMERIC(8,2) DEFAULT NULL,
+    IN p_PlanningPeriod_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PlanningPeriod VARCHAR(50) DEFAULT NULL,
+    IN p_CheckInCadence_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CheckInCadence VARCHAR(20) DEFAULT NULL,
+    IN p_LastCheckInAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LastCheckInAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_NextCheckInDueAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_NextCheckInDueAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_OrganizationID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OrganizationID UUID DEFAULT NULL,
+    IN p_Visibility VARCHAR(20) DEFAULT NULL,
+    IN p_ForecastCompletionDate_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ForecastCompletionDate TIMESTAMPTZ DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsTasks."vwTasks" AS
+$$
+DECLARE
+    _v_id UUID;
+BEGIN
+    IF p_ID IS NOT NULL THEN
+        INSERT INTO __mj_BizAppsTasks."Task"
+            (
+                "ID", "Name", "Description", "TypeID", "CategoryID", "ParentID",
+                "Status", "Priority", "StartedAt", "DueAt", "CompletedAt",
+                "HoursEstimated", "HoursActual", "PercentComplete", "Sequence",
+                "BlockedReason", "CompletionNotes", "CreatedByPersonID",
+                "OverdueNotifiedAt", "TaskTypeStatusID",
+                "PredictedSLABreachProbability", "PredictedSLARiskBand", "PredictedSLAScoredAt",
+                "HealthStatus", "ConfidenceScore", "BaselineValue", "TargetValue", "CurrentValue",
+                "UnitOfMeasure", "MetricDirection", "RollupWeight", "PlanningPeriod",
+                "CheckInCadence", "LastCheckInAt", "NextCheckInDueAt",
+                "OrganizationID", "Visibility", "ForecastCompletionDate"
+            )
+        VALUES
+            (
+                p_ID,
+                p_Name,
+                CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END,
+                p_TypeID,
+                CASE WHEN p_CategoryID_Clear = TRUE THEN NULL ELSE COALESCE(p_CategoryID, NULL) END,
+                CASE WHEN p_ParentID_Clear = TRUE THEN NULL ELSE COALESCE(p_ParentID, NULL) END,
+                COALESCE(p_Status, 'Open'),
+                COALESCE(p_Priority, 'Medium'),
+                CASE WHEN p_StartedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_StartedAt, NULL) END,
+                CASE WHEN p_DueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_DueAt, NULL) END,
+                CASE WHEN p_CompletedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletedAt, NULL) END,
+                CASE WHEN p_HoursEstimated_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursEstimated, NULL) END,
+                CASE WHEN p_HoursActual_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursActual, NULL) END,
+                COALESCE(p_PercentComplete, 0),
+                COALESCE(p_Sequence, 100),
+                CASE WHEN p_BlockedReason_Clear = TRUE THEN NULL ELSE COALESCE(p_BlockedReason, NULL) END,
+                CASE WHEN p_CompletionNotes_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletionNotes, NULL) END,
+                CASE WHEN p_CreatedByPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_CreatedByPersonID, NULL) END,
+                CASE WHEN p_OverdueNotifiedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_OverdueNotifiedAt, NULL) END,
+                CASE WHEN p_TaskTypeStatusID_Clear = TRUE THEN NULL ELSE COALESCE(p_TaskTypeStatusID, NULL) END,
+                CASE WHEN p_PredictedSLABreachProbability_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLABreachProbability, NULL) END,
+                CASE WHEN p_PredictedSLARiskBand_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLARiskBand, NULL) END,
+                CASE WHEN p_PredictedSLAScoredAt_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLAScoredAt, NULL) END,
+                CASE WHEN p_HealthStatus_Clear = TRUE THEN NULL ELSE COALESCE(p_HealthStatus, NULL) END,
+                CASE WHEN p_ConfidenceScore_Clear = TRUE THEN NULL ELSE COALESCE(p_ConfidenceScore, NULL) END,
+                CASE WHEN p_BaselineValue_Clear = TRUE THEN NULL ELSE COALESCE(p_BaselineValue, NULL) END,
+                CASE WHEN p_TargetValue_Clear = TRUE THEN NULL ELSE COALESCE(p_TargetValue, NULL) END,
+                CASE WHEN p_CurrentValue_Clear = TRUE THEN NULL ELSE COALESCE(p_CurrentValue, NULL) END,
+                CASE WHEN p_UnitOfMeasure_Clear = TRUE THEN NULL ELSE COALESCE(p_UnitOfMeasure, NULL) END,
+                CASE WHEN p_MetricDirection_Clear = TRUE THEN NULL ELSE COALESCE(p_MetricDirection, NULL) END,
+                COALESCE(p_RollupWeight, 1.00),
+                CASE WHEN p_PlanningPeriod_Clear = TRUE THEN NULL ELSE COALESCE(p_PlanningPeriod, NULL) END,
+                CASE WHEN p_CheckInCadence_Clear = TRUE THEN NULL ELSE COALESCE(p_CheckInCadence, NULL) END,
+                CASE WHEN p_LastCheckInAt_Clear = TRUE THEN NULL ELSE COALESCE(p_LastCheckInAt, NULL) END,
+                CASE WHEN p_NextCheckInDueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_NextCheckInDueAt, NULL) END,
+                CASE WHEN p_OrganizationID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrganizationID, NULL) END,
+                COALESCE(p_Visibility, 'Standard'),
+                CASE WHEN p_ForecastCompletionDate_Clear = TRUE THEN NULL ELSE COALESCE(p_ForecastCompletionDate, NULL) END
+            )
+        RETURNING "ID" INTO _v_id;
+    ELSE
+        INSERT INTO __mj_BizAppsTasks."Task"
+            (
+                "Name", "Description", "TypeID", "CategoryID", "ParentID",
+                "Status", "Priority", "StartedAt", "DueAt", "CompletedAt",
+                "HoursEstimated", "HoursActual", "PercentComplete", "Sequence",
+                "BlockedReason", "CompletionNotes", "CreatedByPersonID",
+                "OverdueNotifiedAt", "TaskTypeStatusID",
+                "PredictedSLABreachProbability", "PredictedSLARiskBand", "PredictedSLAScoredAt",
+                "HealthStatus", "ConfidenceScore", "BaselineValue", "TargetValue", "CurrentValue",
+                "UnitOfMeasure", "MetricDirection", "RollupWeight", "PlanningPeriod",
+                "CheckInCadence", "LastCheckInAt", "NextCheckInDueAt",
+                "OrganizationID", "Visibility", "ForecastCompletionDate"
+            )
+        VALUES
+            (
+                p_Name,
+                CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END,
+                p_TypeID,
+                CASE WHEN p_CategoryID_Clear = TRUE THEN NULL ELSE COALESCE(p_CategoryID, NULL) END,
+                CASE WHEN p_ParentID_Clear = TRUE THEN NULL ELSE COALESCE(p_ParentID, NULL) END,
+                COALESCE(p_Status, 'Open'),
+                COALESCE(p_Priority, 'Medium'),
+                CASE WHEN p_StartedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_StartedAt, NULL) END,
+                CASE WHEN p_DueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_DueAt, NULL) END,
+                CASE WHEN p_CompletedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletedAt, NULL) END,
+                CASE WHEN p_HoursEstimated_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursEstimated, NULL) END,
+                CASE WHEN p_HoursActual_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursActual, NULL) END,
+                COALESCE(p_PercentComplete, 0),
+                COALESCE(p_Sequence, 100),
+                CASE WHEN p_BlockedReason_Clear = TRUE THEN NULL ELSE COALESCE(p_BlockedReason, NULL) END,
+                CASE WHEN p_CompletionNotes_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletionNotes, NULL) END,
+                CASE WHEN p_CreatedByPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_CreatedByPersonID, NULL) END,
+                CASE WHEN p_OverdueNotifiedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_OverdueNotifiedAt, NULL) END,
+                CASE WHEN p_TaskTypeStatusID_Clear = TRUE THEN NULL ELSE COALESCE(p_TaskTypeStatusID, NULL) END,
+                CASE WHEN p_PredictedSLABreachProbability_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLABreachProbability, NULL) END,
+                CASE WHEN p_PredictedSLARiskBand_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLARiskBand, NULL) END,
+                CASE WHEN p_PredictedSLAScoredAt_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLAScoredAt, NULL) END,
+                CASE WHEN p_HealthStatus_Clear = TRUE THEN NULL ELSE COALESCE(p_HealthStatus, NULL) END,
+                CASE WHEN p_ConfidenceScore_Clear = TRUE THEN NULL ELSE COALESCE(p_ConfidenceScore, NULL) END,
+                CASE WHEN p_BaselineValue_Clear = TRUE THEN NULL ELSE COALESCE(p_BaselineValue, NULL) END,
+                CASE WHEN p_TargetValue_Clear = TRUE THEN NULL ELSE COALESCE(p_TargetValue, NULL) END,
+                CASE WHEN p_CurrentValue_Clear = TRUE THEN NULL ELSE COALESCE(p_CurrentValue, NULL) END,
+                CASE WHEN p_UnitOfMeasure_Clear = TRUE THEN NULL ELSE COALESCE(p_UnitOfMeasure, NULL) END,
+                CASE WHEN p_MetricDirection_Clear = TRUE THEN NULL ELSE COALESCE(p_MetricDirection, NULL) END,
+                COALESCE(p_RollupWeight, 1.00),
+                CASE WHEN p_PlanningPeriod_Clear = TRUE THEN NULL ELSE COALESCE(p_PlanningPeriod, NULL) END,
+                CASE WHEN p_CheckInCadence_Clear = TRUE THEN NULL ELSE COALESCE(p_CheckInCadence, NULL) END,
+                CASE WHEN p_LastCheckInAt_Clear = TRUE THEN NULL ELSE COALESCE(p_LastCheckInAt, NULL) END,
+                CASE WHEN p_NextCheckInDueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_NextCheckInDueAt, NULL) END,
+                CASE WHEN p_OrganizationID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrganizationID, NULL) END,
+                COALESCE(p_Visibility, 'Standard'),
+                CASE WHEN p_ForecastCompletionDate_Clear = TRUE THEN NULL ELSE COALESCE(p_ForecastCompletionDate, NULL) END
+            )
+        RETURNING "ID" INTO _v_id;
+    END IF;
+    RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwTasks" WHERE "ID" = _v_id;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spUpdateTask'
+             AND pronamespace = '__mj_bizappstasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spUpdateTask"(
+    IN p_ID UUID,
+    IN p_Name VARCHAR(255) DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description TEXT DEFAULT NULL,
+    IN p_TypeID UUID DEFAULT NULL,
+    IN p_CategoryID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CategoryID UUID DEFAULT NULL,
+    IN p_ParentID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ParentID UUID DEFAULT NULL,
+    IN p_Status VARCHAR(50) DEFAULT NULL,
+    IN p_Priority VARCHAR(20) DEFAULT NULL,
+    IN p_StartedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_StartedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_DueAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_DueAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_CompletedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CompletedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_HoursEstimated_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HoursEstimated NUMERIC(8,2) DEFAULT NULL,
+    IN p_HoursActual_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HoursActual NUMERIC(8,2) DEFAULT NULL,
+    IN p_PercentComplete INTEGER DEFAULT NULL,
+    IN p_Sequence INTEGER DEFAULT NULL,
+    IN p_BlockedReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_BlockedReason TEXT DEFAULT NULL,
+    IN p_CompletionNotes_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CompletionNotes TEXT DEFAULT NULL,
+    IN p_CreatedByPersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CreatedByPersonID UUID DEFAULT NULL,
+    IN p_OverdueNotifiedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OverdueNotifiedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_TaskTypeStatusID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TaskTypeStatusID UUID DEFAULT NULL,
+    IN p_PredictedSLABreachProbability_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLABreachProbability NUMERIC(5,4) DEFAULT NULL,
+    IN p_PredictedSLARiskBand_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLARiskBand VARCHAR(20) DEFAULT NULL,
+    IN p_PredictedSLAScoredAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLAScoredAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_HealthStatus_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HealthStatus VARCHAR(20) DEFAULT NULL,
+    IN p_ConfidenceScore_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ConfidenceScore INTEGER DEFAULT NULL,
+    IN p_BaselineValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_BaselineValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_TargetValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TargetValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_CurrentValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CurrentValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_UnitOfMeasure_Clear BOOLEAN DEFAULT FALSE,
+    IN p_UnitOfMeasure VARCHAR(50) DEFAULT NULL,
+    IN p_MetricDirection_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MetricDirection VARCHAR(20) DEFAULT NULL,
+    IN p_RollupWeight NUMERIC(8,2) DEFAULT NULL,
+    IN p_PlanningPeriod_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PlanningPeriod VARCHAR(50) DEFAULT NULL,
+    IN p_CheckInCadence_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CheckInCadence VARCHAR(20) DEFAULT NULL,
+    IN p_LastCheckInAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LastCheckInAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_NextCheckInDueAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_NextCheckInDueAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_OrganizationID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OrganizationID UUID DEFAULT NULL,
+    IN p_Visibility VARCHAR(20) DEFAULT NULL,
+    IN p_ForecastCompletionDate_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ForecastCompletionDate TIMESTAMPTZ DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsTasks."vwTasks" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    UPDATE
+        __mj_BizAppsTasks."Task"
+    SET
+        "Name" = COALESCE(p_Name, "Name"),
+        "Description" = CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, "Description") END,
+        "TypeID" = COALESCE(p_TypeID, "TypeID"),
+        "CategoryID" = CASE WHEN p_CategoryID_Clear = TRUE THEN NULL ELSE COALESCE(p_CategoryID, "CategoryID") END,
+        "ParentID" = CASE WHEN p_ParentID_Clear = TRUE THEN NULL ELSE COALESCE(p_ParentID, "ParentID") END,
+        "Status" = COALESCE(p_Status, "Status"),
+        "Priority" = COALESCE(p_Priority, "Priority"),
+        "StartedAt" = CASE WHEN p_StartedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_StartedAt, "StartedAt") END,
+        "DueAt" = CASE WHEN p_DueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_DueAt, "DueAt") END,
+        "CompletedAt" = CASE WHEN p_CompletedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletedAt, "CompletedAt") END,
+        "HoursEstimated" = CASE WHEN p_HoursEstimated_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursEstimated, "HoursEstimated") END,
+        "HoursActual" = CASE WHEN p_HoursActual_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursActual, "HoursActual") END,
+        "PercentComplete" = COALESCE(p_PercentComplete, "PercentComplete"),
+        "Sequence" = COALESCE(p_Sequence, "Sequence"),
+        "BlockedReason" = CASE WHEN p_BlockedReason_Clear = TRUE THEN NULL ELSE COALESCE(p_BlockedReason, "BlockedReason") END,
+        "CompletionNotes" = CASE WHEN p_CompletionNotes_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletionNotes, "CompletionNotes") END,
+        "CreatedByPersonID" = CASE WHEN p_CreatedByPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_CreatedByPersonID, "CreatedByPersonID") END,
+        "OverdueNotifiedAt" = CASE WHEN p_OverdueNotifiedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_OverdueNotifiedAt, "OverdueNotifiedAt") END,
+        "TaskTypeStatusID" = CASE WHEN p_TaskTypeStatusID_Clear = TRUE THEN NULL ELSE COALESCE(p_TaskTypeStatusID, "TaskTypeStatusID") END,
+        "PredictedSLABreachProbability" = CASE WHEN p_PredictedSLABreachProbability_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLABreachProbability, "PredictedSLABreachProbability") END,
+        "PredictedSLARiskBand" = CASE WHEN p_PredictedSLARiskBand_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLARiskBand, "PredictedSLARiskBand") END,
+        "PredictedSLAScoredAt" = CASE WHEN p_PredictedSLAScoredAt_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLAScoredAt, "PredictedSLAScoredAt") END,
+        "HealthStatus" = CASE WHEN p_HealthStatus_Clear = TRUE THEN NULL ELSE COALESCE(p_HealthStatus, "HealthStatus") END,
+        "ConfidenceScore" = CASE WHEN p_ConfidenceScore_Clear = TRUE THEN NULL ELSE COALESCE(p_ConfidenceScore, "ConfidenceScore") END,
+        "BaselineValue" = CASE WHEN p_BaselineValue_Clear = TRUE THEN NULL ELSE COALESCE(p_BaselineValue, "BaselineValue") END,
+        "TargetValue" = CASE WHEN p_TargetValue_Clear = TRUE THEN NULL ELSE COALESCE(p_TargetValue, "TargetValue") END,
+        "CurrentValue" = CASE WHEN p_CurrentValue_Clear = TRUE THEN NULL ELSE COALESCE(p_CurrentValue, "CurrentValue") END,
+        "UnitOfMeasure" = CASE WHEN p_UnitOfMeasure_Clear = TRUE THEN NULL ELSE COALESCE(p_UnitOfMeasure, "UnitOfMeasure") END,
+        "MetricDirection" = CASE WHEN p_MetricDirection_Clear = TRUE THEN NULL ELSE COALESCE(p_MetricDirection, "MetricDirection") END,
+        "RollupWeight" = COALESCE(p_RollupWeight, "RollupWeight"),
+        "PlanningPeriod" = CASE WHEN p_PlanningPeriod_Clear = TRUE THEN NULL ELSE COALESCE(p_PlanningPeriod, "PlanningPeriod") END,
+        "CheckInCadence" = CASE WHEN p_CheckInCadence_Clear = TRUE THEN NULL ELSE COALESCE(p_CheckInCadence, "CheckInCadence") END,
+        "LastCheckInAt" = CASE WHEN p_LastCheckInAt_Clear = TRUE THEN NULL ELSE COALESCE(p_LastCheckInAt, "LastCheckInAt") END,
+        "NextCheckInDueAt" = CASE WHEN p_NextCheckInDueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_NextCheckInDueAt, "NextCheckInDueAt") END,
+        "OrganizationID" = CASE WHEN p_OrganizationID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrganizationID, "OrganizationID") END,
+        "Visibility" = COALESCE(p_Visibility, "Visibility"),
+        "ForecastCompletionDate" = CASE WHEN p_ForecastCompletionDate_Clear = TRUE THEN NULL ELSE COALESCE(p_ForecastCompletionDate, "ForecastCompletionDate") END,
+        "__mj_UpdatedAt" = NOW()
+    WHERE
+        "ID" = p_ID;
+
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwTasks" WHERE 1=0;
+    ELSE
+        RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwTasks" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+
+-- ===================== Triggers =====================
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgUpdateTaskRiskAssessment_func"()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW."__mj_UpdatedAt" = NOW();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS "trgUpdateTaskRiskAssessment" ON __mj_BizAppsTasks."TaskRiskAssessment";
+CREATE TRIGGER "trgUpdateTaskRiskAssessment"
+    BEFORE UPDATE ON __mj_BizAppsTasks."TaskRiskAssessment"
+    FOR EACH ROW
+    EXECUTE FUNCTION __mj_BizAppsTasks."trgUpdateTaskRiskAssessment_func"();
+
+-- ===================== Data (INSERT/UPDATE/DELETE) =====================
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."Entity"
+        WHERE "ID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce'
+           OR "Name" = 'MJ_BizApps_Tasks: Task Risk Assessments'
+    ) THEN
+        INSERT INTO ${mjSchema}."Entity" (
+            "ID", "Name", "DisplayName", "Description", "NameSuffix", "BaseTable", "BaseView",
+            "SchemaName", "IncludeInAPI", "AllowUserSearchAPI", "AllowCaching", "TrackRecordChanges",
+            "AuditRecordAccess", "AuditViewRuns", "AllowAllRowsAPI", "AllowCreateAPI", "AllowUpdateAPI",
+            "AllowDeleteAPI", "UserViewMaxRows", "__mj_CreatedAt", "__mj_UpdatedAt"
+        ) VALUES (
+            '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce',
+            'MJ_BizApps_Tasks: Task Risk Assessments',
+            'Task Risk Assessments',
+            'AI-generated project risk assessments and completion date forecasts linked to a root project Task, syncing latest health, confidence, and forecast completion date onto the Task.',
+            NULL,
+            'TaskRiskAssessment',
+            'vwTaskRiskAssessments',
+            '__mj_BizAppsTasks',
+            TRUE, FALSE, FALSE, TRUE, FALSE, FALSE, FALSE, TRUE, TRUE, TRUE, 1000, NOW(), NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."ApplicationEntity"
+        WHERE "ApplicationID" = '22541055-8ED4-4850-8ACD-E5EE1887B15B'
+          AND "EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce'
+    ) THEN
+        INSERT INTO ${mjSchema}."ApplicationEntity"
+            ("ApplicationID", "EntityID", "Sequence", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES (
+            '22541055-8ED4-4850-8ACD-E5EE1887B15B',
+            '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce',
+            (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."ApplicationEntity" WHERE "ApplicationID" = '22541055-8ED4-4850-8ACD-E5EE1887B15B'),
+            NOW(),
+            NOW()
+        );
+    END IF;
+END $$;
+
+INSERT INTO ${mjSchema}."EntityPermission"
+    ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
+SELECT '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce'::uuid, 'E0AFCCEC-6A37-EF11-86D4-000D3A4E707E'::uuid, 'Allow', TRUE, TRUE, TRUE, FALSE, NOW(), NOW()
+WHERE NOT EXISTS (
+    SELECT 1 FROM ${mjSchema}."EntityPermission"
+    WHERE "EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce'::uuid
+      AND "RoleID" = 'E0AFCCEC-6A37-EF11-86D4-000D3A4E707E'::uuid
+      AND "Type" = 'Allow'
+);
+
+INSERT INTO ${mjSchema}."EntityPermission"
+    ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
+SELECT '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce'::uuid, 'DEAFCCEC-6A37-EF11-86D4-000D3A4E707E'::uuid, 'Allow', TRUE, TRUE, TRUE, TRUE, NOW(), NOW()
+WHERE NOT EXISTS (
+    SELECT 1 FROM ${mjSchema}."EntityPermission"
+    WHERE "EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce'::uuid
+      AND "RoleID" = 'DEAFCCEC-6A37-EF11-86D4-000D3A4E707E'::uuid
+      AND "Type" = 'Allow'
+);
+
+INSERT INTO ${mjSchema}."EntityPermission"
+    ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
+SELECT '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce'::uuid, 'DFAFCCEC-6A37-EF11-86D4-000D3A4E707E'::uuid, 'Allow', TRUE, TRUE, TRUE, TRUE, NOW(), NOW()
+WHERE NOT EXISTS (
+    SELECT 1 FROM ${mjSchema}."EntityPermission"
+    WHERE "EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce'::uuid
+      AND "RoleID" = 'DFAFCCEC-6A37-EF11-86D4-000D3A4E707E'::uuid
+      AND "Type" = 'Allow'
+);
+
+DO $$
+BEGIN
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'c7578da9-3615-4787-a509-b9d2d5ae8eb1' OR ("EntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' AND "Name" = 'ForecastCompletionDate')) THEN
+        INSERT INTO ${mjSchema}."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('c7578da9-3615-4787-a509-b9d2d5ae8eb1', 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466', (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'), 'ForecastCompletionDate', 'Forecast Completion Date', 'AI-forecasted completion date synced from the latest Task Risk Assessment for project health rollups and Chief of Staff briefings.', 'datetimeoffset', 10, 34, 7, TRUE, NULL, FALSE, TRUE, FALSE, FALSE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '1bc39b54-2a9c-41ff-b4ac-c213ae224465' OR ("EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce' AND "Name" = 'ID')) THEN
+        INSERT INTO ${mjSchema}."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('1bc39b54-2a9c-41ff-b4ac-c213ae224465', '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce', (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce'), 'ID', 'ID', 'Primary key for the task risk assessment.', 'uniqueidentifier', 16, 0, 0, FALSE, 'newsequentialid()', FALSE, FALSE, FALSE, FALSE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, TRUE, TRUE, 'Search', NOW(), NOW());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'd5514b62-2d3e-4552-a46b-1fdf38e80353' OR ("EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce' AND "Name" = 'TaskID')) THEN
+        INSERT INTO ${mjSchema}."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('d5514b62-2d3e-4552-a46b-1fdf38e80353', '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce', (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce'), 'TaskID', 'Task', 'The project root task (or tracked task) evaluated by this risk assessment.', 'uniqueidentifier', 16, 0, 0, FALSE, NULL, FALSE, TRUE, FALSE, FALSE, 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466', 'ID', FALSE, FALSE, TRUE, TRUE, FALSE, FALSE, 'Search', NOW(), NOW());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'ff6995c4-122e-4146-bb29-05ea29fe0d54' OR ("EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce' AND "Name" = 'AssessedAt')) THEN
+        INSERT INTO ${mjSchema}."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('ff6995c4-122e-4146-bb29-05ea29fe0d54', '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce', (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce'), 'AssessedAt', 'Assessed At', 'Timestamp when this risk assessment was produced.', 'datetimeoffset', 10, 34, 7, FALSE, 'sysdatetimeoffset()', FALSE, TRUE, FALSE, FALSE, NULL, NULL, FALSE, FALSE, FALSE, TRUE, FALSE, FALSE, 'Search', NOW(), NOW());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '72389c68-539b-4e97-91fc-958fe3079dc9' OR ("EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce' AND "Name" = 'ForecastCompletionDate')) THEN
+        INSERT INTO ${mjSchema}."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('72389c68-539b-4e97-91fc-958fe3079dc9', '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce', (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce'), 'ForecastCompletionDate', 'Forecast Completion Date', 'Forecasted completion timestamp estimated by the Project Risk Analyst.', 'datetimeoffset', 10, 34, 7, TRUE, NULL, FALSE, TRUE, FALSE, FALSE, NULL, NULL, FALSE, FALSE, FALSE, TRUE, FALSE, FALSE, 'Search', NOW(), NOW());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '0ac7d448-708b-41fd-85f2-fd769f894889' OR ("EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce' AND "Name" = 'ForecastConfidence')) THEN
+        INSERT INTO ${mjSchema}."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('0ac7d448-708b-41fd-85f2-fd769f894889', '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce', (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce'), 'ForecastConfidence', 'Forecast Confidence', 'Confidence score (0-100) in the forecasted completion date and health status, synced onto Task.ConfidenceScore.', 'int', 4, 10, 0, TRUE, NULL, FALSE, TRUE, FALSE, FALSE, NULL, NULL, FALSE, FALSE, FALSE, TRUE, FALSE, FALSE, 'Search', NOW(), NOW());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '37decbda-0bda-43aa-8778-4ca6f270d5b5' OR ("EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce' AND "Name" = 'HealthStatus')) THEN
+        INSERT INTO ${mjSchema}."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('37decbda-0bda-43aa-8778-4ca6f270d5b5', '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce', (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce'), 'HealthStatus', 'Health Status', 'Assessed project health status: OnTrack, AtRisk, OffTrack, Completed, or Paused.', 'nvarchar', 40, 0, 0, FALSE, 'OnTrack', FALSE, TRUE, FALSE, FALSE, NULL, NULL, FALSE, FALSE, FALSE, TRUE, FALSE, FALSE, 'Search', NOW(), NOW());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'b8d32f3d-9329-4b50-87f8-20c9ed6ecb24' OR ("EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce' AND "Name" = 'MLBreachProbability')) THEN
+        INSERT INTO ${mjSchema}."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('b8d32f3d-9329-4b50-87f8-20c9ed6ecb24', '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce', (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce'), 'MLBreachProbability', 'ML Breach Probability', 'ML model breach probability (0.0000 - 1.0000) consumed as one input to the risk assessment.', 'decimal', 5, 5, 4, TRUE, NULL, FALSE, TRUE, FALSE, FALSE, NULL, NULL, FALSE, FALSE, FALSE, TRUE, FALSE, FALSE, 'Search', NOW(), NOW());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'c20d9c0f-46f8-412a-84f3-ffcdfe66454c' OR ("EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce' AND "Name" = 'Risks')) THEN
+        INSERT INTO ${mjSchema}."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('c20d9c0f-46f8-412a-84f3-ffcdfe66454c', '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce', (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce'), 'Risks', 'Risks', 'JSON array of structured risk items ({ kind, severity, evidenceLinks, suggestedMitigation }).', 'nvarchar', -1, 0, 0, FALSE, '[]', FALSE, TRUE, FALSE, FALSE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '18d0d5bf-d2bf-4647-b0f1-4fb477d4753f' OR ("EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce' AND "Name" = 'AgentRunID')) THEN
+        INSERT INTO ${mjSchema}."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('18d0d5bf-d2bf-4647-b0f1-4fb477d4753f', '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce', (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce'), 'AgentRunID', 'Agent Run', 'Optional MemberJunction AI Agent Run that generated this assessment.', 'uniqueidentifier', 16, 0, 0, TRUE, NULL, FALSE, TRUE, FALSE, FALSE, '5190AF93-4C39-4429-BDAA-0AEB492A0256', 'ID', FALSE, FALSE, TRUE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'ab3afa26-5936-4c81-9e63-a8c15955bd08' OR ("EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce' AND "Name" = 'PromptTokens')) THEN
+        INSERT INTO ${mjSchema}."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('ab3afa26-5936-4c81-9e63-a8c15955bd08', '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce', (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce'), 'PromptTokens', 'Prompt Tokens', 'Input prompt token count consumed while generating this risk assessment.', 'int', 4, 10, 0, TRUE, NULL, FALSE, TRUE, FALSE, FALSE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '18a15160-8342-4646-88c7-27f79bf053f9' OR ("EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce' AND "Name" = 'CompletionTokens')) THEN
+        INSERT INTO ${mjSchema}."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('18a15160-8342-4646-88c7-27f79bf053f9', '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce', (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce'), 'CompletionTokens', 'Completion Tokens', 'Output completion token count generated for this risk assessment.', 'int', 4, 10, 0, TRUE, NULL, FALSE, TRUE, FALSE, FALSE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'dd012ae3-3117-47d8-8acf-675bf4fca4ff' OR ("EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce' AND "Name" = 'TotalCostUSD')) THEN
+        INSERT INTO ${mjSchema}."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('dd012ae3-3117-47d8-8acf-675bf4fca4ff', '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce', (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce'), 'TotalCostUSD', 'Total Cost USD', 'Total LLM inference cost in USD attributed to this risk assessment.', 'decimal', 9, 19, 8, TRUE, NULL, FALSE, TRUE, FALSE, FALSE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '0023b612-a08a-4780-8617-17b68dc1b025' OR ("EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce' AND "Name" = '__mj_CreatedAt')) THEN
+        INSERT INTO ${mjSchema}."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('0023b612-a08a-4780-8617-17b68dc1b025', '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce', (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce'), '__mj_CreatedAt', 'Created At', 'Record creation timestamp in UTC.', 'datetimeoffset', 10, 34, 7, FALSE, 'getutcdate()', FALSE, FALSE, FALSE, FALSE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'd9f0e762-536e-4d91-9e81-e67e8a4a57b5' OR ("EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce' AND "Name" = '__mj_UpdatedAt')) THEN
+        INSERT INTO ${mjSchema}."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('d9f0e762-536e-4d91-9e81-e67e8a4a57b5', '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce', (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce'), '__mj_UpdatedAt', 'Updated At', 'Record last-updated timestamp in UTC.', 'datetimeoffset', 10, 34, 7, FALSE, 'getutcdate()', FALSE, FALSE, FALSE, FALSE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'c9acc059-bfa8-4145-9276-786e7a1690a8' OR ("EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce' AND "Name" = 'Task')) THEN
+        INSERT INTO ${mjSchema}."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('c9acc059-bfa8-4145-9276-786e7a1690a8', '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce', (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce'), 'Task', 'Task Name', NULL, 'nvarchar', 510, 0, 0, TRUE, NULL, FALSE, FALSE, TRUE, FALSE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW());
+    END IF;
+    IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '22ddab28-fd8e-4777-823f-822537ca17fa' OR ("EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce' AND "Name" = 'AgentRun')) THEN
+        INSERT INTO ${mjSchema}."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('22ddab28-fd8e-4777-823f-822537ca17fa', '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce', (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce'), 'AgentRun', 'Agent Run Name', NULL, 'nvarchar', 510, 0, 0, TRUE, NULL, FALSE, FALSE, TRUE, FALSE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW());
+    END IF;
+END $$;
+
+INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+SELECT '39385cfd-df4a-4afe-b4aa-5c5d268ab137'::uuid, '37decbda-0bda-43aa-8778-4ca6f270d5b5'::uuid, 1, 'AtRisk', 'AtRisk', 'Check', NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '39385cfd-df4a-4afe-b4aa-5c5d268ab137'::uuid);
+
+INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+SELECT '37676547-e226-40b5-8009-935a285f8cff'::uuid, '37decbda-0bda-43aa-8778-4ca6f270d5b5'::uuid, 2, 'Completed', 'Completed', 'Check', NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '37676547-e226-40b5-8009-935a285f8cff'::uuid);
+
+INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+SELECT '2265f1f8-b6b1-4ac1-aa7b-9d71b91d960f'::uuid, '37decbda-0bda-43aa-8778-4ca6f270d5b5'::uuid, 3, 'OffTrack', 'OffTrack', 'Check', NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '2265f1f8-b6b1-4ac1-aa7b-9d71b91d960f'::uuid);
+
+INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+SELECT '253899ef-c0ec-47b0-b806-83b777479e0c'::uuid, '37decbda-0bda-43aa-8778-4ca6f270d5b5'::uuid, 4, 'OnTrack', 'OnTrack', 'Check', NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '253899ef-c0ec-47b0-b806-83b777479e0c'::uuid);
+
+INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+SELECT '7ca36f99-df06-4952-9a19-6d0841d1f441'::uuid, '37decbda-0bda-43aa-8778-4ca6f270d5b5'::uuid, 5, 'Paused', 'Paused', 'Check', NOW(), NOW()
+WHERE NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "ID" = '7ca36f99-df06-4952-9a19-6d0841d1f441'::uuid);
+
+UPDATE ${mjSchema}."EntityField" SET "ValueListType" = 'List' WHERE "ID" = '37decbda-0bda-43aa-8778-4ca6f270d5b5'::uuid;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityRelationship"
+        WHERE "ID" = 'ed909e5b-eaf3-4913-ba4d-9ada74fa9a24'
+           OR ("EntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' AND "RelatedEntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce' AND "RelatedEntityJoinField" = 'TaskID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityRelationship" ("ID", "EntityID", "RelatedEntityID", "RelatedEntityJoinField", "Type", "BundleInAPI", "DisplayInForm", "Sequence", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('ed909e5b-eaf3-4913-ba4d-9ada74fa9a24', 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466', '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce', 'TaskID', 'One To Many', TRUE, TRUE, 17, NOW(), NOW());
+    END IF;
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityRelationship"
+        WHERE "ID" = '62c35b69-40fa-488a-a8ed-7def326e62f2'
+           OR ("EntityID" = '5190AF93-4C39-4429-BDAA-0AEB492A0256' AND "RelatedEntityID" = '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce' AND "RelatedEntityJoinField" = 'AgentRunID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityRelationship" ("ID", "EntityID", "RelatedEntityID", "RelatedEntityJoinField", "Type", "BundleInAPI", "DisplayInForm", "Sequence", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('62c35b69-40fa-488a-a8ed-7def326e62f2', '5190AF93-4C39-4429-BDAA-0AEB492A0256', '4f3289e7-c7d2-4eb1-9975-108ce39bb0ce', 'AgentRunID', 'One To Many', TRUE, TRUE, 18, NOW(), NOW());
+    END IF;
+END $$;
+
+-- ===================== Grants =====================
+
+DO $$
+BEGIN
+    IF to_regclass('__mj_BizAppsTasks."vwTaskRiskAssessments"') IS NOT NULL THEN
+        BEGIN GRANT SELECT ON __mj_BizAppsTasks."vwTaskRiskAssessments" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END;
+    END IF;
+    IF to_regclass('__mj_BizAppsTasks."vwTasks"') IS NOT NULL THEN
+        BEGIN GRANT SELECT ON __mj_BizAppsTasks."vwTasks" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END;
+    END IF;
+    IF to_regclass('__mj_BizAppsTasks."vwTasksGenerated"') IS NOT NULL THEN
+        BEGIN GRANT SELECT ON __mj_BizAppsTasks."vwTasksGenerated" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END;
+    END IF;
+END $$;
+
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateTaskRiskAssessment" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateTaskRiskAssessment" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteTaskRiskAssessment" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateTask" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateTask" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+-- ===================== Comments =====================
+
+COMMENT ON COLUMN __mj_BizAppsTasks."Task"."ForecastCompletionDate" IS 'AI-forecasted completion date synced from the latest Task Risk Assessment for project health rollups and Chief of Staff briefings.';
+COMMENT ON TABLE __mj_BizAppsTasks."TaskRiskAssessment" IS 'AI-generated project risk assessments and completion date forecasts linked to a root project Task, syncing latest health, confidence, and forecast completion date onto the Task.';
+COMMENT ON COLUMN __mj_BizAppsTasks."TaskRiskAssessment"."ID" IS 'Primary key for the task risk assessment.';
+COMMENT ON COLUMN __mj_BizAppsTasks."TaskRiskAssessment"."TaskID" IS 'The project root task (or tracked task) evaluated by this risk assessment.';
+COMMENT ON COLUMN __mj_BizAppsTasks."TaskRiskAssessment"."AssessedAt" IS 'Timestamp when this risk assessment was produced.';
+COMMENT ON COLUMN __mj_BizAppsTasks."TaskRiskAssessment"."ForecastCompletionDate" IS 'Forecasted completion timestamp estimated by the Project Risk Analyst.';
+COMMENT ON COLUMN __mj_BizAppsTasks."TaskRiskAssessment"."ForecastConfidence" IS 'Confidence score (0-100) in the forecasted completion date and health status, synced onto Task.ConfidenceScore.';
+COMMENT ON COLUMN __mj_BizAppsTasks."TaskRiskAssessment"."HealthStatus" IS 'Assessed project health status: OnTrack, AtRisk, OffTrack, Completed, or Paused.';
+COMMENT ON COLUMN __mj_BizAppsTasks."TaskRiskAssessment"."MLBreachProbability" IS 'ML model breach probability (0.0000 - 1.0000) consumed as one input to the risk assessment.';
+COMMENT ON COLUMN __mj_BizAppsTasks."TaskRiskAssessment"."Risks" IS 'JSON array of structured risk items ({ kind, severity, evidenceLinks, suggestedMitigation }).';
+COMMENT ON COLUMN __mj_BizAppsTasks."TaskRiskAssessment"."AgentRunID" IS 'Optional MemberJunction AI Agent Run that generated this assessment.';
+COMMENT ON COLUMN __mj_BizAppsTasks."TaskRiskAssessment"."PromptTokens" IS 'Input prompt token count consumed while generating this risk assessment.';
+COMMENT ON COLUMN __mj_BizAppsTasks."TaskRiskAssessment"."CompletionTokens" IS 'Output completion token count generated for this risk assessment.';
+COMMENT ON COLUMN __mj_BizAppsTasks."TaskRiskAssessment"."TotalCostUSD" IS 'Total LLM inference cost in USD attributed to this risk assessment.';
+
+
+-- -----------------------------------------------------------------------------
+-- Section: V202611222115__v1.16.x__Task_Visibility_Team_Organization.pg.sql
+-- -----------------------------------------------------------------------------
+-- ============================================================================
+-- MemberJunction PostgreSQL Migration
+-- Counterpart of migrations/V202611222115__v1.16.x__Task_Visibility_Team_Organization.sql
+-- ============================================================================
+
+CREATE SCHEMA IF NOT EXISTS __mj_BizAppsTasks;
+SET search_path TO __mj_BizAppsTasks, public;
+SET standard_conforming_strings = on;
+
+-- ===================== DDL: Constraints & Data Normalization =====================
+
+ALTER TABLE __mj_BizAppsTasks."Task"
+    DROP CONSTRAINT IF EXISTS "CK_Task_Visibility";
+
+DO $$
+DECLARE
+    r RECORD;
+BEGIN
+    FOR r IN
+        SELECT c.conname
+        FROM pg_constraint c
+        JOIN pg_class t ON t.oid = c.conrelid
+        JOIN pg_namespace n ON n.oid = t.relnamespace
+        WHERE n.nspname = '__mj_bizappstasks'
+          AND t.relname = 'Task'
+          AND c.contype = 'c'
+          AND pg_get_constraintdef(c.oid) ILIKE '%Visibility%'
+    LOOP
+        EXECUTE format('ALTER TABLE __mj_BizAppsTasks."Task" DROP CONSTRAINT IF EXISTS %I', r.conname);
+    END LOOP;
+END $$;
+
+ALTER TABLE __mj_BizAppsTasks."Task"
+    ALTER COLUMN "Visibility" DROP DEFAULT;
+
+UPDATE __mj_BizAppsTasks."Task"
+   SET "Visibility" = 'Team'
+ WHERE "Visibility" IS NULL
+    OR "Visibility" NOT IN ('Team', 'Private', 'Organization');
+
+ALTER TABLE __mj_BizAppsTasks."Task"
+    ALTER COLUMN "Visibility" SET DEFAULT 'Team';
+
+ALTER TABLE __mj_BizAppsTasks."Task"
+    ADD CONSTRAINT "CK_Task_Visibility" CHECK ("Visibility" IN ('Team', 'Private', 'Organization'));
+
+COMMENT ON COLUMN __mj_BizAppsTasks."Task"."Visibility" IS 'Controls who may read this task and its child records (assignments, dependencies, check-ins, comments, links, activities, time entries, risk assessments). Team (default) is visible to the creator, assignees, root-task owner, and everyone up their reporting chains; Private restricts visibility to the creator and assignees; Organization makes the task visible to everyone in the task''s organization.';
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- =============================================================================
+-- GENERATED BY MemberJunction CodeGen — DO NOT EDIT BY HAND
+-- Contains EntityField/EntityFieldValue updates for Task.Visibility and
+-- spCreateTask refresh with DefaultValue = 'Team'.
+-- =============================================================================
+
+-- ===================== Stored Functions (spCreateTask) =====================
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spCreateTask'
+             AND pronamespace = '__mj_bizappstasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTask"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_Name VARCHAR(255) DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description TEXT DEFAULT NULL,
+    IN p_TypeID UUID DEFAULT NULL,
+    IN p_CategoryID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CategoryID UUID DEFAULT NULL,
+    IN p_ParentID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ParentID UUID DEFAULT NULL,
+    IN p_Status VARCHAR(50) DEFAULT NULL,
+    IN p_Priority VARCHAR(20) DEFAULT NULL,
+    IN p_StartedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_StartedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_DueAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_DueAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_CompletedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CompletedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_HoursEstimated_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HoursEstimated NUMERIC(8,2) DEFAULT NULL,
+    IN p_HoursActual_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HoursActual NUMERIC(8,2) DEFAULT NULL,
+    IN p_PercentComplete INTEGER DEFAULT NULL,
+    IN p_Sequence INTEGER DEFAULT NULL,
+    IN p_BlockedReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_BlockedReason TEXT DEFAULT NULL,
+    IN p_CompletionNotes_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CompletionNotes TEXT DEFAULT NULL,
+    IN p_CreatedByPersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CreatedByPersonID UUID DEFAULT NULL,
+    IN p_OverdueNotifiedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OverdueNotifiedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_TaskTypeStatusID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TaskTypeStatusID UUID DEFAULT NULL,
+    IN p_PredictedSLABreachProbability_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLABreachProbability NUMERIC(5,4) DEFAULT NULL,
+    IN p_PredictedSLARiskBand_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLARiskBand VARCHAR(20) DEFAULT NULL,
+    IN p_PredictedSLAScoredAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLAScoredAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_HealthStatus_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HealthStatus VARCHAR(20) DEFAULT NULL,
+    IN p_ConfidenceScore_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ConfidenceScore INTEGER DEFAULT NULL,
+    IN p_BaselineValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_BaselineValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_TargetValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TargetValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_CurrentValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CurrentValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_UnitOfMeasure_Clear BOOLEAN DEFAULT FALSE,
+    IN p_UnitOfMeasure VARCHAR(50) DEFAULT NULL,
+    IN p_MetricDirection_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MetricDirection VARCHAR(20) DEFAULT NULL,
+    IN p_RollupWeight NUMERIC(8,2) DEFAULT NULL,
+    IN p_PlanningPeriod_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PlanningPeriod VARCHAR(50) DEFAULT NULL,
+    IN p_CheckInCadence_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CheckInCadence VARCHAR(20) DEFAULT NULL,
+    IN p_LastCheckInAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LastCheckInAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_NextCheckInDueAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_NextCheckInDueAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_OrganizationID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OrganizationID UUID DEFAULT NULL,
+    IN p_Visibility VARCHAR(20) DEFAULT NULL,
+    IN p_ForecastCompletionDate_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ForecastCompletionDate TIMESTAMPTZ DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsTasks."vwTasks" AS
+$$
+DECLARE
+    _v_id UUID;
+BEGIN
+    IF p_ID IS NOT NULL THEN
+        INSERT INTO __mj_BizAppsTasks."Task"
+            (
+                "ID", "Name", "Description", "TypeID", "CategoryID", "ParentID",
+                "Status", "Priority", "StartedAt", "DueAt", "CompletedAt",
+                "HoursEstimated", "HoursActual", "PercentComplete", "Sequence",
+                "BlockedReason", "CompletionNotes", "CreatedByPersonID",
+                "OverdueNotifiedAt", "TaskTypeStatusID",
+                "PredictedSLABreachProbability", "PredictedSLARiskBand", "PredictedSLAScoredAt",
+                "HealthStatus", "ConfidenceScore", "BaselineValue", "TargetValue", "CurrentValue",
+                "UnitOfMeasure", "MetricDirection", "RollupWeight", "PlanningPeriod",
+                "CheckInCadence", "LastCheckInAt", "NextCheckInDueAt",
+                "OrganizationID", "Visibility", "ForecastCompletionDate"
+            )
+        VALUES
+            (
+                p_ID,
+                p_Name,
+                CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END,
+                p_TypeID,
+                CASE WHEN p_CategoryID_Clear = TRUE THEN NULL ELSE COALESCE(p_CategoryID, NULL) END,
+                CASE WHEN p_ParentID_Clear = TRUE THEN NULL ELSE COALESCE(p_ParentID, NULL) END,
+                COALESCE(p_Status, 'Open'),
+                COALESCE(p_Priority, 'Medium'),
+                CASE WHEN p_StartedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_StartedAt, NULL) END,
+                CASE WHEN p_DueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_DueAt, NULL) END,
+                CASE WHEN p_CompletedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletedAt, NULL) END,
+                CASE WHEN p_HoursEstimated_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursEstimated, NULL) END,
+                CASE WHEN p_HoursActual_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursActual, NULL) END,
+                COALESCE(p_PercentComplete, 0),
+                COALESCE(p_Sequence, 100),
+                CASE WHEN p_BlockedReason_Clear = TRUE THEN NULL ELSE COALESCE(p_BlockedReason, NULL) END,
+                CASE WHEN p_CompletionNotes_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletionNotes, NULL) END,
+                CASE WHEN p_CreatedByPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_CreatedByPersonID, NULL) END,
+                CASE WHEN p_OverdueNotifiedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_OverdueNotifiedAt, NULL) END,
+                CASE WHEN p_TaskTypeStatusID_Clear = TRUE THEN NULL ELSE COALESCE(p_TaskTypeStatusID, NULL) END,
+                CASE WHEN p_PredictedSLABreachProbability_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLABreachProbability, NULL) END,
+                CASE WHEN p_PredictedSLARiskBand_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLARiskBand, NULL) END,
+                CASE WHEN p_PredictedSLAScoredAt_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLAScoredAt, NULL) END,
+                CASE WHEN p_HealthStatus_Clear = TRUE THEN NULL ELSE COALESCE(p_HealthStatus, NULL) END,
+                CASE WHEN p_ConfidenceScore_Clear = TRUE THEN NULL ELSE COALESCE(p_ConfidenceScore, NULL) END,
+                CASE WHEN p_BaselineValue_Clear = TRUE THEN NULL ELSE COALESCE(p_BaselineValue, NULL) END,
+                CASE WHEN p_TargetValue_Clear = TRUE THEN NULL ELSE COALESCE(p_TargetValue, NULL) END,
+                CASE WHEN p_CurrentValue_Clear = TRUE THEN NULL ELSE COALESCE(p_CurrentValue, NULL) END,
+                CASE WHEN p_UnitOfMeasure_Clear = TRUE THEN NULL ELSE COALESCE(p_UnitOfMeasure, NULL) END,
+                CASE WHEN p_MetricDirection_Clear = TRUE THEN NULL ELSE COALESCE(p_MetricDirection, NULL) END,
+                COALESCE(p_RollupWeight, 1.00),
+                CASE WHEN p_PlanningPeriod_Clear = TRUE THEN NULL ELSE COALESCE(p_PlanningPeriod, NULL) END,
+                CASE WHEN p_CheckInCadence_Clear = TRUE THEN NULL ELSE COALESCE(p_CheckInCadence, NULL) END,
+                CASE WHEN p_LastCheckInAt_Clear = TRUE THEN NULL ELSE COALESCE(p_LastCheckInAt, NULL) END,
+                CASE WHEN p_NextCheckInDueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_NextCheckInDueAt, NULL) END,
+                CASE WHEN p_OrganizationID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrganizationID, NULL) END,
+                COALESCE(p_Visibility, 'Team'),
+                CASE WHEN p_ForecastCompletionDate_Clear = TRUE THEN NULL ELSE COALESCE(p_ForecastCompletionDate, NULL) END
+            )
+        RETURNING "ID" INTO _v_id;
+    ELSE
+        INSERT INTO __mj_BizAppsTasks."Task"
+            (
+                "Name", "Description", "TypeID", "CategoryID", "ParentID",
+                "Status", "Priority", "StartedAt", "DueAt", "CompletedAt",
+                "HoursEstimated", "HoursActual", "PercentComplete", "Sequence",
+                "BlockedReason", "CompletionNotes", "CreatedByPersonID",
+                "OverdueNotifiedAt", "TaskTypeStatusID",
+                "PredictedSLABreachProbability", "PredictedSLARiskBand", "PredictedSLAScoredAt",
+                "HealthStatus", "ConfidenceScore", "BaselineValue", "TargetValue", "CurrentValue",
+                "UnitOfMeasure", "MetricDirection", "RollupWeight", "PlanningPeriod",
+                "CheckInCadence", "LastCheckInAt", "NextCheckInDueAt",
+                "OrganizationID", "Visibility", "ForecastCompletionDate"
+            )
+        VALUES
+            (
+                p_Name,
+                CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END,
+                p_TypeID,
+                CASE WHEN p_CategoryID_Clear = TRUE THEN NULL ELSE COALESCE(p_CategoryID, NULL) END,
+                CASE WHEN p_ParentID_Clear = TRUE THEN NULL ELSE COALESCE(p_ParentID, NULL) END,
+                COALESCE(p_Status, 'Open'),
+                COALESCE(p_Priority, 'Medium'),
+                CASE WHEN p_StartedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_StartedAt, NULL) END,
+                CASE WHEN p_DueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_DueAt, NULL) END,
+                CASE WHEN p_CompletedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletedAt, NULL) END,
+                CASE WHEN p_HoursEstimated_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursEstimated, NULL) END,
+                CASE WHEN p_HoursActual_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursActual, NULL) END,
+                COALESCE(p_PercentComplete, 0),
+                COALESCE(p_Sequence, 100),
+                CASE WHEN p_BlockedReason_Clear = TRUE THEN NULL ELSE COALESCE(p_BlockedReason, NULL) END,
+                CASE WHEN p_CompletionNotes_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletionNotes, NULL) END,
+                CASE WHEN p_CreatedByPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_CreatedByPersonID, NULL) END,
+                CASE WHEN p_OverdueNotifiedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_OverdueNotifiedAt, NULL) END,
+                CASE WHEN p_TaskTypeStatusID_Clear = TRUE THEN NULL ELSE COALESCE(p_TaskTypeStatusID, NULL) END,
+                CASE WHEN p_PredictedSLABreachProbability_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLABreachProbability, NULL) END,
+                CASE WHEN p_PredictedSLARiskBand_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLARiskBand, NULL) END,
+                CASE WHEN p_PredictedSLAScoredAt_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLAScoredAt, NULL) END,
+                CASE WHEN p_HealthStatus_Clear = TRUE THEN NULL ELSE COALESCE(p_HealthStatus, NULL) END,
+                CASE WHEN p_ConfidenceScore_Clear = TRUE THEN NULL ELSE COALESCE(p_ConfidenceScore, NULL) END,
+                CASE WHEN p_BaselineValue_Clear = TRUE THEN NULL ELSE COALESCE(p_BaselineValue, NULL) END,
+                CASE WHEN p_TargetValue_Clear = TRUE THEN NULL ELSE COALESCE(p_TargetValue, NULL) END,
+                CASE WHEN p_CurrentValue_Clear = TRUE THEN NULL ELSE COALESCE(p_CurrentValue, NULL) END,
+                CASE WHEN p_UnitOfMeasure_Clear = TRUE THEN NULL ELSE COALESCE(p_UnitOfMeasure, NULL) END,
+                CASE WHEN p_MetricDirection_Clear = TRUE THEN NULL ELSE COALESCE(p_MetricDirection, NULL) END,
+                COALESCE(p_RollupWeight, 1.00),
+                CASE WHEN p_PlanningPeriod_Clear = TRUE THEN NULL ELSE COALESCE(p_PlanningPeriod, NULL) END,
+                CASE WHEN p_CheckInCadence_Clear = TRUE THEN NULL ELSE COALESCE(p_CheckInCadence, NULL) END,
+                CASE WHEN p_LastCheckInAt_Clear = TRUE THEN NULL ELSE COALESCE(p_LastCheckInAt, NULL) END,
+                CASE WHEN p_NextCheckInDueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_NextCheckInDueAt, NULL) END,
+                CASE WHEN p_OrganizationID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrganizationID, NULL) END,
+                COALESCE(p_Visibility, 'Team'),
+                CASE WHEN p_ForecastCompletionDate_Clear = TRUE THEN NULL ELSE COALESCE(p_ForecastCompletionDate, NULL) END
+            )
+        RETURNING "ID" INTO _v_id;
+    END IF;
+    RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwTasks" WHERE "ID" = _v_id;
+END;
+$$ LANGUAGE plpgsql;
+
+-- ===================== Data (EntityField / EntityFieldValue) =====================
+
+UPDATE ${mjSchema}."EntityField"
+   SET "DefaultValue" = 'Team',
+       "ValueListType" = 'List',
+       "Description" = 'Controls who may read this task and its child records (assignments, dependencies, check-ins, comments, links, activities, time entries, risk assessments). Team (default) is visible to the creator, assignees, root-task owner, and everyone up their reporting chains; Private restricts visibility to the creator and assignees; Organization makes the task visible to everyone in the task''s organization.',
+       "__mj_UpdatedAt" = NOW()
+ WHERE "ID" = '3823d7f6-c43c-496d-b351-f1e3731d7719'::uuid
+    OR ("EntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid AND "Name" = 'Visibility');
+
+DO $$
+DECLARE
+    _v_ef_id UUID;
+BEGIN
+    SELECT "ID" INTO _v_ef_id
+    FROM ${mjSchema}."EntityField"
+    WHERE "ID" = '3823d7f6-c43c-496d-b351-f1e3731d7719'::uuid
+       OR ("EntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid AND "Name" = 'Visibility')
+    LIMIT 1;
+
+    IF _v_ef_id IS NOT NULL THEN
+        DELETE FROM ${mjSchema}."EntityFieldValue"
+         WHERE "EntityFieldID" = _v_ef_id
+           AND "Value" NOT IN ('Organization', 'Private', 'Team');
+
+        IF EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "EntityFieldID" = _v_ef_id AND "Value" = 'Organization') THEN
+            UPDATE ${mjSchema}."EntityFieldValue"
+               SET "Sequence" = 1, "Code" = 'Organization', "Source" = 'Check', "__mj_UpdatedAt" = NOW()
+             WHERE "EntityFieldID" = _v_ef_id AND "Value" = 'Organization';
+        ELSE
+            INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+            VALUES ('9c7e4b2a-1d3f-48a6-9b5e-2f4a6c8d0e11'::uuid, _v_ef_id, 1, 'Organization', 'Organization', 'Check', NOW(), NOW());
+        END IF;
+
+        IF EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "EntityFieldID" = _v_ef_id AND "Value" = 'Private') THEN
+            UPDATE ${mjSchema}."EntityFieldValue"
+               SET "Sequence" = 2, "Code" = 'Private', "Source" = 'Check', "__mj_UpdatedAt" = NOW()
+             WHERE "EntityFieldID" = _v_ef_id AND "Value" = 'Private';
+        ELSE
+            INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+            VALUES ('3557b267-ca22-4476-b28e-aaa1cb423c6b'::uuid, _v_ef_id, 2, 'Private', 'Private', 'Check', NOW(), NOW());
+        END IF;
+
+        IF EXISTS (SELECT 1 FROM ${mjSchema}."EntityFieldValue" WHERE "EntityFieldID" = _v_ef_id AND "Value" = 'Team') THEN
+            UPDATE ${mjSchema}."EntityFieldValue"
+               SET "Sequence" = 3, "Code" = 'Team', "Source" = 'Check', "__mj_UpdatedAt" = NOW()
+             WHERE "EntityFieldID" = _v_ef_id AND "Value" = 'Team';
+        ELSE
+            INSERT INTO ${mjSchema}."EntityFieldValue" ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+            VALUES ('8e42028d-f756-47cd-b07b-4a94261453df'::uuid, _v_ef_id, 3, 'Team', 'Team', 'Check', NOW(), NOW());
+        END IF;
+    END IF;
+END $$;
+
+-- ===================== Grants =====================
+
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateTask" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+
+-- -----------------------------------------------------------------------------
+-- Section: V202611230210__v1.16.x__Recurring_Playbook_Unique_Index.pg.sql
+-- -----------------------------------------------------------------------------
+-- ============================================================================
+-- MemberJunction PostgreSQL Migration
+-- Counterpart of migrations/V202611230210__v1.16.x__Recurring_Playbook_Unique_Index.sql
+-- ============================================================================
+
+CREATE EXTENSION IF NOT EXISTS "pgcrypto";
+CREATE EXTENSION IF NOT EXISTS "uuid-ossp";
+
+CREATE SCHEMA IF NOT EXISTS __mj_BizAppsTasks;
+SET search_path TO __mj_BizAppsTasks, public;
+SET standard_conforming_strings = on;
+
+-- ===================== DDL: Columns, Foreign Key & Filtered Unique Index =====================
+
+ALTER TABLE __mj_BizAppsTasks."Task"
+    ADD COLUMN IF NOT EXISTS "RecurrenceTemplateID" UUID NULL;
+
+ALTER TABLE __mj_BizAppsTasks."Task"
+    ADD COLUMN IF NOT EXISTS "RecurrencePeriodKey" VARCHAR(40) NULL;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'FK_Task_RecurrenceTemplate'
+          AND connamespace = '__mj_bizappstasks'::regnamespace
+    ) THEN
+        ALTER TABLE __mj_BizAppsTasks."Task"
+            ADD CONSTRAINT "FK_Task_RecurrenceTemplate"
+            FOREIGN KEY ("RecurrenceTemplateID")
+            REFERENCES __mj_BizAppsTasks."TaskTemplate"("ID");
+    END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_Task_RecurrenceTemplateID"
+    ON __mj_BizAppsTasks."Task" ("RecurrenceTemplateID");
+
+CREATE UNIQUE INDEX IF NOT EXISTS "UX_Task_RecurringPlaybook_Org_Period"
+    ON __mj_BizAppsTasks."Task" ("RecurrenceTemplateID", "OrganizationID", "RecurrencePeriodKey")
+    WHERE "RecurrenceTemplateID" IS NOT NULL
+      AND "OrganizationID" IS NOT NULL
+      AND "RecurrencePeriodKey" IS NOT NULL;
+
+COMMENT ON COLUMN __mj_BizAppsTasks."Task"."RecurrenceTemplateID" IS 'Template ID stamped on the root task of a recurring playbook run; combined with OrganizationID and RecurrencePeriodKey in UX_Task_RecurringPlaybook_Org_Period to guarantee atomic idempotency.';
+COMMENT ON COLUMN __mj_BizAppsTasks."Task"."RecurrencePeriodKey" IS 'Fiscal or recurrence period key (e.g., 2026-12 or 2026-Q4) stamped on the root task of a recurring playbook run for database-enforced uniqueness per organization and template.';
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+-- =============================================================================
+-- GENERATED BY MemberJunction CodeGen — DO NOT EDIT BY HAND
+-- Contains EntityField metadata inserts and Task view/function refreshes for
+-- Task.RecurrenceTemplateID and Task.RecurrencePeriodKey.
+-- =============================================================================
+
+-- ===================== Views =====================
+
+DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTasks" CASCADE;
+DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTasksGenerated";
+
+CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTasksGenerated"
+AS SELECT
+    t.*,
+    "mjBizAppsTasksTaskType_TypeID"."Name" AS "Type",
+    "mjBizAppsTasksTaskCategory_CategoryID"."Name" AS "Category",
+    "mjBizAppsTasksTask_ParentID"."Name" AS "Parent",
+    "mjBizAppsCommonPerson_CreatedByPersonID"."DisplayName" AS "CreatedByPerson",
+    "mjBizAppsTasksTaskTypeStatus_TaskTypeStatusID"."Name" AS "TaskTypeStatus",
+    "mjBizAppsCommonOrganization_OrganizationID"."Name" AS "Organization",
+    "mjBizAppsTasksTaskTemplate_RecurrenceTemplateID"."Name" AS "RecurrenceTemplate"
+FROM
+    __mj_BizAppsTasks."Task" AS t
+LEFT OUTER JOIN
+    __mj_BizAppsTasks."TaskType" AS "mjBizAppsTasksTaskType_TypeID"
+  ON
+    t."TypeID" = "mjBizAppsTasksTaskType_TypeID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsTasks."TaskCategory" AS "mjBizAppsTasksTaskCategory_CategoryID"
+  ON
+    t."CategoryID" = "mjBizAppsTasksTaskCategory_CategoryID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsTasks."Task" AS "mjBizAppsTasksTask_ParentID"
+  ON
+    t."ParentID" = "mjBizAppsTasksTask_ParentID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsCommon."Person" AS "mjBizAppsCommonPerson_CreatedByPersonID"
+  ON
+    t."CreatedByPersonID" = "mjBizAppsCommonPerson_CreatedByPersonID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsTasks."TaskTypeStatus" AS "mjBizAppsTasksTaskTypeStatus_TaskTypeStatusID"
+  ON
+    t."TaskTypeStatusID" = "mjBizAppsTasksTaskTypeStatus_TaskTypeStatusID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsCommon."Organization" AS "mjBizAppsCommonOrganization_OrganizationID"
+  ON
+    t."OrganizationID" = "mjBizAppsCommonOrganization_OrganizationID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsTasks."TaskTemplate" AS "mjBizAppsTasksTaskTemplate_RecurrenceTemplateID"
+  ON
+    t."RecurrenceTemplateID" = "mjBizAppsTasksTaskTemplate_RecurrenceTemplateID"."ID";
+
+CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTasks"
+AS
+SELECT
+    g.*,
+    root_ParentID.root_id AS "RootParentID",
+    CASE
+        WHEN g."CompletedAt" IS NOT NULL AND g."DueAt" IS NOT NULL THEN
+            CASE WHEN g."CompletedAt" > g."DueAt" THEN 'Breached' ELSE 'Met' END
+        ELSE NULL
+    END AS "IsSLABreached",
+    CASE
+        WHEN g."StartedAt" IS NOT NULL AND g."DueAt" IS NOT NULL THEN
+            (g."DueAt" AT TIME ZONE 'UTC')::date - (g."StartedAt" AT TIME ZONE 'UTC')::date
+        WHEN g."__mj_CreatedAt" IS NOT NULL AND g."DueAt" IS NOT NULL THEN
+            (g."DueAt" AT TIME ZONE 'UTC')::date - (g."__mj_CreatedAt" AT TIME ZONE 'UTC')::date
+        ELSE NULL
+    END AS "LeadDays",
+    COALESCE(a."AssignmentsCount", 0) AS "AssignmentsCount",
+    COALESCE(c."CommentsCount", 0) AS "CommentsCount"
+FROM
+    __mj_BizAppsTasks."vwTasksGenerated" AS g
+LEFT JOIN LATERAL (
+    SELECT __mj_BizAppsTasks.fn_task_parent_id_get_root_id(g."ID", g."ParentID") AS root_id
+) AS root_ParentID ON true
+LEFT OUTER JOIN (
+    SELECT "TaskID", COUNT(*)::INTEGER AS "AssignmentsCount"
+    FROM __mj_BizAppsTasks."TaskAssignment"
+    GROUP BY "TaskID"
+) AS a ON a."TaskID" = g."ID"
+LEFT OUTER JOIN (
+    SELECT "TaskID", COUNT(*)::INTEGER AS "CommentsCount"
+    FROM __mj_BizAppsTasks."TaskComment"
+    GROUP BY "TaskID"
+) AS c ON c."TaskID" = g."ID";
+
+-- ===================== Stored Functions (spCreateTask / spUpdateTask) =====================
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spCreateTask'
+             AND pronamespace = '__mj_bizappstasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTask"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_Name VARCHAR(255) DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description TEXT DEFAULT NULL,
+    IN p_TypeID UUID DEFAULT NULL,
+    IN p_CategoryID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CategoryID UUID DEFAULT NULL,
+    IN p_ParentID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ParentID UUID DEFAULT NULL,
+    IN p_Status VARCHAR(50) DEFAULT NULL,
+    IN p_Priority VARCHAR(20) DEFAULT NULL,
+    IN p_StartedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_StartedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_DueAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_DueAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_CompletedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CompletedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_HoursEstimated_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HoursEstimated NUMERIC(8,2) DEFAULT NULL,
+    IN p_HoursActual_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HoursActual NUMERIC(8,2) DEFAULT NULL,
+    IN p_PercentComplete INTEGER DEFAULT NULL,
+    IN p_Sequence INTEGER DEFAULT NULL,
+    IN p_BlockedReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_BlockedReason TEXT DEFAULT NULL,
+    IN p_CompletionNotes_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CompletionNotes TEXT DEFAULT NULL,
+    IN p_CreatedByPersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CreatedByPersonID UUID DEFAULT NULL,
+    IN p_OverdueNotifiedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OverdueNotifiedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_TaskTypeStatusID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TaskTypeStatusID UUID DEFAULT NULL,
+    IN p_PredictedSLABreachProbability_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLABreachProbability NUMERIC(5,4) DEFAULT NULL,
+    IN p_PredictedSLARiskBand_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLARiskBand VARCHAR(20) DEFAULT NULL,
+    IN p_PredictedSLAScoredAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLAScoredAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_HealthStatus_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HealthStatus VARCHAR(20) DEFAULT NULL,
+    IN p_ConfidenceScore_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ConfidenceScore INTEGER DEFAULT NULL,
+    IN p_BaselineValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_BaselineValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_TargetValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TargetValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_CurrentValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CurrentValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_UnitOfMeasure_Clear BOOLEAN DEFAULT FALSE,
+    IN p_UnitOfMeasure VARCHAR(50) DEFAULT NULL,
+    IN p_MetricDirection_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MetricDirection VARCHAR(20) DEFAULT NULL,
+    IN p_RollupWeight NUMERIC(8,2) DEFAULT NULL,
+    IN p_PlanningPeriod_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PlanningPeriod VARCHAR(50) DEFAULT NULL,
+    IN p_CheckInCadence_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CheckInCadence VARCHAR(20) DEFAULT NULL,
+    IN p_LastCheckInAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LastCheckInAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_NextCheckInDueAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_NextCheckInDueAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_OrganizationID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OrganizationID UUID DEFAULT NULL,
+    IN p_Visibility VARCHAR(20) DEFAULT NULL,
+    IN p_ForecastCompletionDate_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ForecastCompletionDate TIMESTAMPTZ DEFAULT NULL,
+    IN p_RecurrenceTemplateID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_RecurrenceTemplateID UUID DEFAULT NULL,
+    IN p_RecurrencePeriodKey_Clear BOOLEAN DEFAULT FALSE,
+    IN p_RecurrencePeriodKey VARCHAR(40) DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsTasks."vwTasks" AS
+$$
+DECLARE
+    _v_id UUID;
+BEGIN
+    IF p_ID IS NOT NULL THEN
+        INSERT INTO __mj_BizAppsTasks."Task"
+            (
+                "ID", "Name", "Description", "TypeID", "CategoryID", "ParentID",
+                "Status", "Priority", "StartedAt", "DueAt", "CompletedAt",
+                "HoursEstimated", "HoursActual", "PercentComplete", "Sequence",
+                "BlockedReason", "CompletionNotes", "CreatedByPersonID",
+                "OverdueNotifiedAt", "TaskTypeStatusID",
+                "PredictedSLABreachProbability", "PredictedSLARiskBand", "PredictedSLAScoredAt",
+                "HealthStatus", "ConfidenceScore", "BaselineValue", "TargetValue", "CurrentValue",
+                "UnitOfMeasure", "MetricDirection", "RollupWeight", "PlanningPeriod",
+                "CheckInCadence", "LastCheckInAt", "NextCheckInDueAt",
+                "OrganizationID", "Visibility", "ForecastCompletionDate",
+                "RecurrenceTemplateID", "RecurrencePeriodKey"
+            )
+        VALUES
+            (
+                p_ID,
+                p_Name,
+                CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END,
+                p_TypeID,
+                CASE WHEN p_CategoryID_Clear = TRUE THEN NULL ELSE COALESCE(p_CategoryID, NULL) END,
+                CASE WHEN p_ParentID_Clear = TRUE THEN NULL ELSE COALESCE(p_ParentID, NULL) END,
+                COALESCE(p_Status, 'Open'),
+                COALESCE(p_Priority, 'Medium'),
+                CASE WHEN p_StartedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_StartedAt, NULL) END,
+                CASE WHEN p_DueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_DueAt, NULL) END,
+                CASE WHEN p_CompletedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletedAt, NULL) END,
+                CASE WHEN p_HoursEstimated_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursEstimated, NULL) END,
+                CASE WHEN p_HoursActual_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursActual, NULL) END,
+                COALESCE(p_PercentComplete, 0),
+                COALESCE(p_Sequence, 100),
+                CASE WHEN p_BlockedReason_Clear = TRUE THEN NULL ELSE COALESCE(p_BlockedReason, NULL) END,
+                CASE WHEN p_CompletionNotes_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletionNotes, NULL) END,
+                CASE WHEN p_CreatedByPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_CreatedByPersonID, NULL) END,
+                CASE WHEN p_OverdueNotifiedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_OverdueNotifiedAt, NULL) END,
+                CASE WHEN p_TaskTypeStatusID_Clear = TRUE THEN NULL ELSE COALESCE(p_TaskTypeStatusID, NULL) END,
+                CASE WHEN p_PredictedSLABreachProbability_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLABreachProbability, NULL) END,
+                CASE WHEN p_PredictedSLARiskBand_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLARiskBand, NULL) END,
+                CASE WHEN p_PredictedSLAScoredAt_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLAScoredAt, NULL) END,
+                CASE WHEN p_HealthStatus_Clear = TRUE THEN NULL ELSE COALESCE(p_HealthStatus, NULL) END,
+                CASE WHEN p_ConfidenceScore_Clear = TRUE THEN NULL ELSE COALESCE(p_ConfidenceScore, NULL) END,
+                CASE WHEN p_BaselineValue_Clear = TRUE THEN NULL ELSE COALESCE(p_BaselineValue, NULL) END,
+                CASE WHEN p_TargetValue_Clear = TRUE THEN NULL ELSE COALESCE(p_TargetValue, NULL) END,
+                CASE WHEN p_CurrentValue_Clear = TRUE THEN NULL ELSE COALESCE(p_CurrentValue, NULL) END,
+                CASE WHEN p_UnitOfMeasure_Clear = TRUE THEN NULL ELSE COALESCE(p_UnitOfMeasure, NULL) END,
+                CASE WHEN p_MetricDirection_Clear = TRUE THEN NULL ELSE COALESCE(p_MetricDirection, NULL) END,
+                COALESCE(p_RollupWeight, 1.00),
+                CASE WHEN p_PlanningPeriod_Clear = TRUE THEN NULL ELSE COALESCE(p_PlanningPeriod, NULL) END,
+                CASE WHEN p_CheckInCadence_Clear = TRUE THEN NULL ELSE COALESCE(p_CheckInCadence, NULL) END,
+                CASE WHEN p_LastCheckInAt_Clear = TRUE THEN NULL ELSE COALESCE(p_LastCheckInAt, NULL) END,
+                CASE WHEN p_NextCheckInDueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_NextCheckInDueAt, NULL) END,
+                CASE WHEN p_OrganizationID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrganizationID, NULL) END,
+                COALESCE(p_Visibility, 'Team'),
+                CASE WHEN p_ForecastCompletionDate_Clear = TRUE THEN NULL ELSE COALESCE(p_ForecastCompletionDate, NULL) END,
+                CASE WHEN p_RecurrenceTemplateID_Clear = TRUE THEN NULL ELSE COALESCE(p_RecurrenceTemplateID, NULL) END,
+                CASE WHEN p_RecurrencePeriodKey_Clear = TRUE THEN NULL ELSE COALESCE(p_RecurrencePeriodKey, NULL) END
+            )
+        RETURNING "ID" INTO _v_id;
+    ELSE
+        INSERT INTO __mj_BizAppsTasks."Task"
+            (
+                "Name", "Description", "TypeID", "CategoryID", "ParentID",
+                "Status", "Priority", "StartedAt", "DueAt", "CompletedAt",
+                "HoursEstimated", "HoursActual", "PercentComplete", "Sequence",
+                "BlockedReason", "CompletionNotes", "CreatedByPersonID",
+                "OverdueNotifiedAt", "TaskTypeStatusID",
+                "PredictedSLABreachProbability", "PredictedSLARiskBand", "PredictedSLAScoredAt",
+                "HealthStatus", "ConfidenceScore", "BaselineValue", "TargetValue", "CurrentValue",
+                "UnitOfMeasure", "MetricDirection", "RollupWeight", "PlanningPeriod",
+                "CheckInCadence", "LastCheckInAt", "NextCheckInDueAt",
+                "OrganizationID", "Visibility", "ForecastCompletionDate",
+                "RecurrenceTemplateID", "RecurrencePeriodKey"
+            )
+        VALUES
+            (
+                p_Name,
+                CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END,
+                p_TypeID,
+                CASE WHEN p_CategoryID_Clear = TRUE THEN NULL ELSE COALESCE(p_CategoryID, NULL) END,
+                CASE WHEN p_ParentID_Clear = TRUE THEN NULL ELSE COALESCE(p_ParentID, NULL) END,
+                COALESCE(p_Status, 'Open'),
+                COALESCE(p_Priority, 'Medium'),
+                CASE WHEN p_StartedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_StartedAt, NULL) END,
+                CASE WHEN p_DueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_DueAt, NULL) END,
+                CASE WHEN p_CompletedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletedAt, NULL) END,
+                CASE WHEN p_HoursEstimated_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursEstimated, NULL) END,
+                CASE WHEN p_HoursActual_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursActual, NULL) END,
+                COALESCE(p_PercentComplete, 0),
+                COALESCE(p_Sequence, 100),
+                CASE WHEN p_BlockedReason_Clear = TRUE THEN NULL ELSE COALESCE(p_BlockedReason, NULL) END,
+                CASE WHEN p_CompletionNotes_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletionNotes, NULL) END,
+                CASE WHEN p_CreatedByPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_CreatedByPersonID, NULL) END,
+                CASE WHEN p_OverdueNotifiedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_OverdueNotifiedAt, NULL) END,
+                CASE WHEN p_TaskTypeStatusID_Clear = TRUE THEN NULL ELSE COALESCE(p_TaskTypeStatusID, NULL) END,
+                CASE WHEN p_PredictedSLABreachProbability_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLABreachProbability, NULL) END,
+                CASE WHEN p_PredictedSLARiskBand_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLARiskBand, NULL) END,
+                CASE WHEN p_PredictedSLAScoredAt_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLAScoredAt, NULL) END,
+                CASE WHEN p_HealthStatus_Clear = TRUE THEN NULL ELSE COALESCE(p_HealthStatus, NULL) END,
+                CASE WHEN p_ConfidenceScore_Clear = TRUE THEN NULL ELSE COALESCE(p_ConfidenceScore, NULL) END,
+                CASE WHEN p_BaselineValue_Clear = TRUE THEN NULL ELSE COALESCE(p_BaselineValue, NULL) END,
+                CASE WHEN p_TargetValue_Clear = TRUE THEN NULL ELSE COALESCE(p_TargetValue, NULL) END,
+                CASE WHEN p_CurrentValue_Clear = TRUE THEN NULL ELSE COALESCE(p_CurrentValue, NULL) END,
+                CASE WHEN p_UnitOfMeasure_Clear = TRUE THEN NULL ELSE COALESCE(p_UnitOfMeasure, NULL) END,
+                CASE WHEN p_MetricDirection_Clear = TRUE THEN NULL ELSE COALESCE(p_MetricDirection, NULL) END,
+                COALESCE(p_RollupWeight, 1.00),
+                CASE WHEN p_PlanningPeriod_Clear = TRUE THEN NULL ELSE COALESCE(p_PlanningPeriod, NULL) END,
+                CASE WHEN p_CheckInCadence_Clear = TRUE THEN NULL ELSE COALESCE(p_CheckInCadence, NULL) END,
+                CASE WHEN p_LastCheckInAt_Clear = TRUE THEN NULL ELSE COALESCE(p_LastCheckInAt, NULL) END,
+                CASE WHEN p_NextCheckInDueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_NextCheckInDueAt, NULL) END,
+                CASE WHEN p_OrganizationID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrganizationID, NULL) END,
+                COALESCE(p_Visibility, 'Team'),
+                CASE WHEN p_ForecastCompletionDate_Clear = TRUE THEN NULL ELSE COALESCE(p_ForecastCompletionDate, NULL) END,
+                CASE WHEN p_RecurrenceTemplateID_Clear = TRUE THEN NULL ELSE COALESCE(p_RecurrenceTemplateID, NULL) END,
+                CASE WHEN p_RecurrencePeriodKey_Clear = TRUE THEN NULL ELSE COALESCE(p_RecurrencePeriodKey, NULL) END
+            )
+        RETURNING "ID" INTO _v_id;
+    END IF;
+    RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwTasks" WHERE "ID" = _v_id;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spUpdateTask'
+             AND pronamespace = '__mj_bizappstasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spUpdateTask"(
+    IN p_ID UUID,
+    IN p_Name VARCHAR(255) DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description TEXT DEFAULT NULL,
+    IN p_TypeID UUID DEFAULT NULL,
+    IN p_CategoryID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CategoryID UUID DEFAULT NULL,
+    IN p_ParentID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ParentID UUID DEFAULT NULL,
+    IN p_Status VARCHAR(50) DEFAULT NULL,
+    IN p_Priority VARCHAR(20) DEFAULT NULL,
+    IN p_StartedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_StartedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_DueAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_DueAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_CompletedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CompletedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_HoursEstimated_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HoursEstimated NUMERIC(8,2) DEFAULT NULL,
+    IN p_HoursActual_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HoursActual NUMERIC(8,2) DEFAULT NULL,
+    IN p_PercentComplete INTEGER DEFAULT NULL,
+    IN p_Sequence INTEGER DEFAULT NULL,
+    IN p_BlockedReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_BlockedReason TEXT DEFAULT NULL,
+    IN p_CompletionNotes_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CompletionNotes TEXT DEFAULT NULL,
+    IN p_CreatedByPersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CreatedByPersonID UUID DEFAULT NULL,
+    IN p_OverdueNotifiedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OverdueNotifiedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_TaskTypeStatusID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TaskTypeStatusID UUID DEFAULT NULL,
+    IN p_PredictedSLABreachProbability_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLABreachProbability NUMERIC(5,4) DEFAULT NULL,
+    IN p_PredictedSLARiskBand_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLARiskBand VARCHAR(20) DEFAULT NULL,
+    IN p_PredictedSLAScoredAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PredictedSLAScoredAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_HealthStatus_Clear BOOLEAN DEFAULT FALSE,
+    IN p_HealthStatus VARCHAR(20) DEFAULT NULL,
+    IN p_ConfidenceScore_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ConfidenceScore INTEGER DEFAULT NULL,
+    IN p_BaselineValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_BaselineValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_TargetValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TargetValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_CurrentValue_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CurrentValue NUMERIC(18,4) DEFAULT NULL,
+    IN p_UnitOfMeasure_Clear BOOLEAN DEFAULT FALSE,
+    IN p_UnitOfMeasure VARCHAR(50) DEFAULT NULL,
+    IN p_MetricDirection_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MetricDirection VARCHAR(20) DEFAULT NULL,
+    IN p_RollupWeight NUMERIC(8,2) DEFAULT NULL,
+    IN p_PlanningPeriod_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PlanningPeriod VARCHAR(50) DEFAULT NULL,
+    IN p_CheckInCadence_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CheckInCadence VARCHAR(20) DEFAULT NULL,
+    IN p_LastCheckInAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LastCheckInAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_NextCheckInDueAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_NextCheckInDueAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_OrganizationID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OrganizationID UUID DEFAULT NULL,
+    IN p_Visibility VARCHAR(20) DEFAULT NULL,
+    IN p_ForecastCompletionDate_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ForecastCompletionDate TIMESTAMPTZ DEFAULT NULL,
+    IN p_RecurrenceTemplateID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_RecurrenceTemplateID UUID DEFAULT NULL,
+    IN p_RecurrencePeriodKey_Clear BOOLEAN DEFAULT FALSE,
+    IN p_RecurrencePeriodKey VARCHAR(40) DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsTasks."vwTasks" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+    UPDATE
+        __mj_BizAppsTasks."Task"
+    SET
+        "Name" = COALESCE(p_Name, "Name"),
+        "Description" = CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, "Description") END,
+        "TypeID" = COALESCE(p_TypeID, "TypeID"),
+        "CategoryID" = CASE WHEN p_CategoryID_Clear = TRUE THEN NULL ELSE COALESCE(p_CategoryID, "CategoryID") END,
+        "ParentID" = CASE WHEN p_ParentID_Clear = TRUE THEN NULL ELSE COALESCE(p_ParentID, "ParentID") END,
+        "Status" = COALESCE(p_Status, "Status"),
+        "Priority" = COALESCE(p_Priority, "Priority"),
+        "StartedAt" = CASE WHEN p_StartedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_StartedAt, "StartedAt") END,
+        "DueAt" = CASE WHEN p_DueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_DueAt, "DueAt") END,
+        "CompletedAt" = CASE WHEN p_CompletedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletedAt, "CompletedAt") END,
+        "HoursEstimated" = CASE WHEN p_HoursEstimated_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursEstimated, "HoursEstimated") END,
+        "HoursActual" = CASE WHEN p_HoursActual_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursActual, "HoursActual") END,
+        "PercentComplete" = COALESCE(p_PercentComplete, "PercentComplete"),
+        "Sequence" = COALESCE(p_Sequence, "Sequence"),
+        "BlockedReason" = CASE WHEN p_BlockedReason_Clear = TRUE THEN NULL ELSE COALESCE(p_BlockedReason, "BlockedReason") END,
+        "CompletionNotes" = CASE WHEN p_CompletionNotes_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletionNotes, "CompletionNotes") END,
+        "CreatedByPersonID" = CASE WHEN p_CreatedByPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_CreatedByPersonID, "CreatedByPersonID") END,
+        "OverdueNotifiedAt" = CASE WHEN p_OverdueNotifiedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_OverdueNotifiedAt, "OverdueNotifiedAt") END,
+        "TaskTypeStatusID" = CASE WHEN p_TaskTypeStatusID_Clear = TRUE THEN NULL ELSE COALESCE(p_TaskTypeStatusID, "TaskTypeStatusID") END,
+        "PredictedSLABreachProbability" = CASE WHEN p_PredictedSLABreachProbability_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLABreachProbability, "PredictedSLABreachProbability") END,
+        "PredictedSLARiskBand" = CASE WHEN p_PredictedSLARiskBand_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLARiskBand, "PredictedSLARiskBand") END,
+        "PredictedSLAScoredAt" = CASE WHEN p_PredictedSLAScoredAt_Clear = TRUE THEN NULL ELSE COALESCE(p_PredictedSLAScoredAt, "PredictedSLAScoredAt") END,
+        "HealthStatus" = CASE WHEN p_HealthStatus_Clear = TRUE THEN NULL ELSE COALESCE(p_HealthStatus, "HealthStatus") END,
+        "ConfidenceScore" = CASE WHEN p_ConfidenceScore_Clear = TRUE THEN NULL ELSE COALESCE(p_ConfidenceScore, "ConfidenceScore") END,
+        "BaselineValue" = CASE WHEN p_BaselineValue_Clear = TRUE THEN NULL ELSE COALESCE(p_BaselineValue, "BaselineValue") END,
+        "TargetValue" = CASE WHEN p_TargetValue_Clear = TRUE THEN NULL ELSE COALESCE(p_TargetValue, "TargetValue") END,
+        "CurrentValue" = CASE WHEN p_CurrentValue_Clear = TRUE THEN NULL ELSE COALESCE(p_CurrentValue, "CurrentValue") END,
+        "UnitOfMeasure" = CASE WHEN p_UnitOfMeasure_Clear = TRUE THEN NULL ELSE COALESCE(p_UnitOfMeasure, "UnitOfMeasure") END,
+        "MetricDirection" = CASE WHEN p_MetricDirection_Clear = TRUE THEN NULL ELSE COALESCE(p_MetricDirection, "MetricDirection") END,
+        "RollupWeight" = COALESCE(p_RollupWeight, "RollupWeight"),
+        "PlanningPeriod" = CASE WHEN p_PlanningPeriod_Clear = TRUE THEN NULL ELSE COALESCE(p_PlanningPeriod, "PlanningPeriod") END,
+        "CheckInCadence" = CASE WHEN p_CheckInCadence_Clear = TRUE THEN NULL ELSE COALESCE(p_CheckInCadence, "CheckInCadence") END,
+        "LastCheckInAt" = CASE WHEN p_LastCheckInAt_Clear = TRUE THEN NULL ELSE COALESCE(p_LastCheckInAt, "LastCheckInAt") END,
+        "NextCheckInDueAt" = CASE WHEN p_NextCheckInDueAt_Clear = TRUE THEN NULL ELSE COALESCE(p_NextCheckInDueAt, "NextCheckInDueAt") END,
+        "OrganizationID" = CASE WHEN p_OrganizationID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrganizationID, "OrganizationID") END,
+        "Visibility" = COALESCE(p_Visibility, "Visibility"),
+        "ForecastCompletionDate" = CASE WHEN p_ForecastCompletionDate_Clear = TRUE THEN NULL ELSE COALESCE(p_ForecastCompletionDate, "ForecastCompletionDate") END,
+        "RecurrenceTemplateID" = CASE WHEN p_RecurrenceTemplateID_Clear = TRUE THEN NULL ELSE COALESCE(p_RecurrenceTemplateID, "RecurrenceTemplateID") END,
+        "RecurrencePeriodKey" = CASE WHEN p_RecurrencePeriodKey_Clear = TRUE THEN NULL ELSE COALESCE(p_RecurrencePeriodKey, "RecurrencePeriodKey") END,
+        "__mj_UpdatedAt" = NOW()
+    WHERE
+        "ID" = p_ID;
+
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwTasks" WHERE 1=0;
+    ELSE
+        RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwTasks" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+
+-- ===================== Data (EntityField) =====================
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField"
+        WHERE "ID" = '020f4305-a70a-44ea-b5da-7242434e2297'::uuid
+           OR ("EntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid AND "Name" = 'RecurrenceTemplateID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('020f4305-a70a-44ea-b5da-7242434e2297'::uuid, 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid, (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid), 'RecurrenceTemplateID', 'Recurrence Template ID', 'Template ID stamped on the root task of a recurring playbook run; combined with OrganizationID and RecurrencePeriodKey in UX_Task_RecurringPlaybook_Org_Period to guarantee atomic idempotency.', 'uniqueidentifier', 16, 0, 0, TRUE, NULL, FALSE, TRUE, FALSE, FALSE, '802aef11-bfe2-4b46-98b2-5febd4e35923'::uuid, 'ID', FALSE, FALSE, TRUE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW());
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField"
+        WHERE "ID" = '7d7dbfb9-615b-4e6f-ab3b-9f9cef8fbd0e'::uuid
+           OR ("EntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid AND "Name" = 'RecurrencePeriodKey')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('7d7dbfb9-615b-4e6f-ab3b-9f9cef8fbd0e'::uuid, 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid, (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid), 'RecurrencePeriodKey', 'Recurrence Period Key', 'Fiscal or recurrence period key (e.g., 2026-12 or 2026-Q4) stamped on the root task of a recurring playbook run for database-enforced uniqueness per organization and template.', 'nvarchar', 80, 0, 0, TRUE, NULL, FALSE, TRUE, FALSE, FALSE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW());
+    END IF;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField"
+        WHERE "ID" = '4f4d0fb5-405d-45e1-bfec-1e1456a93469'::uuid
+           OR ("EntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid AND "Name" = 'RecurrenceTemplate')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('4f4d0fb5-405d-45e1-bfec-1e1456a93469'::uuid, 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid, (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid), 'RecurrenceTemplate', 'Recurrence Template', NULL, 'nvarchar', 510, 0, 0, TRUE, NULL, FALSE, FALSE, TRUE, FALSE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW());
+    END IF;
+END $$;
+
+-- ===================== Grants =====================
+
+DO $$
+BEGIN
+    IF to_regclass('__mj_BizAppsTasks."vwTasks"') IS NOT NULL THEN
+        BEGIN GRANT SELECT ON __mj_BizAppsTasks."vwTasks" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END;
+    END IF;
+    IF to_regclass('__mj_BizAppsTasks."vwTasksGenerated"') IS NOT NULL THEN
+        BEGIN GRANT SELECT ON __mj_BizAppsTasks."vwTasksGenerated" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END;
+    END IF;
+END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateTask" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateTask" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+
+-- -----------------------------------------------------------------------------
+-- Section: V202611261400__v1.16.x__WorkReport_MeetingNote_ArtifactID.pg.sql
+-- -----------------------------------------------------------------------------
+-- ============================================================================
+-- MemberJunction PostgreSQL Migration — V202611261400__v1.16.x__WorkReport_MeetingNote_ArtifactID.sql
+-- Split-and-regenerate with INLINE NATIVE CodeGen baking: hand-written DDL transpiled
+-- (AST dialect), metadata DML inline, and CodeGen objects (views/sprocs/triggers/grants)
+-- baked natively from `mj codegen`. Applies standalone via `mj migrate` — no deploy codegen.
+-- ============================================================================
+
+-- None required: UUID defaults use the built-in gen_random_uuid() (PostgreSQL 13+).
+CREATE SCHEMA IF NOT EXISTS __mj_bizappstasks;
+SET search_path TO __mj_bizappstasks, public;
+SET standard_conforming_strings = on;
+
+ALTER TABLE __mj_bizappstasks."WorkReport"
+ADD COLUMN "ArtifactID" UUID NULL /* ============================================================================= */ /* Migration: V202611261400__v1.16.x__WorkReport_MeetingNote_ArtifactID.sql */ /* Description: */ /*   Add additive nullable [ArtifactID] UNIQUEIDENTIFIER NULL foreign keys */ /*   referencing [__mj].[Artifact]([ID]) and filtered non-clustered */ /*   indexes (WHERE [ArtifactID] IS NOT NULL) to: */ /*     1. [__mj_bizappstasks].[WorkReport] (Category A MJ Doc backing for */ /*        AI-authored executive work reports while preserving legacy Body). */ /*     2. [__mj_bizappstasks].[MeetingNote] (Category B hybrid live */ /*        scratchpad + ProposedTasks JSON with optional published MJ Doc). */ /*   Strictly additive: never drops, renames, or narrows Body, ProposedTasks, */ /*   or any existing column; leaves Category C tables (TaskComment, */ /*   TaskCheckIn, BlockedReason, Timesheet/TimeEntry) completely untouched. */ /* ============================================================================= */ /* ------------------------------------------------------------------------- */ /* 1. WorkReport: Add nullable ArtifactID FK -> __mj.Artifact(ID) */ /* ------------------------------------------------------------------------- */;
+
+ALTER TABLE __mj_bizappstasks."WorkReport"
+  ADD CONSTRAINT "FK_WorkReport_Artifact" FOREIGN KEY ("ArtifactID") REFERENCES "__mj"."Artifact" (
+    "ID"
+  );
+
+CREATE INDEX "IDX_AUTO_MJ_FKEY_WorkReport_ArtifactID" ON __mj_bizappstasks."WorkReport"("ArtifactID")
+WHERE
+  NOT "ArtifactID" IS NULL;
+
+COMMENT ON COLUMN __mj_bizappstasks."WorkReport"."ArtifactID" IS 'Optional foreign key to an MJ: Artifacts (MJ Doc) record backing this work report. Enables Category A MJ Doc authoring and versioning while preserving legacy Body for backward compatibility.';
+
+ALTER TABLE __mj_bizappstasks."MeetingNote"
+ADD COLUMN "ArtifactID" UUID NULL /* ------------------------------------------------------------------------- */ /* 2. MeetingNote: Add nullable ArtifactID FK -> __mj.Artifact(ID) */ /* ------------------------------------------------------------------------- */;
+
+ALTER TABLE __mj_bizappstasks."MeetingNote"
+  ADD CONSTRAINT "FK_MeetingNote_Artifact" FOREIGN KEY ("ArtifactID") REFERENCES "__mj"."Artifact" (
+    "ID"
+  );
+
+CREATE INDEX "IDX_AUTO_MJ_FKEY_MeetingNote_ArtifactID" ON __mj_bizappstasks."MeetingNote"("ArtifactID")
+WHERE
+  NOT "ArtifactID" IS NULL;
+
+COMMENT ON COLUMN __mj_bizappstasks."MeetingNote"."ArtifactID" IS 'Optional foreign key to an MJ: Artifacts (MJ Doc) record storing published canonical meeting minutes. Enables Category B hybrid authoring while preserving live MeetingNote.Body scratchpad and ProposedTasks JSON.';
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM "__mj"."EntityField" WHERE "ID" = '8bdd9f20-70ed-45e6-a38f-f83799ae8f3f' OR ("EntityID" = 'A9038030-2DBD-48E1-9075-03ED5373B85A' AND "Name" = 'ArtifactID')) THEN
+    INSERT INTO "__mj"."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt") VALUES ('8bdd9f20-70ed-45e6-a38f-f83799ae8f3f', 'A9038030-2DBD-48E1-9075-03ED5373B85A' /* Entity: MJ_BizApps_Tasks: Work Reports */, (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM "__mj"."EntityField" WHERE "EntityID" = 'A9038030-2DBD-48E1-9075-03ED5373B85A'), 'ArtifactID', 'Artifact ID', 'Optional foreign key to an MJ: Artifacts (MJ Doc) record backing this work report. Enables Category A MJ Doc authoring and versioning while preserving legacy Body for backward compatibility.', 'uniqueidentifier', 16, 0, 0, TRUE, NULL, FALSE, TRUE, FALSE, FALSE, 'F48D2341-8667-40BB-BCA8-87D7F80E16CD', 'ID', FALSE, FALSE, TRUE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW());
+  END IF;
+END $$;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM "__mj"."EntityField" WHERE "ID" = '13c9a065-8889-43c8-83be-209259a0bbdc' OR ("EntityID" = '02892041-B070-475D-9486-5570486DDBEC' AND "Name" = 'ArtifactID')) THEN
+    INSERT INTO "__mj"."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt") VALUES ('13c9a065-8889-43c8-83be-209259a0bbdc', '02892041-B070-475D-9486-5570486DDBEC' /* Entity: MJ_BizApps_Tasks: Meeting Notes */, (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM "__mj"."EntityField" WHERE "EntityID" = '02892041-B070-475D-9486-5570486DDBEC'), 'ArtifactID', 'Artifact ID', 'Optional foreign key to an MJ: Artifacts (MJ Doc) record storing published canonical meeting minutes. Enables Category B hybrid authoring while preserving live MeetingNote.Body scratchpad and ProposedTasks JSON.', 'uniqueidentifier', 16, 0, 0, TRUE, NULL, FALSE, TRUE, FALSE, FALSE, 'F48D2341-8667-40BB-BCA8-87D7F80E16CD', 'ID', FALSE, FALSE, TRUE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW());
+  END IF;
+END $$;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM "__mj"."EntityRelationship" WHERE "ID" = '442c806d-c9bf-4e23-b1c8-013f95b1a569' OR ("EntityID" = 'F48D2341-8667-40BB-BCA8-87D7F80E16CD' AND "RelatedEntityID" = 'A9038030-2DBD-48E1-9075-03ED5373B85A' AND "RelatedEntityJoinField" = 'ArtifactID')) THEN
+    INSERT INTO "__mj"."EntityRelationship" ("ID", "EntityID", "RelatedEntityID", "RelatedEntityJoinField", "Type", "BundleInAPI", "DisplayInForm", "Sequence", "__mj_CreatedAt", "__mj_UpdatedAt") VALUES ('442c806d-c9bf-4e23-b1c8-013f95b1a569', 'F48D2341-8667-40BB-BCA8-87D7F80E16CD', 'A9038030-2DBD-48E1-9075-03ED5373B85A', 'ArtifactID', 'One To Many', TRUE, TRUE, 8, NOW(), NOW());
+  END IF;
+END $$;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM "__mj"."EntityRelationship" WHERE "ID" = '99541c6a-7181-4e52-9250-2fd1c9f1645b' OR ("EntityID" = 'F48D2341-8667-40BB-BCA8-87D7F80E16CD' AND "RelatedEntityID" = '02892041-B070-475D-9486-5570486DDBEC' AND "RelatedEntityJoinField" = 'ArtifactID')) THEN
+    INSERT INTO "__mj"."EntityRelationship" ("ID", "EntityID", "RelatedEntityID", "RelatedEntityJoinField", "Type", "BundleInAPI", "DisplayInForm", "Sequence", "__mj_CreatedAt", "__mj_UpdatedAt") VALUES ('99541c6a-7181-4e52-9250-2fd1c9f1645b', 'F48D2341-8667-40BB-BCA8-87D7F80E16CD', '02892041-B070-475D-9486-5570486DDBEC', 'ArtifactID', 'One To Many', TRUE, TRUE, 9, NOW(), NOW());
+  END IF;
+END $$;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM "__mj"."EntityField" WHERE "ID" = '386cd0f4-9f79-47be-95a3-9b8316a06d1c' OR ("EntityID" = 'A9038030-2DBD-48E1-9075-03ED5373B85A' AND "Name" = 'Artifact')) THEN
+    INSERT INTO "__mj"."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt") VALUES ('386cd0f4-9f79-47be-95a3-9b8316a06d1c', 'A9038030-2DBD-48E1-9075-03ED5373B85A' /* Entity: MJ_BizApps_Tasks: Work Reports */, (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM "__mj"."EntityField" WHERE "EntityID" = 'A9038030-2DBD-48E1-9075-03ED5373B85A'), 'Artifact', 'Artifact', NULL, 'nvarchar', 510, 0, 0, TRUE, NULL, FALSE, FALSE, TRUE, FALSE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW());
+  END IF;
+END $$;
+
+DO $$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM "__mj"."EntityField" WHERE "ID" = '87be716d-1a4d-4da2-876b-3201b1ade749' OR ("EntityID" = '02892041-B070-475D-9486-5570486DDBEC' AND "Name" = 'Artifact')) THEN
+    INSERT INTO "__mj"."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt") VALUES ('87be716d-1a4d-4da2-876b-3201b1ade749', '02892041-B070-475D-9486-5570486DDBEC' /* Entity: MJ_BizApps_Tasks: Meeting Notes */, (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM "__mj"."EntityField" WHERE "EntityID" = '02892041-B070-475D-9486-5570486DDBEC'), 'Artifact', 'Artifact', NULL, 'nvarchar', 510, 0, 0, TRUE, NULL, FALSE, FALSE, TRUE, FALSE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW());
+  END IF;
+END $$;
+
+-- Resolve unhandled T-SQL EXEC spUpdateEntityFieldRelatedEntityNameFieldMap (native PG function)
+DO $$
+BEGIN
+  PERFORM __mj."spUpdateEntityFieldRelatedEntityNameFieldMap"(
+    p_entityfieldid             := '8bdd9f20-70ed-45e6-a38f-f83799ae8f3f'::uuid,
+    p_relatedentitynamefieldmap := 'Artifact'
+  );
+  PERFORM __mj."spUpdateEntityFieldRelatedEntityNameFieldMap"(
+    p_entityfieldid             := '13c9a065-8889-43c8-83be-209259a0bbdc'::uuid,
+    p_relatedentitynamefieldmap := 'Artifact'
+  );
+END $$;
+
+-- ===================== CodeGen (native PG, baked) =====================
+
+-- ============================================================
+-- PostgreSQL Generated SQL for Entity: MJ_BizApps_Tasks: Meeting Notes
+-- Item: Index for Foreign Keys
+-- ============================================================
+-- Skipped when another non-partial index already leads with the column.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_index ix
+        INNER JOIN pg_class t ON t.oid = ix.indrelid
+        INNER JOIN pg_namespace n ON n.oid = t.relnamespace
+        WHERE n.nspname = '__mj_bizappstasks'
+          AND t.relname = 'MeetingNote'
+          AND ix.indpred IS NULL
+          AND ix.indnkeyatts >= 1
+              AND ix.indkey[0] = (SELECT a.attnum FROM pg_attribute a WHERE a.attrelid = t.oid AND a.attname = 'MeetingID')
+    ) THEN
+        CREATE INDEX IF NOT EXISTS "idx_auto_mj_fkey_meeting_note_meeting_id"
+            ON "__mj_bizappstasks"."MeetingNote" ("MeetingID");
+    END IF;
+END
+$$;
+
+-- Skipped when another non-partial index already leads with the column.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_index ix
+        INNER JOIN pg_class t ON t.oid = ix.indrelid
+        INNER JOIN pg_namespace n ON n.oid = t.relnamespace
+        WHERE n.nspname = '__mj_bizappstasks'
+          AND t.relname = 'MeetingNote'
+          AND ix.indpred IS NULL
+          AND ix.indnkeyatts >= 1
+              AND ix.indkey[0] = (SELECT a.attnum FROM pg_attribute a WHERE a.attrelid = t.oid AND a.attname = 'AgendaItemID')
+    ) THEN
+        CREATE INDEX IF NOT EXISTS "idx_auto_mj_fkey_meeting_note_agenda_item_id"
+            ON "__mj_bizappstasks"."MeetingNote" ("AgendaItemID");
+    END IF;
+END
+$$;
+
+-- Skipped when another non-partial index already leads with the column.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_index ix
+        INNER JOIN pg_class t ON t.oid = ix.indrelid
+        INNER JOIN pg_namespace n ON n.oid = t.relnamespace
+        WHERE n.nspname = '__mj_bizappstasks'
+          AND t.relname = 'MeetingNote'
+          AND ix.indpred IS NULL
+          AND ix.indnkeyatts >= 1
+              AND ix.indkey[0] = (SELECT a.attnum FROM pg_attribute a WHERE a.attrelid = t.oid AND a.attname = 'AuthorPersonID')
+    ) THEN
+        CREATE INDEX IF NOT EXISTS "idx_auto_mj_fkey_meeting_note_author_person_id"
+            ON "__mj_bizappstasks"."MeetingNote" ("AuthorPersonID");
+    END IF;
+END
+$$;
+
+-- Skipped when another non-partial index already leads with the column.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_index ix
+        INNER JOIN pg_class t ON t.oid = ix.indrelid
+        INNER JOIN pg_namespace n ON n.oid = t.relnamespace
+        WHERE n.nspname = '__mj_bizappstasks'
+          AND t.relname = 'MeetingNote'
+          AND ix.indpred IS NULL
+          AND ix.indnkeyatts >= 1
+              AND ix.indkey[0] = (SELECT a.attnum FROM pg_attribute a WHERE a.attrelid = t.oid AND a.attname = 'AIPromptRunID')
+    ) THEN
+        CREATE INDEX IF NOT EXISTS "idx_auto_mj_fkey_meeting_note_ai_prompt_run_id"
+            ON "__mj_bizappstasks"."MeetingNote" ("AIPromptRunID");
+    END IF;
+END
+$$;
+
+-- Skipped when another non-partial index already leads with the column.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_index ix
+        INNER JOIN pg_class t ON t.oid = ix.indrelid
+        INNER JOIN pg_namespace n ON n.oid = t.relnamespace
+        WHERE n.nspname = '__mj_bizappstasks'
+          AND t.relname = 'MeetingNote'
+          AND ix.indpred IS NULL
+          AND ix.indnkeyatts >= 1
+              AND ix.indkey[0] = (SELECT a.attnum FROM pg_attribute a WHERE a.attrelid = t.oid AND a.attname = 'ArtifactID')
+    ) THEN
+        CREATE INDEX IF NOT EXISTS "idx_auto_mj_fkey_meeting_note_artifact_id"
+            ON "__mj_bizappstasks"."MeetingNote" ("ArtifactID");
+    END IF;
+END
+$$;
+
+-- ============================================================
+-- PostgreSQL Generated SQL for Entity: MJ_BizApps_Tasks: Meeting Notes
+-- Item: vwMeetingNotes
+-- ============================================================
+
+------------------------------------------------------------
+----- BASE VIEW FOR ENTITY:      MJ_BizApps_Tasks: Meeting Notes
+-----               SCHEMA:      __mj_bizappstasks
+-----               BASE TABLE:  MeetingNote
+-----               PRIMARY KEY: ID
+------------------------------------------------------------
+DO $vw_regen$
+DECLARE
+  vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW "__mj_bizappstasks"."vwMeetingNotes"
+AS
+SELECT
+    m.*,
+    mjBizAppsTasksMeeting_MeetingID."Name" AS "Meeting",
+    mjBizAppsTasksMeetingAgendaItem_AgendaItemID."Name" AS "AgendaItem",
+    mjBizAppsCommonPerson_AuthorPersonID."DisplayName" AS "AuthorPerson",
+    MJAIPromptRun_AIPromptRunID."RunName" AS "AIPromptRun",
+    MJArtifact_ArtifactID."Name" AS "Artifact"
+FROM
+    "__mj_bizappstasks"."MeetingNote" AS m
+LEFT OUTER JOIN
+    "__mj_bizappstasks"."Meeting" AS mjBizAppsTasksMeeting_MeetingID
+  ON
+    "m"."MeetingID" = mjBizAppsTasksMeeting_MeetingID."ID"
+LEFT OUTER JOIN
+    "__mj_bizappstasks"."MeetingAgendaItem" AS mjBizAppsTasksMeetingAgendaItem_AgendaItemID
+  ON
+    "m"."AgendaItemID" = mjBizAppsTasksMeetingAgendaItem_AgendaItemID."ID"
+LEFT OUTER JOIN
+    "__mj_bizappscommon"."Person" AS mjBizAppsCommonPerson_AuthorPersonID
+  ON
+    "m"."AuthorPersonID" = mjBizAppsCommonPerson_AuthorPersonID."ID"
+LEFT OUTER JOIN
+    "__mj"."AIPromptRun" AS MJAIPromptRun_AIPromptRunID
+  ON
+    "m"."AIPromptRunID" = MJAIPromptRun_AIPromptRunID."ID"
+LEFT OUTER JOIN
+    "__mj"."Artifact" AS MJArtifact_ArtifactID
+  ON
+    "m"."ArtifactID" = MJArtifact_ArtifactID."ID"
+$vsql$;
+  rec RECORD;
+BEGIN
+  EXECUTE vsql;
+EXCEPTION WHEN invalid_table_definition THEN
+  -- 42P16: column rename/reorder/type change. CREATE OR REPLACE can't handle
+  -- non-additive shape changes — must DROP CASCADE + recreate. CASCADE drops
+  -- every dependent view (anything that JOINs this view in its body), so we
+  -- capture each dependent's definition + grants BEFORE the drop and replay
+  -- them afterward (best-effort). Without this, on a fresh-DB replay where
+  -- one entity's wrapper triggers (e.g. vwAIModelTypes shape changed since
+  -- baseline V202605021056), CASCADE wipes downstream views (vwAIModels)
+  -- that the wrapper for this entity doesn't know how to recreate, and
+  -- those views stay permanently missing.
+  CREATE TEMP TABLE IF NOT EXISTS _vw_regen_deps (
+    schema_name TEXT,
+    view_name   TEXT,
+    relkind     CHAR(1),
+    definition  TEXT,
+    grants_sql  TEXT,
+    depth       INT
+  ) ON COMMIT DROP;
+  DELETE FROM _vw_regen_deps;
+
+  -- Every view that DROP ... CASCADE removes: direct dependents AND theirs, transitively.
+  -- Capturing only direct dependents restored vwTestRuns after a vwTestSuiteRuns regen but
+  -- not vwConversations / vwConversationDetails, which select from vwTestRuns — they and their
+  -- CRUD functions stayed permanently missing. depth is the LONGEST path from the target, so
+  -- replaying in depth order always recreates a view after every view it reads.
+  CREATE TEMP TABLE IF NOT EXISTS _vw_regen_dep_oids (
+    view_oid OID,
+    depth    INT
+  ) ON COMMIT DROP;
+  DELETE FROM _vw_regen_dep_oids;
+  INSERT INTO _vw_regen_dep_oids (view_oid, depth)
+  WITH RECURSIVE deps(view_oid, depth) AS (
+      SELECT DISTINCT dc.oid, 1
+      FROM pg_depend d
+      JOIN pg_rewrite r ON r.oid = d.objid AND d.classid = 'pg_rewrite'::regclass
+      JOIN pg_class dc ON dc.oid = r.ev_class AND dc.relkind IN ('v', 'm')
+      JOIN pg_class tc ON tc.oid = d.refobjid
+      JOIN pg_namespace tn ON tn.oid = tc.relnamespace
+      WHERE tn.nspname = '__mj_bizappstasks'
+        AND tc.relname = 'vwMeetingNotes'
+        AND tc.relkind IN ('v', 'm')
+        AND dc.oid <> tc.oid
+    UNION
+      SELECT dc.oid, deps.depth + 1
+      FROM deps
+      JOIN pg_depend d ON d.refobjid = deps.view_oid
+      JOIN pg_rewrite r ON r.oid = d.objid AND d.classid = 'pg_rewrite'::regclass
+      JOIN pg_class dc ON dc.oid = r.ev_class AND dc.relkind IN ('v', 'm')
+      WHERE dc.oid <> deps.view_oid
+        AND deps.depth < 50
+  )
+  SELECT view_oid, MAX(depth) FROM deps GROUP BY view_oid;
+
+  -- Capture dependent FUNCTIONS too. CASCADE drops every function with
+  -- RETURNS SETOF <view> (the codegen-emitted spCreate/spUpdate/spDelete
+  -- pattern) when the target view is dropped. Without restoring them,
+  -- post-codegen CRUD validation reports those routines as missing —
+  -- e.g. "MJ: Recommendation Items → missing create routine
+  -- spCreateRecommendationItem" — even though the next codegen pass
+  -- emits them. The restored definitions are pg_get_functiondef() output
+  -- which is a complete CREATE OR REPLACE FUNCTION statement plus a
+  -- trailing semicolon; replaying them verbatim recreates the function
+  -- with its original body, parameter list, and return type.
+  CREATE TEMP TABLE IF NOT EXISTS _vw_regen_fn_deps (
+    schema_name TEXT,
+    fn_name     TEXT,
+    fn_oid      OID,
+    definition  TEXT
+  ) ON COMMIT DROP;
+  DELETE FROM _vw_regen_fn_deps;
+
+  -- Capture dependents. NOTES on the grants_sql build:
+  --   - Resolve role name via pg_get_userbyid(oid) — returns the bare,
+  --     unquoted role name (or 'unknown (OID=N)' if the oid no longer
+  --     exists). pg_get_userbyid is a public catalog function available to
+  --     every database user, including unprivileged accounts on managed
+  --     PostgreSQL services (Amazon RDS, Azure Database for PostgreSQL,
+  --     Cloud SQL) where pg_authid is restricted to the rds_superuser /
+  --     azure_pg_admin / cloudsqlsuperuser group. Earlier revisions joined
+  --     to pg_authid which works on self-hosted PG but fails with
+  --     "permission denied for table pg_authid" on managed services.
+  --   - The earlier (broken) approach cast (aclexplode).grantee::regrole::text
+  --     which RETURNS the role name pre-quoted when it contains uppercase
+  --     (e.g. cdp_Developer comes back already wrapped); calling quote_ident
+  --     on the already-quoted string double-wrapped and the GRANT failed at
+  --     replay with "role does not exist". Using
+  --     pg_get_userbyid returns a bare name and lets quote_ident wrap it
+  --     correctly exactly once.
+  --   - PUBLIC is grantee oid 0; pg_get_userbyid(0) returns 'unknown
+  --     (OID=0)' so handle the PUBLIC case explicitly and use it as the
+  --     literal 'PUBLIC' rather than quote_ident on the synthetic name.
+  INSERT INTO _vw_regen_deps (schema_name, view_name, relkind, definition, grants_sql, depth)
+  SELECT
+      dn.nspname,
+      dc.relname,
+      dc.relkind,
+      pg_get_viewdef(dc.oid),
+      (SELECT string_agg(
+          'GRANT ' || g.privilege || ' ON ' || quote_ident(dn.nspname) || '.' || quote_ident(dc.relname) ||
+          ' TO ' || (CASE WHEN g.grantee_oid = 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(g.grantee_oid)) END) || ';',
+          E'
+')
+       FROM (
+           SELECT (aclexplode(dc.relacl)).grantee AS grantee_oid,
+                  (aclexplode(dc.relacl)).privilege_type AS privilege
+       ) g
+       WHERE g.privilege IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')),
+      o.depth
+  FROM _vw_regen_dep_oids o
+  JOIN pg_class dc ON dc.oid = o.view_oid
+  JOIN pg_namespace dn ON dn.oid = dc.relnamespace;
+
+  -- Capture dependent functions. Two paths matter on PG:
+  --   1. Functions whose RETURN type references the view (RETURNS SETOF
+  --      <view>) — pg_depend records this as type=pg_type → pg_class.
+  --   2. Functions whose body references the view (used by sql functions
+  --      and by some plpgsql edge cases) — pg_depend records this as
+  --      pg_proc → pg_class.
+  -- pg_get_functiondef returns a complete CREATE OR REPLACE FUNCTION
+  -- statement that we replay verbatim. We DO include RETURNS-only
+  -- references because that's the dominant codegen pattern (sp* CRUD
+  -- functions all RETURNS SETOF the matching vwX).
+  -- The set is the target view plus every view captured above, because CASCADE drops the
+  -- functions of each of them, not only the target's.
+  INSERT INTO _vw_regen_fn_deps (schema_name, fn_name, fn_oid, definition)
+  SELECT DISTINCT
+      pn.nspname,
+      pp.proname,
+      pp.oid,
+      pg_get_functiondef(pp.oid)
+  FROM pg_proc pp
+  JOIN pg_namespace pn ON pn.oid = pp.pronamespace
+  WHERE pp.prokind IN ('f', 'p')
+    AND EXISTS (
+      SELECT 1
+      FROM pg_class c
+      WHERE (c.oid IN (SELECT view_oid FROM _vw_regen_dep_oids)
+             OR c.oid = (SELECT tc.oid FROM pg_class tc
+                         JOIN pg_namespace tn ON tn.oid = tc.relnamespace
+                         WHERE tn.nspname = '__mj_bizappstasks'
+                           AND tc.relname = 'vwMeetingNotes'
+                           AND tc.relkind IN ('v', 'm')))
+        AND (pp.prorettype = c.reltype
+             OR EXISTS (SELECT 1 FROM pg_depend d
+                        WHERE d.classid = 'pg_proc'::regclass
+                          AND d.objid = pp.oid
+                          AND d.refobjid = c.oid))
+  );
+
+  DROP VIEW IF EXISTS "__mj_bizappstasks"."vwMeetingNotes" CASCADE;
+  EXECUTE vsql;
+
+  -- Replay captured dependents. Best-effort: log + continue on failure.
+  -- IMPORTANT: the CREATE VIEW and the GRANTs run in SEPARATE inner BEGIN
+  -- blocks. PL/pgSQL's BEGIN ... EXCEPTION creates an implicit savepoint
+  -- and rolls back EVERY statement in the block on any exception. If we
+  -- combined CREATE+GRANT in one block and a GRANT failed (e.g. role not
+  -- present in target environment), the just-recreated VIEW would also
+  -- get rolled back and stay missing — the exact failure mode this
+  -- wrapper exists to prevent.
+  FOR rec IN SELECT schema_name, view_name, relkind, definition, grants_sql FROM _vw_regen_deps ORDER BY depth, view_name LOOP
+    BEGIN
+      IF rec.relkind = 'm' THEN
+        EXECUTE 'CREATE MATERIALIZED VIEW ' || quote_ident(rec.schema_name) || '.' || quote_ident(rec.view_name) || ' AS ' || rec.definition;
+      ELSE
+        EXECUTE 'CREATE VIEW ' || quote_ident(rec.schema_name) || '.' || quote_ident(rec.view_name) || ' AS ' || rec.definition;
+      END IF;
+    EXCEPTION WHEN OTHERS THEN
+      RAISE NOTICE 'Best-effort restore skipped dependent %.%: %', rec.schema_name, rec.view_name, SQLERRM;
+    END;
+
+    IF rec.grants_sql IS NOT NULL THEN
+      BEGIN
+        EXECUTE rec.grants_sql;
+      EXCEPTION WHEN OTHERS THEN
+        RAISE NOTICE 'Best-effort grant restore skipped %.%: %', rec.schema_name, rec.view_name, SQLERRM;
+      END;
+    END IF;
+  END LOOP;
+
+  -- Replay captured dependent functions AFTER all dependent views are
+  -- restored — most codegen-emitted sp* functions reference both the
+  -- target view AND the dependent views in their bodies/return types.
+  -- Wrapped per-function in its own savepoint so a single failure
+  -- doesn't poison subsequent restores or the just-recreated target.
+  FOR rec IN SELECT schema_name, fn_name, definition FROM _vw_regen_fn_deps LOOP
+    BEGIN
+      EXECUTE rec.definition;
+    EXCEPTION WHEN OTHERS THEN
+      RAISE NOTICE 'Best-effort restore skipped dependent function %.%: %', rec.schema_name, rec.fn_name, SQLERRM;
+    END;
+  END LOOP;
+
+  DROP TABLE _vw_regen_deps;
+  DROP TABLE _vw_regen_dep_oids;
+  DROP TABLE _vw_regen_fn_deps;
+END $vw_regen$;
+GRANT SELECT ON "__mj_bizappstasks"."vwMeetingNotes" TO "cdp_Developer";
+GRANT SELECT ON "__mj_bizappstasks"."vwMeetingNotes" TO "cdp_Integration";
+GRANT SELECT ON "__mj_bizappstasks"."vwMeetingNotes" TO "cdp_UI";
+
+-- ============================================================
+-- PostgreSQL Generated SQL for Entity: MJ_BizApps_Tasks: Meeting Notes
+-- Item: spCreateMeetingNote
+-- ============================================================
+
+------------------------------------------------------------
+----- CREATE FUNCTION FOR MeetingNote
+------------------------------------------------------------
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spCreateMeetingNote'
+               AND pronamespace = '__mj_bizappstasks'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+
+CREATE OR REPLACE FUNCTION "__mj_bizappstasks"."spCreateMeetingNote"(
+    p_id uuid DEFAULT NULL,
+    p_meetingid uuid DEFAULT NULL,
+    p_agendaitemid_clear boolean DEFAULT false,
+    p_agendaitemid uuid DEFAULT NULL,
+    p_kind text DEFAULT NULL,
+    p_title_clear boolean DEFAULT false,
+    p_title text DEFAULT NULL,
+    p_body text DEFAULT NULL,
+    p_source text DEFAULT NULL,
+    p_status text DEFAULT NULL,
+    p_authorpersonid_clear boolean DEFAULT false,
+    p_authorpersonid uuid DEFAULT NULL,
+    p_aipromptrunid_clear boolean DEFAULT false,
+    p_aipromptrunid uuid DEFAULT NULL,
+    p_proposedtasks_clear boolean DEFAULT false,
+    p_proposedtasks text DEFAULT NULL,
+    p_artifactid_clear boolean DEFAULT false,
+    p_artifactid UUID DEFAULT NULL
+) RETURNS SETOF "__mj_bizappstasks"."vwMeetingNotes" AS $$
+DECLARE
+    v_new_id uuid;
+BEGIN
+    v_new_id := COALESCE(p_id, gen_random_uuid());
+    INSERT INTO "__mj_bizappstasks"."MeetingNote"
+        (
+            "ID",
+            "MeetingID",
+                "AgendaItemID",
+                "Kind",
+                "Title",
+                "Body",
+                "Source",
+                "Status",
+                "AuthorPersonID",
+                "AIPromptRunID",
+                "ProposedTasks",
+                "ArtifactID"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_meetingid,
+                CASE WHEN p_agendaitemid_clear = true THEN NULL ELSE COALESCE(p_agendaitemid, NULL) END,
+                COALESCE(p_kind, 'Notes'),
+                CASE WHEN p_title_clear = true THEN NULL ELSE COALESCE(p_title, NULL) END,
+                p_body,
+                COALESCE(p_source, 'Manual'),
+                COALESCE(p_status, 'Draft'),
+                CASE WHEN p_authorpersonid_clear = true THEN NULL ELSE COALESCE(p_authorpersonid, NULL) END,
+                CASE WHEN p_aipromptrunid_clear = true THEN NULL ELSE COALESCE(p_aipromptrunid, NULL) END,
+                CASE WHEN p_proposedtasks_clear = true THEN NULL ELSE COALESCE(p_proposedtasks, NULL) END,
+                CASE WHEN p_artifactid_clear = true THEN NULL ELSE COALESCE(p_artifactid, NULL) END
+        )
+    ;
+
+    RETURN QUERY
+    SELECT * FROM "__mj_bizappstasks"."vwMeetingNotes"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION "__mj_bizappstasks"."spCreateMeetingNote" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION "__mj_bizappstasks"."spCreateMeetingNote" TO "cdp_Integration";
+GRANT EXECUTE ON FUNCTION "__mj_bizappstasks"."spCreateMeetingNote" TO "cdp_UI";
+
+
+-- ============================================================
+-- PostgreSQL Generated SQL for Entity: MJ_BizApps_Tasks: Meeting Notes
+-- Item: spUpdateMeetingNote
+-- ============================================================
+
+------------------------------------------------------------
+----- UPDATE FUNCTION FOR MeetingNote
+------------------------------------------------------------
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spUpdateMeetingNote'
+               AND pronamespace = '__mj_bizappstasks'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+
+CREATE OR REPLACE FUNCTION "__mj_bizappstasks"."spUpdateMeetingNote"(
+    p_id uuid,
+    p_meetingid uuid DEFAULT NULL,
+    p_agendaitemid_clear boolean DEFAULT false,
+    p_agendaitemid uuid DEFAULT NULL,
+    p_kind text DEFAULT NULL,
+    p_title_clear boolean DEFAULT false,
+    p_title text DEFAULT NULL,
+    p_body text DEFAULT NULL,
+    p_source text DEFAULT NULL,
+    p_status text DEFAULT NULL,
+    p_authorpersonid_clear boolean DEFAULT false,
+    p_authorpersonid uuid DEFAULT NULL,
+    p_aipromptrunid_clear boolean DEFAULT false,
+    p_aipromptrunid uuid DEFAULT NULL,
+    p_proposedtasks_clear boolean DEFAULT false,
+    p_proposedtasks text DEFAULT NULL,
+    p_artifactid_clear boolean DEFAULT false,
+    p_artifactid UUID DEFAULT NULL
+) RETURNS SETOF "__mj_bizappstasks"."vwMeetingNotes" AS $$
+DECLARE
+    v_updated_count INTEGER;
+BEGIN
+    UPDATE "__mj_bizappstasks"."MeetingNote"
+    SET
+        "MeetingID" = COALESCE(p_meetingid, "MeetingID"),
+        "AgendaItemID" = CASE WHEN p_agendaitemid_clear = true THEN NULL ELSE COALESCE(p_agendaitemid, "AgendaItemID") END,
+        "Kind" = COALESCE(p_kind, "Kind"),
+        "Title" = CASE WHEN p_title_clear = true THEN NULL ELSE COALESCE(p_title, "Title") END,
+        "Body" = COALESCE(p_body, "Body"),
+        "Source" = COALESCE(p_source, "Source"),
+        "Status" = COALESCE(p_status, "Status"),
+        "AuthorPersonID" = CASE WHEN p_authorpersonid_clear = true THEN NULL ELSE COALESCE(p_authorpersonid, "AuthorPersonID") END,
+        "AIPromptRunID" = CASE WHEN p_aipromptrunid_clear = true THEN NULL ELSE COALESCE(p_aipromptrunid, "AIPromptRunID") END,
+        "ProposedTasks" = CASE WHEN p_proposedtasks_clear = true THEN NULL ELSE COALESCE(p_proposedtasks, "ProposedTasks") END,
+        "ArtifactID" = CASE WHEN p_artifactid_clear = true THEN NULL ELSE COALESCE(p_artifactid, "ArtifactID") END,
+        "__mj_UpdatedAt" = (NOW() AT TIME ZONE 'UTC')
+    WHERE
+        "ID" = p_id;
+
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+
+    IF v_updated_count = 0 THEN
+        -- Nothing was updated, return empty result set
+        RETURN;
+    END IF;
+
+    -- Return the updated record from the base view
+    RETURN QUERY
+    SELECT * FROM "__mj_bizappstasks"."vwMeetingNotes"
+    WHERE "ID" = p_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION "__mj_bizappstasks"."spUpdateMeetingNote" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION "__mj_bizappstasks"."spUpdateMeetingNote" TO "cdp_Integration";
+GRANT EXECUTE ON FUNCTION "__mj_bizappstasks"."spUpdateMeetingNote" TO "cdp_UI";
+
+
+------------------------------------------------------------
+----- TRIGGER FOR __mj_UpdatedAt field for the MeetingNote table
+------------------------------------------------------------
+CREATE OR REPLACE FUNCTION "__mj_bizappstasks"."fn_trg_update_meeting_note"()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW."__mj_UpdatedAt" := NOW() AT TIME ZONE 'UTC';
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS "trg_update_meeting_note" ON "__mj_bizappstasks"."MeetingNote";
+
+CREATE TRIGGER "trg_update_meeting_note"
+BEFORE UPDATE ON "__mj_bizappstasks"."MeetingNote"
+FOR EACH ROW
+EXECUTE FUNCTION "__mj_bizappstasks"."fn_trg_update_meeting_note"();
+
+
+
+-- ============================================================
+-- PostgreSQL Generated SQL for Entity: MJ_BizApps_Tasks: Meeting Notes
+-- Item: spDeleteMeetingNote
+-- ============================================================
+
+------------------------------------------------------------
+----- DELETE FUNCTION FOR MeetingNote
+------------------------------------------------------------
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spDeleteMeetingNote'
+               AND pronamespace = '__mj_bizappstasks'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+
+CREATE OR REPLACE FUNCTION "__mj_bizappstasks"."spDeleteMeetingNote"(
+    p_id uuid
+) RETURNS TABLE("ID" uuid) AS $$
+#variable_conflict use_column
+DECLARE
+    v_affected_count INTEGER;
+BEGIN
+
+    DELETE FROM "__mj_bizappstasks"."MeetingNote"
+    WHERE "ID" = p_id;
+
+    GET DIAGNOSTICS v_affected_count = ROW_COUNT;
+
+    IF v_affected_count = 0 THEN
+        RETURN QUERY SELECT NULL::uuid AS "ID";
+    ELSE
+        RETURN QUERY SELECT p_id AS "ID";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION "__mj_bizappstasks"."spDeleteMeetingNote" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION "__mj_bizappstasks"."spDeleteMeetingNote" TO "cdp_Integration";
+GRANT EXECUTE ON FUNCTION "__mj_bizappstasks"."spDeleteMeetingNote" TO "cdp_UI";
+
+-- ============================================================
+-- PostgreSQL Generated SQL for Entity: MJ_BizApps_Tasks: Work Reports
+-- Item: Index for Foreign Keys
+-- ============================================================
+-- Skipped when another non-partial index already leads with the column.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_index ix
+        INNER JOIN pg_class t ON t.oid = ix.indrelid
+        INNER JOIN pg_namespace n ON n.oid = t.relnamespace
+        WHERE n.nspname = '__mj_bizappstasks'
+          AND t.relname = 'WorkReport'
+          AND ix.indpred IS NULL
+          AND ix.indnkeyatts >= 1
+              AND ix.indkey[0] = (SELECT a.attnum FROM pg_attribute a WHERE a.attrelid = t.oid AND a.attname = 'PersonID')
+    ) THEN
+        CREATE INDEX IF NOT EXISTS "idx_auto_mj_fkey_work_report_person_id"
+            ON "__mj_bizappstasks"."WorkReport" ("PersonID");
+    END IF;
+END
+$$;
+
+-- Skipped when another non-partial index already leads with the column.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_index ix
+        INNER JOIN pg_class t ON t.oid = ix.indrelid
+        INNER JOIN pg_namespace n ON n.oid = t.relnamespace
+        WHERE n.nspname = '__mj_bizappstasks'
+          AND t.relname = 'WorkReport'
+          AND ix.indpred IS NULL
+          AND ix.indnkeyatts >= 1
+              AND ix.indkey[0] = (SELECT a.attnum FROM pg_attribute a WHERE a.attrelid = t.oid AND a.attname = 'AuthoredByAgentRunID')
+    ) THEN
+        CREATE INDEX IF NOT EXISTS "idx_auto_mj_fkey_work_report_authored_by_agent_run_id"
+            ON "__mj_bizappstasks"."WorkReport" ("AuthoredByAgentRunID");
+    END IF;
+END
+$$;
+
+-- Skipped when another non-partial index already leads with the column.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_index ix
+        INNER JOIN pg_class t ON t.oid = ix.indrelid
+        INNER JOIN pg_namespace n ON n.oid = t.relnamespace
+        WHERE n.nspname = '__mj_bizappstasks'
+          AND t.relname = 'WorkReport'
+          AND ix.indpred IS NULL
+          AND ix.indnkeyatts >= 1
+              AND ix.indkey[0] = (SELECT a.attnum FROM pg_attribute a WHERE a.attrelid = t.oid AND a.attname = 'ReviewedByPersonID')
+    ) THEN
+        CREATE INDEX IF NOT EXISTS "idx_auto_mj_fkey_work_report_reviewed_by_person_id"
+            ON "__mj_bizappstasks"."WorkReport" ("ReviewedByPersonID");
+    END IF;
+END
+$$;
+
+-- Skipped when another non-partial index already leads with the column.
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1
+        FROM pg_index ix
+        INNER JOIN pg_class t ON t.oid = ix.indrelid
+        INNER JOIN pg_namespace n ON n.oid = t.relnamespace
+        WHERE n.nspname = '__mj_bizappstasks'
+          AND t.relname = 'WorkReport'
+          AND ix.indpred IS NULL
+          AND ix.indnkeyatts >= 1
+              AND ix.indkey[0] = (SELECT a.attnum FROM pg_attribute a WHERE a.attrelid = t.oid AND a.attname = 'ArtifactID')
+    ) THEN
+        CREATE INDEX IF NOT EXISTS "idx_auto_mj_fkey_work_report_artifact_id"
+            ON "__mj_bizappstasks"."WorkReport" ("ArtifactID");
+    END IF;
+END
+$$;
+
+-- ============================================================
+-- PostgreSQL Generated SQL for Entity: MJ_BizApps_Tasks: Work Reports
+-- Item: vwWorkReports
+-- ============================================================
+
+------------------------------------------------------------
+----- BASE VIEW FOR ENTITY:      MJ_BizApps_Tasks: Work Reports
+-----               SCHEMA:      __mj_bizappstasks
+-----               BASE TABLE:  WorkReport
+-----               PRIMARY KEY: ID
+------------------------------------------------------------
+DO $vw_regen$
+DECLARE
+  vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW "__mj_bizappstasks"."vwWorkReports"
+AS
+SELECT
+    w.*,
+    mjBizAppsCommonPerson_PersonID."DisplayName" AS "Person",
+    MJAIAgentRun_AuthoredByAgentRunID."RunName" AS "AuthoredByAgentRun",
+    mjBizAppsCommonPerson_ReviewedByPersonID."DisplayName" AS "ReviewedByPerson",
+    MJArtifact_ArtifactID."Name" AS "Artifact"
+FROM
+    "__mj_bizappstasks"."WorkReport" AS w
+LEFT OUTER JOIN
+    "__mj_bizappscommon"."Person" AS mjBizAppsCommonPerson_PersonID
+  ON
+    "w"."PersonID" = mjBizAppsCommonPerson_PersonID."ID"
+LEFT OUTER JOIN
+    "__mj"."AIAgentRun" AS MJAIAgentRun_AuthoredByAgentRunID
+  ON
+    "w"."AuthoredByAgentRunID" = MJAIAgentRun_AuthoredByAgentRunID."ID"
+LEFT OUTER JOIN
+    "__mj_bizappscommon"."Person" AS mjBizAppsCommonPerson_ReviewedByPersonID
+  ON
+    "w"."ReviewedByPersonID" = mjBizAppsCommonPerson_ReviewedByPersonID."ID"
+LEFT OUTER JOIN
+    "__mj"."Artifact" AS MJArtifact_ArtifactID
+  ON
+    "w"."ArtifactID" = MJArtifact_ArtifactID."ID"
+$vsql$;
+  rec RECORD;
+BEGIN
+  EXECUTE vsql;
+EXCEPTION WHEN invalid_table_definition THEN
+  -- 42P16: column rename/reorder/type change. CREATE OR REPLACE can't handle
+  -- non-additive shape changes — must DROP CASCADE + recreate. CASCADE drops
+  -- every dependent view (anything that JOINs this view in its body), so we
+  -- capture each dependent's definition + grants BEFORE the drop and replay
+  -- them afterward (best-effort). Without this, on a fresh-DB replay where
+  -- one entity's wrapper triggers (e.g. vwAIModelTypes shape changed since
+  -- baseline V202605021056), CASCADE wipes downstream views (vwAIModels)
+  -- that the wrapper for this entity doesn't know how to recreate, and
+  -- those views stay permanently missing.
+  CREATE TEMP TABLE IF NOT EXISTS _vw_regen_deps (
+    schema_name TEXT,
+    view_name   TEXT,
+    relkind     CHAR(1),
+    definition  TEXT,
+    grants_sql  TEXT,
+    depth       INT
+  ) ON COMMIT DROP;
+  DELETE FROM _vw_regen_deps;
+
+  -- Every view that DROP ... CASCADE removes: direct dependents AND theirs, transitively.
+  -- Capturing only direct dependents restored vwTestRuns after a vwTestSuiteRuns regen but
+  -- not vwConversations / vwConversationDetails, which select from vwTestRuns — they and their
+  -- CRUD functions stayed permanently missing. depth is the LONGEST path from the target, so
+  -- replaying in depth order always recreates a view after every view it reads.
+  CREATE TEMP TABLE IF NOT EXISTS _vw_regen_dep_oids (
+    view_oid OID,
+    depth    INT
+  ) ON COMMIT DROP;
+  DELETE FROM _vw_regen_dep_oids;
+  INSERT INTO _vw_regen_dep_oids (view_oid, depth)
+  WITH RECURSIVE deps(view_oid, depth) AS (
+      SELECT DISTINCT dc.oid, 1
+      FROM pg_depend d
+      JOIN pg_rewrite r ON r.oid = d.objid AND d.classid = 'pg_rewrite'::regclass
+      JOIN pg_class dc ON dc.oid = r.ev_class AND dc.relkind IN ('v', 'm')
+      JOIN pg_class tc ON tc.oid = d.refobjid
+      JOIN pg_namespace tn ON tn.oid = tc.relnamespace
+      WHERE tn.nspname = '__mj_bizappstasks'
+        AND tc.relname = 'vwWorkReports'
+        AND tc.relkind IN ('v', 'm')
+        AND dc.oid <> tc.oid
+    UNION
+      SELECT dc.oid, deps.depth + 1
+      FROM deps
+      JOIN pg_depend d ON d.refobjid = deps.view_oid
+      JOIN pg_rewrite r ON r.oid = d.objid AND d.classid = 'pg_rewrite'::regclass
+      JOIN pg_class dc ON dc.oid = r.ev_class AND dc.relkind IN ('v', 'm')
+      WHERE dc.oid <> deps.view_oid
+        AND deps.depth < 50
+  )
+  SELECT view_oid, MAX(depth) FROM deps GROUP BY view_oid;
+
+  -- Capture dependent FUNCTIONS too. CASCADE drops every function with
+  -- RETURNS SETOF <view> (the codegen-emitted spCreate/spUpdate/spDelete
+  -- pattern) when the target view is dropped. Without restoring them,
+  -- post-codegen CRUD validation reports those routines as missing —
+  -- e.g. "MJ: Recommendation Items → missing create routine
+  -- spCreateRecommendationItem" — even though the next codegen pass
+  -- emits them. The restored definitions are pg_get_functiondef() output
+  -- which is a complete CREATE OR REPLACE FUNCTION statement plus a
+  -- trailing semicolon; replaying them verbatim recreates the function
+  -- with its original body, parameter list, and return type.
+  CREATE TEMP TABLE IF NOT EXISTS _vw_regen_fn_deps (
+    schema_name TEXT,
+    fn_name     TEXT,
+    fn_oid      OID,
+    definition  TEXT
+  ) ON COMMIT DROP;
+  DELETE FROM _vw_regen_fn_deps;
+
+  -- Capture dependents. NOTES on the grants_sql build:
+  --   - Resolve role name via pg_get_userbyid(oid) — returns the bare,
+  --     unquoted role name (or 'unknown (OID=N)' if the oid no longer
+  --     exists). pg_get_userbyid is a public catalog function available to
+  --     every database user, including unprivileged accounts on managed
+  --     PostgreSQL services (Amazon RDS, Azure Database for PostgreSQL,
+  --     Cloud SQL) where pg_authid is restricted to the rds_superuser /
+  --     azure_pg_admin / cloudsqlsuperuser group. Earlier revisions joined
+  --     to pg_authid which works on self-hosted PG but fails with
+  --     "permission denied for table pg_authid" on managed services.
+  --   - The earlier (broken) approach cast (aclexplode).grantee::regrole::text
+  --     which RETURNS the role name pre-quoted when it contains uppercase
+  --     (e.g. cdp_Developer comes back already wrapped); calling quote_ident
+  --     on the already-quoted string double-wrapped and the GRANT failed at
+  --     replay with "role does not exist". Using
+  --     pg_get_userbyid returns a bare name and lets quote_ident wrap it
+  --     correctly exactly once.
+  --   - PUBLIC is grantee oid 0; pg_get_userbyid(0) returns 'unknown
+  --     (OID=0)' so handle the PUBLIC case explicitly and use it as the
+  --     literal 'PUBLIC' rather than quote_ident on the synthetic name.
+  INSERT INTO _vw_regen_deps (schema_name, view_name, relkind, definition, grants_sql, depth)
+  SELECT
+      dn.nspname,
+      dc.relname,
+      dc.relkind,
+      pg_get_viewdef(dc.oid),
+      (SELECT string_agg(
+          'GRANT ' || g.privilege || ' ON ' || quote_ident(dn.nspname) || '.' || quote_ident(dc.relname) ||
+          ' TO ' || (CASE WHEN g.grantee_oid = 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(g.grantee_oid)) END) || ';',
+          E'
+')
+       FROM (
+           SELECT (aclexplode(dc.relacl)).grantee AS grantee_oid,
+                  (aclexplode(dc.relacl)).privilege_type AS privilege
+       ) g
+       WHERE g.privilege IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')),
+      o.depth
+  FROM _vw_regen_dep_oids o
+  JOIN pg_class dc ON dc.oid = o.view_oid
+  JOIN pg_namespace dn ON dn.oid = dc.relnamespace;
+
+  -- Capture dependent functions. Two paths matter on PG:
+  --   1. Functions whose RETURN type references the view (RETURNS SETOF
+  --      <view>) — pg_depend records this as type=pg_type → pg_class.
+  --   2. Functions whose body references the view (used by sql functions
+  --      and by some plpgsql edge cases) — pg_depend records this as
+  --      pg_proc → pg_class.
+  -- pg_get_functiondef returns a complete CREATE OR REPLACE FUNCTION
+  -- statement that we replay verbatim. We DO include RETURNS-only
+  -- references because that's the dominant codegen pattern (sp* CRUD
+  -- functions all RETURNS SETOF the matching vwX).
+  -- The set is the target view plus every view captured above, because CASCADE drops the
+  -- functions of each of them, not only the target's.
+  INSERT INTO _vw_regen_fn_deps (schema_name, fn_name, fn_oid, definition)
+  SELECT DISTINCT
+      pn.nspname,
+      pp.proname,
+      pp.oid,
+      pg_get_functiondef(pp.oid)
+  FROM pg_proc pp
+  JOIN pg_namespace pn ON pn.oid = pp.pronamespace
+  WHERE pp.prokind IN ('f', 'p')
+    AND EXISTS (
+      SELECT 1
+      FROM pg_class c
+      WHERE (c.oid IN (SELECT view_oid FROM _vw_regen_dep_oids)
+             OR c.oid = (SELECT tc.oid FROM pg_class tc
+                         JOIN pg_namespace tn ON tn.oid = tc.relnamespace
+                         WHERE tn.nspname = '__mj_bizappstasks'
+                           AND tc.relname = 'vwWorkReports'
+                           AND tc.relkind IN ('v', 'm')))
+        AND (pp.prorettype = c.reltype
+             OR EXISTS (SELECT 1 FROM pg_depend d
+                        WHERE d.classid = 'pg_proc'::regclass
+                          AND d.objid = pp.oid
+                          AND d.refobjid = c.oid))
+  );
+
+  DROP VIEW IF EXISTS "__mj_bizappstasks"."vwWorkReports" CASCADE;
+  EXECUTE vsql;
+
+  -- Replay captured dependents. Best-effort: log + continue on failure.
+  -- IMPORTANT: the CREATE VIEW and the GRANTs run in SEPARATE inner BEGIN
+  -- blocks. PL/pgSQL's BEGIN ... EXCEPTION creates an implicit savepoint
+  -- and rolls back EVERY statement in the block on any exception. If we
+  -- combined CREATE+GRANT in one block and a GRANT failed (e.g. role not
+  -- present in target environment), the just-recreated VIEW would also
+  -- get rolled back and stay missing — the exact failure mode this
+  -- wrapper exists to prevent.
+  FOR rec IN SELECT schema_name, view_name, relkind, definition, grants_sql FROM _vw_regen_deps ORDER BY depth, view_name LOOP
+    BEGIN
+      IF rec.relkind = 'm' THEN
+        EXECUTE 'CREATE MATERIALIZED VIEW ' || quote_ident(rec.schema_name) || '.' || quote_ident(rec.view_name) || ' AS ' || rec.definition;
+      ELSE
+        EXECUTE 'CREATE VIEW ' || quote_ident(rec.schema_name) || '.' || quote_ident(rec.view_name) || ' AS ' || rec.definition;
+      END IF;
+    EXCEPTION WHEN OTHERS THEN
+      RAISE NOTICE 'Best-effort restore skipped dependent %.%: %', rec.schema_name, rec.view_name, SQLERRM;
+    END;
+
+    IF rec.grants_sql IS NOT NULL THEN
+      BEGIN
+        EXECUTE rec.grants_sql;
+      EXCEPTION WHEN OTHERS THEN
+        RAISE NOTICE 'Best-effort grant restore skipped %.%: %', rec.schema_name, rec.view_name, SQLERRM;
+      END;
+    END IF;
+  END LOOP;
+
+  -- Replay captured dependent functions AFTER all dependent views are
+  -- restored — most codegen-emitted sp* functions reference both the
+  -- target view AND the dependent views in their bodies/return types.
+  -- Wrapped per-function in its own savepoint so a single failure
+  -- doesn't poison subsequent restores or the just-recreated target.
+  FOR rec IN SELECT schema_name, fn_name, definition FROM _vw_regen_fn_deps LOOP
+    BEGIN
+      EXECUTE rec.definition;
+    EXCEPTION WHEN OTHERS THEN
+      RAISE NOTICE 'Best-effort restore skipped dependent function %.%: %', rec.schema_name, rec.fn_name, SQLERRM;
+    END;
+  END LOOP;
+
+  DROP TABLE _vw_regen_deps;
+  DROP TABLE _vw_regen_dep_oids;
+  DROP TABLE _vw_regen_fn_deps;
+END $vw_regen$;
+GRANT SELECT ON "__mj_bizappstasks"."vwWorkReports" TO "cdp_UI";
+GRANT SELECT ON "__mj_bizappstasks"."vwWorkReports" TO "cdp_Developer";
+GRANT SELECT ON "__mj_bizappstasks"."vwWorkReports" TO "cdp_Integration";
+
+-- ============================================================
+-- PostgreSQL Generated SQL for Entity: MJ_BizApps_Tasks: Work Reports
+-- Item: spCreateWorkReport
+-- ============================================================
+
+------------------------------------------------------------
+----- CREATE FUNCTION FOR WorkReport
+------------------------------------------------------------
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spCreateWorkReport'
+               AND pronamespace = '__mj_bizappstasks'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+
+CREATE OR REPLACE FUNCTION "__mj_bizappstasks"."spCreateWorkReport"(
+    p_id uuid DEFAULT NULL,
+    p_personid uuid DEFAULT NULL,
+    p_periodstart date DEFAULT NULL,
+    p_periodend date DEFAULT NULL,
+    p_title_clear boolean DEFAULT false,
+    p_title text DEFAULT NULL,
+    p_body text DEFAULT NULL,
+    p_status text DEFAULT NULL,
+    p_authoredbyagentrunid_clear boolean DEFAULT false,
+    p_authoredbyagentrunid uuid DEFAULT NULL,
+    p_supervisorfeedback_clear boolean DEFAULT false,
+    p_supervisorfeedback text DEFAULT NULL,
+    p_reviewedbypersonid_clear boolean DEFAULT false,
+    p_reviewedbypersonid uuid DEFAULT NULL,
+    p_reviewedat_clear boolean DEFAULT false,
+    p_reviewedat timestamptz DEFAULT NULL,
+    p_artifactid_clear boolean DEFAULT false,
+    p_artifactid UUID DEFAULT NULL
+) RETURNS SETOF "__mj_bizappstasks"."vwWorkReports" AS $$
+DECLARE
+    v_new_id uuid;
+BEGIN
+    v_new_id := COALESCE(p_id, gen_random_uuid());
+    INSERT INTO "__mj_bizappstasks"."WorkReport"
+        (
+            "ID",
+            "PersonID",
+                "PeriodStart",
+                "PeriodEnd",
+                "Title",
+                "Body",
+                "Status",
+                "AuthoredByAgentRunID",
+                "SupervisorFeedback",
+                "ReviewedByPersonID",
+                "ReviewedAt",
+                "ArtifactID"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_personid,
+                p_periodstart,
+                p_periodend,
+                CASE WHEN p_title_clear = true THEN NULL ELSE COALESCE(p_title, NULL) END,
+                p_body,
+                COALESCE(p_status, 'Draft'),
+                CASE WHEN p_authoredbyagentrunid_clear = true THEN NULL ELSE COALESCE(p_authoredbyagentrunid, NULL) END,
+                CASE WHEN p_supervisorfeedback_clear = true THEN NULL ELSE COALESCE(p_supervisorfeedback, NULL) END,
+                CASE WHEN p_reviewedbypersonid_clear = true THEN NULL ELSE COALESCE(p_reviewedbypersonid, NULL) END,
+                CASE WHEN p_reviewedat_clear = true THEN NULL ELSE COALESCE(p_reviewedat, NULL) END,
+                CASE WHEN p_artifactid_clear = true THEN NULL ELSE COALESCE(p_artifactid, NULL) END
+        )
+    ;
+
+    RETURN QUERY
+    SELECT * FROM "__mj_bizappstasks"."vwWorkReports"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION "__mj_bizappstasks"."spCreateWorkReport" TO "cdp_UI";
+GRANT EXECUTE ON FUNCTION "__mj_bizappstasks"."spCreateWorkReport" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION "__mj_bizappstasks"."spCreateWorkReport" TO "cdp_Integration";
+
+
+-- ============================================================
+-- PostgreSQL Generated SQL for Entity: MJ_BizApps_Tasks: Work Reports
+-- Item: spUpdateWorkReport
+-- ============================================================
+
+------------------------------------------------------------
+----- UPDATE FUNCTION FOR WorkReport
+------------------------------------------------------------
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spUpdateWorkReport'
+               AND pronamespace = '__mj_bizappstasks'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+
+CREATE OR REPLACE FUNCTION "__mj_bizappstasks"."spUpdateWorkReport"(
+    p_id uuid,
+    p_personid uuid DEFAULT NULL,
+    p_periodstart date DEFAULT NULL,
+    p_periodend date DEFAULT NULL,
+    p_title_clear boolean DEFAULT false,
+    p_title text DEFAULT NULL,
+    p_body text DEFAULT NULL,
+    p_status text DEFAULT NULL,
+    p_authoredbyagentrunid_clear boolean DEFAULT false,
+    p_authoredbyagentrunid uuid DEFAULT NULL,
+    p_supervisorfeedback_clear boolean DEFAULT false,
+    p_supervisorfeedback text DEFAULT NULL,
+    p_reviewedbypersonid_clear boolean DEFAULT false,
+    p_reviewedbypersonid uuid DEFAULT NULL,
+    p_reviewedat_clear boolean DEFAULT false,
+    p_reviewedat timestamptz DEFAULT NULL,
+    p_artifactid_clear boolean DEFAULT false,
+    p_artifactid UUID DEFAULT NULL
+) RETURNS SETOF "__mj_bizappstasks"."vwWorkReports" AS $$
+DECLARE
+    v_updated_count INTEGER;
+BEGIN
+    UPDATE "__mj_bizappstasks"."WorkReport"
+    SET
+        "PersonID" = COALESCE(p_personid, "PersonID"),
+        "PeriodStart" = COALESCE(p_periodstart, "PeriodStart"),
+        "PeriodEnd" = COALESCE(p_periodend, "PeriodEnd"),
+        "Title" = CASE WHEN p_title_clear = true THEN NULL ELSE COALESCE(p_title, "Title") END,
+        "Body" = COALESCE(p_body, "Body"),
+        "Status" = COALESCE(p_status, "Status"),
+        "AuthoredByAgentRunID" = CASE WHEN p_authoredbyagentrunid_clear = true THEN NULL ELSE COALESCE(p_authoredbyagentrunid, "AuthoredByAgentRunID") END,
+        "SupervisorFeedback" = CASE WHEN p_supervisorfeedback_clear = true THEN NULL ELSE COALESCE(p_supervisorfeedback, "SupervisorFeedback") END,
+        "ReviewedByPersonID" = CASE WHEN p_reviewedbypersonid_clear = true THEN NULL ELSE COALESCE(p_reviewedbypersonid, "ReviewedByPersonID") END,
+        "ReviewedAt" = CASE WHEN p_reviewedat_clear = true THEN NULL ELSE COALESCE(p_reviewedat, "ReviewedAt") END,
+        "ArtifactID" = CASE WHEN p_artifactid_clear = true THEN NULL ELSE COALESCE(p_artifactid, "ArtifactID") END,
+        "__mj_UpdatedAt" = (NOW() AT TIME ZONE 'UTC')
+    WHERE
+        "ID" = p_id;
+
+    GET DIAGNOSTICS v_updated_count = ROW_COUNT;
+
+    IF v_updated_count = 0 THEN
+        -- Nothing was updated, return empty result set
+        RETURN;
+    END IF;
+
+    -- Return the updated record from the base view
+    RETURN QUERY
+    SELECT * FROM "__mj_bizappstasks"."vwWorkReports"
+    WHERE "ID" = p_id;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION "__mj_bizappstasks"."spUpdateWorkReport" TO "cdp_UI";
+GRANT EXECUTE ON FUNCTION "__mj_bizappstasks"."spUpdateWorkReport" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION "__mj_bizappstasks"."spUpdateWorkReport" TO "cdp_Integration";
+
+
+------------------------------------------------------------
+----- TRIGGER FOR __mj_UpdatedAt field for the WorkReport table
+------------------------------------------------------------
+CREATE OR REPLACE FUNCTION "__mj_bizappstasks"."fn_trg_update_work_report"()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW."__mj_UpdatedAt" := NOW() AT TIME ZONE 'UTC';
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS "trg_update_work_report" ON "__mj_bizappstasks"."WorkReport";
+
+CREATE TRIGGER "trg_update_work_report"
+BEFORE UPDATE ON "__mj_bizappstasks"."WorkReport"
+FOR EACH ROW
+EXECUTE FUNCTION "__mj_bizappstasks"."fn_trg_update_work_report"();
+
+
+
+-- ============================================================
+-- PostgreSQL Generated SQL for Entity: MJ_BizApps_Tasks: Work Reports
+-- Item: spDeleteWorkReport
+-- ============================================================
+
+------------------------------------------------------------
+----- DELETE FUNCTION FOR WorkReport
+------------------------------------------------------------
+DO $do$
+DECLARE r RECORD;
+BEGIN
+    FOR r IN SELECT oid::regprocedure AS sig
+             FROM pg_proc
+             WHERE proname = 'spDeleteWorkReport'
+               AND pronamespace = '__mj_bizappstasks'::regnamespace
+    LOOP
+        EXECUTE 'DROP FUNCTION ' || r.sig::text;
+    END LOOP;
+END
+$do$;
+
+CREATE OR REPLACE FUNCTION "__mj_bizappstasks"."spDeleteWorkReport"(
+    p_id uuid
+) RETURNS TABLE("ID" uuid) AS $$
+#variable_conflict use_column
+DECLARE
+    v_affected_count INTEGER;
+BEGIN
+
+    DELETE FROM "__mj_bizappstasks"."WorkReport"
+    WHERE "ID" = p_id;
+
+    GET DIAGNOSTICS v_affected_count = ROW_COUNT;
+
+    IF v_affected_count = 0 THEN
+        RETURN QUERY SELECT NULL::uuid AS "ID";
+    ELSE
+        RETURN QUERY SELECT p_id AS "ID";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+GRANT EXECUTE ON FUNCTION "__mj_bizappstasks"."spDeleteWorkReport" TO "cdp_UI";
+GRANT EXECUTE ON FUNCTION "__mj_bizappstasks"."spDeleteWorkReport" TO "cdp_Developer";
+GRANT EXECUTE ON FUNCTION "__mj_bizappstasks"."spDeleteWorkReport" TO "cdp_Integration";
+
+
+-- -----------------------------------------------------------------------------
+-- Section: V202612031600__v1.17.x__ChiefOfStaff_Meetings_Transcripts_Decisions.pg.sql
+-- -----------------------------------------------------------------------------
+-- ============================================================================
+-- MemberJunction PostgreSQL Migration
+-- Converted from SQL Server using TypeScript conversion pipeline
+-- ============================================================================
+
+-- Extensions
+-- None required: UUID defaults use the built-in gen_random_uuid() (PostgreSQL 13+).
+
+-- Schema
+--
+-- The schema name is emitted UNQUOTED, so PostgreSQL folds it to lowercase. That is deliberate and
+-- self-consistent: everything downstream in a converted migration refers to it unquoted too, so
+-- both definition and lookup land on the same folded name.
+--
+-- DOWNSTREAM NOTE for the build engineer: a PostgreSQL database that was populated by an EARLIER
+-- converter — one that emitted a quoted, case-preserved name — already holds that mixed-case
+-- schema: for a target named MySchema_Name, the quoted "MySchema_Name". Re-converting against
+-- that database creates a SECOND, empty schema myschema_name rather than reusing the existing
+-- one, because IF NOT EXISTS compares the folded name and finds no match. The repo's own committed
+-- migrations-pg files are unaffected (the only quoted CREATE SCHEMAs there are the four pg_dump
+-- baselines, which this path does not produce), so this is an open-app / downstream concern, not
+-- one for this repo's Flyway history.
+CREATE SCHEMA IF NOT EXISTS __mj_BizAppsTasks;
+SET search_path TO __mj_BizAppsTasks, public;
+
+-- Ensure backslashes in string literals are treated literally (not as escape sequences)
+SET standard_conforming_strings = on;
+
+-- NOTE: Earlier converter versions made INTEGER to BOOLEAN cast implicit by
+-- modifying the system catalog so SS-style INSERT INTO bool_col VALUES (1)
+-- would work. That modification required pg_catalog write privileges, which
+-- managed PG (RDS, Aurora, Cloud SQL, Azure) does not grant. As of v5.30 all
+-- bulk INSERTs are emitted with native TRUE/FALSE values directly, so the
+-- cast modification is no longer needed. Removed to support managed-PG
+-- installs out of the box.
+
+
+-- ===================== DDL: Tables, PKs, Indexes =====================
+
+DO $$
+DECLARE
+    v_files_entity_id UUID;
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM pg_attribute
+        WHERE attrelid = to_regclass('__mj_BizAppsTasks."Meeting"')
+          AND attname = 'TranscriptFileID'
+          AND NOT attisdropped
+    ) THEN
+        SELECT "ID" INTO v_files_entity_id
+        FROM ${mjSchema}."Entity"
+        WHERE "Name" = 'MJ: Files'
+        LIMIT 1;
+
+        IF v_files_entity_id IS NOT NULL THEN
+            INSERT INTO __mj_BizAppsTasks."MeetingLink" ("MeetingID", "EntityID", "RecordID", "Description")
+            SELECT
+                m."ID",
+                v_files_entity_id,
+                m."TranscriptFileID"::TEXT,
+                'Migrated legacy transcript file attachment'
+            FROM __mj_BizAppsTasks."Meeting" AS m
+            WHERE m."TranscriptFileID" IS NOT NULL
+              AND NOT EXISTS (
+                  SELECT 1
+                  FROM __mj_BizAppsTasks."MeetingLink" AS ml
+                  WHERE ml."MeetingID" = m."ID"
+                    AND ml."EntityID" = v_files_entity_id
+                    AND ml."RecordID" = m."TranscriptFileID"::TEXT
+              );
+        END IF;
+    END IF;
+END $$;
+
+ALTER TABLE __mj_BizAppsTasks."Meeting" DROP CONSTRAINT IF EXISTS "FK_Meeting_TranscriptFile";
+
+DROP INDEX IF EXISTS __mj_BizAppsTasks."IDX_AUTO_MJ_FKEY_Meeting_TranscriptFileID";
+
+DROP VIEW IF EXISTS __mj_BizAppsTasks."vwMeetings";
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 WHERE NOT EXISTS (SELECT 1 FROM pg_attribute WHERE attrelid = to_regclass('__mj_BizAppsTasks."Meeting"') AND attname = 'TranscriptFileID' AND NOT attisdropped)
+    ) THEN
+        ALTER TABLE __mj_BizAppsTasks."Meeting"
+        DROP COLUMN "TranscriptFileID";
+    END IF;
+END $$;
+
+ALTER TABLE __mj_BizAppsTasks."Meeting"
+ ADD COLUMN IF NOT EXISTS "TranscriptFetchStatus" VARCHAR(20) NOT NULL
+            CONSTRAINT "DF_Meeting_TranscriptFetchStatus" DEFAULT 'Not Started',
+ ADD COLUMN IF NOT EXISTS "TranscriptFetchAttempts" INTEGER NOT NULL
+            CONSTRAINT "DF_Meeting_TranscriptFetchAttempts" DEFAULT 0,
+ ADD COLUMN IF NOT EXISTS "TranscriptNextRetryAt" TIMESTAMPTZ NULL,
+ ADD COLUMN IF NOT EXISTS "TranscriptLastAttemptAt" TIMESTAMPTZ NULL,
+ ADD COLUMN IF NOT EXISTS "TranscriptLastError" TEXT NULL,
+ ADD COLUMN IF NOT EXISTS "NotetakerSessionID" UUID NULL;
+
+CREATE INDEX IF NOT EXISTS "IDX_Meeting_TranscriptRetry"
+    ON __mj_BizAppsTasks."Meeting" ("TranscriptFetchStatus", "TranscriptNextRetryAt")
+    WHERE "TranscriptNextRetryAt" IS NOT NULL;
+
+---------------------------------------------------------------------------
+-- 2. MeetingNote: Per-attendee Private/Shared scope, TranscriptID FK, publish provenance
+---------------------------------------------------------------------------
+ALTER TABLE __mj_BizAppsTasks."MeetingNote"
+ ADD COLUMN IF NOT EXISTS "Scope" VARCHAR(20) NOT NULL
+            CONSTRAINT "DF_MeetingNote_Scope" DEFAULT 'Private',
+ ADD COLUMN IF NOT EXISTS "OwnerUserID" UUID NULL,
+ ADD COLUMN IF NOT EXISTS "TranscriptID" UUID NULL,
+ ADD COLUMN IF NOT EXISTS "PublishedAt" TIMESTAMPTZ NULL,
+ ADD COLUMN IF NOT EXISTS "PublishedByUserID" UUID NULL;
+
+UPDATE __mj_BizAppsTasks."MeetingNote"
+SET "Scope" = 'Shared'
+WHERE "OwnerUserID" IS NULL;
+
+---------------------------------------------------------------------------
+-- 3. MeetingDecision: First-class structured decision records with core TranscriptSegmentID FK
+---------------------------------------------------------------------------
+CREATE TABLE __mj_BizAppsTasks."MeetingDecision" (
+ "ID" UUID NOT NULL DEFAULT gen_random_uuid(),
+ "MeetingID" UUID NOT NULL,
+ "MeetingNoteID" UUID NULL,
+ "AgendaItemID" UUID NULL,
+ "TranscriptSegmentID" UUID NULL,
+ "Title" VARCHAR(255) NOT NULL,
+ "DecisionText" TEXT NOT NULL,
+ "Rationale" TEXT NULL,
+ "OwnerPersonID" UUID NULL,
+ "OwnerUserID" UUID NULL,
+ "Scope" VARCHAR(20) NOT NULL DEFAULT 'Private',
+ "Status" VARCHAR(20) NOT NULL DEFAULT 'Confirmed',
+ "DecidedAt" TIMESTAMPTZ NULL,
+ "PassageRef" VARCHAR(500) NULL,
+ CONSTRAINT "PK_MeetingDecision" PRIMARY KEY ("ID"),
+ CONSTRAINT "FK_MeetingDecision_Meeting" FOREIGN KEY ("MeetingID") REFERENCES __mj_BizAppsTasks."Meeting"("ID"),
+ CONSTRAINT "FK_MeetingDecision_MeetingNote" FOREIGN KEY ("MeetingNoteID") REFERENCES __mj_BizAppsTasks."MeetingNote"("ID"),
+ CONSTRAINT "FK_MeetingDecision_AgendaItem" FOREIGN KEY ("AgendaItemID") REFERENCES __mj_BizAppsTasks."MeetingAgendaItem"("ID"),
+ CONSTRAINT "FK_MeetingDecision_TranscriptSegment" FOREIGN KEY ("TranscriptSegmentID") REFERENCES ${mjSchema}."TranscriptSegment"("ID"),
+ CONSTRAINT "FK_MeetingDecision_OwnerPerson" FOREIGN KEY ("OwnerPersonID") REFERENCES __mj_BizAppsCommon."Person"("ID"),
+ CONSTRAINT "FK_MeetingDecision_OwnerUser" FOREIGN KEY ("OwnerUserID") REFERENCES ${mjSchema}."User"("ID"),
+ CONSTRAINT "CK_MeetingDecision_Scope" CHECK ("Scope" IN ('Private', 'Shared')),
+ CONSTRAINT "CK_MeetingDecision_Status" CHECK ("Status" IN ('Proposed', 'Confirmed', 'Superseded', 'Revoked'))
+);
+
+CREATE INDEX IF NOT EXISTS "IDX_MeetingDecision_MeetingID_Scope"
+    ON __mj_BizAppsTasks."MeetingDecision" ("MeetingID", "Scope");
+
+---------------------------------------------------------------------------
+-- 4. MeetingTranscript: Slim join table pointing upward to MJ Core Transcript & NotetakerSession
+---------------------------------------------------------------------------
+CREATE TABLE __mj_BizAppsTasks."MeetingTranscript" (
+ "ID" UUID NOT NULL DEFAULT gen_random_uuid(),
+ "MeetingID" UUID NOT NULL,
+ "TranscriptID" UUID NOT NULL,
+ "NotetakerSessionID" UUID NULL,
+ "IsPrimary" BOOLEAN NOT NULL DEFAULT FALSE,
+ "LinkedByUserID" UUID NULL,
+ "LinkedAt" TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+ CONSTRAINT "PK_MeetingTranscript" PRIMARY KEY ("ID"),
+ CONSTRAINT "FK_MeetingTranscript_Meeting" FOREIGN KEY ("MeetingID") REFERENCES __mj_BizAppsTasks."Meeting"("ID"),
+ CONSTRAINT "FK_MeetingTranscript_Transcript" FOREIGN KEY ("TranscriptID") REFERENCES ${mjSchema}."Transcript"("ID"),
+ CONSTRAINT "FK_MeetingTranscript_NotetakerSession" FOREIGN KEY ("NotetakerSessionID") REFERENCES ${mjSchema}."NotetakerSession"("ID"),
+ CONSTRAINT "FK_MeetingTranscript_LinkedByUser" FOREIGN KEY ("LinkedByUserID") REFERENCES ${mjSchema}."User"("ID"),
+ CONSTRAINT "UQ_MeetingTranscript_Meeting_Transcript" UNIQUE ("MeetingID", "TranscriptID")
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS "UQ_MeetingTranscript_Meeting_Primary"
+    ON __mj_BizAppsTasks."MeetingTranscript" ("MeetingID")
+    WHERE "IsPrimary" = TRUE;
+
+ALTER TABLE __mj_BizAppsTasks."MeetingDecision"
+ ADD COLUMN IF NOT EXISTS "__mj_CreatedAt" TIMESTAMPTZ NULL;
+
+/* SQL text to add special date field __mj_UpdatedAt to entity __mj_BizAppsTasks.MeetingDecision */
+ALTER TABLE __mj_BizAppsTasks."MeetingDecision"
+ ADD COLUMN IF NOT EXISTS "__mj_UpdatedAt" TIMESTAMPTZ NULL;
+
+/* SQL text to add special date field __mj_CreatedAt to entity __mj_BizAppsTasks.MeetingTranscript */
+ALTER TABLE __mj_BizAppsTasks."MeetingTranscript"
+ ADD COLUMN IF NOT EXISTS "__mj_CreatedAt" TIMESTAMPTZ NULL;
+
+/* SQL text to add special date field __mj_UpdatedAt to entity __mj_BizAppsTasks.MeetingTranscript */
+ALTER TABLE __mj_BizAppsTasks."MeetingTranscript"
+ ADD COLUMN IF NOT EXISTS "__mj_UpdatedAt" TIMESTAMPTZ NULL;
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_MeetingDecision_MeetingID" ON __mj_BizAppsTasks."MeetingDecision" ("MeetingID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_MeetingDecision_MeetingNoteID" ON __mj_BizAppsTasks."MeetingDecision" ("MeetingNoteID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_MeetingDecision_AgendaItemID" ON __mj_BizAppsTasks."MeetingDecision" ("AgendaItemID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_MeetingDecision_TranscriptSegmentID" ON __mj_BizAppsTasks."MeetingDecision" ("TranscriptSegmentID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_MeetingDecision_OwnerPersonID" ON __mj_BizAppsTasks."MeetingDecision" ("OwnerPersonID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_MeetingDecision_OwnerUserID" ON __mj_BizAppsTasks."MeetingDecision" ("OwnerUserID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_MeetingNote_MeetingID" ON __mj_BizAppsTasks."MeetingNote" ("MeetingID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_MeetingNote_AgendaItemID" ON __mj_BizAppsTasks."MeetingNote" ("AgendaItemID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_MeetingNote_AuthorPersonID" ON __mj_BizAppsTasks."MeetingNote" ("AuthorPersonID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_MeetingNote_AIPromptRunID" ON __mj_BizAppsTasks."MeetingNote" ("AIPromptRunID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_MeetingNote_ArtifactID" ON __mj_BizAppsTasks."MeetingNote" ("ArtifactID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_MeetingNote_OwnerUserID" ON __mj_BizAppsTasks."MeetingNote" ("OwnerUserID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_MeetingNote_TranscriptID" ON __mj_BizAppsTasks."MeetingNote" ("TranscriptID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_MeetingNote_PublishedByUserID" ON __mj_BizAppsTasks."MeetingNote" ("PublishedByUserID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_MeetingTranscript_MeetingID" ON __mj_BizAppsTasks."MeetingTranscript" ("MeetingID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_MeetingTranscript_TranscriptID" ON __mj_BizAppsTasks."MeetingTranscript" ("TranscriptID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_MeetingTranscript_NotetakerSessionID" ON __mj_BizAppsTasks."MeetingTranscript" ("NotetakerSessionID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_MeetingTranscript_LinkedByUserID" ON __mj_BizAppsTasks."MeetingTranscript" ("LinkedByUserID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_Meeting_TypeID" ON __mj_BizAppsTasks."Meeting" ("TypeID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_Meeting_SeriesID" ON __mj_BizAppsTasks."Meeting" ("SeriesID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_Meeting_VideoProviderID" ON __mj_BizAppsTasks."Meeting" ("VideoProviderID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_Meeting_OrganizerPersonID" ON __mj_BizAppsTasks."Meeting" ("OrganizerPersonID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_Meeting_CreatedByPersonID" ON __mj_BizAppsTasks."Meeting" ("CreatedByPersonID");
+
+CREATE INDEX IF NOT EXISTS "IDX_AUTO_MJ_FKEY_Meeting_NotetakerSessionID" ON __mj_BizAppsTasks."Meeting" ("NotetakerSessionID");
+
+
+-- ===================== Views =====================
+
+DO $do$
+DECLARE
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
+  v_target_name CONSTANT TEXT := 'vwMeetings';
+  vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwMeetings"
+AS SELECT m.*
+FROM __mj_BizAppsTasks."Meeting" AS m$vsql$;
+  v_target_oid OID;
+  v_dep RECORD;
+  v_captured JSONB[] := ARRAY[]::JSONB[];
+  v_n INTEGER;
+BEGIN
+  EXECUTE vsql;
+EXCEPTION WHEN invalid_table_definition THEN
+  -- Column list changed; need CASCADE. Preserve dependent views first.
+  SELECT c.oid INTO v_target_oid
+  FROM pg_class c JOIN pg_namespace n ON c.relnamespace = n.oid
+  WHERE n.nspname = v_target_schema AND c.relname = v_target_name AND c.relkind = 'v';
+  IF v_target_oid IS NOT NULL THEN
+    FOR v_dep IN
+      WITH RECURSIVE deps AS (
+        SELECT c.oid, c.relname AS name, n.nspname AS schema, 1 AS depth
+        FROM pg_rewrite r
+        JOIN pg_depend d ON d.objid = r.oid
+        JOIN pg_class c ON c.oid = r.ev_class
+        JOIN pg_namespace n ON c.relnamespace = n.oid
+        WHERE d.refobjid = v_target_oid AND d.deptype = 'n'
+          AND c.oid <> v_target_oid AND c.relkind = 'v'
+        UNION
+        SELECT c.oid, c.relname, n.nspname, p.depth + 1
+        FROM deps p
+        JOIN pg_rewrite r ON TRUE
+        JOIN pg_depend d ON d.objid = r.oid AND d.refobjid = p.oid
+        JOIN pg_class c ON c.oid = r.ev_class
+        JOIN pg_namespace n ON c.relnamespace = n.oid
+        WHERE c.relkind = 'v' AND c.oid <> p.oid
+      )
+      SELECT oid, name, schema, MAX(depth) AS max_depth,
+             pg_catalog.pg_get_viewdef(oid, true) AS viewdef
+      FROM deps GROUP BY oid, name, schema
+      ORDER BY MAX(depth) ASC
+    LOOP
+      v_captured := v_captured || jsonb_build_object(
+        'schema', v_dep.schema, 'name', v_dep.name, 'def', v_dep.viewdef);
+    END LOOP;
+  END IF;
+  EXECUTE format('DROP VIEW IF EXISTS %I.%I CASCADE', v_target_schema, v_target_name);
+  EXECUTE vsql;
+  IF v_captured IS NOT NULL AND array_length(v_captured, 1) > 0 THEN
+    FOR v_n IN 1..array_length(v_captured, 1) LOOP
+      BEGIN
+        EXECUTE format('CREATE VIEW %I.%I AS %s',
+          v_captured[v_n]->>'schema', v_captured[v_n]->>'name', v_captured[v_n]->>'def');
+      EXCEPTION WHEN others THEN
+        RAISE WARNING 'Could not restore dependent view %.%: %',
+          v_captured[v_n]->>'schema', v_captured[v_n]->>'name', SQLERRM;
+      END;
+    END LOOP;
+  END IF;
+END;
+$do$;
+
+DO $do$
+DECLARE
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
+  v_target_name CONSTANT TEXT := 'vwMeetingDecisions';
+  vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwMeetingDecisions"
+AS SELECT
+    m.*,
+    "mjBizAppsTasksMeeting_MeetingID"."Name" AS "Meeting",
+    "mjBizAppsTasksMeetingAgendaItem_AgendaItemID"."Name" AS "AgendaItem",
+    "MJTranscriptSegment_TranscriptSegmentID"."SpeakerLabel" AS "TranscriptSegment",
+    "mjBizAppsCommonPerson_OwnerPersonID"."DisplayName" AS "OwnerPerson",
+    "MJUser_OwnerUserID"."Name" AS "OwnerUser"
+FROM
+    __mj_BizAppsTasks."MeetingDecision" AS m
+LEFT OUTER JOIN
+    __mj_BizAppsTasks."Meeting" AS "mjBizAppsTasksMeeting_MeetingID"
+  ON
+    m."MeetingID" = "mjBizAppsTasksMeeting_MeetingID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsTasks."MeetingAgendaItem" AS "mjBizAppsTasksMeetingAgendaItem_AgendaItemID"
+  ON
+    m."AgendaItemID" = "mjBizAppsTasksMeetingAgendaItem_AgendaItemID"."ID"
+LEFT OUTER JOIN
+    ${mjSchema}."TranscriptSegment" AS "MJTranscriptSegment_TranscriptSegmentID"
+  ON
+    m."TranscriptSegmentID" = "MJTranscriptSegment_TranscriptSegmentID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsCommon."Person" AS "mjBizAppsCommonPerson_OwnerPersonID"
+  ON
+    m."OwnerPersonID" = "mjBizAppsCommonPerson_OwnerPersonID"."ID"
+LEFT OUTER JOIN
+    ${mjSchema}."User" AS "MJUser_OwnerUserID"
+  ON
+    m."OwnerUserID" = "MJUser_OwnerUserID"."ID"$vsql$;
+  v_target_oid OID;
+  v_dep RECORD;
+  v_captured JSONB[] := ARRAY[]::JSONB[];
+  v_n INTEGER;
+BEGIN
+  EXECUTE vsql;
+EXCEPTION WHEN invalid_table_definition THEN
+  -- Column list changed; need CASCADE. Preserve dependent views first.
+  SELECT c.oid INTO v_target_oid
+  FROM pg_class c JOIN pg_namespace n ON c.relnamespace = n.oid
+  WHERE n.nspname = v_target_schema AND c.relname = v_target_name AND c.relkind = 'v';
+  IF v_target_oid IS NOT NULL THEN
+    FOR v_dep IN
+      WITH RECURSIVE deps AS (
+        SELECT c.oid, c.relname AS name, n.nspname AS schema, 1 AS depth
+        FROM pg_rewrite r
+        JOIN pg_depend d ON d.objid = r.oid
+        JOIN pg_class c ON c.oid = r.ev_class
+        JOIN pg_namespace n ON c.relnamespace = n.oid
+        WHERE d.refobjid = v_target_oid AND d.deptype = 'n'
+          AND c.oid <> v_target_oid AND c.relkind = 'v'
+        UNION
+        SELECT c.oid, c.relname, n.nspname, p.depth + 1
+        FROM deps p
+        JOIN pg_rewrite r ON TRUE
+        JOIN pg_depend d ON d.objid = r.oid AND d.refobjid = p.oid
+        JOIN pg_class c ON c.oid = r.ev_class
+        JOIN pg_namespace n ON c.relnamespace = n.oid
+        WHERE c.relkind = 'v' AND c.oid <> p.oid
+      )
+      SELECT oid, name, schema, MAX(depth) AS max_depth,
+             pg_catalog.pg_get_viewdef(oid, true) AS viewdef
+      FROM deps GROUP BY oid, name, schema
+      ORDER BY MAX(depth) ASC
+    LOOP
+      v_captured := v_captured || jsonb_build_object(
+        'schema', v_dep.schema, 'name', v_dep.name, 'def', v_dep.viewdef);
+    END LOOP;
+  END IF;
+  EXECUTE format('DROP VIEW IF EXISTS %I.%I CASCADE', v_target_schema, v_target_name);
+  EXECUTE vsql;
+  IF v_captured IS NOT NULL AND array_length(v_captured, 1) > 0 THEN
+    FOR v_n IN 1..array_length(v_captured, 1) LOOP
+      BEGIN
+        EXECUTE format('CREATE VIEW %I.%I AS %s',
+          v_captured[v_n]->>'schema', v_captured[v_n]->>'name', v_captured[v_n]->>'def');
+      EXCEPTION WHEN others THEN
+        RAISE WARNING 'Could not restore dependent view %.%: %',
+          v_captured[v_n]->>'schema', v_captured[v_n]->>'name', SQLERRM;
+      END;
+    END LOOP;
+  END IF;
+END;
+$do$;
+
+DO $do$
+DECLARE
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
+  v_target_name CONSTANT TEXT := 'vwMeetingNotes';
+  vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwMeetingNotes"
+AS SELECT
+    m.*,
+    "mjBizAppsTasksMeeting_MeetingID"."Name" AS "Meeting",
+    "mjBizAppsTasksMeetingAgendaItem_AgendaItemID"."Name" AS "AgendaItem",
+    "mjBizAppsCommonPerson_AuthorPersonID"."DisplayName" AS "AuthorPerson",
+    "MJAIPromptRun_AIPromptRunID"."RunName" AS "AIPromptRun",
+    "MJArtifact_ArtifactID"."Name" AS "Artifact",
+    "MJUser_OwnerUserID"."Name" AS "OwnerUser",
+    "MJTranscript_TranscriptID"."Title" AS "Transcript",
+    "MJUser_PublishedByUserID"."Name" AS "PublishedByUser"
+FROM
+    __mj_BizAppsTasks."MeetingNote" AS m
+LEFT OUTER JOIN
+    __mj_BizAppsTasks."Meeting" AS "mjBizAppsTasksMeeting_MeetingID"
+  ON
+    m."MeetingID" = "mjBizAppsTasksMeeting_MeetingID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsTasks."MeetingAgendaItem" AS "mjBizAppsTasksMeetingAgendaItem_AgendaItemID"
+  ON
+    m."AgendaItemID" = "mjBizAppsTasksMeetingAgendaItem_AgendaItemID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsCommon."Person" AS "mjBizAppsCommonPerson_AuthorPersonID"
+  ON
+    m."AuthorPersonID" = "mjBizAppsCommonPerson_AuthorPersonID"."ID"
+LEFT OUTER JOIN
+    ${mjSchema}."AIPromptRun" AS "MJAIPromptRun_AIPromptRunID"
+  ON
+    m."AIPromptRunID" = "MJAIPromptRun_AIPromptRunID"."ID"
+LEFT OUTER JOIN
+    ${mjSchema}."Artifact" AS "MJArtifact_ArtifactID"
+  ON
+    m."ArtifactID" = "MJArtifact_ArtifactID"."ID"
+LEFT OUTER JOIN
+    ${mjSchema}."User" AS "MJUser_OwnerUserID"
+  ON
+    m."OwnerUserID" = "MJUser_OwnerUserID"."ID"
+LEFT OUTER JOIN
+    ${mjSchema}."Transcript" AS "MJTranscript_TranscriptID"
+  ON
+    m."TranscriptID" = "MJTranscript_TranscriptID"."ID"
+LEFT OUTER JOIN
+    ${mjSchema}."User" AS "MJUser_PublishedByUserID"
+  ON
+    m."PublishedByUserID" = "MJUser_PublishedByUserID"."ID"$vsql$;
+  v_target_oid OID;
+  v_dep RECORD;
+  v_captured JSONB[] := ARRAY[]::JSONB[];
+  v_n INTEGER;
+BEGIN
+  EXECUTE vsql;
+EXCEPTION WHEN invalid_table_definition THEN
+  -- Column list changed; need CASCADE. Preserve dependent views first.
+  SELECT c.oid INTO v_target_oid
+  FROM pg_class c JOIN pg_namespace n ON c.relnamespace = n.oid
+  WHERE n.nspname = v_target_schema AND c.relname = v_target_name AND c.relkind = 'v';
+  IF v_target_oid IS NOT NULL THEN
+    FOR v_dep IN
+      WITH RECURSIVE deps AS (
+        SELECT c.oid, c.relname AS name, n.nspname AS schema, 1 AS depth
+        FROM pg_rewrite r
+        JOIN pg_depend d ON d.objid = r.oid
+        JOIN pg_class c ON c.oid = r.ev_class
+        JOIN pg_namespace n ON c.relnamespace = n.oid
+        WHERE d.refobjid = v_target_oid AND d.deptype = 'n'
+          AND c.oid <> v_target_oid AND c.relkind = 'v'
+        UNION
+        SELECT c.oid, c.relname, n.nspname, p.depth + 1
+        FROM deps p
+        JOIN pg_rewrite r ON TRUE
+        JOIN pg_depend d ON d.objid = r.oid AND d.refobjid = p.oid
+        JOIN pg_class c ON c.oid = r.ev_class
+        JOIN pg_namespace n ON c.relnamespace = n.oid
+        WHERE c.relkind = 'v' AND c.oid <> p.oid
+      )
+      SELECT oid, name, schema, MAX(depth) AS max_depth,
+             pg_catalog.pg_get_viewdef(oid, true) AS viewdef
+      FROM deps GROUP BY oid, name, schema
+      ORDER BY MAX(depth) ASC
+    LOOP
+      v_captured := v_captured || jsonb_build_object(
+        'schema', v_dep.schema, 'name', v_dep.name, 'def', v_dep.viewdef);
+    END LOOP;
+  END IF;
+  EXECUTE format('DROP VIEW IF EXISTS %I.%I CASCADE', v_target_schema, v_target_name);
+  EXECUTE vsql;
+  IF v_captured IS NOT NULL AND array_length(v_captured, 1) > 0 THEN
+    FOR v_n IN 1..array_length(v_captured, 1) LOOP
+      BEGIN
+        EXECUTE format('CREATE VIEW %I.%I AS %s',
+          v_captured[v_n]->>'schema', v_captured[v_n]->>'name', v_captured[v_n]->>'def');
+      EXCEPTION WHEN others THEN
+        RAISE WARNING 'Could not restore dependent view %.%: %',
+          v_captured[v_n]->>'schema', v_captured[v_n]->>'name', SQLERRM;
+      END;
+    END LOOP;
+  END IF;
+END;
+$do$;
+
+DO $do$
+DECLARE
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
+  v_target_name CONSTANT TEXT := 'vwMeetingTranscripts';
+  vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwMeetingTranscripts"
+AS SELECT
+    m.*,
+    "mjBizAppsTasksMeeting_MeetingID"."Name" AS "Meeting",
+    "MJTranscript_TranscriptID"."Title" AS "Transcript",
+    "MJNotetakerSession_NotetakerSessionID"."Title" AS "NotetakerSession",
+    "MJUser_LinkedByUserID"."Name" AS "LinkedByUser"
+FROM
+    __mj_BizAppsTasks."MeetingTranscript" AS m
+LEFT OUTER JOIN
+    __mj_BizAppsTasks."Meeting" AS "mjBizAppsTasksMeeting_MeetingID"
+  ON
+    m."MeetingID" = "mjBizAppsTasksMeeting_MeetingID"."ID"
+LEFT OUTER JOIN
+    ${mjSchema}."Transcript" AS "MJTranscript_TranscriptID"
+  ON
+    m."TranscriptID" = "MJTranscript_TranscriptID"."ID"
+LEFT OUTER JOIN
+    ${mjSchema}."NotetakerSession" AS "MJNotetakerSession_NotetakerSessionID"
+  ON
+    m."NotetakerSessionID" = "MJNotetakerSession_NotetakerSessionID"."ID"
+LEFT OUTER JOIN
+    ${mjSchema}."User" AS "MJUser_LinkedByUserID"
+  ON
+    m."LinkedByUserID" = "MJUser_LinkedByUserID"."ID"$vsql$;
+  v_target_oid OID;
+  v_dep RECORD;
+  v_captured JSONB[] := ARRAY[]::JSONB[];
+  v_n INTEGER;
+BEGIN
+  EXECUTE vsql;
+EXCEPTION WHEN invalid_table_definition THEN
+  -- Column list changed; need CASCADE. Preserve dependent views first.
+  SELECT c.oid INTO v_target_oid
+  FROM pg_class c JOIN pg_namespace n ON c.relnamespace = n.oid
+  WHERE n.nspname = v_target_schema AND c.relname = v_target_name AND c.relkind = 'v';
+  IF v_target_oid IS NOT NULL THEN
+    FOR v_dep IN
+      WITH RECURSIVE deps AS (
+        SELECT c.oid, c.relname AS name, n.nspname AS schema, 1 AS depth
+        FROM pg_rewrite r
+        JOIN pg_depend d ON d.objid = r.oid
+        JOIN pg_class c ON c.oid = r.ev_class
+        JOIN pg_namespace n ON c.relnamespace = n.oid
+        WHERE d.refobjid = v_target_oid AND d.deptype = 'n'
+          AND c.oid <> v_target_oid AND c.relkind = 'v'
+        UNION
+        SELECT c.oid, c.relname, n.nspname, p.depth + 1
+        FROM deps p
+        JOIN pg_rewrite r ON TRUE
+        JOIN pg_depend d ON d.objid = r.oid AND d.refobjid = p.oid
+        JOIN pg_class c ON c.oid = r.ev_class
+        JOIN pg_namespace n ON c.relnamespace = n.oid
+        WHERE c.relkind = 'v' AND c.oid <> p.oid
+      )
+      SELECT oid, name, schema, MAX(depth) AS max_depth,
+             pg_catalog.pg_get_viewdef(oid, true) AS viewdef
+      FROM deps GROUP BY oid, name, schema
+      ORDER BY MAX(depth) ASC
+    LOOP
+      v_captured := v_captured || jsonb_build_object(
+        'schema', v_dep.schema, 'name', v_dep.name, 'def', v_dep.viewdef);
+    END LOOP;
+  END IF;
+  EXECUTE format('DROP VIEW IF EXISTS %I.%I CASCADE', v_target_schema, v_target_name);
+  EXECUTE vsql;
+  IF v_captured IS NOT NULL AND array_length(v_captured, 1) > 0 THEN
+    FOR v_n IN 1..array_length(v_captured, 1) LOOP
+      BEGIN
+        EXECUTE format('CREATE VIEW %I.%I AS %s',
+          v_captured[v_n]->>'schema', v_captured[v_n]->>'name', v_captured[v_n]->>'def');
+      EXCEPTION WHEN others THEN
+        RAISE WARNING 'Could not restore dependent view %.%: %',
+          v_captured[v_n]->>'schema', v_captured[v_n]->>'name', SQLERRM;
+      END;
+    END LOOP;
+  END IF;
+END;
+$do$;
+
+DO $do$
+DECLARE
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
+  v_target_name CONSTANT TEXT := 'vwMeetings';
+  vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwMeetings"
+AS SELECT
+    m.*,
+    "mjBizAppsTasksMeetingType_TypeID"."Name" AS "Type",
+    "mjBizAppsTasksMeetingSeries_SeriesID"."Name" AS "Series",
+    "mjBizAppsTasksVideoProvider_VideoProviderID"."Name" AS "VideoProvider",
+    "mjBizAppsCommonPerson_OrganizerPersonID"."DisplayName" AS "OrganizerPerson",
+    "mjBizAppsCommonPerson_CreatedByPersonID"."DisplayName" AS "CreatedByPerson",
+    "MJNotetakerSession_NotetakerSessionID"."Title" AS "NotetakerSession"
+FROM
+    __mj_BizAppsTasks."Meeting" AS m
+LEFT OUTER JOIN
+    __mj_BizAppsTasks."MeetingType" AS "mjBizAppsTasksMeetingType_TypeID"
+  ON
+    m."TypeID" = "mjBizAppsTasksMeetingType_TypeID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsTasks."MeetingSeries" AS "mjBizAppsTasksMeetingSeries_SeriesID"
+  ON
+    m."SeriesID" = "mjBizAppsTasksMeetingSeries_SeriesID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsTasks."VideoProvider" AS "mjBizAppsTasksVideoProvider_VideoProviderID"
+  ON
+    m."VideoProviderID" = "mjBizAppsTasksVideoProvider_VideoProviderID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsCommon."Person" AS "mjBizAppsCommonPerson_OrganizerPersonID"
+  ON
+    m."OrganizerPersonID" = "mjBizAppsCommonPerson_OrganizerPersonID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsCommon."Person" AS "mjBizAppsCommonPerson_CreatedByPersonID"
+  ON
+    m."CreatedByPersonID" = "mjBizAppsCommonPerson_CreatedByPersonID"."ID"
+LEFT OUTER JOIN
+    ${mjSchema}."NotetakerSession" AS "MJNotetakerSession_NotetakerSessionID"
+  ON
+    m."NotetakerSessionID" = "MJNotetakerSession_NotetakerSessionID"."ID"$vsql$;
+  v_target_oid OID;
+  v_dep RECORD;
+  v_captured JSONB[] := ARRAY[]::JSONB[];
+  v_n INTEGER;
+BEGIN
+  EXECUTE vsql;
+EXCEPTION WHEN invalid_table_definition THEN
+  -- Column list changed; need CASCADE. Preserve dependent views first.
+  SELECT c.oid INTO v_target_oid
+  FROM pg_class c JOIN pg_namespace n ON c.relnamespace = n.oid
+  WHERE n.nspname = v_target_schema AND c.relname = v_target_name AND c.relkind = 'v';
+  IF v_target_oid IS NOT NULL THEN
+    FOR v_dep IN
+      WITH RECURSIVE deps AS (
+        SELECT c.oid, c.relname AS name, n.nspname AS schema, 1 AS depth
+        FROM pg_rewrite r
+        JOIN pg_depend d ON d.objid = r.oid
+        JOIN pg_class c ON c.oid = r.ev_class
+        JOIN pg_namespace n ON c.relnamespace = n.oid
+        WHERE d.refobjid = v_target_oid AND d.deptype = 'n'
+          AND c.oid <> v_target_oid AND c.relkind = 'v'
+        UNION
+        SELECT c.oid, c.relname, n.nspname, p.depth + 1
+        FROM deps p
+        JOIN pg_rewrite r ON TRUE
+        JOIN pg_depend d ON d.objid = r.oid AND d.refobjid = p.oid
+        JOIN pg_class c ON c.oid = r.ev_class
+        JOIN pg_namespace n ON c.relnamespace = n.oid
+        WHERE c.relkind = 'v' AND c.oid <> p.oid
+      )
+      SELECT oid, name, schema, MAX(depth) AS max_depth,
+             pg_catalog.pg_get_viewdef(oid, true) AS viewdef
+      FROM deps GROUP BY oid, name, schema
+      ORDER BY MAX(depth) ASC
+    LOOP
+      v_captured := v_captured || jsonb_build_object(
+        'schema', v_dep.schema, 'name', v_dep.name, 'def', v_dep.viewdef);
+    END LOOP;
+  END IF;
+  EXECUTE format('DROP VIEW IF EXISTS %I.%I CASCADE', v_target_schema, v_target_name);
+  EXECUTE vsql;
+  IF v_captured IS NOT NULL AND array_length(v_captured, 1) > 0 THEN
+    FOR v_n IN 1..array_length(v_captured, 1) LOOP
+      BEGIN
+        EXECUTE format('CREATE VIEW %I.%I AS %s',
+          v_captured[v_n]->>'schema', v_captured[v_n]->>'name', v_captured[v_n]->>'def');
+      EXCEPTION WHEN others THEN
+        RAISE WARNING 'Could not restore dependent view %.%: %',
+          v_captured[v_n]->>'schema', v_captured[v_n]->>'name', SQLERRM;
+      END;
+    END LOOP;
+  END IF;
+END;
+$do$;
+
+
+-- ===================== Stored Procedures (sp*) =====================
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spCreateMeetingDecision'
+             AND pronamespace = '__mj_BizAppsTasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateMeetingDecision"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_MeetingID UUID DEFAULT NULL,
+    IN p_MeetingNoteID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MeetingNoteID UUID DEFAULT NULL,
+    IN p_AgendaItemID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_AgendaItemID UUID DEFAULT NULL,
+    IN p_TranscriptSegmentID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TranscriptSegmentID UUID DEFAULT NULL,
+    IN p_Title VARCHAR(255) DEFAULT NULL,
+    IN p_DecisionText TEXT DEFAULT NULL,
+    IN p_Rationale_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Rationale TEXT DEFAULT NULL,
+    IN p_OwnerPersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OwnerPersonID UUID DEFAULT NULL,
+    IN p_OwnerUserID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OwnerUserID UUID DEFAULT NULL,
+    IN p_Scope VARCHAR(20) DEFAULT NULL,
+    IN p_Status VARCHAR(20) DEFAULT NULL,
+    IN p_DecidedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_DecidedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_PassageRef_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PassageRef VARCHAR(500) DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsTasks."vwMeetingDecisions" AS
+$$
+BEGIN
+IF p_ID IS NOT NULL THEN
+        -- User provided a value, use it
+        INSERT INTO __mj_BizAppsTasks."MeetingDecision"
+            (
+                "ID",
+                "MeetingID",
+                "MeetingNoteID",
+                "AgendaItemID",
+                "TranscriptSegmentID",
+                "Title",
+                "DecisionText",
+                "Rationale",
+                "OwnerPersonID",
+                "OwnerUserID",
+                "Scope",
+                "Status",
+                "DecidedAt",
+                "PassageRef"
+            )
+        VALUES
+            (
+                p_ID,
+                p_MeetingID,
+                CASE WHEN p_MeetingNoteID_Clear = TRUE THEN NULL ELSE COALESCE(p_MeetingNoteID, NULL) END,
+                CASE WHEN p_AgendaItemID_Clear = TRUE THEN NULL ELSE COALESCE(p_AgendaItemID, NULL) END,
+                CASE WHEN p_TranscriptSegmentID_Clear = TRUE THEN NULL ELSE COALESCE(p_TranscriptSegmentID, NULL) END,
+                p_Title,
+                p_DecisionText,
+                CASE WHEN p_Rationale_Clear = TRUE THEN NULL ELSE COALESCE(p_Rationale, NULL) END,
+                CASE WHEN p_OwnerPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_OwnerPersonID, NULL) END,
+                CASE WHEN p_OwnerUserID_Clear = TRUE THEN NULL ELSE COALESCE(p_OwnerUserID, NULL) END,
+                COALESCE(p_Scope, 'Private'),
+                COALESCE(p_Status, 'Confirmed'),
+                CASE WHEN p_DecidedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_DecidedAt, NULL) END,
+                CASE WHEN p_PassageRef_Clear = TRUE THEN NULL ELSE COALESCE(p_PassageRef, NULL) END
+            );
+    ELSE
+        -- No value provided, let database use its default (e.g., gen_random_uuid())
+        INSERT INTO __mj_BizAppsTasks."MeetingDecision"
+            (
+                "MeetingID",
+                "MeetingNoteID",
+                "AgendaItemID",
+                "TranscriptSegmentID",
+                "Title",
+                "DecisionText",
+                "Rationale",
+                "OwnerPersonID",
+                "OwnerUserID",
+                "Scope",
+                "Status",
+                "DecidedAt",
+                "PassageRef"
+            )
+        VALUES
+            (
+                p_MeetingID,
+                CASE WHEN p_MeetingNoteID_Clear = TRUE THEN NULL ELSE COALESCE(p_MeetingNoteID, NULL) END,
+                CASE WHEN p_AgendaItemID_Clear = TRUE THEN NULL ELSE COALESCE(p_AgendaItemID, NULL) END,
+                CASE WHEN p_TranscriptSegmentID_Clear = TRUE THEN NULL ELSE COALESCE(p_TranscriptSegmentID, NULL) END,
+                p_Title,
+                p_DecisionText,
+                CASE WHEN p_Rationale_Clear = TRUE THEN NULL ELSE COALESCE(p_Rationale, NULL) END,
+                CASE WHEN p_OwnerPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_OwnerPersonID, NULL) END,
+                CASE WHEN p_OwnerUserID_Clear = TRUE THEN NULL ELSE COALESCE(p_OwnerUserID, NULL) END,
+                COALESCE(p_Scope, 'Private'),
+                COALESCE(p_Status, 'Confirmed'),
+                CASE WHEN p_DecidedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_DecidedAt, NULL) END,
+                CASE WHEN p_PassageRef_Clear = TRUE THEN NULL ELSE COALESCE(p_PassageRef, NULL) END
+            );
+    END IF;
+    -- return the new record from the base view, which might have some calculated fields
+    RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwMeetingDecisions" WHERE "ID" = p_ID;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spUpdateMeetingDecision'
+             AND pronamespace = '__mj_BizAppsTasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spUpdateMeetingDecision"(
+    IN p_ID UUID,
+    IN p_MeetingID UUID DEFAULT NULL,
+    IN p_MeetingNoteID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MeetingNoteID UUID DEFAULT NULL,
+    IN p_AgendaItemID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_AgendaItemID UUID DEFAULT NULL,
+    IN p_TranscriptSegmentID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TranscriptSegmentID UUID DEFAULT NULL,
+    IN p_Title VARCHAR(255) DEFAULT NULL,
+    IN p_DecisionText TEXT DEFAULT NULL,
+    IN p_Rationale_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Rationale TEXT DEFAULT NULL,
+    IN p_OwnerPersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OwnerPersonID UUID DEFAULT NULL,
+    IN p_OwnerUserID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OwnerUserID UUID DEFAULT NULL,
+    IN p_Scope VARCHAR(20) DEFAULT NULL,
+    IN p_Status VARCHAR(20) DEFAULT NULL,
+    IN p_DecidedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_DecidedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_PassageRef_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PassageRef VARCHAR(500) DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsTasks."vwMeetingDecisions" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+UPDATE
+        __mj_BizAppsTasks."MeetingDecision"
+    SET
+        "MeetingID" = COALESCE(p_MeetingID, "MeetingID"),
+        "MeetingNoteID" = CASE WHEN p_MeetingNoteID_Clear = TRUE THEN NULL ELSE COALESCE(p_MeetingNoteID, "MeetingNoteID") END,
+        "AgendaItemID" = CASE WHEN p_AgendaItemID_Clear = TRUE THEN NULL ELSE COALESCE(p_AgendaItemID, "AgendaItemID") END,
+        "TranscriptSegmentID" = CASE WHEN p_TranscriptSegmentID_Clear = TRUE THEN NULL ELSE COALESCE(p_TranscriptSegmentID, "TranscriptSegmentID") END,
+        "Title" = COALESCE(p_Title, "Title"),
+        "DecisionText" = COALESCE(p_DecisionText, "DecisionText"),
+        "Rationale" = CASE WHEN p_Rationale_Clear = TRUE THEN NULL ELSE COALESCE(p_Rationale, "Rationale") END,
+        "OwnerPersonID" = CASE WHEN p_OwnerPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_OwnerPersonID, "OwnerPersonID") END,
+        "OwnerUserID" = CASE WHEN p_OwnerUserID_Clear = TRUE THEN NULL ELSE COALESCE(p_OwnerUserID, "OwnerUserID") END,
+        "Scope" = COALESCE(p_Scope, "Scope"),
+        "Status" = COALESCE(p_Status, "Status"),
+        "DecidedAt" = CASE WHEN p_DecidedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_DecidedAt, "DecidedAt") END,
+        "PassageRef" = CASE WHEN p_PassageRef_Clear = TRUE THEN NULL ELSE COALESCE(p_PassageRef, "PassageRef") END,
+        "__mj_UpdatedAt" = NOW()
+    WHERE
+        "ID" = p_ID;
+
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwMeetingDecisions" WHERE 1=0;
+    ELSE
+        RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwMeetingDecisions" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spDeleteMeetingDecision'
+             AND pronamespace = '__mj_BizAppsTasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spDeleteMeetingDecision"(
+    IN p_ID UUID
+)
+RETURNS TABLE("_result_id" UUID) AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+DELETE FROM
+        __mj_BizAppsTasks."MeetingDecision"
+    WHERE
+        "ID" = p_ID;
+
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT NULL::UUID AS "_result_id";
+    ELSE
+        RETURN QUERY SELECT p_ID::UUID AS "_result_id";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spCreateMeetingNote'
+             AND pronamespace = '__mj_BizAppsTasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateMeetingNote"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_MeetingID UUID DEFAULT NULL,
+    IN p_AgendaItemID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_AgendaItemID UUID DEFAULT NULL,
+    IN p_Kind VARCHAR(20) DEFAULT NULL,
+    IN p_Title_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Title VARCHAR(255) DEFAULT NULL,
+    IN p_Body TEXT DEFAULT NULL,
+    IN p_Source VARCHAR(20) DEFAULT NULL,
+    IN p_Status VARCHAR(20) DEFAULT NULL,
+    IN p_AuthorPersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_AuthorPersonID UUID DEFAULT NULL,
+    IN p_AIPromptRunID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_AIPromptRunID UUID DEFAULT NULL,
+    IN p_ProposedTasks_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ProposedTasks TEXT DEFAULT NULL,
+    IN p_ArtifactID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ArtifactID UUID DEFAULT NULL,
+    IN p_Scope VARCHAR(20) DEFAULT NULL,
+    IN p_OwnerUserID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OwnerUserID UUID DEFAULT NULL,
+    IN p_TranscriptID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TranscriptID UUID DEFAULT NULL,
+    IN p_PublishedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PublishedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_PublishedByUserID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PublishedByUserID UUID DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsTasks."vwMeetingNotes" AS
+$$
+BEGIN
+IF p_ID IS NOT NULL THEN
+        -- User provided a value, use it
+        INSERT INTO __mj_BizAppsTasks."MeetingNote"
+            (
+                "ID",
+                "MeetingID",
+                "AgendaItemID",
+                "Kind",
+                "Title",
+                "Body",
+                "Source",
+                "Status",
+                "AuthorPersonID",
+                "AIPromptRunID",
+                "ProposedTasks",
+                "ArtifactID",
+                "Scope",
+                "OwnerUserID",
+                "TranscriptID",
+                "PublishedAt",
+                "PublishedByUserID"
+            )
+        VALUES
+            (
+                p_ID,
+                p_MeetingID,
+                CASE WHEN p_AgendaItemID_Clear = TRUE THEN NULL ELSE COALESCE(p_AgendaItemID, NULL) END,
+                COALESCE(p_Kind, 'Notes'),
+                CASE WHEN p_Title_Clear = TRUE THEN NULL ELSE COALESCE(p_Title, NULL) END,
+                p_Body,
+                COALESCE(p_Source, 'Manual'),
+                COALESCE(p_Status, 'Draft'),
+                CASE WHEN p_AuthorPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_AuthorPersonID, NULL) END,
+                CASE WHEN p_AIPromptRunID_Clear = TRUE THEN NULL ELSE COALESCE(p_AIPromptRunID, NULL) END,
+                CASE WHEN p_ProposedTasks_Clear = TRUE THEN NULL ELSE COALESCE(p_ProposedTasks, NULL) END,
+                CASE WHEN p_ArtifactID_Clear = TRUE THEN NULL ELSE COALESCE(p_ArtifactID, NULL) END,
+                COALESCE(p_Scope, 'Private'),
+                CASE WHEN p_OwnerUserID_Clear = TRUE THEN NULL ELSE COALESCE(p_OwnerUserID, NULL) END,
+                CASE WHEN p_TranscriptID_Clear = TRUE THEN NULL ELSE COALESCE(p_TranscriptID, NULL) END,
+                CASE WHEN p_PublishedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_PublishedAt, NULL) END,
+                CASE WHEN p_PublishedByUserID_Clear = TRUE THEN NULL ELSE COALESCE(p_PublishedByUserID, NULL) END
+            );
+    ELSE
+        -- No value provided, let database use its default (e.g., gen_random_uuid())
+        INSERT INTO __mj_BizAppsTasks."MeetingNote"
+            (
+                "MeetingID",
+                "AgendaItemID",
+                "Kind",
+                "Title",
+                "Body",
+                "Source",
+                "Status",
+                "AuthorPersonID",
+                "AIPromptRunID",
+                "ProposedTasks",
+                "ArtifactID",
+                "Scope",
+                "OwnerUserID",
+                "TranscriptID",
+                "PublishedAt",
+                "PublishedByUserID"
+            )
+        VALUES
+            (
+                p_MeetingID,
+                CASE WHEN p_AgendaItemID_Clear = TRUE THEN NULL ELSE COALESCE(p_AgendaItemID, NULL) END,
+                COALESCE(p_Kind, 'Notes'),
+                CASE WHEN p_Title_Clear = TRUE THEN NULL ELSE COALESCE(p_Title, NULL) END,
+                p_Body,
+                COALESCE(p_Source, 'Manual'),
+                COALESCE(p_Status, 'Draft'),
+                CASE WHEN p_AuthorPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_AuthorPersonID, NULL) END,
+                CASE WHEN p_AIPromptRunID_Clear = TRUE THEN NULL ELSE COALESCE(p_AIPromptRunID, NULL) END,
+                CASE WHEN p_ProposedTasks_Clear = TRUE THEN NULL ELSE COALESCE(p_ProposedTasks, NULL) END,
+                CASE WHEN p_ArtifactID_Clear = TRUE THEN NULL ELSE COALESCE(p_ArtifactID, NULL) END,
+                COALESCE(p_Scope, 'Private'),
+                CASE WHEN p_OwnerUserID_Clear = TRUE THEN NULL ELSE COALESCE(p_OwnerUserID, NULL) END,
+                CASE WHEN p_TranscriptID_Clear = TRUE THEN NULL ELSE COALESCE(p_TranscriptID, NULL) END,
+                CASE WHEN p_PublishedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_PublishedAt, NULL) END,
+                CASE WHEN p_PublishedByUserID_Clear = TRUE THEN NULL ELSE COALESCE(p_PublishedByUserID, NULL) END
+            );
+    END IF;
+    -- return the new record from the base view, which might have some calculated fields
+    RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwMeetingNotes" WHERE "ID" = p_ID;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spUpdateMeetingNote'
+             AND pronamespace = '__mj_BizAppsTasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spUpdateMeetingNote"(
+    IN p_ID UUID,
+    IN p_MeetingID UUID DEFAULT NULL,
+    IN p_AgendaItemID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_AgendaItemID UUID DEFAULT NULL,
+    IN p_Kind VARCHAR(20) DEFAULT NULL,
+    IN p_Title_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Title VARCHAR(255) DEFAULT NULL,
+    IN p_Body TEXT DEFAULT NULL,
+    IN p_Source VARCHAR(20) DEFAULT NULL,
+    IN p_Status VARCHAR(20) DEFAULT NULL,
+    IN p_AuthorPersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_AuthorPersonID UUID DEFAULT NULL,
+    IN p_AIPromptRunID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_AIPromptRunID UUID DEFAULT NULL,
+    IN p_ProposedTasks_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ProposedTasks TEXT DEFAULT NULL,
+    IN p_ArtifactID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ArtifactID UUID DEFAULT NULL,
+    IN p_Scope VARCHAR(20) DEFAULT NULL,
+    IN p_OwnerUserID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OwnerUserID UUID DEFAULT NULL,
+    IN p_TranscriptID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TranscriptID UUID DEFAULT NULL,
+    IN p_PublishedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PublishedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_PublishedByUserID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PublishedByUserID UUID DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsTasks."vwMeetingNotes" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+UPDATE
+        __mj_BizAppsTasks."MeetingNote"
+    SET
+        "MeetingID" = COALESCE(p_MeetingID, "MeetingID"),
+        "AgendaItemID" = CASE WHEN p_AgendaItemID_Clear = TRUE THEN NULL ELSE COALESCE(p_AgendaItemID, "AgendaItemID") END,
+        "Kind" = COALESCE(p_Kind, "Kind"),
+        "Title" = CASE WHEN p_Title_Clear = TRUE THEN NULL ELSE COALESCE(p_Title, "Title") END,
+        "Body" = COALESCE(p_Body, "Body"),
+        "Source" = COALESCE(p_Source, "Source"),
+        "Status" = COALESCE(p_Status, "Status"),
+        "AuthorPersonID" = CASE WHEN p_AuthorPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_AuthorPersonID, "AuthorPersonID") END,
+        "AIPromptRunID" = CASE WHEN p_AIPromptRunID_Clear = TRUE THEN NULL ELSE COALESCE(p_AIPromptRunID, "AIPromptRunID") END,
+        "ProposedTasks" = CASE WHEN p_ProposedTasks_Clear = TRUE THEN NULL ELSE COALESCE(p_ProposedTasks, "ProposedTasks") END,
+        "ArtifactID" = CASE WHEN p_ArtifactID_Clear = TRUE THEN NULL ELSE COALESCE(p_ArtifactID, "ArtifactID") END,
+        "Scope" = COALESCE(p_Scope, "Scope"),
+        "OwnerUserID" = CASE WHEN p_OwnerUserID_Clear = TRUE THEN NULL ELSE COALESCE(p_OwnerUserID, "OwnerUserID") END,
+        "TranscriptID" = CASE WHEN p_TranscriptID_Clear = TRUE THEN NULL ELSE COALESCE(p_TranscriptID, "TranscriptID") END,
+        "PublishedAt" = CASE WHEN p_PublishedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_PublishedAt, "PublishedAt") END,
+        "PublishedByUserID" = CASE WHEN p_PublishedByUserID_Clear = TRUE THEN NULL ELSE COALESCE(p_PublishedByUserID, "PublishedByUserID") END,
+        "__mj_UpdatedAt" = NOW()
+    WHERE
+        "ID" = p_ID;
+
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwMeetingNotes" WHERE 1=0;
+    ELSE
+        RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwMeetingNotes" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spDeleteMeetingNote'
+             AND pronamespace = '__mj_BizAppsTasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spDeleteMeetingNote"(
+    IN p_ID UUID
+)
+RETURNS TABLE("_result_id" UUID) AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+DELETE FROM
+        __mj_BizAppsTasks."MeetingNote"
+    WHERE
+        "ID" = p_ID;
+
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT NULL::UUID AS "_result_id";
+    ELSE
+        RETURN QUERY SELECT p_ID::UUID AS "_result_id";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spCreateMeetingTranscript'
+             AND pronamespace = '__mj_BizAppsTasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateMeetingTranscript"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_MeetingID UUID DEFAULT NULL,
+    IN p_TranscriptID UUID DEFAULT NULL,
+    IN p_NotetakerSessionID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_NotetakerSessionID UUID DEFAULT NULL,
+    IN p_IsPrimary BOOLEAN DEFAULT NULL,
+    IN p_LinkedByUserID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LinkedByUserID UUID DEFAULT NULL,
+    IN p_LinkedAt TIMESTAMPTZ DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsTasks."vwMeetingTranscripts" AS
+$$
+BEGIN
+IF p_ID IS NOT NULL THEN
+        -- User provided a value, use it
+        INSERT INTO __mj_BizAppsTasks."MeetingTranscript"
+            (
+                "ID",
+                "MeetingID",
+                "TranscriptID",
+                "NotetakerSessionID",
+                "IsPrimary",
+                "LinkedByUserID",
+                "LinkedAt"
+            )
+        VALUES
+            (
+                p_ID,
+                p_MeetingID,
+                p_TranscriptID,
+                CASE WHEN p_NotetakerSessionID_Clear = TRUE THEN NULL ELSE COALESCE(p_NotetakerSessionID, NULL) END,
+                COALESCE(p_IsPrimary, FALSE),
+                CASE WHEN p_LinkedByUserID_Clear = TRUE THEN NULL ELSE COALESCE(p_LinkedByUserID, NULL) END,
+                COALESCE(p_LinkedAt, NOW())
+            );
+    ELSE
+        -- No value provided, let database use its default (e.g., gen_random_uuid())
+        INSERT INTO __mj_BizAppsTasks."MeetingTranscript"
+            (
+                "MeetingID",
+                "TranscriptID",
+                "NotetakerSessionID",
+                "IsPrimary",
+                "LinkedByUserID",
+                "LinkedAt"
+            )
+        VALUES
+            (
+                p_MeetingID,
+                p_TranscriptID,
+                CASE WHEN p_NotetakerSessionID_Clear = TRUE THEN NULL ELSE COALESCE(p_NotetakerSessionID, NULL) END,
+                COALESCE(p_IsPrimary, FALSE),
+                CASE WHEN p_LinkedByUserID_Clear = TRUE THEN NULL ELSE COALESCE(p_LinkedByUserID, NULL) END,
+                COALESCE(p_LinkedAt, NOW())
+            );
+    END IF;
+    -- return the new record from the base view, which might have some calculated fields
+    RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwMeetingTranscripts" WHERE "ID" = p_ID;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spUpdateMeetingTranscript'
+             AND pronamespace = '__mj_BizAppsTasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spUpdateMeetingTranscript"(
+    IN p_ID UUID,
+    IN p_MeetingID UUID DEFAULT NULL,
+    IN p_TranscriptID UUID DEFAULT NULL,
+    IN p_NotetakerSessionID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_NotetakerSessionID UUID DEFAULT NULL,
+    IN p_IsPrimary BOOLEAN DEFAULT NULL,
+    IN p_LinkedByUserID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_LinkedByUserID UUID DEFAULT NULL,
+    IN p_LinkedAt TIMESTAMPTZ DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsTasks."vwMeetingTranscripts" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+UPDATE
+        __mj_BizAppsTasks."MeetingTranscript"
+    SET
+        "MeetingID" = COALESCE(p_MeetingID, "MeetingID"),
+        "TranscriptID" = COALESCE(p_TranscriptID, "TranscriptID"),
+        "NotetakerSessionID" = CASE WHEN p_NotetakerSessionID_Clear = TRUE THEN NULL ELSE COALESCE(p_NotetakerSessionID, "NotetakerSessionID") END,
+        "IsPrimary" = COALESCE(p_IsPrimary, "IsPrimary"),
+        "LinkedByUserID" = CASE WHEN p_LinkedByUserID_Clear = TRUE THEN NULL ELSE COALESCE(p_LinkedByUserID, "LinkedByUserID") END,
+        "LinkedAt" = COALESCE(p_LinkedAt, "LinkedAt"),
+        "__mj_UpdatedAt" = NOW()
+    WHERE
+        "ID" = p_ID;
+
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwMeetingTranscripts" WHERE 1=0;
+    ELSE
+        RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwMeetingTranscripts" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spDeleteMeetingTranscript'
+             AND pronamespace = '__mj_BizAppsTasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spDeleteMeetingTranscript"(
+    IN p_ID UUID
+)
+RETURNS TABLE("_result_id" UUID) AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+DELETE FROM
+        __mj_BizAppsTasks."MeetingTranscript"
+    WHERE
+        "ID" = p_ID;
+
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT NULL::UUID AS "_result_id";
+    ELSE
+        RETURN QUERY SELECT p_ID::UUID AS "_result_id";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spCreateMeeting'
+             AND pronamespace = '__mj_BizAppsTasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateMeeting"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_Name VARCHAR(255) DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description TEXT DEFAULT NULL,
+    IN p_TypeID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TypeID UUID DEFAULT NULL,
+    IN p_SeriesID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_SeriesID UUID DEFAULT NULL,
+    IN p_OccurrenceStartsAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OccurrenceStartsAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_Status VARCHAR(20) DEFAULT NULL,
+    IN p_StartsAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_EndsAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_TimeZone VARCHAR(64) DEFAULT NULL,
+    IN p_LocationType VARCHAR(20) DEFAULT NULL,
+    IN p_Location_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Location VARCHAR(500) DEFAULT NULL,
+    IN p_VideoProviderID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_VideoProviderID UUID DEFAULT NULL,
+    IN p_VideoMeetingID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_VideoMeetingID VARCHAR(255) DEFAULT NULL,
+    IN p_VideoJoinURL_Clear BOOLEAN DEFAULT FALSE,
+    IN p_VideoJoinURL VARCHAR(1000) DEFAULT NULL,
+    IN p_DialInDetails_Clear BOOLEAN DEFAULT FALSE,
+    IN p_DialInDetails VARCHAR(1000) DEFAULT NULL,
+    IN p_OrganizerPersonID UUID DEFAULT NULL,
+    IN p_Visibility VARCHAR(20) DEFAULT NULL,
+    IN p_ActualStartedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ActualStartedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_ActualEndedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ActualEndedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_CancelledAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CancelledAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_CancellationReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CancellationReason VARCHAR(500) DEFAULT NULL,
+    IN p_VideoRecordingURL_Clear BOOLEAN DEFAULT FALSE,
+    IN p_VideoRecordingURL VARCHAR(1000) DEFAULT NULL,
+    IN p_CreatedByPersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CreatedByPersonID UUID DEFAULT NULL,
+    IN p_TranscriptFetchStatus VARCHAR(20) DEFAULT NULL,
+    IN p_TranscriptFetchAttempts INTEGER DEFAULT NULL,
+    IN p_TranscriptNextRetryAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TranscriptNextRetryAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_TranscriptLastAttemptAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TranscriptLastAttemptAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_TranscriptLastError_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TranscriptLastError TEXT DEFAULT NULL,
+    IN p_NotetakerSessionID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_NotetakerSessionID UUID DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsTasks."vwMeetings" AS
+$$
+BEGIN
+IF p_ID IS NOT NULL THEN
+        -- User provided a value, use it
+        INSERT INTO __mj_BizAppsTasks."Meeting"
+            (
+                "ID",
+                "Name",
+                "Description",
+                "TypeID",
+                "SeriesID",
+                "OccurrenceStartsAt",
+                "Status",
+                "StartsAt",
+                "EndsAt",
+                "TimeZone",
+                "LocationType",
+                "Location",
+                "VideoProviderID",
+                "VideoMeetingID",
+                "VideoJoinURL",
+                "DialInDetails",
+                "OrganizerPersonID",
+                "Visibility",
+                "ActualStartedAt",
+                "ActualEndedAt",
+                "CancelledAt",
+                "CancellationReason",
+                "VideoRecordingURL",
+                "CreatedByPersonID",
+                "TranscriptFetchStatus",
+                "TranscriptFetchAttempts",
+                "TranscriptNextRetryAt",
+                "TranscriptLastAttemptAt",
+                "TranscriptLastError",
+                "NotetakerSessionID"
+            )
+        VALUES
+            (
+                p_ID,
+                p_Name,
+                CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END,
+                CASE WHEN p_TypeID_Clear = TRUE THEN NULL ELSE COALESCE(p_TypeID, NULL) END,
+                CASE WHEN p_SeriesID_Clear = TRUE THEN NULL ELSE COALESCE(p_SeriesID, NULL) END,
+                CASE WHEN p_OccurrenceStartsAt_Clear = TRUE THEN NULL ELSE COALESCE(p_OccurrenceStartsAt, NULL) END,
+                COALESCE(p_Status, 'Scheduled'),
+                p_StartsAt,
+                p_EndsAt,
+                p_TimeZone,
+                COALESCE(p_LocationType, 'Virtual'),
+                CASE WHEN p_Location_Clear = TRUE THEN NULL ELSE COALESCE(p_Location, NULL) END,
+                CASE WHEN p_VideoProviderID_Clear = TRUE THEN NULL ELSE COALESCE(p_VideoProviderID, NULL) END,
+                CASE WHEN p_VideoMeetingID_Clear = TRUE THEN NULL ELSE COALESCE(p_VideoMeetingID, NULL) END,
+                CASE WHEN p_VideoJoinURL_Clear = TRUE THEN NULL ELSE COALESCE(p_VideoJoinURL, NULL) END,
+                CASE WHEN p_DialInDetails_Clear = TRUE THEN NULL ELSE COALESCE(p_DialInDetails, NULL) END,
+                p_OrganizerPersonID,
+                COALESCE(p_Visibility, 'Standard'),
+                CASE WHEN p_ActualStartedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_ActualStartedAt, NULL) END,
+                CASE WHEN p_ActualEndedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_ActualEndedAt, NULL) END,
+                CASE WHEN p_CancelledAt_Clear = TRUE THEN NULL ELSE COALESCE(p_CancelledAt, NULL) END,
+                CASE WHEN p_CancellationReason_Clear = TRUE THEN NULL ELSE COALESCE(p_CancellationReason, NULL) END,
+                CASE WHEN p_VideoRecordingURL_Clear = TRUE THEN NULL ELSE COALESCE(p_VideoRecordingURL, NULL) END,
+                CASE WHEN p_CreatedByPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_CreatedByPersonID, NULL) END,
+                COALESCE(p_TranscriptFetchStatus, 'Not Started'),
+                COALESCE(p_TranscriptFetchAttempts, 0),
+                CASE WHEN p_TranscriptNextRetryAt_Clear = TRUE THEN NULL ELSE COALESCE(p_TranscriptNextRetryAt, NULL) END,
+                CASE WHEN p_TranscriptLastAttemptAt_Clear = TRUE THEN NULL ELSE COALESCE(p_TranscriptLastAttemptAt, NULL) END,
+                CASE WHEN p_TranscriptLastError_Clear = TRUE THEN NULL ELSE COALESCE(p_TranscriptLastError, NULL) END,
+                CASE WHEN p_NotetakerSessionID_Clear = TRUE THEN NULL ELSE COALESCE(p_NotetakerSessionID, NULL) END
+            );
+    ELSE
+        -- No value provided, let database use its default (e.g., gen_random_uuid())
+        INSERT INTO __mj_BizAppsTasks."Meeting"
+            (
+                "Name",
+                "Description",
+                "TypeID",
+                "SeriesID",
+                "OccurrenceStartsAt",
+                "Status",
+                "StartsAt",
+                "EndsAt",
+                "TimeZone",
+                "LocationType",
+                "Location",
+                "VideoProviderID",
+                "VideoMeetingID",
+                "VideoJoinURL",
+                "DialInDetails",
+                "OrganizerPersonID",
+                "Visibility",
+                "ActualStartedAt",
+                "ActualEndedAt",
+                "CancelledAt",
+                "CancellationReason",
+                "VideoRecordingURL",
+                "CreatedByPersonID",
+                "TranscriptFetchStatus",
+                "TranscriptFetchAttempts",
+                "TranscriptNextRetryAt",
+                "TranscriptLastAttemptAt",
+                "TranscriptLastError",
+                "NotetakerSessionID"
+            )
+        VALUES
+            (
+                p_Name,
+                CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END,
+                CASE WHEN p_TypeID_Clear = TRUE THEN NULL ELSE COALESCE(p_TypeID, NULL) END,
+                CASE WHEN p_SeriesID_Clear = TRUE THEN NULL ELSE COALESCE(p_SeriesID, NULL) END,
+                CASE WHEN p_OccurrenceStartsAt_Clear = TRUE THEN NULL ELSE COALESCE(p_OccurrenceStartsAt, NULL) END,
+                COALESCE(p_Status, 'Scheduled'),
+                p_StartsAt,
+                p_EndsAt,
+                p_TimeZone,
+                COALESCE(p_LocationType, 'Virtual'),
+                CASE WHEN p_Location_Clear = TRUE THEN NULL ELSE COALESCE(p_Location, NULL) END,
+                CASE WHEN p_VideoProviderID_Clear = TRUE THEN NULL ELSE COALESCE(p_VideoProviderID, NULL) END,
+                CASE WHEN p_VideoMeetingID_Clear = TRUE THEN NULL ELSE COALESCE(p_VideoMeetingID, NULL) END,
+                CASE WHEN p_VideoJoinURL_Clear = TRUE THEN NULL ELSE COALESCE(p_VideoJoinURL, NULL) END,
+                CASE WHEN p_DialInDetails_Clear = TRUE THEN NULL ELSE COALESCE(p_DialInDetails, NULL) END,
+                p_OrganizerPersonID,
+                COALESCE(p_Visibility, 'Standard'),
+                CASE WHEN p_ActualStartedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_ActualStartedAt, NULL) END,
+                CASE WHEN p_ActualEndedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_ActualEndedAt, NULL) END,
+                CASE WHEN p_CancelledAt_Clear = TRUE THEN NULL ELSE COALESCE(p_CancelledAt, NULL) END,
+                CASE WHEN p_CancellationReason_Clear = TRUE THEN NULL ELSE COALESCE(p_CancellationReason, NULL) END,
+                CASE WHEN p_VideoRecordingURL_Clear = TRUE THEN NULL ELSE COALESCE(p_VideoRecordingURL, NULL) END,
+                CASE WHEN p_CreatedByPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_CreatedByPersonID, NULL) END,
+                COALESCE(p_TranscriptFetchStatus, 'Not Started'),
+                COALESCE(p_TranscriptFetchAttempts, 0),
+                CASE WHEN p_TranscriptNextRetryAt_Clear = TRUE THEN NULL ELSE COALESCE(p_TranscriptNextRetryAt, NULL) END,
+                CASE WHEN p_TranscriptLastAttemptAt_Clear = TRUE THEN NULL ELSE COALESCE(p_TranscriptLastAttemptAt, NULL) END,
+                CASE WHEN p_TranscriptLastError_Clear = TRUE THEN NULL ELSE COALESCE(p_TranscriptLastError, NULL) END,
+                CASE WHEN p_NotetakerSessionID_Clear = TRUE THEN NULL ELSE COALESCE(p_NotetakerSessionID, NULL) END
+            );
+    END IF;
+    -- return the new record from the base view, which might have some calculated fields
+    RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwMeetings" WHERE "ID" = p_ID;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spUpdateMeeting'
+             AND pronamespace = '__mj_BizAppsTasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spUpdateMeeting"(
+    IN p_ID UUID,
+    IN p_Name VARCHAR(255) DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description TEXT DEFAULT NULL,
+    IN p_TypeID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TypeID UUID DEFAULT NULL,
+    IN p_SeriesID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_SeriesID UUID DEFAULT NULL,
+    IN p_OccurrenceStartsAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_OccurrenceStartsAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_Status VARCHAR(20) DEFAULT NULL,
+    IN p_StartsAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_EndsAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_TimeZone VARCHAR(64) DEFAULT NULL,
+    IN p_LocationType VARCHAR(20) DEFAULT NULL,
+    IN p_Location_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Location VARCHAR(500) DEFAULT NULL,
+    IN p_VideoProviderID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_VideoProviderID UUID DEFAULT NULL,
+    IN p_VideoMeetingID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_VideoMeetingID VARCHAR(255) DEFAULT NULL,
+    IN p_VideoJoinURL_Clear BOOLEAN DEFAULT FALSE,
+    IN p_VideoJoinURL VARCHAR(1000) DEFAULT NULL,
+    IN p_DialInDetails_Clear BOOLEAN DEFAULT FALSE,
+    IN p_DialInDetails VARCHAR(1000) DEFAULT NULL,
+    IN p_OrganizerPersonID UUID DEFAULT NULL,
+    IN p_Visibility VARCHAR(20) DEFAULT NULL,
+    IN p_ActualStartedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ActualStartedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_ActualEndedAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ActualEndedAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_CancelledAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CancelledAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_CancellationReason_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CancellationReason VARCHAR(500) DEFAULT NULL,
+    IN p_VideoRecordingURL_Clear BOOLEAN DEFAULT FALSE,
+    IN p_VideoRecordingURL VARCHAR(1000) DEFAULT NULL,
+    IN p_CreatedByPersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_CreatedByPersonID UUID DEFAULT NULL,
+    IN p_TranscriptFetchStatus VARCHAR(20) DEFAULT NULL,
+    IN p_TranscriptFetchAttempts INTEGER DEFAULT NULL,
+    IN p_TranscriptNextRetryAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TranscriptNextRetryAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_TranscriptLastAttemptAt_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TranscriptLastAttemptAt TIMESTAMPTZ DEFAULT NULL,
+    IN p_TranscriptLastError_Clear BOOLEAN DEFAULT FALSE,
+    IN p_TranscriptLastError TEXT DEFAULT NULL,
+    IN p_NotetakerSessionID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_NotetakerSessionID UUID DEFAULT NULL
+)
+RETURNS SETOF __mj_BizAppsTasks."vwMeetings" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+UPDATE
+        __mj_BizAppsTasks."Meeting"
+    SET
+        "Name" = COALESCE(p_Name, "Name"),
+        "Description" = CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, "Description") END,
+        "TypeID" = CASE WHEN p_TypeID_Clear = TRUE THEN NULL ELSE COALESCE(p_TypeID, "TypeID") END,
+        "SeriesID" = CASE WHEN p_SeriesID_Clear = TRUE THEN NULL ELSE COALESCE(p_SeriesID, "SeriesID") END,
+        "OccurrenceStartsAt" = CASE WHEN p_OccurrenceStartsAt_Clear = TRUE THEN NULL ELSE COALESCE(p_OccurrenceStartsAt, "OccurrenceStartsAt") END,
+        "Status" = COALESCE(p_Status, "Status"),
+        "StartsAt" = COALESCE(p_StartsAt, "StartsAt"),
+        "EndsAt" = COALESCE(p_EndsAt, "EndsAt"),
+        "TimeZone" = COALESCE(p_TimeZone, "TimeZone"),
+        "LocationType" = COALESCE(p_LocationType, "LocationType"),
+        "Location" = CASE WHEN p_Location_Clear = TRUE THEN NULL ELSE COALESCE(p_Location, "Location") END,
+        "VideoProviderID" = CASE WHEN p_VideoProviderID_Clear = TRUE THEN NULL ELSE COALESCE(p_VideoProviderID, "VideoProviderID") END,
+        "VideoMeetingID" = CASE WHEN p_VideoMeetingID_Clear = TRUE THEN NULL ELSE COALESCE(p_VideoMeetingID, "VideoMeetingID") END,
+        "VideoJoinURL" = CASE WHEN p_VideoJoinURL_Clear = TRUE THEN NULL ELSE COALESCE(p_VideoJoinURL, "VideoJoinURL") END,
+        "DialInDetails" = CASE WHEN p_DialInDetails_Clear = TRUE THEN NULL ELSE COALESCE(p_DialInDetails, "DialInDetails") END,
+        "OrganizerPersonID" = COALESCE(p_OrganizerPersonID, "OrganizerPersonID"),
+        "Visibility" = COALESCE(p_Visibility, "Visibility"),
+        "ActualStartedAt" = CASE WHEN p_ActualStartedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_ActualStartedAt, "ActualStartedAt") END,
+        "ActualEndedAt" = CASE WHEN p_ActualEndedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_ActualEndedAt, "ActualEndedAt") END,
+        "CancelledAt" = CASE WHEN p_CancelledAt_Clear = TRUE THEN NULL ELSE COALESCE(p_CancelledAt, "CancelledAt") END,
+        "CancellationReason" = CASE WHEN p_CancellationReason_Clear = TRUE THEN NULL ELSE COALESCE(p_CancellationReason, "CancellationReason") END,
+        "VideoRecordingURL" = CASE WHEN p_VideoRecordingURL_Clear = TRUE THEN NULL ELSE COALESCE(p_VideoRecordingURL, "VideoRecordingURL") END,
+        "CreatedByPersonID" = CASE WHEN p_CreatedByPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_CreatedByPersonID, "CreatedByPersonID") END,
+        "TranscriptFetchStatus" = COALESCE(p_TranscriptFetchStatus, "TranscriptFetchStatus"),
+        "TranscriptFetchAttempts" = COALESCE(p_TranscriptFetchAttempts, "TranscriptFetchAttempts"),
+        "TranscriptNextRetryAt" = CASE WHEN p_TranscriptNextRetryAt_Clear = TRUE THEN NULL ELSE COALESCE(p_TranscriptNextRetryAt, "TranscriptNextRetryAt") END,
+        "TranscriptLastAttemptAt" = CASE WHEN p_TranscriptLastAttemptAt_Clear = TRUE THEN NULL ELSE COALESCE(p_TranscriptLastAttemptAt, "TranscriptLastAttemptAt") END,
+        "TranscriptLastError" = CASE WHEN p_TranscriptLastError_Clear = TRUE THEN NULL ELSE COALESCE(p_TranscriptLastError, "TranscriptLastError") END,
+        "NotetakerSessionID" = CASE WHEN p_NotetakerSessionID_Clear = TRUE THEN NULL ELSE COALESCE(p_NotetakerSessionID, "NotetakerSessionID") END,
+        "__mj_UpdatedAt" = NOW()
+    WHERE
+        "ID" = p_ID;
+
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwMeetings" WHERE 1=0;
+    ELSE
+        RETURN QUERY SELECT * FROM __mj_BizAppsTasks."vwMeetings" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+
+DO $$ DECLARE r record;
+BEGIN
+  FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+           WHERE proname = 'spDeleteMeeting'
+             AND pronamespace = '__mj_BizAppsTasks'::regnamespace
+  LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+  END LOOP;
+END $$;
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spDeleteMeeting"(
+    IN p_ID UUID
+)
+RETURNS TABLE("_result_id" UUID) AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+DELETE FROM
+        __mj_BizAppsTasks."Meeting"
+    WHERE
+        "ID" = p_ID;
+
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT NULL::UUID AS "_result_id";
+    ELSE
+        RETURN QUERY SELECT p_ID::UUID AS "_result_id";
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+
+
+-- ===================== Triggers =====================
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgUpdateMeetingDecision_func"()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW."__mj_UpdatedAt" = NOW();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS "trgUpdateMeetingDecision" ON __mj_BizAppsTasks."MeetingDecision";
+CREATE TRIGGER "trgUpdateMeetingDecision"
+    BEFORE UPDATE ON __mj_BizAppsTasks."MeetingDecision"
+    FOR EACH ROW
+    EXECUTE FUNCTION __mj_BizAppsTasks."trgUpdateMeetingDecision_func"();
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgUpdateMeetingNote_func"()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW."__mj_UpdatedAt" = NOW();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS "trgUpdateMeetingNote" ON __mj_BizAppsTasks."MeetingNote";
+CREATE TRIGGER "trgUpdateMeetingNote"
+    BEFORE UPDATE ON __mj_BizAppsTasks."MeetingNote"
+    FOR EACH ROW
+    EXECUTE FUNCTION __mj_BizAppsTasks."trgUpdateMeetingNote_func"();
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgUpdateMeetingTranscript_func"()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW."__mj_UpdatedAt" = NOW();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS "trgUpdateMeetingTranscript" ON __mj_BizAppsTasks."MeetingTranscript";
+CREATE TRIGGER "trgUpdateMeetingTranscript"
+    BEFORE UPDATE ON __mj_BizAppsTasks."MeetingTranscript"
+    FOR EACH ROW
+    EXECUTE FUNCTION __mj_BizAppsTasks."trgUpdateMeetingTranscript_func"();
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgUpdateMeeting_func"()
+RETURNS TRIGGER AS $$
+BEGIN
+    NEW."__mj_UpdatedAt" = NOW();
+    RETURN NEW;
+END;
+$$ LANGUAGE plpgsql;
+
+DROP TRIGGER IF EXISTS "trgUpdateMeeting" ON __mj_BizAppsTasks."Meeting";
+CREATE TRIGGER "trgUpdateMeeting"
+    BEFORE UPDATE ON __mj_BizAppsTasks."Meeting"
+    FOR EACH ROW
+    EXECUTE FUNCTION __mj_BizAppsTasks."trgUpdateMeeting_func"();
+
+
+-- ===================== Data (INSERT/UPDATE/DELETE) =====================
+
+-- Remove dropped-column MJ metadata rows explicitly (replay-safe; never uses spDeleteUnneededEntityFields)
+DELETE FROM ${mjSchema}."EntityRelationship"
+WHERE "EntityID" = '29248F34-2837-EF11-86D4-6045BDEE16E6'
+  AND "RelatedEntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63'
+  AND "RelatedEntityJoinField" = 'TranscriptFileID';
+
+DELETE FROM ${mjSchema}."EntityFieldValue"
+WHERE "EntityFieldID" IN (
+    SELECT "ID"
+    FROM ${mjSchema}."EntityField"
+    WHERE "EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63'
+      AND "Name" IN ('TranscriptFileID', 'TranscriptFile')
+);
+
+DELETE FROM ${mjSchema}."EntityField"
+WHERE "EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63'
+  AND "Name" IN ('TranscriptFileID', 'TranscriptFile');
+
+INSERT INTO ${mjSchema}."Entity" (
+         "ID",
+         "Name",
+         "DisplayName",
+         "Description",
+         "NameSuffix",
+         "BaseTable",
+         "BaseView",
+         "SchemaName",
+         "IncludeInAPI",
+         "AllowUserSearchAPI",
+         "AllowCaching",
+         "TrackRecordChanges",
+         "AuditRecordAccess",
+         "AuditViewRuns",
+         "AllowAllRowsAPI",
+         "AllowCreateAPI",
+         "AllowUpdateAPI",
+         "AllowDeleteAPI",
+         "UserViewMaxRows"
+         , "__mj_CreatedAt"
+         , "__mj_UpdatedAt"
+      )
+      VALUES (
+         'b49c49c7-b461-4a3a-9a61-bc3fa4c27e97',
+         'MJ_BizApps_Tasks: Meeting Decisions',
+         'Meeting Decisions',
+         'A structured decision captured in a meeting, extracted from a transcript or authored manually, with ownership, visibility scope, lifecycle status, and reference-only citation to MJ: Transcript Segments.',
+         NULL,
+         'MeetingDecision',
+         'vwMeetingDecisions',
+         '__mj_BizAppsTasks',
+         TRUE,
+         TRUE,
+         FALSE,
+         TRUE,
+         FALSE,
+         FALSE,
+         FALSE,
+         TRUE,
+         TRUE,
+         TRUE,
+         1000
+         , NOW()
+         , NOW()
+      );
+
+/* SQL generated to add entity MJ_BizApps_Tasks: Meeting Decisions to application ID: '22541055-8ED4-4850-8ACD-E5EE1887B15B' */
+
+INSERT INTO ${mjSchema}."ApplicationEntity"
+                                    ("ApplicationID", "EntityID", "Sequence", "__mj_CreatedAt", "__mj_UpdatedAt") VALUES
+                                    ('22541055-8ED4-4850-8ACD-E5EE1887B15B', 'b49c49c7-b461-4a3a-9a61-bc3fa4c27e97', (SELECT COALESCE(MAX("Sequence"),0)+1 FROM ${mjSchema}."ApplicationEntity" WHERE "ApplicationID" = '22541055-8ED4-4850-8ACD-E5EE1887B15B'), NOW(), NOW());
+
+/* SQL generated to add new permission for entity MJ_BizApps_Tasks: Meeting Decisions for role UI */
+
+INSERT INTO ${mjSchema}."EntityPermission"
+                ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
+              SELECT CAST('b49c49c7-b461-4a3a-9a61-bc3fa4c27e97' AS UUID), CAST('E0AFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', TRUE, FALSE, FALSE, FALSE, NOW(), NOW()
+              WHERE NOT EXISTS (
+                SELECT 1 FROM ${mjSchema}."EntityPermission"
+                WHERE "EntityID" = CAST('b49c49c7-b461-4a3a-9a61-bc3fa4c27e97' AS UUID) AND "RoleID" = CAST('E0AFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID) AND "Type" = 'Allow'
+              );
+
+/* SQL generated to add new permission for entity MJ_BizApps_Tasks: Meeting Decisions for role Developer */
+
+INSERT INTO ${mjSchema}."EntityPermission"
+                ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
+              SELECT CAST('b49c49c7-b461-4a3a-9a61-bc3fa4c27e97' AS UUID), CAST('DEAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', TRUE, TRUE, TRUE, TRUE, NOW(), NOW()
+              WHERE NOT EXISTS (
+                SELECT 1 FROM ${mjSchema}."EntityPermission"
+                WHERE "EntityID" = CAST('b49c49c7-b461-4a3a-9a61-bc3fa4c27e97' AS UUID) AND "RoleID" = CAST('DEAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID) AND "Type" = 'Allow'
+              );
+
+/* SQL generated to add new permission for entity MJ_BizApps_Tasks: Meeting Decisions for role Integration */
+
+INSERT INTO ${mjSchema}."EntityPermission"
+                ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
+              SELECT CAST('b49c49c7-b461-4a3a-9a61-bc3fa4c27e97' AS UUID), CAST('DFAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', TRUE, TRUE, TRUE, TRUE, NOW(), NOW()
+              WHERE NOT EXISTS (
+                SELECT 1 FROM ${mjSchema}."EntityPermission"
+                WHERE "EntityID" = CAST('b49c49c7-b461-4a3a-9a61-bc3fa4c27e97' AS UUID) AND "RoleID" = CAST('DFAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID) AND "Type" = 'Allow'
+              );
+
+/* SQL generated to create new entity MJ_BizApps_Tasks: Meeting Transcripts */
+
+INSERT INTO ${mjSchema}."Entity" (
+         "ID",
+         "Name",
+         "DisplayName",
+         "Description",
+         "NameSuffix",
+         "BaseTable",
+         "BaseView",
+         "SchemaName",
+         "IncludeInAPI",
+         "AllowUserSearchAPI",
+         "AllowCaching",
+         "TrackRecordChanges",
+         "AuditRecordAccess",
+         "AuditViewRuns",
+         "AllowAllRowsAPI",
+         "AllowCreateAPI",
+         "AllowUpdateAPI",
+         "AllowDeleteAPI",
+         "UserViewMaxRows"
+         , "__mj_CreatedAt"
+         , "__mj_UpdatedAt"
+      )
+      VALUES (
+         '817a9533-1ef9-4120-8d07-cb18c792934f',
+         'MJ_BizApps_Tasks: Meeting Transcripts',
+         'Meeting Transcripts',
+         'Slim join table linking a BizApps Tasks Meeting to a normalized MJ: Transcripts record (and optional MJ: Notetaker Sessions capture). Transcript text, segments, language, and Native DB RLS live strictly in MJ Core.',
+         NULL,
+         'MeetingTranscript',
+         'vwMeetingTranscripts',
+         '__mj_BizAppsTasks',
+         TRUE,
+         TRUE,
+         FALSE,
+         TRUE,
+         FALSE,
+         FALSE,
+         FALSE,
+         TRUE,
+         TRUE,
+         TRUE,
+         1000
+         , NOW()
+         , NOW()
+      );
+
+/* SQL generated to add entity MJ_BizApps_Tasks: Meeting Transcripts to application ID: '22541055-8ED4-4850-8ACD-E5EE1887B15B' */
+
+INSERT INTO ${mjSchema}."ApplicationEntity"
+                                    ("ApplicationID", "EntityID", "Sequence", "__mj_CreatedAt", "__mj_UpdatedAt") VALUES
+                                    ('22541055-8ED4-4850-8ACD-E5EE1887B15B', '817a9533-1ef9-4120-8d07-cb18c792934f', (SELECT COALESCE(MAX("Sequence"),0)+1 FROM ${mjSchema}."ApplicationEntity" WHERE "ApplicationID" = '22541055-8ED4-4850-8ACD-E5EE1887B15B'), NOW(), NOW());
+
+/* SQL generated to add new permission for entity MJ_BizApps_Tasks: Meeting Transcripts for role UI */
+
+INSERT INTO ${mjSchema}."EntityPermission"
+                ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
+              SELECT CAST('817a9533-1ef9-4120-8d07-cb18c792934f' AS UUID), CAST('E0AFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', TRUE, FALSE, FALSE, FALSE, NOW(), NOW()
+              WHERE NOT EXISTS (
+                SELECT 1 FROM ${mjSchema}."EntityPermission"
+                WHERE "EntityID" = CAST('817a9533-1ef9-4120-8d07-cb18c792934f' AS UUID) AND "RoleID" = CAST('E0AFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID) AND "Type" = 'Allow'
+              );
+
+/* SQL generated to add new permission for entity MJ_BizApps_Tasks: Meeting Transcripts for role Developer */
+
+INSERT INTO ${mjSchema}."EntityPermission"
+                ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
+              SELECT CAST('817a9533-1ef9-4120-8d07-cb18c792934f' AS UUID), CAST('DEAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', TRUE, TRUE, TRUE, TRUE, NOW(), NOW()
+              WHERE NOT EXISTS (
+                SELECT 1 FROM ${mjSchema}."EntityPermission"
+                WHERE "EntityID" = CAST('817a9533-1ef9-4120-8d07-cb18c792934f' AS UUID) AND "RoleID" = CAST('DEAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID) AND "Type" = 'Allow'
+              );
+
+/* SQL generated to add new permission for entity MJ_BizApps_Tasks: Meeting Transcripts for role Integration */
+
+INSERT INTO ${mjSchema}."EntityPermission"
+                ("EntityID", "RoleID", "Type", "CanRead", "CanCreate", "CanUpdate", "CanDelete", "__mj_CreatedAt", "__mj_UpdatedAt")
+              SELECT CAST('817a9533-1ef9-4120-8d07-cb18c792934f' AS UUID), CAST('DFAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID), 'Allow', TRUE, TRUE, TRUE, TRUE, NOW(), NOW()
+              WHERE NOT EXISTS (
+                SELECT 1 FROM ${mjSchema}."EntityPermission"
+                WHERE "EntityID" = CAST('817a9533-1ef9-4120-8d07-cb18c792934f' AS UUID) AND "RoleID" = CAST('DFAFCCEC-6A37-EF11-86D4-000D3A4E707E' AS UUID) AND "Type" = 'Allow'
+              );
+
+/* SQL text to update existing entities from schema */
+
+/* SQL text to add special date field __mj_CreatedAt to entity __mj_BizAppsTasks.MeetingDecision */
+UPDATE __mj_BizAppsTasks."MeetingDecision" SET "__mj_CreatedAt" = NOW() WHERE "__mj_CreatedAt" IS NULL;
+
+/* SQL text to add special date field __mj_CreatedAt to entity __mj_BizAppsTasks.MeetingDecision */
+ALTER TABLE __mj_BizAppsTasks."MeetingDecision" ALTER COLUMN "__mj_CreatedAt" SET NOT NULL;
+
+ALTER TABLE __mj_BizAppsTasks."MeetingDecision"
+  ALTER COLUMN "__mj_CreatedAt" SET DEFAULT NOW();
+
+/* SQL text to add special date field __mj_UpdatedAt to entity __mj_BizAppsTasks.MeetingDecision */
+UPDATE __mj_BizAppsTasks."MeetingDecision" SET "__mj_UpdatedAt" = NOW() WHERE "__mj_UpdatedAt" IS NULL;
+
+/* SQL text to add special date field __mj_UpdatedAt to entity __mj_BizAppsTasks.MeetingDecision */
+ALTER TABLE __mj_BizAppsTasks."MeetingDecision" ALTER COLUMN "__mj_UpdatedAt" SET NOT NULL;
+
+ALTER TABLE __mj_BizAppsTasks."MeetingDecision"
+  ALTER COLUMN "__mj_UpdatedAt" SET DEFAULT NOW();
+
+/* SQL text to add special date field __mj_CreatedAt to entity __mj_BizAppsTasks.MeetingTranscript */
+UPDATE __mj_BizAppsTasks."MeetingTranscript" SET "__mj_CreatedAt" = NOW() WHERE "__mj_CreatedAt" IS NULL;
+
+/* SQL text to add special date field __mj_CreatedAt to entity __mj_BizAppsTasks.MeetingTranscript */
+ALTER TABLE __mj_BizAppsTasks."MeetingTranscript" ALTER COLUMN "__mj_CreatedAt" SET NOT NULL;
+
+ALTER TABLE __mj_BizAppsTasks."MeetingTranscript"
+  ALTER COLUMN "__mj_CreatedAt" SET DEFAULT NOW();
+
+/* SQL text to add special date field __mj_UpdatedAt to entity __mj_BizAppsTasks.MeetingTranscript */
+UPDATE __mj_BizAppsTasks."MeetingTranscript" SET "__mj_UpdatedAt" = NOW() WHERE "__mj_UpdatedAt" IS NULL;
+
+/* SQL text to add special date field __mj_UpdatedAt to entity __mj_BizAppsTasks.MeetingTranscript */
+ALTER TABLE __mj_BizAppsTasks."MeetingTranscript" ALTER COLUMN "__mj_UpdatedAt" SET NOT NULL;
+
+ALTER TABLE __mj_BizAppsTasks."MeetingTranscript"
+  ALTER COLUMN "__mj_UpdatedAt" SET DEFAULT NOW();
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '377a866a-5358-4e8b-834f-a4c2249c03e2' OR ("EntityID" = '02892041-B070-475D-9486-5570486DDBEC' AND "Name" = 'Scope')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '377a866a-5358-4e8b-834f-a4c2249c03e2',
+        '02892041-B070-475D-9486-5570486DDBEC', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Notes"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '02892041-B070-475D-9486-5570486DDBEC'),
+        'Scope',
+        'Scope',
+        'Visibility scope of this meeting note: Private (default, owned by an individual attendee) or Shared (published for all meeting attendees).',
+        'nvarchar',
+        40,
+        0,
+        0,
+        FALSE,
+        'Private',
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '4109a887-f0ef-4bae-8e48-5911c38dd8df' OR ("EntityID" = '02892041-B070-475D-9486-5570486DDBEC' AND "Name" = 'OwnerUserID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '4109a887-f0ef-4bae-8e48-5911c38dd8df',
+        '02892041-B070-475D-9486-5570486DDBEC', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Notes"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '02892041-B070-475D-9486-5570486DDBEC'),
+        'OwnerUserID',
+        'Owner User ID',
+        'MJ: Users ID of the attendee who owns this private meeting note (or drafted it prior to publication).',
+        'UUID',
+        16,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        'E1238F34-2837-EF11-86D4-6045BDEE16E6',
+        'ID',
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '823cec06-6ad1-4b32-a008-a7978d77c559' OR ("EntityID" = '02892041-B070-475D-9486-5570486DDBEC' AND "Name" = 'TranscriptID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '823cec06-6ad1-4b32-a008-a7978d77c559',
+        '02892041-B070-475D-9486-5570486DDBEC', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Notes"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '02892041-B070-475D-9486-5570486DDBEC'),
+        'TranscriptID',
+        'Transcript ID',
+        'Optional foreign key to the MJ: Transcripts record from which this meeting note was drafted.',
+        'UUID',
+        16,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        (SELECT "ID" FROM ${mjSchema}."Entity" WHERE "Name" = 'MJ: Transcripts'),
+        'ID',
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '78fa399a-7216-48f4-b553-d6b684831af9' OR ("EntityID" = '02892041-B070-475D-9486-5570486DDBEC' AND "Name" = 'PublishedAt')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '78fa399a-7216-48f4-b553-d6b684831af9',
+        '02892041-B070-475D-9486-5570486DDBEC', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Notes"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '02892041-B070-475D-9486-5570486DDBEC'),
+        'PublishedAt',
+        'Published At',
+        'UTC timestamp when this meeting note was published to shared scope for meeting attendees.',
+        'TIMESTAMPTZ',
+        10,
+        34,
+        7,
+        TRUE,
+        NULL,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'be8e6a50-a9f1-4e30-8612-bc4b132e2ebf' OR ("EntityID" = '02892041-B070-475D-9486-5570486DDBEC' AND "Name" = 'PublishedByUserID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        'be8e6a50-a9f1-4e30-8612-bc4b132e2ebf',
+        '02892041-B070-475D-9486-5570486DDBEC', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Notes"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '02892041-B070-475D-9486-5570486DDBEC'),
+        'PublishedByUserID',
+        'Published By User ID',
+        'MJ: Users ID of the organizer or administrator who published this meeting note to shared scope.',
+        'UUID',
+        16,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        'E1238F34-2837-EF11-86D4-6045BDEE16E6',
+        'ID',
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '62db74df-844b-4d45-91cb-88aa14cfa2f6' OR ("EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND "Name" = 'TranscriptFetchStatus')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '62db74df-844b-4d45-91cb-88aa14cfa2f6',
+        'D8B37817-4EB1-414C-9273-5977AB80DB63', -- "Entity": "MJ_BizApps_Tasks": "Meetings"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63'),
+        'TranscriptFetchStatus',
+        'Transcript Fetch Status',
+        'Code-level transcript acquisition status for this meeting: Not Started, Pending, Fetching, Completed, Exhausted, or Failed.',
+        'nvarchar',
+        40,
+        0,
+        0,
+        FALSE,
+        'Not Started',
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '7d432e00-70e5-4331-85fa-204e18e0b316' OR ("EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND "Name" = 'TranscriptFetchAttempts')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '7d432e00-70e5-4331-85fa-204e18e0b316',
+        'D8B37817-4EB1-414C-9273-5977AB80DB63', -- "Entity": "MJ_BizApps_Tasks": "Meetings"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63'),
+        'TranscriptFetchAttempts',
+        'Transcript Fetch Attempts',
+        'Number of automated transcript fetch attempts completed for this meeting. Must be non-negative.',
+        'int',
+        4,
+        10,
+        0,
+        FALSE,
+        '(0)',
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'd2db4f50-c61b-48e6-8494-e4e07d4ef7c9' OR ("EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND "Name" = 'TranscriptNextRetryAt')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        'd2db4f50-c61b-48e6-8494-e4e07d4ef7c9',
+        'D8B37817-4EB1-414C-9273-5977AB80DB63', -- "Entity": "MJ_BizApps_Tasks": "Meetings"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63'),
+        'TranscriptNextRetryAt',
+        'Transcript Next Retry At',
+        'Scheduled UTC timestamp for the next bounded transcript fetch retry when TranscriptFetchStatus is Pending.',
+        'TIMESTAMPTZ',
+        10,
+        34,
+        7,
+        TRUE,
+        NULL,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'a49814bc-b587-479c-9aa9-69433b1ca883' OR ("EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND "Name" = 'TranscriptLastAttemptAt')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        'a49814bc-b587-479c-9aa9-69433b1ca883',
+        'D8B37817-4EB1-414C-9273-5977AB80DB63', -- "Entity": "MJ_BizApps_Tasks": "Meetings"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63'),
+        'TranscriptLastAttemptAt',
+        'Transcript Last Attempt At',
+        'UTC timestamp of the most recent transcript fetch attempt.',
+        'TIMESTAMPTZ',
+        10,
+        34,
+        7,
+        TRUE,
+        NULL,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '6b66c553-80f4-4606-aa4f-ed4ebf260eb1' OR ("EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND "Name" = 'TranscriptLastError')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '6b66c553-80f4-4606-aa4f-ed4ebf260eb1',
+        'D8B37817-4EB1-414C-9273-5977AB80DB63', -- "Entity": "MJ_BizApps_Tasks": "Meetings"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63'),
+        'TranscriptLastError',
+        'Transcript Last Error',
+        'Diagnostic error message recorded when the most recent transcript fetch attempt failed.',
+        'nvarchar',
+        -1,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'f14d4761-18dc-4ada-a44f-8528a865bc9b' OR ("EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND "Name" = 'NotetakerSessionID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        'f14d4761-18dc-4ada-a44f-8528a865bc9b',
+        'D8B37817-4EB1-414C-9273-5977AB80DB63', -- "Entity": "MJ_BizApps_Tasks": "Meetings"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63'),
+        'NotetakerSessionID',
+        'Notetaker Session ID',
+        'Optional foreign key to the MJ: Notetaker Sessions record capturing audio and transcript for this meeting.',
+        'UUID',
+        16,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        (SELECT "ID" FROM ${mjSchema}."Entity" WHERE "Name" = 'MJ: Notetaker Sessions'),
+        'ID',
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '3dd5bbe4-57c0-4e08-95f7-5997d2b386b3' OR ("EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "Name" = 'ID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '3dd5bbe4-57c0-4e08-95f7-5997d2b386b3',
+        'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Decisions"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97'),
+        'ID',
+        'ID',
+        'Primary key.',
+        'UUID',
+        16,
+        0,
+        0,
+        FALSE,
+        'gen_random_uuid()',
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        TRUE,
+        TRUE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '55d4ae1c-13b2-44d9-b495-d8a1997ba84e' OR ("EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "Name" = 'MeetingID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '55d4ae1c-13b2-44d9-b495-d8a1997ba84e',
+        'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Decisions"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97'),
+        'MeetingID',
+        'Meeting ID',
+        'The meeting in which this decision was reached.',
+        'UUID',
+        16,
+        0,
+        0,
+        FALSE,
+        NULL,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        'D8B37817-4EB1-414C-9273-5977AB80DB63',
+        'ID',
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'c4db054c-2498-494d-a373-680d5a45140e' OR ("EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "Name" = 'MeetingNoteID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        'c4db054c-2498-494d-a373-680d5a45140e',
+        'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Decisions"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97'),
+        'MeetingNoteID',
+        'Meeting Note ID',
+        'Optional link to the meeting note from which this decision was extracted or published.',
+        'UUID',
+        16,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        '02892041-B070-475D-9486-5570486DDBEC',
+        'ID',
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'b0e025a9-e39b-4840-96d4-83581d9b7dba' OR ("EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "Name" = 'AgendaItemID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        'b0e025a9-e39b-4840-96d4-83581d9b7dba',
+        'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Decisions"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97'),
+        'AgendaItemID',
+        'Agenda Item ID',
+        'Optional link to the specific agenda item this decision resolved.',
+        'UUID',
+        16,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        '9C171F1D-86F9-4630-8548-1DC6163272CA',
+        'ID',
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'e36e49d8-1ef4-4bf4-ba61-5f10ecb587b1' OR ("EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "Name" = 'TranscriptSegmentID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        'e36e49d8-1ef4-4bf4-ba61-5f10ecb587b1',
+        'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Decisions"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97'),
+        'TranscriptSegmentID',
+        'Transcript Segment ID',
+        'Optional foreign key to the supporting MJ: Transcript Segments utterance (reference-only evidence citation governed by core transcript RLS).',
+        'UUID',
+        16,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        (SELECT "ID" FROM ${mjSchema}."Entity" WHERE "Name" = 'MJ: Transcript Segments'),
+        'ID',
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '7e2ac147-215a-4d10-a430-0db0e83723b2' OR ("EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "Name" = 'Title')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '7e2ac147-215a-4d10-a430-0db0e83723b2',
+        'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Decisions"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97'),
+        'Title',
+        'Title',
+        'Short scannable headline summarizing the decision.',
+        'nvarchar',
+        510,
+        0,
+        0,
+        FALSE,
+        NULL,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'b60541cd-8139-4a34-9044-da0ee588e9c6' OR ("EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "Name" = 'DecisionText')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        'b60541cd-8139-4a34-9044-da0ee588e9c6',
+        'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Decisions"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97'),
+        'DecisionText',
+        'Decision Text',
+        'Full statement of what was decided.',
+        'nvarchar',
+        -1,
+        0,
+        0,
+        FALSE,
+        NULL,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '8e825d18-ec5e-4a6a-a451-dd91d454864d' OR ("EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "Name" = 'Rationale')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '8e825d18-ec5e-4a6a-a451-dd91d454864d',
+        'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Decisions"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97'),
+        'Rationale',
+        'Rationale',
+        'Optional context, trade-offs, or reasoning behind the decision.',
+        'nvarchar',
+        -1,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '9160938a-ebb5-4891-8ff3-785444dd3121' OR ("EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "Name" = 'OwnerPersonID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '9160938a-ebb5-4891-8ff3-785444dd3121',
+        'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Decisions"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97'),
+        'OwnerPersonID',
+        'Owner Person ID',
+        'Optional BizApps Common Person accountable for executing or upholding this decision.',
+        'UUID',
+        16,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        '7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F',
+        'ID',
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '4757d18d-f12e-47e3-93b4-85904e499336' OR ("EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "Name" = 'OwnerUserID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '4757d18d-f12e-47e3-93b4-85904e499336',
+        'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Decisions"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97'),
+        'OwnerUserID',
+        'Owner User ID',
+        'MJ: Users ID of the user who owns this private decision record or is accountable for it.',
+        'UUID',
+        16,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        'E1238F34-2837-EF11-86D4-6045BDEE16E6',
+        'ID',
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'f3bcf929-7f85-47c3-b2d5-ac455b25df52' OR ("EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "Name" = 'Scope')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        'f3bcf929-7f85-47c3-b2d5-ac455b25df52',
+        'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Decisions"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97'),
+        'Scope',
+        'Scope',
+        'Visibility scope of this decision: Private (default, visible only to OwnerUserID) or Shared (visible to meeting attendees).',
+        'nvarchar',
+        40,
+        0,
+        0,
+        FALSE,
+        'Private',
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'a57a1906-1a75-42ff-bc20-48c10a32ad94' OR ("EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "Name" = 'Status')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        'a57a1906-1a75-42ff-bc20-48c10a32ad94',
+        'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Decisions"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97'),
+        'Status',
+        'Status',
+        'Lifecycle status of the decision: Proposed, Confirmed, Superseded, or Revoked.',
+        'nvarchar',
+        40,
+        0,
+        0,
+        FALSE,
+        'Confirmed',
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '28fb8b21-2c02-4d4d-917a-8cd00eca0ac0' OR ("EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "Name" = 'DecidedAt')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '28fb8b21-2c02-4d4d-917a-8cd00eca0ac0',
+        'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Decisions"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97'),
+        'DecidedAt',
+        'Decided At',
+        'UTC timestamp when the decision was made or confirmed.',
+        'TIMESTAMPTZ',
+        10,
+        34,
+        7,
+        TRUE,
+        NULL,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '9231cdaa-7190-4bd9-82c0-e05fa991132c' OR ("EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "Name" = 'PassageRef')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '9231cdaa-7190-4bd9-82c0-e05fa991132c',
+        'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Decisions"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97'),
+        'PassageRef',
+        'Passage Ref',
+        'Optional human-readable timestamp locator referencing the supporting transcript range (for example t=00:14:22-00:15:08).',
+        'nvarchar',
+        1000,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'd766436e-6d2e-4568-a3d3-a09eb620f057' OR ("EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "Name" = '__mj_CreatedAt')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        'd766436e-6d2e-4568-a3d3-a09eb620f057',
+        'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Decisions"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97'),
+        '__mj_CreatedAt',
+        'Created At',
+        NULL,
+        'TIMESTAMPTZ',
+        10,
+        34,
+        7,
+        FALSE,
+        'NOW()',
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '69745038-f530-4160-8795-071d446d2b63' OR ("EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "Name" = '__mj_UpdatedAt')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '69745038-f530-4160-8795-071d446d2b63',
+        'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Decisions"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97'),
+        '__mj_UpdatedAt',
+        'Updated At',
+        NULL,
+        'TIMESTAMPTZ',
+        10,
+        34,
+        7,
+        FALSE,
+        'NOW()',
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'c55380df-492d-41cd-8536-2b124586a496' OR ("EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND "Name" = 'ID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        'c55380df-492d-41cd-8536-2b124586a496',
+        '817A9533-1EF9-4120-8D07-CB18C792934F', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Transcripts"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F'),
+        'ID',
+        'ID',
+        'Primary key.',
+        'UUID',
+        16,
+        0,
+        0,
+        FALSE,
+        'gen_random_uuid()',
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        TRUE,
+        TRUE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'b65949e3-963e-467a-be5f-29ba2ab28b59' OR ("EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND "Name" = 'MeetingID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        'b65949e3-963e-467a-be5f-29ba2ab28b59',
+        '817A9533-1EF9-4120-8D07-CB18C792934F', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Transcripts"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F'),
+        'MeetingID',
+        'Meeting ID',
+        'The BizApps Tasks Meeting linked to the core transcript.',
+        'UUID',
+        16,
+        0,
+        0,
+        FALSE,
+        NULL,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        'D8B37817-4EB1-414C-9273-5977AB80DB63',
+        'ID',
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '929a805f-6775-4b10-a7f7-f3060e11365d' OR ("EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND "Name" = 'TranscriptID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '929a805f-6775-4b10-a7f7-f3060e11365d',
+        '817A9533-1EF9-4120-8D07-CB18C792934F', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Transcripts"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F'),
+        'TranscriptID',
+        'Transcript ID',
+        'Foreign key to the normalized MJ: Transcripts header holding runs, segments, ownership, and visibility.',
+        'UUID',
+        16,
+        0,
+        0,
+        FALSE,
+        NULL,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        (SELECT "ID" FROM ${mjSchema}."Entity" WHERE "Name" = 'MJ: Transcripts'),
+        'ID',
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'f43645d9-d516-4e34-bf5c-8a2ccc13de07' OR ("EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND "Name" = 'NotetakerSessionID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        'f43645d9-d516-4e34-bf5c-8a2ccc13de07',
+        '817A9533-1EF9-4120-8D07-CB18C792934F', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Transcripts"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F'),
+        'NotetakerSessionID',
+        'Notetaker Session ID',
+        'Optional foreign key to the MJ: Notetaker Sessions record that produced this transcript.',
+        'UUID',
+        16,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        (SELECT "ID" FROM ${mjSchema}."Entity" WHERE "Name" = 'MJ: Notetaker Sessions'),
+        'ID',
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '86c9c6f1-ea81-4294-b638-97065a7be514' OR ("EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND "Name" = 'IsPrimary')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '86c9c6f1-ea81-4294-b638-97065a7be514',
+        '817A9533-1EF9-4120-8D07-CB18C792934F', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Transcripts"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F'),
+        'IsPrimary',
+        'Is Primary',
+        'When 1, designates this linked transcript as the primary transcript for the meeting.',
+        'BOOLEAN',
+        1,
+        1,
+        0,
+        FALSE,
+        '(0)',
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'caa2cd89-8d34-470c-83bc-8ea699b7dc3d' OR ("EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND "Name" = 'LinkedByUserID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        'caa2cd89-8d34-470c-83bc-8ea699b7dc3d',
+        '817A9533-1EF9-4120-8D07-CB18C792934F', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Transcripts"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F'),
+        'LinkedByUserID',
+        'Linked By User ID',
+        'Optional MJ: Users ID of the user who linked this core transcript to the meeting.',
+        'UUID',
+        16,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        'E1238F34-2837-EF11-86D4-6045BDEE16E6',
+        'ID',
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'a486f695-dc5f-494e-9744-28f1adfeb5fb' OR ("EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND "Name" = 'LinkedAt')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        'a486f695-dc5f-494e-9744-28f1adfeb5fb',
+        '817A9533-1EF9-4120-8D07-CB18C792934F', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Transcripts"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F'),
+        'LinkedAt',
+        'Linked At',
+        'UTC timestamp when this core transcript was linked to the meeting.',
+        'TIMESTAMPTZ',
+        10,
+        34,
+        7,
+        FALSE,
+        'NOW()',
+        FALSE,
+        TRUE,
+        FALSE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'e80506a3-0574-42bc-90a2-4776ec15900f' OR ("EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND "Name" = '__mj_CreatedAt')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        'e80506a3-0574-42bc-90a2-4776ec15900f',
+        '817A9533-1EF9-4120-8D07-CB18C792934F', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Transcripts"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F'),
+        '__mj_CreatedAt',
+        'Created At',
+        NULL,
+        'TIMESTAMPTZ',
+        10,
+        34,
+        7,
+        FALSE,
+        'NOW()',
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'd7377a32-07c9-44a8-8024-ae46a63e4c3d' OR ("EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND "Name" = '__mj_UpdatedAt')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        'd7377a32-07c9-44a8-8024-ae46a63e4c3d',
+        '817A9533-1EF9-4120-8D07-CB18C792934F', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Transcripts"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F'),
+        '__mj_UpdatedAt',
+        'Updated At',
+        NULL,
+        'TIMESTAMPTZ',
+        10,
+        34,
+        7,
+        FALSE,
+        'NOW()',
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+INSERT INTO ${mjSchema}."EntityUniqueKey" ("ID", "EntityID", "Name", "FieldNames", "FilterDefinition") VALUES ('d24018ab-ac8c-4656-9c94-e1b8602763ed', '817A9533-1EF9-4120-8D07-CB18C792934F', 'UQ_MeetingTranscript_Meeting_Transcript', 'MeetingID,TranscriptID', NULL);
+
+/* SQL text to sync entity indexes (5 added, 0 updated, 1 removed) */
+
+DELETE FROM ${mjSchema}."EntityIndex" WHERE "EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND "Name" = 'IDX_AUTO_MJ_FKEY_Meeting_TranscriptFileID' AND "Status" = 'Active';
+
+INSERT INTO ${mjSchema}."EntityIndex" ("ID", "EntityID", "Name", "IndexType", "NativeType", "IsUnique", "IsPrimaryKey", "IsClustered", "FilterDefinition", "HasExpressions", "Source", "Status", "Description") SELECT '8ecea3e5-b4e1-449d-9cc9-f647d0fa75e0', '817A9533-1EF9-4120-8D07-CB18C792934F', 'PK_MeetingTranscript', 'BTree', 'CLUSTERED', TRUE, TRUE, TRUE, NULL, FALSE, 'Database', 'Active', NULL WHERE NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndex" existing WHERE existing."EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND existing."Name" = 'PK_MeetingTranscript');
+
+INSERT INTO ${mjSchema}."EntityIndexField" ("ID", "EntityIndexID", "EntityFieldID", "Expression", "Sequence", "Role", "SortDirection") SELECT 'cd99d824-61d9-48e8-ac02-0e22ac5c4836', ei."ID", 'C55380DF-492D-41CD-8536-2B124586A496', NULL, 1, 'Key', 'ASC' FROM ${mjSchema}."EntityIndex" ei WHERE ei."EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND ei."Name" = 'PK_MeetingTranscript' AND ei."Status" = 'Active' AND NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndexField" existingField WHERE existingField."EntityIndexID" = ei."ID" AND existingField."Sequence" = 1);
+
+INSERT INTO ${mjSchema}."EntityIndex" ("ID", "EntityID", "Name", "IndexType", "NativeType", "IsUnique", "IsPrimaryKey", "IsClustered", "FilterDefinition", "HasExpressions", "Source", "Status", "Description") SELECT '217abd5f-eb30-4b54-831d-64b4bddc9939', '817A9533-1EF9-4120-8D07-CB18C792934F', 'UQ_MeetingTranscript_Meeting_Transcript', 'BTree', 'NONCLUSTERED', TRUE, FALSE, FALSE, NULL, FALSE, 'Database', 'Active', NULL WHERE NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndex" existing WHERE existing."EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND existing."Name" = 'UQ_MeetingTranscript_Meeting_Transcript');
+
+INSERT INTO ${mjSchema}."EntityIndexField" ("ID", "EntityIndexID", "EntityFieldID", "Expression", "Sequence", "Role", "SortDirection") SELECT '3ed8d5d6-0968-4d08-b689-14c13b790b91', ei."ID", 'B65949E3-963E-467A-BE5F-29BA2AB28B59', NULL, 1, 'Key', 'ASC' FROM ${mjSchema}."EntityIndex" ei WHERE ei."EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND ei."Name" = 'UQ_MeetingTranscript_Meeting_Transcript' AND ei."Status" = 'Active' AND NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndexField" existingField WHERE existingField."EntityIndexID" = ei."ID" AND existingField."Sequence" = 1);
+
+INSERT INTO ${mjSchema}."EntityIndexField" ("ID", "EntityIndexID", "EntityFieldID", "Expression", "Sequence", "Role", "SortDirection") SELECT '0bcbc977-6c79-4fc4-be7b-70d9b6db7807', ei."ID", '929A805F-6775-4B10-A7F7-F3060E11365D', NULL, 2, 'Key', 'ASC' FROM ${mjSchema}."EntityIndex" ei WHERE ei."EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND ei."Name" = 'UQ_MeetingTranscript_Meeting_Transcript' AND ei."Status" = 'Active' AND NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndexField" existingField WHERE existingField."EntityIndexID" = ei."ID" AND existingField."Sequence" = 2);
+
+INSERT INTO ${mjSchema}."EntityIndex" ("ID", "EntityID", "Name", "IndexType", "NativeType", "IsUnique", "IsPrimaryKey", "IsClustered", "FilterDefinition", "HasExpressions", "Source", "Status", "Description") SELECT '8c424fec-8f2f-4802-83bb-f1d3b994202f', 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', 'IDX_MeetingDecision_MeetingID_Scope', 'BTree', 'NONCLUSTERED', FALSE, FALSE, FALSE, NULL, FALSE, 'Database', 'Active', NULL WHERE NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndex" existing WHERE existing."EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND existing."Name" = 'IDX_MeetingDecision_MeetingID_Scope');
+
+INSERT INTO ${mjSchema}."EntityIndexField" ("ID", "EntityIndexID", "EntityFieldID", "Expression", "Sequence", "Role", "SortDirection") SELECT '5954384e-cd7c-481b-b1b9-5d28b3c3e63d', ei."ID", '55D4AE1C-13B2-44D9-B495-D8A1997BA84E', NULL, 1, 'Key', 'ASC' FROM ${mjSchema}."EntityIndex" ei WHERE ei."EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND ei."Name" = 'IDX_MeetingDecision_MeetingID_Scope' AND ei."Status" = 'Active' AND NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndexField" existingField WHERE existingField."EntityIndexID" = ei."ID" AND existingField."Sequence" = 1);
+
+INSERT INTO ${mjSchema}."EntityIndexField" ("ID", "EntityIndexID", "EntityFieldID", "Expression", "Sequence", "Role", "SortDirection") SELECT 'c5568c72-b03c-4977-bd97-68cb0f9b36c2', ei."ID", 'F3BCF929-7F85-47C3-B2D5-AC455B25DF52', NULL, 2, 'Key', 'ASC' FROM ${mjSchema}."EntityIndex" ei WHERE ei."EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND ei."Name" = 'IDX_MeetingDecision_MeetingID_Scope' AND ei."Status" = 'Active' AND NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndexField" existingField WHERE existingField."EntityIndexID" = ei."ID" AND existingField."Sequence" = 2);
+
+INSERT INTO ${mjSchema}."EntityIndex" ("ID", "EntityID", "Name", "IndexType", "NativeType", "IsUnique", "IsPrimaryKey", "IsClustered", "FilterDefinition", "HasExpressions", "Source", "Status", "Description") SELECT '8ee09008-44f5-43e8-920a-07f65bb1ad92', 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', 'PK_MeetingDecision', 'BTree', 'CLUSTERED', TRUE, TRUE, TRUE, NULL, FALSE, 'Database', 'Active', NULL WHERE NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndex" existing WHERE existing."EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND existing."Name" = 'PK_MeetingDecision');
+
+INSERT INTO ${mjSchema}."EntityIndexField" ("ID", "EntityIndexID", "EntityFieldID", "Expression", "Sequence", "Role", "SortDirection") SELECT '3bac3a54-da44-4d1f-a5e1-f9bbd0593bdc', ei."ID", '3DD5BBE4-57C0-4E08-95F7-5997D2B386B3', NULL, 1, 'Key', 'ASC' FROM ${mjSchema}."EntityIndex" ei WHERE ei."EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND ei."Name" = 'PK_MeetingDecision' AND ei."Status" = 'Active' AND NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndexField" existingField WHERE existingField."EntityIndexID" = ei."ID" AND existingField."Sequence" = 1);
+
+INSERT INTO ${mjSchema}."EntityIndex" ("ID", "EntityID", "Name", "IndexType", "NativeType", "IsUnique", "IsPrimaryKey", "IsClustered", "FilterDefinition", "HasExpressions", "Source", "Status", "Description") SELECT '59fb163b-46b7-42fe-9d9d-80043cc8159c', 'D8B37817-4EB1-414C-9273-5977AB80DB63', 'IDX_Meeting_TranscriptRetry', 'BTree', 'NONCLUSTERED', FALSE, FALSE, FALSE, '([TranscriptNextRetryAt] IS NOT NULL)', FALSE, 'Database', 'Active', NULL WHERE NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndex" existing WHERE existing."EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND existing."Name" = 'IDX_Meeting_TranscriptRetry');
+
+INSERT INTO ${mjSchema}."EntityIndexField" ("ID", "EntityIndexID", "EntityFieldID", "Expression", "Sequence", "Role", "SortDirection") SELECT 'cb3d1d7f-60bb-4d16-b4b8-7e8fa72e8b4e', ei."ID", '62DB74DF-844B-4D45-91CB-88AA14CFA2F6', NULL, 1, 'Key', 'ASC' FROM ${mjSchema}."EntityIndex" ei WHERE ei."EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND ei."Name" = 'IDX_Meeting_TranscriptRetry' AND ei."Status" = 'Active' AND NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndexField" existingField WHERE existingField."EntityIndexID" = ei."ID" AND existingField."Sequence" = 1);
+
+INSERT INTO ${mjSchema}."EntityIndexField" ("ID", "EntityIndexID", "EntityFieldID", "Expression", "Sequence", "Role", "SortDirection") SELECT '5497c8ee-686c-4cf3-90e2-95a470ef9052', ei."ID", 'D2DB4F50-C61B-48E6-8494-E4E07D4EF7C9', NULL, 2, 'Key', 'ASC' FROM ${mjSchema}."EntityIndex" ei WHERE ei."EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND ei."Name" = 'IDX_Meeting_TranscriptRetry' AND ei."Status" = 'Active' AND NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndexField" existingField WHERE existingField."EntityIndexID" = ei."ID" AND existingField."Sequence" = 2);
+
+/* SQL text to set default column width where needed */
+
+INSERT INTO ${mjSchema}."EntityFieldValue"
+                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+                                    VALUES
+                                       ('c8f3fce8-d2e2-43f0-9131-f3fe20e02c44', '377A866A-5358-4E8B-834F-A4C2249C03E2', 1, 'Private', 'Private', 'Check', NOW(), NOW());
+
+INSERT INTO ${mjSchema}."EntityFieldValue"
+                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+                                    VALUES
+                                       ('2eac2ce9-24b5-4fd0-bba7-dc6e3466c318', '377A866A-5358-4E8B-834F-A4C2249C03E2', 2, 'Shared', 'Shared', 'Check', NOW(), NOW());
+
+/* SQL text to update ValueListType for entity field ID 377A866A-5358-4E8B-834F-A4C2249C03E2 */
+
+UPDATE ${mjSchema}."EntityField" SET "ValueListType"='List' WHERE "ID"='377A866A-5358-4E8B-834F-A4C2249C03E2';
+
+/* SQL text to sync 2 entity field value row(s) for entity field ID F3BCF929-7F85-47C3-B2D5-AC455B25DF52 */
+
+INSERT INTO ${mjSchema}."EntityFieldValue"
+                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+                                    VALUES
+                                       ('d919a9bb-e4eb-4539-ab62-a50909f12209', 'F3BCF929-7F85-47C3-B2D5-AC455B25DF52', 1, 'Private', 'Private', 'Check', NOW(), NOW());
+
+INSERT INTO ${mjSchema}."EntityFieldValue"
+                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+                                    VALUES
+                                       ('00a1afba-efa7-4251-91d2-f1d790555155', 'F3BCF929-7F85-47C3-B2D5-AC455B25DF52', 2, 'Shared', 'Shared', 'Check', NOW(), NOW());
+
+/* SQL text to update ValueListType for entity field ID F3BCF929-7F85-47C3-B2D5-AC455B25DF52 */
+
+UPDATE ${mjSchema}."EntityField" SET "ValueListType"='List' WHERE "ID"='F3BCF929-7F85-47C3-B2D5-AC455B25DF52';
+
+/* SQL text to sync 4 entity field value row(s) for entity field ID A57A1906-1A75-42FF-BC20-48C10A32AD94 */
+
+INSERT INTO ${mjSchema}."EntityFieldValue"
+                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+                                    VALUES
+                                       ('3ac350f0-d8d1-475c-840f-83854b3d6c5a', 'A57A1906-1A75-42FF-BC20-48C10A32AD94', 1, 'Confirmed', 'Confirmed', 'Check', NOW(), NOW());
+
+INSERT INTO ${mjSchema}."EntityFieldValue"
+                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+                                    VALUES
+                                       ('7003c312-5008-428a-aa47-38ce6e4fd19f', 'A57A1906-1A75-42FF-BC20-48C10A32AD94', 2, 'Proposed', 'Proposed', 'Check', NOW(), NOW());
+
+INSERT INTO ${mjSchema}."EntityFieldValue"
+                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+                                    VALUES
+                                       ('a3a032a0-df7b-4fee-821f-58ddf829203e', 'A57A1906-1A75-42FF-BC20-48C10A32AD94', 3, 'Revoked', 'Revoked', 'Check', NOW(), NOW());
+
+INSERT INTO ${mjSchema}."EntityFieldValue"
+                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+                                    VALUES
+                                       ('19c00ea0-b51d-4834-bada-f2c8a00b617e', 'A57A1906-1A75-42FF-BC20-48C10A32AD94', 4, 'Superseded', 'Superseded', 'Check', NOW(), NOW());
+
+/* SQL text to update ValueListType for entity field ID A57A1906-1A75-42FF-BC20-48C10A32AD94 */
+
+UPDATE ${mjSchema}."EntityField" SET "ValueListType"='List' WHERE "ID"='A57A1906-1A75-42FF-BC20-48C10A32AD94';
+
+/* SQL text to sync 6 entity field value row(s) for entity field ID 62DB74DF-844B-4D45-91CB-88AA14CFA2F6 */
+
+INSERT INTO ${mjSchema}."EntityFieldValue"
+                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+                                    VALUES
+                                       ('7756d682-9c96-4241-8191-9692f2979780', '62DB74DF-844B-4D45-91CB-88AA14CFA2F6', 1, 'Completed', 'Completed', 'Check', NOW(), NOW());
+
+INSERT INTO ${mjSchema}."EntityFieldValue"
+                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+                                    VALUES
+                                       ('f69169a6-e483-47f6-bcae-42a6d50a904e', '62DB74DF-844B-4D45-91CB-88AA14CFA2F6', 2, 'Exhausted', 'Exhausted', 'Check', NOW(), NOW());
+
+INSERT INTO ${mjSchema}."EntityFieldValue"
+                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+                                    VALUES
+                                       ('8f655fa4-3964-4799-a140-489921a2b20a', '62DB74DF-844B-4D45-91CB-88AA14CFA2F6', 3, 'Failed', 'Failed', 'Check', NOW(), NOW());
+
+INSERT INTO ${mjSchema}."EntityFieldValue"
+                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+                                    VALUES
+                                       ('765a4861-b47c-4433-8ead-a94deb168552', '62DB74DF-844B-4D45-91CB-88AA14CFA2F6', 4, 'Fetching', 'Fetching', 'Check', NOW(), NOW());
+
+INSERT INTO ${mjSchema}."EntityFieldValue"
+                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+                                    VALUES
+                                       ('a87bcbc5-e652-4a27-8c83-6e366b2a834a', '62DB74DF-844B-4D45-91CB-88AA14CFA2F6', 5, 'Not Started', 'Not Started', 'Check', NOW(), NOW());
+
+INSERT INTO ${mjSchema}."EntityFieldValue"
+                                       ("ID", "EntityFieldID", "Sequence", "Value", "Code", "Source", "__mj_CreatedAt", "__mj_UpdatedAt")
+                                    VALUES
+                                       ('b6bb105b-aebc-4e21-be73-8a7e42076e0b', '62DB74DF-844B-4D45-91CB-88AA14CFA2F6', 6, 'Pending', 'Pending', 'Check', NOW(), NOW());
+
+/* SQL text to update ValueListType for entity field ID 62DB74DF-844B-4D45-91CB-88AA14CFA2F6 */
+
+UPDATE ${mjSchema}."EntityField" SET "ValueListType"='List' WHERE "ID"='62DB74DF-844B-4D45-91CB-88AA14CFA2F6';
+
+/* Deterministic search-flag hygiene — seed name fields */
+
+UPDATE ${mjSchema}."EntityField"
+         SET "IncludeInUserSearchAPI" = TRUE,
+             "UserSearchPredicateAPI" = 'BeginsWith'
+         WHERE "ID" IN (
+            SELECT ranked."ID" FROM (
+               SELECT f."ID",
+                      ROW_NUMBER() OVER (
+                         PARTITION BY f."EntityID"
+                         ORDER BY f."Sequence", f."Name"
+                      ) AS rn
+               FROM ${mjSchema}."EntityField" f
+               INNER JOIN ${mjSchema}."Entity" e ON e."ID" = f."EntityID"
+               WHERE LOWER(f."Name") IN ('name','title','firstname','lastname','middlename','displayname','fullname','label')
+                 AND f."AutoUpdateIncludeInUserSearchAPI" = TRUE
+                 AND f."IncludeInUserSearchAPI" = FALSE
+                 AND COALESCE(f."IsPrimaryKey", FALSE) = FALSE
+                 AND COALESCE(f."IsVirtual", FALSE) = FALSE
+                 AND LOWER(f."Type") IN ('nvarchar','varchar','char','nchar')
+                 AND COALESCE(f."Length", 0) <> -1
+                 AND e."VirtualEntity" = FALSE
+                 AND e."AllowUserSearchAPI" = TRUE
+                 AND COALESCE(e."FullTextSearchEnabled", FALSE) = FALSE
+                 AND NOT ((e."Name" = 'Logs' OR e."Name" LIKE '% Logs') OR (e."Name" = 'Log' OR e."Name" LIKE '% Log') OR (e."Name" = 'Runs' OR e."Name" LIKE '% Runs') OR (e."Name" = 'Run' OR e."Name" LIKE '% Run') OR (e."Name" = 'Run History' OR e."Name" LIKE '% Run History') OR (e."Name" = 'Run Steps' OR e."Name" LIKE '% Run Steps') OR (e."Name" = 'Run Messages' OR e."Name" LIKE '% Run Messages') OR (e."Name" = 'Execution Logs' OR e."Name" LIKE '% Execution Logs') OR (e."Name" = 'Details' OR e."Name" LIKE '% Details') OR (e."Name" = 'Detail' OR e."Name" LIKE '% Detail') OR (e."Name" = 'Lines' OR e."Name" LIKE '% Lines') OR (e."Name" = 'Line' OR e."Name" LIKE '% Line') OR (e."Name" = 'Items' OR e."Name" LIKE '% Items') OR (e."Name" = 'Item' OR e."Name" LIKE '% Item') OR (e."Name" = 'Steps' OR e."Name" LIKE '% Steps') OR (e."Name" = 'Step' OR e."Name" LIKE '% Step') OR (e."Name" = 'Params' OR e."Name" LIKE '% Params') OR (e."Name" = 'Param' OR e."Name" LIKE '% Param') OR (e."Name" = 'Mappings' OR e."Name" LIKE '% Mappings') OR (e."Name" = 'Mapping' OR e."Name" LIKE '% Mapping') OR (e."Name" = 'Audit' OR e."Name" LIKE 'Audit %' OR e."Name" LIKE '% Audit' OR e."Name" LIKE '% Audit %') OR (e."Name" = 'Record Change' OR e."Name" LIKE 'Record Change %' OR e."Name" LIKE '% Record Change' OR e."Name" LIKE '% Record Change %'))
+                 AND e."SchemaName" IN ('__mj_BizAppsTasks')
+                 AND NOT EXISTS (
+               SELECT 1 FROM ${mjSchema}."EntityField" f2
+               WHERE f2."EntityID" = e."ID"
+                 AND f2."IncludeInUserSearchAPI" = TRUE
+            )
+            ) ranked
+            WHERE ranked.rn <= 3
+         );
+
+/* Deterministic search-flag hygiene — clear AllowUserSearchAPI */
+
+UPDATE ${mjSchema}."Entity"
+         SET "AllowUserSearchAPI" = FALSE
+         WHERE "ID" IN (
+            SELECT e."ID"
+            FROM ${mjSchema}."Entity" e
+            WHERE e."AllowUserSearchAPI" = TRUE
+              AND e."AutoUpdateAllowUserSearchAPI" = TRUE
+              AND e."VirtualEntity" = FALSE
+              AND COALESCE(e."FullTextSearchEnabled", FALSE) = FALSE
+              AND e."SchemaName" IN ('__mj_BizAppsTasks')
+              AND NOT EXISTS (
+               SELECT 1 FROM ${mjSchema}."EntityField" f2
+               WHERE f2."EntityID" = e."ID"
+                 AND f2."IncludeInUserSearchAPI" = TRUE
+            )
+         );
+
+
+/* Create Entity Relationship: MJ_BizApps_Tasks: Meeting Agenda Items -> MJ_BizApps_Tasks: Meeting Decisions (One To Many via AgendaItemID) */
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityRelationship" WHERE "ID" = 'aff8d514-c560-4353-8569-8589ef049f48' OR ("EntityID" = '9C171F1D-86F9-4630-8548-1DC6163272CA' AND "RelatedEntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "RelatedEntityJoinField" = 'AgendaItemID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityRelationship" ("ID", "EntityID", "RelatedEntityID", "RelatedEntityJoinField", "Type", "BundleInAPI", "DisplayInForm", "Sequence", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('aff8d514-c560-4353-8569-8589ef049f48', '9C171F1D-86F9-4630-8548-1DC6163272CA', 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', 'AgendaItemID', 'One To Many', TRUE, TRUE, 3, NOW(), NOW());
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityRelationship" WHERE "ID" = '589724ae-89d9-44c3-971c-a39ba026781f' OR ("EntityID" = (SELECT "ID" FROM ${mjSchema}."Entity" WHERE "Name" = 'MJ: Transcript Segments') AND "RelatedEntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "RelatedEntityJoinField" = 'TranscriptSegmentID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityRelationship" ("ID", "EntityID", "RelatedEntityID", "RelatedEntityJoinField", "Type", "BundleInAPI", "DisplayInForm", "Sequence", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('589724ae-89d9-44c3-971c-a39ba026781f', (SELECT "ID" FROM ${mjSchema}."Entity" WHERE "Name" = 'MJ: Transcript Segments'), 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', 'TranscriptSegmentID', 'One To Many', TRUE, TRUE, 1, NOW(), NOW());
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityRelationship" WHERE "ID" = '84367158-cbb5-4035-b98f-654611d09ac4' OR ("EntityID" = '02892041-B070-475D-9486-5570486DDBEC' AND "RelatedEntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "RelatedEntityJoinField" = 'MeetingNoteID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityRelationship" ("ID", "EntityID", "RelatedEntityID", "RelatedEntityJoinField", "Type", "BundleInAPI", "DisplayInForm", "Sequence", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('84367158-cbb5-4035-b98f-654611d09ac4', '02892041-B070-475D-9486-5570486DDBEC', 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', 'MeetingNoteID', 'One To Many', TRUE, TRUE, 1, NOW(), NOW());
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityRelationship" WHERE "ID" = '96272e18-6185-4c06-bd93-bf7bcb224e8b' OR ("EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND "RelatedEntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "RelatedEntityJoinField" = 'MeetingID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityRelationship" ("ID", "EntityID", "RelatedEntityID", "RelatedEntityJoinField", "Type", "BundleInAPI", "DisplayInForm", "Sequence", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('96272e18-6185-4c06-bd93-bf7bcb224e8b', 'D8B37817-4EB1-414C-9273-5977AB80DB63', 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', 'MeetingID', 'One To Many', TRUE, TRUE, 6, NOW(), NOW());
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityRelationship" WHERE "ID" = '147e0032-4cb5-4e37-977e-7e62709c101a' OR ("EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND "RelatedEntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND "RelatedEntityJoinField" = 'MeetingID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityRelationship" ("ID", "EntityID", "RelatedEntityID", "RelatedEntityJoinField", "Type", "BundleInAPI", "DisplayInForm", "Sequence", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('147e0032-4cb5-4e37-977e-7e62709c101a', 'D8B37817-4EB1-414C-9273-5977AB80DB63', '817A9533-1EF9-4120-8D07-CB18C792934F', 'MeetingID', 'One To Many', TRUE, TRUE, 7, NOW(), NOW());
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityRelationship" WHERE "ID" = '29c8657a-230d-43c0-8e27-5f7a4bea3999' OR ("EntityID" = 'E1238F34-2837-EF11-86D4-6045BDEE16E6' AND "RelatedEntityID" = '02892041-B070-475D-9486-5570486DDBEC' AND "RelatedEntityJoinField" = 'OwnerUserID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityRelationship" ("ID", "EntityID", "RelatedEntityID", "RelatedEntityJoinField", "Type", "BundleInAPI", "DisplayInForm", "Sequence", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('29c8657a-230d-43c0-8e27-5f7a4bea3999', 'E1238F34-2837-EF11-86D4-6045BDEE16E6', '02892041-B070-475D-9486-5570486DDBEC', 'OwnerUserID', 'One To Many', TRUE, TRUE, 169, NOW(), NOW());
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityRelationship" WHERE "ID" = '9a8d3a59-e5d6-468c-8e93-4ebf6dbc7f65' OR ("EntityID" = 'E1238F34-2837-EF11-86D4-6045BDEE16E6' AND "RelatedEntityID" = '02892041-B070-475D-9486-5570486DDBEC' AND "RelatedEntityJoinField" = 'PublishedByUserID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityRelationship" ("ID", "EntityID", "RelatedEntityID", "RelatedEntityJoinField", "Type", "BundleInAPI", "DisplayInForm", "Sequence", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('9a8d3a59-e5d6-468c-8e93-4ebf6dbc7f65', 'E1238F34-2837-EF11-86D4-6045BDEE16E6', '02892041-B070-475D-9486-5570486DDBEC', 'PublishedByUserID', 'One To Many', TRUE, TRUE, 170, NOW(), NOW());
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityRelationship" WHERE "ID" = 'ade7eda8-576c-4ecc-a527-f63a4d6f151c' OR ("EntityID" = 'E1238F34-2837-EF11-86D4-6045BDEE16E6' AND "RelatedEntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "RelatedEntityJoinField" = 'OwnerUserID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityRelationship" ("ID", "EntityID", "RelatedEntityID", "RelatedEntityJoinField", "Type", "BundleInAPI", "DisplayInForm", "Sequence", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('ade7eda8-576c-4ecc-a527-f63a4d6f151c', 'E1238F34-2837-EF11-86D4-6045BDEE16E6', 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', 'OwnerUserID', 'One To Many', TRUE, TRUE, 171, NOW(), NOW());
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityRelationship" WHERE "ID" = '21667565-3e42-46c3-baf7-3edef5702dae' OR ("EntityID" = 'E1238F34-2837-EF11-86D4-6045BDEE16E6' AND "RelatedEntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND "RelatedEntityJoinField" = 'LinkedByUserID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityRelationship" ("ID", "EntityID", "RelatedEntityID", "RelatedEntityJoinField", "Type", "BundleInAPI", "DisplayInForm", "Sequence", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('21667565-3e42-46c3-baf7-3edef5702dae', 'E1238F34-2837-EF11-86D4-6045BDEE16E6', '817A9533-1EF9-4120-8D07-CB18C792934F', 'LinkedByUserID', 'One To Many', TRUE, TRUE, 172, NOW(), NOW());
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityRelationship" WHERE "ID" = '922d7eae-52df-4f4f-adce-2fa20b279464' OR ("EntityID" = (SELECT "ID" FROM ${mjSchema}."Entity" WHERE "Name" = 'MJ: Transcripts') AND "RelatedEntityID" = '02892041-B070-475D-9486-5570486DDBEC' AND "RelatedEntityJoinField" = 'TranscriptID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityRelationship" ("ID", "EntityID", "RelatedEntityID", "RelatedEntityJoinField", "Type", "BundleInAPI", "DisplayInForm", "Sequence", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('922d7eae-52df-4f4f-adce-2fa20b279464', (SELECT "ID" FROM ${mjSchema}."Entity" WHERE "Name" = 'MJ: Transcripts'), '02892041-B070-475D-9486-5570486DDBEC', 'TranscriptID', 'One To Many', TRUE, TRUE, 4, NOW(), NOW());
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityRelationship" WHERE "ID" = 'f43992d5-d193-4799-88b9-99bbe6364489' OR ("EntityID" = (SELECT "ID" FROM ${mjSchema}."Entity" WHERE "Name" = 'MJ: Transcripts') AND "RelatedEntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND "RelatedEntityJoinField" = 'TranscriptID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityRelationship" ("ID", "EntityID", "RelatedEntityID", "RelatedEntityJoinField", "Type", "BundleInAPI", "DisplayInForm", "Sequence", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('f43992d5-d193-4799-88b9-99bbe6364489', (SELECT "ID" FROM ${mjSchema}."Entity" WHERE "Name" = 'MJ: Transcripts'), '817A9533-1EF9-4120-8D07-CB18C792934F', 'TranscriptID', 'One To Many', TRUE, TRUE, 5, NOW(), NOW());
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityRelationship" WHERE "ID" = '304ffbe1-8be3-48a9-8b98-ed3296a41e30' OR ("EntityID" = (SELECT "ID" FROM ${mjSchema}."Entity" WHERE "Name" = 'MJ: Notetaker Sessions') AND "RelatedEntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND "RelatedEntityJoinField" = 'NotetakerSessionID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityRelationship" ("ID", "EntityID", "RelatedEntityID", "RelatedEntityJoinField", "Type", "BundleInAPI", "DisplayInForm", "Sequence", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('304ffbe1-8be3-48a9-8b98-ed3296a41e30', (SELECT "ID" FROM ${mjSchema}."Entity" WHERE "Name" = 'MJ: Notetaker Sessions'), 'D8B37817-4EB1-414C-9273-5977AB80DB63', 'NotetakerSessionID', 'One To Many', TRUE, TRUE, 4, NOW(), NOW());
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityRelationship" WHERE "ID" = '52fce533-f06e-4bcd-8695-e4c65d4d0087' OR ("EntityID" = (SELECT "ID" FROM ${mjSchema}."Entity" WHERE "Name" = 'MJ: Notetaker Sessions') AND "RelatedEntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND "RelatedEntityJoinField" = 'NotetakerSessionID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityRelationship" ("ID", "EntityID", "RelatedEntityID", "RelatedEntityJoinField", "Type", "BundleInAPI", "DisplayInForm", "Sequence", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('52fce533-f06e-4bcd-8695-e4c65d4d0087', (SELECT "ID" FROM ${mjSchema}."Entity" WHERE "Name" = 'MJ: Notetaker Sessions'), '817A9533-1EF9-4120-8D07-CB18C792934F', 'NotetakerSessionID', 'One To Many', TRUE, TRUE, 5, NOW(), NOW());
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityRelationship" WHERE "ID" = '2ce28b4d-73f8-4144-9085-273113496c88' OR ("EntityID" = '7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F' AND "RelatedEntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "RelatedEntityJoinField" = 'OwnerPersonID')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityRelationship" ("ID", "EntityID", "RelatedEntityID", "RelatedEntityJoinField", "Type", "BundleInAPI", "DisplayInForm", "Sequence", "__mj_CreatedAt", "__mj_UpdatedAt")
+        VALUES ('2ce28b4d-73f8-4144-9085-273113496c88', '7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F', 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', 'OwnerPersonID', 'One To Many', TRUE, TRUE, 35, NOW(), NOW());
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'a2501179-6e69-45d5-8155-101a99585361' OR ("EntityID" = '02892041-B070-475D-9486-5570486DDBEC' AND "Name" = 'OwnerUser')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        'a2501179-6e69-45d5-8155-101a99585361',
+        '02892041-B070-475D-9486-5570486DDBEC', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Notes"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '02892041-B070-475D-9486-5570486DDBEC'),
+        'OwnerUser',
+        'Owner User',
+        NULL,
+        'nvarchar',
+        200,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '2e17023b-d34a-4125-a76a-531efaf7f3b5' OR ("EntityID" = '02892041-B070-475D-9486-5570486DDBEC' AND "Name" = 'Transcript')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '2e17023b-d34a-4125-a76a-531efaf7f3b5',
+        '02892041-B070-475D-9486-5570486DDBEC', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Notes"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '02892041-B070-475D-9486-5570486DDBEC'),
+        'Transcript',
+        'Transcript',
+        NULL,
+        'nvarchar',
+        510,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '7ac571a7-c877-44f7-9819-2840195f62de' OR ("EntityID" = '02892041-B070-475D-9486-5570486DDBEC' AND "Name" = 'PublishedByUser')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '7ac571a7-c877-44f7-9819-2840195f62de',
+        '02892041-B070-475D-9486-5570486DDBEC', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Notes"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '02892041-B070-475D-9486-5570486DDBEC'),
+        'PublishedByUser',
+        'Published By User',
+        NULL,
+        'nvarchar',
+        200,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '072e3f8a-e02c-490f-a4b5-61647b7878ce' OR ("EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND "Name" = 'Type')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '072e3f8a-e02c-490f-a4b5-61647b7878ce',
+        'D8B37817-4EB1-414C-9273-5977AB80DB63', -- "Entity": "MJ_BizApps_Tasks": "Meetings"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63'),
+        'Type',
+        'Type',
+        NULL,
+        'nvarchar',
+        200,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '1adc5104-1e64-4702-8190-d31646580860' OR ("EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND "Name" = 'Series')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '1adc5104-1e64-4702-8190-d31646580860',
+        'D8B37817-4EB1-414C-9273-5977AB80DB63', -- "Entity": "MJ_BizApps_Tasks": "Meetings"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63'),
+        'Series',
+        'Series',
+        NULL,
+        'nvarchar',
+        510,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '30c88be6-fb1a-41cc-9dbc-700dc6eb7ab8' OR ("EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND "Name" = 'VideoProvider')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '30c88be6-fb1a-41cc-9dbc-700dc6eb7ab8',
+        'D8B37817-4EB1-414C-9273-5977AB80DB63', -- "Entity": "MJ_BizApps_Tasks": "Meetings"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63'),
+        'VideoProvider',
+        'Video Provider',
+        NULL,
+        'nvarchar',
+        200,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '89564ab2-5c50-43e6-92b8-7bd08080764e' OR ("EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND "Name" = 'OrganizerPerson')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '89564ab2-5c50-43e6-92b8-7bd08080764e',
+        'D8B37817-4EB1-414C-9273-5977AB80DB63', -- "Entity": "MJ_BizApps_Tasks": "Meetings"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63'),
+        'OrganizerPerson',
+        'Organizer Person',
+        NULL,
+        'nvarchar',
+        500,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'ba1aa4c1-ea2c-476e-a531-a4a2fcb7ed4b' OR ("EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND "Name" = 'CreatedByPerson')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        'ba1aa4c1-ea2c-476e-a531-a4a2fcb7ed4b',
+        'D8B37817-4EB1-414C-9273-5977AB80DB63', -- "Entity": "MJ_BizApps_Tasks": "Meetings"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63'),
+        'CreatedByPerson',
+        'Created By Person',
+        NULL,
+        'nvarchar',
+        500,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '19b8c30e-4157-49e2-b24e-9a22f2ea6971' OR ("EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND "Name" = 'NotetakerSession')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '19b8c30e-4157-49e2-b24e-9a22f2ea6971',
+        'D8B37817-4EB1-414C-9273-5977AB80DB63', -- "Entity": "MJ_BizApps_Tasks": "Meetings"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63'),
+        'NotetakerSession',
+        'Notetaker Session',
+        NULL,
+        'nvarchar',
+        510,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '17d7347e-ee79-4095-bbef-2d8a3951bcf6' OR ("EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "Name" = 'Meeting')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '17d7347e-ee79-4095-bbef-2d8a3951bcf6',
+        'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Decisions"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97'),
+        'Meeting',
+        'Meeting',
+        NULL,
+        'nvarchar',
+        510,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '35637ac4-3036-4265-979b-724128affa76' OR ("EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "Name" = 'AgendaItem')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '35637ac4-3036-4265-979b-724128affa76',
+        'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Decisions"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97'),
+        'AgendaItem',
+        'Agenda Item',
+        NULL,
+        'nvarchar',
+        1000,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '6e50cae6-7218-4472-be33-d71e446f87c1' OR ("EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "Name" = 'TranscriptSegment')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '6e50cae6-7218-4472-be33-d71e446f87c1',
+        'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Decisions"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97'),
+        'TranscriptSegment',
+        'Transcript Segment',
+        NULL,
+        'nvarchar',
+        400,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'c034861e-9543-4131-8b87-e9e87a24f012' OR ("EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "Name" = 'OwnerPerson')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        'c034861e-9543-4131-8b87-e9e87a24f012',
+        'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Decisions"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97'),
+        'OwnerPerson',
+        'Owner Person',
+        NULL,
+        'nvarchar',
+        500,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'c04e8ebb-8bd7-404c-9713-5559ead0498b' OR ("EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND "Name" = 'OwnerUser')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        'c04e8ebb-8bd7-404c-9713-5559ead0498b',
+        'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Decisions"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97'),
+        'OwnerUser',
+        'Owner User',
+        NULL,
+        'nvarchar',
+        200,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '9f753c60-4ff1-499d-bdb9-7d106c13d759' OR ("EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND "Name" = 'Meeting')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '9f753c60-4ff1-499d-bdb9-7d106c13d759',
+        '817A9533-1EF9-4120-8D07-CB18C792934F', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Transcripts"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F'),
+        'Meeting',
+        'Meeting',
+        NULL,
+        'nvarchar',
+        510,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '3b3d8b4d-d48d-405d-901c-5acdc95e744f' OR ("EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND "Name" = 'Transcript')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '3b3d8b4d-d48d-405d-901c-5acdc95e744f',
+        '817A9533-1EF9-4120-8D07-CB18C792934F', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Transcripts"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F'),
+        'Transcript',
+        'Transcript',
+        NULL,
+        'nvarchar',
+        510,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '8aa565db-0b17-456a-86e7-9caf5f3e2cd8' OR ("EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND "Name" = 'NotetakerSession')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '8aa565db-0b17-456a-86e7-9caf5f3e2cd8',
+        '817A9533-1EF9-4120-8D07-CB18C792934F', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Transcripts"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F'),
+        'NotetakerSession',
+        'Notetaker Session',
+        NULL,
+        'nvarchar',
+        510,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = '168090a3-57f7-47e8-8c4e-9cf89a414219' OR ("EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND "Name" = 'LinkedByUser')
+    ) THEN
+        INSERT INTO ${mjSchema}."EntityField"
+        (
+        "ID",
+        "EntityID",
+        "Sequence",
+        "Name",
+        "DisplayName",
+        "Description",
+        "Type",
+        "Length",
+        "Precision",
+        "Scale",
+        "AllowsNull",
+        "DefaultValue",
+        "AutoIncrement",
+        "AllowUpdateAPI",
+        "IsVirtual",
+        "IsComputed",
+        "RelatedEntityID",
+        "RelatedEntityFieldName",
+        "IsNameField",
+        "IncludeInUserSearchAPI",
+        "IncludeRelatedEntityNameFieldInBaseView",
+        "DefaultInView",
+        "IsPrimaryKey",
+        "IsUnique",
+        "RelatedEntityDisplayType",
+        "__mj_CreatedAt",
+        "__mj_UpdatedAt"
+        )
+        VALUES
+        (
+        '168090a3-57f7-47e8-8c4e-9cf89a414219',
+        '817A9533-1EF9-4120-8D07-CB18C792934F', -- "Entity": "MJ_BizApps_Tasks": "Meeting" "Transcripts"
+        (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F'),
+        'LinkedByUser',
+        'Linked By User',
+        NULL,
+        'nvarchar',
+        200,
+        0,
+        0,
+        TRUE,
+        NULL,
+        FALSE,
+        FALSE,
+        TRUE,
+        FALSE,
+        NULL,
+        NULL,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        FALSE,
+        'Search',
+        NOW(),
+        NOW()
+        );
+    END IF;
+END $$;
+
+INSERT INTO ${mjSchema}."EntityIndex" ("ID", "EntityID", "Name", "IndexType", "NativeType", "IsUnique", "IsPrimaryKey", "IsClustered", "FilterDefinition", "HasExpressions", "Source", "Status", "Description") SELECT '265b41d5-f9b4-4358-a588-27949ef142ae', '02892041-B070-475D-9486-5570486DDBEC', 'IDX_AUTO_MJ_FKEY_MeetingNote_OwnerUserID', 'BTree', 'NONCLUSTERED', FALSE, FALSE, FALSE, NULL, FALSE, 'CodeGen', 'Active', NULL WHERE NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndex" existing WHERE existing."EntityID" = '02892041-B070-475D-9486-5570486DDBEC' AND existing."Name" = 'IDX_AUTO_MJ_FKEY_MeetingNote_OwnerUserID');
+
+INSERT INTO ${mjSchema}."EntityIndexField" ("ID", "EntityIndexID", "EntityFieldID", "Expression", "Sequence", "Role", "SortDirection") SELECT 'e9f693c9-f1a6-4858-bab1-3bf0a4e781ca', ei."ID", '4109A887-F0EF-4BAE-8E48-5911C38DD8DF', NULL, 1, 'Key', 'ASC' FROM ${mjSchema}."EntityIndex" ei WHERE ei."EntityID" = '02892041-B070-475D-9486-5570486DDBEC' AND ei."Name" = 'IDX_AUTO_MJ_FKEY_MeetingNote_OwnerUserID' AND ei."Status" = 'Active' AND NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndexField" existingField WHERE existingField."EntityIndexID" = ei."ID" AND existingField."Sequence" = 1);
+
+INSERT INTO ${mjSchema}."EntityIndex" ("ID", "EntityID", "Name", "IndexType", "NativeType", "IsUnique", "IsPrimaryKey", "IsClustered", "FilterDefinition", "HasExpressions", "Source", "Status", "Description") SELECT '05f60ce0-dce4-4134-9cfa-17dde3de63b0', '02892041-B070-475D-9486-5570486DDBEC', 'IDX_AUTO_MJ_FKEY_MeetingNote_PublishedByUserID', 'BTree', 'NONCLUSTERED', FALSE, FALSE, FALSE, NULL, FALSE, 'CodeGen', 'Active', NULL WHERE NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndex" existing WHERE existing."EntityID" = '02892041-B070-475D-9486-5570486DDBEC' AND existing."Name" = 'IDX_AUTO_MJ_FKEY_MeetingNote_PublishedByUserID');
+
+INSERT INTO ${mjSchema}."EntityIndexField" ("ID", "EntityIndexID", "EntityFieldID", "Expression", "Sequence", "Role", "SortDirection") SELECT '8368671f-1933-4c03-9591-27a1bfe7bec0', ei."ID", 'BE8E6A50-A9F1-4E30-8612-BC4B132E2EBF', NULL, 1, 'Key', 'ASC' FROM ${mjSchema}."EntityIndex" ei WHERE ei."EntityID" = '02892041-B070-475D-9486-5570486DDBEC' AND ei."Name" = 'IDX_AUTO_MJ_FKEY_MeetingNote_PublishedByUserID' AND ei."Status" = 'Active' AND NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndexField" existingField WHERE existingField."EntityIndexID" = ei."ID" AND existingField."Sequence" = 1);
+
+INSERT INTO ${mjSchema}."EntityIndex" ("ID", "EntityID", "Name", "IndexType", "NativeType", "IsUnique", "IsPrimaryKey", "IsClustered", "FilterDefinition", "HasExpressions", "Source", "Status", "Description") SELECT '5520243a-49bc-480b-aa38-f8b0e9bf1b7a', '02892041-B070-475D-9486-5570486DDBEC', 'IDX_AUTO_MJ_FKEY_MeetingNote_TranscriptID', 'BTree', 'NONCLUSTERED', FALSE, FALSE, FALSE, NULL, FALSE, 'CodeGen', 'Active', NULL WHERE NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndex" existing WHERE existing."EntityID" = '02892041-B070-475D-9486-5570486DDBEC' AND existing."Name" = 'IDX_AUTO_MJ_FKEY_MeetingNote_TranscriptID');
+
+INSERT INTO ${mjSchema}."EntityIndexField" ("ID", "EntityIndexID", "EntityFieldID", "Expression", "Sequence", "Role", "SortDirection") SELECT 'abe74f15-432d-42bb-957c-7295966c9d0d', ei."ID", '823CEC06-6AD1-4B32-A008-A7978D77C559', NULL, 1, 'Key', 'ASC' FROM ${mjSchema}."EntityIndex" ei WHERE ei."EntityID" = '02892041-B070-475D-9486-5570486DDBEC' AND ei."Name" = 'IDX_AUTO_MJ_FKEY_MeetingNote_TranscriptID' AND ei."Status" = 'Active' AND NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndexField" existingField WHERE existingField."EntityIndexID" = ei."ID" AND existingField."Sequence" = 1);
+
+INSERT INTO ${mjSchema}."EntityIndex" ("ID", "EntityID", "Name", "IndexType", "NativeType", "IsUnique", "IsPrimaryKey", "IsClustered", "FilterDefinition", "HasExpressions", "Source", "Status", "Description") SELECT 'cfc684ee-5871-4aca-9d3a-f96e612f03f2', '817A9533-1EF9-4120-8D07-CB18C792934F', 'IDX_AUTO_MJ_FKEY_MeetingTranscript_LinkedByUserID', 'BTree', 'NONCLUSTERED', FALSE, FALSE, FALSE, NULL, FALSE, 'CodeGen', 'Active', NULL WHERE NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndex" existing WHERE existing."EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND existing."Name" = 'IDX_AUTO_MJ_FKEY_MeetingTranscript_LinkedByUserID');
+
+INSERT INTO ${mjSchema}."EntityIndexField" ("ID", "EntityIndexID", "EntityFieldID", "Expression", "Sequence", "Role", "SortDirection") SELECT '153940db-719d-48cf-88bb-ff137e0788e7', ei."ID", 'CAA2CD89-8D34-470C-83BC-8EA699B7DC3D', NULL, 1, 'Key', 'ASC' FROM ${mjSchema}."EntityIndex" ei WHERE ei."EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND ei."Name" = 'IDX_AUTO_MJ_FKEY_MeetingTranscript_LinkedByUserID' AND ei."Status" = 'Active' AND NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndexField" existingField WHERE existingField."EntityIndexID" = ei."ID" AND existingField."Sequence" = 1);
+
+INSERT INTO ${mjSchema}."EntityIndex" ("ID", "EntityID", "Name", "IndexType", "NativeType", "IsUnique", "IsPrimaryKey", "IsClustered", "FilterDefinition", "HasExpressions", "Source", "Status", "Description") SELECT 'b0f30758-4cab-4bdd-ab0d-0e03a457d36e', '817A9533-1EF9-4120-8D07-CB18C792934F', 'IDX_AUTO_MJ_FKEY_MeetingTranscript_NotetakerSessionID', 'BTree', 'NONCLUSTERED', FALSE, FALSE, FALSE, NULL, FALSE, 'CodeGen', 'Active', NULL WHERE NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndex" existing WHERE existing."EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND existing."Name" = 'IDX_AUTO_MJ_FKEY_MeetingTranscript_NotetakerSessionID');
+
+INSERT INTO ${mjSchema}."EntityIndexField" ("ID", "EntityIndexID", "EntityFieldID", "Expression", "Sequence", "Role", "SortDirection") SELECT '561d860a-9f61-4119-9ed1-b1ae4c3d6865', ei."ID", 'F43645D9-D516-4E34-BF5C-8A2CCC13DE07', NULL, 1, 'Key', 'ASC' FROM ${mjSchema}."EntityIndex" ei WHERE ei."EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND ei."Name" = 'IDX_AUTO_MJ_FKEY_MeetingTranscript_NotetakerSessionID' AND ei."Status" = 'Active' AND NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndexField" existingField WHERE existingField."EntityIndexID" = ei."ID" AND existingField."Sequence" = 1);
+
+INSERT INTO ${mjSchema}."EntityIndex" ("ID", "EntityID", "Name", "IndexType", "NativeType", "IsUnique", "IsPrimaryKey", "IsClustered", "FilterDefinition", "HasExpressions", "Source", "Status", "Description") SELECT 'fe40b502-8ef4-43d7-9a63-68a7905cff49', '817A9533-1EF9-4120-8D07-CB18C792934F', 'IDX_AUTO_MJ_FKEY_MeetingTranscript_TranscriptID', 'BTree', 'NONCLUSTERED', FALSE, FALSE, FALSE, NULL, FALSE, 'CodeGen', 'Active', NULL WHERE NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndex" existing WHERE existing."EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND existing."Name" = 'IDX_AUTO_MJ_FKEY_MeetingTranscript_TranscriptID');
+
+INSERT INTO ${mjSchema}."EntityIndexField" ("ID", "EntityIndexID", "EntityFieldID", "Expression", "Sequence", "Role", "SortDirection") SELECT '333fab8c-21bc-4e6a-ac68-91f80218ed8d', ei."ID", '929A805F-6775-4B10-A7F7-F3060E11365D', NULL, 1, 'Key', 'ASC' FROM ${mjSchema}."EntityIndex" ei WHERE ei."EntityID" = '817A9533-1EF9-4120-8D07-CB18C792934F' AND ei."Name" = 'IDX_AUTO_MJ_FKEY_MeetingTranscript_TranscriptID' AND ei."Status" = 'Active' AND NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndexField" existingField WHERE existingField."EntityIndexID" = ei."ID" AND existingField."Sequence" = 1);
+
+INSERT INTO ${mjSchema}."EntityIndex" ("ID", "EntityID", "Name", "IndexType", "NativeType", "IsUnique", "IsPrimaryKey", "IsClustered", "FilterDefinition", "HasExpressions", "Source", "Status", "Description") SELECT 'b5ad7d2f-f265-47b2-9507-ecdb929aae2b', 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', 'IDX_AUTO_MJ_FKEY_MeetingDecision_AgendaItemID', 'BTree', 'NONCLUSTERED', FALSE, FALSE, FALSE, NULL, FALSE, 'CodeGen', 'Active', NULL WHERE NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndex" existing WHERE existing."EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND existing."Name" = 'IDX_AUTO_MJ_FKEY_MeetingDecision_AgendaItemID');
+
+INSERT INTO ${mjSchema}."EntityIndexField" ("ID", "EntityIndexID", "EntityFieldID", "Expression", "Sequence", "Role", "SortDirection") SELECT '649e04f0-eb01-4fa0-95c4-6373ae305f91', ei."ID", 'B0E025A9-E39B-4840-96D4-83581D9B7DBA', NULL, 1, 'Key', 'ASC' FROM ${mjSchema}."EntityIndex" ei WHERE ei."EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND ei."Name" = 'IDX_AUTO_MJ_FKEY_MeetingDecision_AgendaItemID' AND ei."Status" = 'Active' AND NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndexField" existingField WHERE existingField."EntityIndexID" = ei."ID" AND existingField."Sequence" = 1);
+
+INSERT INTO ${mjSchema}."EntityIndex" ("ID", "EntityID", "Name", "IndexType", "NativeType", "IsUnique", "IsPrimaryKey", "IsClustered", "FilterDefinition", "HasExpressions", "Source", "Status", "Description") SELECT 'c99e5e2b-24f2-4cf2-9d6b-62e718c5946f', 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', 'IDX_AUTO_MJ_FKEY_MeetingDecision_MeetingNoteID', 'BTree', 'NONCLUSTERED', FALSE, FALSE, FALSE, NULL, FALSE, 'CodeGen', 'Active', NULL WHERE NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndex" existing WHERE existing."EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND existing."Name" = 'IDX_AUTO_MJ_FKEY_MeetingDecision_MeetingNoteID');
+
+INSERT INTO ${mjSchema}."EntityIndexField" ("ID", "EntityIndexID", "EntityFieldID", "Expression", "Sequence", "Role", "SortDirection") SELECT '9a043842-bfaa-437a-a346-1df1aba55bd8', ei."ID", 'C4DB054C-2498-494D-A373-680D5A45140E', NULL, 1, 'Key', 'ASC' FROM ${mjSchema}."EntityIndex" ei WHERE ei."EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND ei."Name" = 'IDX_AUTO_MJ_FKEY_MeetingDecision_MeetingNoteID' AND ei."Status" = 'Active' AND NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndexField" existingField WHERE existingField."EntityIndexID" = ei."ID" AND existingField."Sequence" = 1);
+
+INSERT INTO ${mjSchema}."EntityIndex" ("ID", "EntityID", "Name", "IndexType", "NativeType", "IsUnique", "IsPrimaryKey", "IsClustered", "FilterDefinition", "HasExpressions", "Source", "Status", "Description") SELECT '7c120d42-9b0c-4c94-8f26-47feacb7b7e0', 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', 'IDX_AUTO_MJ_FKEY_MeetingDecision_OwnerPersonID', 'BTree', 'NONCLUSTERED', FALSE, FALSE, FALSE, NULL, FALSE, 'CodeGen', 'Active', NULL WHERE NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndex" existing WHERE existing."EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND existing."Name" = 'IDX_AUTO_MJ_FKEY_MeetingDecision_OwnerPersonID');
+
+INSERT INTO ${mjSchema}."EntityIndexField" ("ID", "EntityIndexID", "EntityFieldID", "Expression", "Sequence", "Role", "SortDirection") SELECT 'ddae65d0-b97a-4591-8bce-4edf41bc2d5f', ei."ID", '9160938A-EBB5-4891-8FF3-785444DD3121', NULL, 1, 'Key', 'ASC' FROM ${mjSchema}."EntityIndex" ei WHERE ei."EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND ei."Name" = 'IDX_AUTO_MJ_FKEY_MeetingDecision_OwnerPersonID' AND ei."Status" = 'Active' AND NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndexField" existingField WHERE existingField."EntityIndexID" = ei."ID" AND existingField."Sequence" = 1);
+
+INSERT INTO ${mjSchema}."EntityIndex" ("ID", "EntityID", "Name", "IndexType", "NativeType", "IsUnique", "IsPrimaryKey", "IsClustered", "FilterDefinition", "HasExpressions", "Source", "Status", "Description") SELECT '787bb761-ec63-4203-bab0-85ad0425e06a', 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', 'IDX_AUTO_MJ_FKEY_MeetingDecision_OwnerUserID', 'BTree', 'NONCLUSTERED', FALSE, FALSE, FALSE, NULL, FALSE, 'CodeGen', 'Active', NULL WHERE NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndex" existing WHERE existing."EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND existing."Name" = 'IDX_AUTO_MJ_FKEY_MeetingDecision_OwnerUserID');
+
+INSERT INTO ${mjSchema}."EntityIndexField" ("ID", "EntityIndexID", "EntityFieldID", "Expression", "Sequence", "Role", "SortDirection") SELECT '35d3235b-d528-446c-8c1f-16cff4e677a1', ei."ID", '4757D18D-F12E-47E3-93B4-85904E499336', NULL, 1, 'Key', 'ASC' FROM ${mjSchema}."EntityIndex" ei WHERE ei."EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND ei."Name" = 'IDX_AUTO_MJ_FKEY_MeetingDecision_OwnerUserID' AND ei."Status" = 'Active' AND NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndexField" existingField WHERE existingField."EntityIndexID" = ei."ID" AND existingField."Sequence" = 1);
+
+INSERT INTO ${mjSchema}."EntityIndex" ("ID", "EntityID", "Name", "IndexType", "NativeType", "IsUnique", "IsPrimaryKey", "IsClustered", "FilterDefinition", "HasExpressions", "Source", "Status", "Description") SELECT '580907b4-fae4-422b-8cb2-e55b9e5dc0fc', 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97', 'IDX_AUTO_MJ_FKEY_MeetingDecision_TranscriptSegmentID', 'BTree', 'NONCLUSTERED', FALSE, FALSE, FALSE, NULL, FALSE, 'CodeGen', 'Active', NULL WHERE NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndex" existing WHERE existing."EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND existing."Name" = 'IDX_AUTO_MJ_FKEY_MeetingDecision_TranscriptSegmentID');
+
+INSERT INTO ${mjSchema}."EntityIndexField" ("ID", "EntityIndexID", "EntityFieldID", "Expression", "Sequence", "Role", "SortDirection") SELECT 'b44ffcf0-2407-4a67-a547-3e3f62a4e7d5', ei."ID", 'E36E49D8-1EF4-4BF4-BA61-5F10ECB587B1', NULL, 1, 'Key', 'ASC' FROM ${mjSchema}."EntityIndex" ei WHERE ei."EntityID" = 'B49C49C7-B461-4A3A-9A61-BC3FA4C27E97' AND ei."Name" = 'IDX_AUTO_MJ_FKEY_MeetingDecision_TranscriptSegmentID' AND ei."Status" = 'Active' AND NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndexField" existingField WHERE existingField."EntityIndexID" = ei."ID" AND existingField."Sequence" = 1);
+
+INSERT INTO ${mjSchema}."EntityIndex" ("ID", "EntityID", "Name", "IndexType", "NativeType", "IsUnique", "IsPrimaryKey", "IsClustered", "FilterDefinition", "HasExpressions", "Source", "Status", "Description") SELECT '419447e5-e7a4-417c-b3ce-2d5a1ea14a40', 'D8B37817-4EB1-414C-9273-5977AB80DB63', 'IDX_AUTO_MJ_FKEY_Meeting_NotetakerSessionID', 'BTree', 'NONCLUSTERED', FALSE, FALSE, FALSE, NULL, FALSE, 'CodeGen', 'Active', NULL WHERE NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndex" existing WHERE existing."EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND existing."Name" = 'IDX_AUTO_MJ_FKEY_Meeting_NotetakerSessionID');
+
+INSERT INTO ${mjSchema}."EntityIndexField" ("ID", "EntityIndexID", "EntityFieldID", "Expression", "Sequence", "Role", "SortDirection") SELECT '7ef2d4e5-d09f-4c98-a529-13ae1ad8ecb9', ei."ID", 'F14D4761-18DC-4ADA-A44F-8528A865BC9B', NULL, 1, 'Key', 'ASC' FROM ${mjSchema}."EntityIndex" ei WHERE ei."EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63' AND ei."Name" = 'IDX_AUTO_MJ_FKEY_Meeting_NotetakerSessionID' AND ei."Status" = 'Active' AND NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityIndexField" existingField WHERE existingField."EntityIndexID" = ei."ID" AND existingField."Sequence" = 1);
+
+/* SQL text to set default column width where needed */
+
+
+-- ===================== FK & CHECK Constraints =====================
+
+
+-- Flush any pending deferred trigger events from prior DML so DDL below can proceed.
+SET CONSTRAINTS ALL IMMEDIATE;
+
+ALTER TABLE __mj_BizAppsTasks."Meeting"
+ ADD CONSTRAINT "FK_Meeting_NotetakerSession"
+            FOREIGN KEY ("NotetakerSessionID") REFERENCES ${mjSchema}."NotetakerSession"("ID") DEFERRABLE INITIALLY DEFERRED,
+ ADD CONSTRAINT "CK_Meeting_TranscriptFetchStatus"
+            CHECK ("TranscriptFetchStatus" IN ('Not Started', 'Pending', 'Fetching', 'Completed', 'Exhausted', 'Failed')),
+ ADD CONSTRAINT "CK_Meeting_TranscriptFetchAttempts"
+            CHECK ("TranscriptFetchAttempts" >= 0);
+
+ALTER TABLE __mj_BizAppsTasks."MeetingNote"
+ ADD CONSTRAINT "FK_MeetingNote_OwnerUser"
+            FOREIGN KEY ("OwnerUserID") REFERENCES ${mjSchema}."User"("ID") DEFERRABLE INITIALLY DEFERRED,
+ ADD CONSTRAINT "FK_MeetingNote_Transcript"
+            FOREIGN KEY ("TranscriptID") REFERENCES ${mjSchema}."Transcript"("ID") DEFERRABLE INITIALLY DEFERRED,
+ ADD CONSTRAINT "FK_MeetingNote_PublishedByUser"
+            FOREIGN KEY ("PublishedByUserID") REFERENCES ${mjSchema}."User"("ID") DEFERRABLE INITIALLY DEFERRED,
+ ADD CONSTRAINT "CK_MeetingNote_Scope"
+            CHECK ("Scope" IN ('Private', 'Shared'));
+
+
+-- ===================== Grants =====================
+
+DO $$ BEGIN GRANT SELECT ON __mj_BizAppsTasks."vwMeetingDecisions" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* Base View Permissions SQL for MJ_BizApps_Tasks: Meeting Decisions */
+-----------------------------------------------------------------
+-- SQL Code Generation
+-- Entity: MJ_BizApps_Tasks: Meeting Decisions
+-- Item: Permissions for vwMeetingDecisions
+--
+-- This was generated by the MemberJunction CodeGen tool.
+-- This file should NOT be edited by hand.
+-----------------------------------------------------------------;
+
+DO $$ BEGIN GRANT SELECT ON __mj_BizAppsTasks."vwMeetingDecisions" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* spCreate SQL for MJ_BizApps_Tasks: Meeting Decisions */
+-----------------------------------------------------------------
+-- SQL Code Generation
+-- Entity: MJ_BizApps_Tasks: Meeting Decisions
+-- Item: spCreateMeetingDecision
+--
+-- This was generated by the MemberJunction CodeGen tool.
+-- This file should NOT be edited by hand.
+-----------------------------------------------------------------
+
+------------------------------------------------------------
+----- CREATE PROCEDURE FOR MeetingDecision
+------------------------------------------------------------;
+
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateMeetingDecision" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* spCreate Permissions for MJ_BizApps_Tasks: Meeting Decisions */
+
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateMeetingDecision" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* spUpdate SQL for MJ_BizApps_Tasks: Meeting Decisions */
+-----------------------------------------------------------------
+-- SQL Code Generation
+-- Entity: MJ_BizApps_Tasks: Meeting Decisions
+-- Item: spUpdateMeetingDecision
+--
+-- This was generated by the MemberJunction CodeGen tool.
+-- This file should NOT be edited by hand.
+-----------------------------------------------------------------
+
+------------------------------------------------------------
+----- UPDATE PROCEDURE FOR MeetingDecision
+------------------------------------------------------------;
+
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateMeetingDecision" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateMeetingDecision" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* spDelete SQL for MJ_BizApps_Tasks: Meeting Decisions */
+-----------------------------------------------------------------
+-- SQL Code Generation
+-- Entity: MJ_BizApps_Tasks: Meeting Decisions
+-- Item: spDeleteMeetingDecision
+--
+-- This was generated by the MemberJunction CodeGen tool.
+-- This file should NOT be edited by hand.
+-----------------------------------------------------------------
+
+------------------------------------------------------------
+----- DELETE PROCEDURE FOR MeetingDecision
+------------------------------------------------------------;
+
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteMeetingDecision" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* spDelete Permissions for MJ_BizApps_Tasks: Meeting Decisions */
+
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteMeetingDecision" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* Index for Foreign Keys for MeetingNote */
+-----------------------------------------------------------------
+-- SQL Code Generation
+-- Entity: MJ_BizApps_Tasks: Meeting Notes
+-- Item: Index for Foreign Keys
+--
+-- This was generated by the MemberJunction CodeGen tool.
+-- This file should NOT be edited by hand.
+-----------------------------------------------------------------
+-- Index for foreign key MeetingID in table MeetingNote
+-- Skipped when the index exists or another unfiltered index already leads with the column.;
+
+DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwMeetingNotes" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwMeetingNotes" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwMeetingNotes" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT SELECT ON __mj_BizAppsTasks."vwMeetingNotes" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* Base View Permissions SQL for MJ_BizApps_Tasks: Meeting Notes */
+-----------------------------------------------------------------
+-- SQL Code Generation
+-- Entity: MJ_BizApps_Tasks: Meeting Notes
+-- Item: Permissions for vwMeetingNotes
+--
+-- This was generated by the MemberJunction CodeGen tool.
+-- This file should NOT be edited by hand.
+-----------------------------------------------------------------;
+
+DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwMeetingNotes" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwMeetingNotes" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwMeetingNotes" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT SELECT ON __mj_BizAppsTasks."vwMeetingNotes" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* spCreate SQL for MJ_BizApps_Tasks: Meeting Notes */
+-----------------------------------------------------------------
+-- SQL Code Generation
+-- Entity: MJ_BizApps_Tasks: Meeting Notes
+-- Item: spCreateMeetingNote
+--
+-- This was generated by the MemberJunction CodeGen tool.
+-- This file should NOT be edited by hand.
+-----------------------------------------------------------------
+
+------------------------------------------------------------
+----- CREATE PROCEDURE FOR MeetingNote
+------------------------------------------------------------;
+
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateMeetingNote" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateMeetingNote" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateMeetingNote" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateMeetingNote" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* spCreate Permissions for MJ_BizApps_Tasks: Meeting Notes */
+
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateMeetingNote" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateMeetingNote" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateMeetingNote" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateMeetingNote" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* spUpdate SQL for MJ_BizApps_Tasks: Meeting Notes */
+-----------------------------------------------------------------
+-- SQL Code Generation
+-- Entity: MJ_BizApps_Tasks: Meeting Notes
+-- Item: spUpdateMeetingNote
+--
+-- This was generated by the MemberJunction CodeGen tool.
+-- This file should NOT be edited by hand.
+-----------------------------------------------------------------
+
+------------------------------------------------------------
+----- UPDATE PROCEDURE FOR MeetingNote
+------------------------------------------------------------;
+
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateMeetingNote" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateMeetingNote" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateMeetingNote" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateMeetingNote" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateMeetingNote" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateMeetingNote" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateMeetingNote" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateMeetingNote" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* spDelete SQL for MJ_BizApps_Tasks: Meeting Notes */
+-----------------------------------------------------------------
+-- SQL Code Generation
+-- Entity: MJ_BizApps_Tasks: Meeting Notes
+-- Item: spDeleteMeetingNote
+--
+-- This was generated by the MemberJunction CodeGen tool.
+-- This file should NOT be edited by hand.
+-----------------------------------------------------------------
+
+------------------------------------------------------------
+----- DELETE PROCEDURE FOR MeetingNote
+------------------------------------------------------------;
+
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteMeetingNote" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteMeetingNote" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteMeetingNote" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteMeetingNote" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* spDelete Permissions for MJ_BizApps_Tasks: Meeting Notes */
+
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteMeetingNote" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteMeetingNote" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteMeetingNote" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteMeetingNote" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* SQL text to update entity field related entity name field map for entity field ID B65949E3-963E-467A-BE5F-29BA2AB28B59 */
+
+DO $$ BEGIN GRANT SELECT ON __mj_BizAppsTasks."vwMeetingTranscripts" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* Base View Permissions SQL for MJ_BizApps_Tasks: Meeting Transcripts */
+-----------------------------------------------------------------
+-- SQL Code Generation
+-- Entity: MJ_BizApps_Tasks: Meeting Transcripts
+-- Item: Permissions for vwMeetingTranscripts
+--
+-- This was generated by the MemberJunction CodeGen tool.
+-- This file should NOT be edited by hand.
+-----------------------------------------------------------------;
+
+DO $$ BEGIN GRANT SELECT ON __mj_BizAppsTasks."vwMeetingTranscripts" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* spCreate SQL for MJ_BizApps_Tasks: Meeting Transcripts */
+-----------------------------------------------------------------
+-- SQL Code Generation
+-- Entity: MJ_BizApps_Tasks: Meeting Transcripts
+-- Item: spCreateMeetingTranscript
+--
+-- This was generated by the MemberJunction CodeGen tool.
+-- This file should NOT be edited by hand.
+-----------------------------------------------------------------
+
+------------------------------------------------------------
+----- CREATE PROCEDURE FOR MeetingTranscript
+------------------------------------------------------------;
+
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateMeetingTranscript" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* spCreate Permissions for MJ_BizApps_Tasks: Meeting Transcripts */
+
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateMeetingTranscript" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* spUpdate SQL for MJ_BizApps_Tasks: Meeting Transcripts */
+-----------------------------------------------------------------
+-- SQL Code Generation
+-- Entity: MJ_BizApps_Tasks: Meeting Transcripts
+-- Item: spUpdateMeetingTranscript
+--
+-- This was generated by the MemberJunction CodeGen tool.
+-- This file should NOT be edited by hand.
+-----------------------------------------------------------------
+
+------------------------------------------------------------
+----- UPDATE PROCEDURE FOR MeetingTranscript
+------------------------------------------------------------;
+
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateMeetingTranscript" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateMeetingTranscript" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* spDelete SQL for MJ_BizApps_Tasks: Meeting Transcripts */
+-----------------------------------------------------------------
+-- SQL Code Generation
+-- Entity: MJ_BizApps_Tasks: Meeting Transcripts
+-- Item: spDeleteMeetingTranscript
+--
+-- This was generated by the MemberJunction CodeGen tool.
+-- This file should NOT be edited by hand.
+-----------------------------------------------------------------
+
+------------------------------------------------------------
+----- DELETE PROCEDURE FOR MeetingTranscript
+------------------------------------------------------------;
+
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteMeetingTranscript" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* spDelete Permissions for MJ_BizApps_Tasks: Meeting Transcripts */
+
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteMeetingTranscript" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* Index for Foreign Keys for Meeting */
+-----------------------------------------------------------------
+-- SQL Code Generation
+-- Entity: MJ_BizApps_Tasks: Meetings
+-- Item: Index for Foreign Keys
+--
+-- This was generated by the MemberJunction CodeGen tool.
+-- This file should NOT be edited by hand.
+-----------------------------------------------------------------
+-- Index for foreign key TypeID in table Meeting
+-- Skipped when the index exists or another unfiltered index already leads with the column.;
+
+DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwMeetings" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwMeetings" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwMeetings" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT SELECT ON __mj_BizAppsTasks."vwMeetings" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* Base View Permissions SQL for MJ_BizApps_Tasks: Meetings */
+-----------------------------------------------------------------
+-- SQL Code Generation
+-- Entity: MJ_BizApps_Tasks: Meetings
+-- Item: Permissions for vwMeetings
+--
+-- This was generated by the MemberJunction CodeGen tool.
+-- This file should NOT be edited by hand.
+-----------------------------------------------------------------;
+
+DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwMeetings" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwMeetings" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwMeetings" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT SELECT ON __mj_BizAppsTasks."vwMeetings" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* spCreate SQL for MJ_BizApps_Tasks: Meetings */
+-----------------------------------------------------------------
+-- SQL Code Generation
+-- Entity: MJ_BizApps_Tasks: Meetings
+-- Item: spCreateMeeting
+--
+-- This was generated by the MemberJunction CodeGen tool.
+-- This file should NOT be edited by hand.
+-----------------------------------------------------------------
+
+------------------------------------------------------------
+----- CREATE PROCEDURE FOR Meeting
+------------------------------------------------------------;
+
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateMeeting" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateMeeting" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateMeeting" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateMeeting" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* spCreate Permissions for MJ_BizApps_Tasks: Meetings */
+
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateMeeting" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateMeeting" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateMeeting" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateMeeting" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* spUpdate SQL for MJ_BizApps_Tasks: Meetings */
+-----------------------------------------------------------------
+-- SQL Code Generation
+-- Entity: MJ_BizApps_Tasks: Meetings
+-- Item: spUpdateMeeting
+--
+-- This was generated by the MemberJunction CodeGen tool.
+-- This file should NOT be edited by hand.
+-----------------------------------------------------------------
+
+------------------------------------------------------------
+----- UPDATE PROCEDURE FOR Meeting
+------------------------------------------------------------;
+
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateMeeting" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateMeeting" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateMeeting" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateMeeting" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateMeeting" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateMeeting" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateMeeting" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateMeeting" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* spDelete SQL for MJ_BizApps_Tasks: Meetings */
+-----------------------------------------------------------------
+-- SQL Code Generation
+-- Entity: MJ_BizApps_Tasks: Meetings
+-- Item: spDeleteMeeting
+--
+-- This was generated by the MemberJunction CodeGen tool.
+-- This file should NOT be edited by hand.
+-----------------------------------------------------------------
+
+------------------------------------------------------------
+----- DELETE PROCEDURE FOR Meeting
+------------------------------------------------------------;
+
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteMeeting" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteMeeting" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteMeeting" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* spDelete Permissions for MJ_BizApps_Tasks: Meetings */
+
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteMeeting" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteMeeting" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteMeeting" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+/* SQL text to delete unneeded entity fields */
+
+/* SQL text to insert 18 new entity field(s) */
+
+
+-- ===================== Comments =====================
+
+COMMENT ON COLUMN __mj_BizAppsTasks."Meeting"."TranscriptFetchStatus" IS 'Code-level transcript acquisition status for this meeting: Not Started, Pending, Fetching, Completed, Exhausted, or Failed.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."Meeting"."TranscriptFetchAttempts" IS 'Number of automated transcript fetch attempts completed for this meeting. Must be non-negative.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."Meeting"."TranscriptNextRetryAt" IS 'Scheduled UTC timestamp for the next bounded transcript fetch retry when TranscriptFetchStatus is Pending.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."Meeting"."TranscriptLastAttemptAt" IS 'UTC timestamp of the most recent transcript fetch attempt.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."Meeting"."TranscriptLastError" IS 'Diagnostic error message recorded when the most recent transcript fetch attempt failed.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."Meeting"."NotetakerSessionID" IS 'Optional foreign key to the MJ: Notetaker Sessions record capturing audio and transcript for this meeting.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingNote"."Scope" IS 'Visibility scope of this meeting note: Private (default, owned by an individual attendee) or Shared (published for all meeting attendees).';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingNote"."OwnerUserID" IS 'MJ: Users ID of the attendee who owns this private meeting note (or drafted it prior to publication).';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingNote"."TranscriptID" IS 'Optional foreign key to the MJ: Transcripts record from which this meeting note was drafted.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingNote"."PublishedAt" IS 'UTC timestamp when this meeting note was published to shared scope for meeting attendees.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingNote"."PublishedByUserID" IS 'MJ: Users ID of the organizer or administrator who published this meeting note to shared scope.';
+
+COMMENT ON TABLE __mj_BizAppsTasks."MeetingDecision" IS 'A structured decision captured in a meeting, extracted from a transcript or authored manually, with ownership, visibility scope, lifecycle status, and reference-only citation to MJ: Transcript Segments.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingDecision"."ID" IS 'Primary key.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingDecision"."MeetingID" IS 'The meeting in which this decision was reached.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingDecision"."MeetingNoteID" IS 'Optional link to the meeting note from which this decision was extracted or published.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingDecision"."AgendaItemID" IS 'Optional link to the specific agenda item this decision resolved.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingDecision"."TranscriptSegmentID" IS 'Optional foreign key to the supporting MJ: Transcript Segments utterance (reference-only evidence citation governed by core transcript RLS).';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingDecision"."Title" IS 'Short scannable headline summarizing the decision.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingDecision"."DecisionText" IS 'Full statement of what was decided.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingDecision"."Rationale" IS 'Optional context, trade-offs, or reasoning behind the decision.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingDecision"."OwnerPersonID" IS 'Optional BizApps Common Person accountable for executing or upholding this decision.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingDecision"."OwnerUserID" IS 'MJ: Users ID of the user who owns this private decision record or is accountable for it.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingDecision"."Scope" IS 'Visibility scope of this decision: Private (default, visible only to OwnerUserID) or Shared (visible to meeting attendees).';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingDecision"."Status" IS 'Lifecycle status of the decision: Proposed, Confirmed, Superseded, or Revoked.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingDecision"."DecidedAt" IS 'UTC timestamp when the decision was made or confirmed.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingDecision"."PassageRef" IS 'Optional human-readable timestamp locator referencing the supporting transcript range (for example t=00:14:22-00:15:08).';
+
+COMMENT ON TABLE __mj_BizAppsTasks."MeetingTranscript" IS 'Slim join table linking a BizApps Tasks Meeting to a normalized MJ: Transcripts record (and optional MJ: Notetaker Sessions capture). Transcript text, segments, language, and Native DB RLS live strictly in MJ Core.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingTranscript"."ID" IS 'Primary key.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingTranscript"."MeetingID" IS 'The BizApps Tasks Meeting linked to the core transcript.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingTranscript"."TranscriptID" IS 'Foreign key to the normalized MJ: Transcripts header holding runs, segments, ownership, and visibility.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingTranscript"."NotetakerSessionID" IS 'Optional foreign key to the MJ: Notetaker Sessions record that produced this transcript.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingTranscript"."IsPrimary" IS 'When 1, designates this linked transcript as the primary transcript for the meeting.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingTranscript"."LinkedByUserID" IS 'Optional MJ: Users ID of the user who linked this core transcript to the meeting.';
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingTranscript"."LinkedAt" IS 'UTC timestamp when this core transcript was linked to the meeting.';
+
+
+-- ===================== Other =====================
+
+-- =============================================================================
+-- GENERATED BY MemberJunction CodeGen — DO NOT EDIT BY HAND
+-- =============================================================================
+
+/* SQL generated to create new entity MJ_BizApps_Tasks: Meeting Decisions */
+
+/* SQL text to insert 36 new entity field(s) */
+
+/* spUpdate Permissions for MJ_BizApps_Tasks: Meeting Decisions */
+
+/* spUpdate Permissions for MJ_BizApps_Tasks: Meeting Notes */
+
+/* spUpdate Permissions for MJ_BizApps_Tasks: Meeting Transcripts */
+
+/* spUpdate Permissions for MJ_BizApps_Tasks: Meetings */
+
+
+-- -----------------------------------------------------------------------------
+-- Section: V202612051000__v1.18.x__Replace_VideoProvider_With_Core_MeetingProvider.pg.sql
+-- -----------------------------------------------------------------------------
 -- ============================================================================
 -- MemberJunction PostgreSQL Migration
 -- Converted from SQL Server using TypeScript conversion pipeline
@@ -467,10 +10820,9 @@ $$ LANGUAGE sql;
 
 -- ===================== Views =====================
 
-DROP VIEW IF EXISTS __mj_BizAppsTasks."vwMeetings" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwMeetings';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwMeetings"
 AS SELECT m.*
@@ -530,10 +10882,9 @@ EXCEPTION WHEN invalid_table_definition THEN
 END;
 $do$;
 
-DROP VIEW IF EXISTS __mj_BizAppsTasks."vwMeetingSeries" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwMeetingSeries';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwMeetingSeries"
 AS SELECT ms.*
@@ -593,10 +10944,9 @@ EXCEPTION WHEN invalid_table_definition THEN
 END;
 $do$;
 
-DROP VIEW IF EXISTS __mj_BizAppsTasks."vwMeetingTypes" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwMeetingTypes';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwMeetingTypes"
 AS SELECT mt.*
@@ -656,10 +11006,9 @@ EXCEPTION WHEN invalid_table_definition THEN
 END;
 $do$;
 
-DROP VIEW IF EXISTS __mj_BizAppsTasks."vwMeetingAgendaItems" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwMeetingAgendaItems';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwMeetingAgendaItems"
 AS SELECT
@@ -753,10 +11102,9 @@ EXCEPTION WHEN invalid_table_definition THEN
 END;
 $do$;
 
-DROP VIEW IF EXISTS __mj_BizAppsTasks."vwMeetingAttendees" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwMeetingAttendees';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwMeetingAttendees"
 AS SELECT
@@ -833,10 +11181,9 @@ EXCEPTION WHEN invalid_table_definition THEN
 END;
 $do$;
 
-DROP VIEW IF EXISTS __mj_BizAppsTasks."vwMeetingLinks" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwMeetingLinks';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwMeetingLinks"
 AS SELECT
@@ -913,10 +11260,9 @@ EXCEPTION WHEN invalid_table_definition THEN
 END;
 $do$;
 
-DROP VIEW IF EXISTS __mj_BizAppsTasks."vwMeetingNotes" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwMeetingNotes';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwMeetingNotes"
 AS SELECT
@@ -1018,10 +11364,9 @@ EXCEPTION WHEN invalid_table_definition THEN
 END;
 $do$;
 
-DROP VIEW IF EXISTS __mj_BizAppsTasks."vwMeetingSeries" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwMeetingSeries';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwMeetingSeries"
 AS SELECT
@@ -1103,10 +11448,9 @@ EXCEPTION WHEN invalid_table_definition THEN
 END;
 $do$;
 
-DROP VIEW IF EXISTS __mj_BizAppsTasks."vwMeetingSeriesAttendees" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwMeetingSeriesAttendees';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwMeetingSeriesAttendees"
 AS SELECT
@@ -1183,10 +11527,9 @@ EXCEPTION WHEN invalid_table_definition THEN
 END;
 $do$;
 
-DROP VIEW IF EXISTS __mj_BizAppsTasks."vwMeetingTypes" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwMeetingTypes';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwMeetingTypes"
 AS SELECT
@@ -1258,10 +11601,9 @@ EXCEPTION WHEN invalid_table_definition THEN
 END;
 $do$;
 
-DROP VIEW IF EXISTS __mj_BizAppsTasks."vwMeetings" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwMeetings';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwMeetings"
 AS SELECT
@@ -1353,10 +11695,9 @@ EXCEPTION WHEN invalid_table_definition THEN
 END;
 $do$;
 
-DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTaskAgentRuns" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTaskAgentRuns';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTaskAgentRuns"
 AS SELECT
@@ -1428,10 +11769,9 @@ EXCEPTION WHEN invalid_table_definition THEN
 END;
 $do$;
 
-DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTaskRiskAssessments" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTaskRiskAssessments';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTaskRiskAssessments"
 AS SELECT
@@ -1503,10 +11843,9 @@ EXCEPTION WHEN invalid_table_definition THEN
 END;
 $do$;
 
-DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTaskTimeEntries" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTaskTimeEntries';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTaskTimeEntries"
 AS SELECT
@@ -1578,10 +11917,9 @@ EXCEPTION WHEN invalid_table_definition THEN
 END;
 $do$;
 
-DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTaskTimeEntryLinks" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTaskTimeEntryLinks';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTaskTimeEntryLinks"
 AS SELECT
@@ -1648,10 +11986,9 @@ EXCEPTION WHEN invalid_table_definition THEN
 END;
 $do$;
 
-DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTaskTimers" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTaskTimers';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTaskTimers"
 AS SELECT
@@ -1723,10 +12060,9 @@ EXCEPTION WHEN invalid_table_definition THEN
 END;
 $do$;
 
-DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTasksGenerated" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTasksGenerated';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTasksGenerated"
 AS SELECT
@@ -1823,10 +12159,9 @@ EXCEPTION WHEN invalid_table_definition THEN
 END;
 $do$;
 
-DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTimeApprovers" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTimeApprovers';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTimeApprovers"
 AS SELECT
@@ -1908,10 +12243,9 @@ EXCEPTION WHEN invalid_table_definition THEN
 END;
 $do$;
 
-DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTimesheetApprovals" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTimesheetApprovals';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTimesheetApprovals"
 AS SELECT
@@ -1988,10 +12322,9 @@ EXCEPTION WHEN invalid_table_definition THEN
 END;
 $do$;
 
-DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTimesheetLinks" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTimesheetLinks';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTimesheetLinks"
 AS SELECT
@@ -2058,10 +12391,9 @@ EXCEPTION WHEN invalid_table_definition THEN
 END;
 $do$;
 
-DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTimesheetSchedules" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTimesheetSchedules';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTimesheetSchedules"
 AS SELECT
@@ -2133,10 +12465,9 @@ EXCEPTION WHEN invalid_table_definition THEN
 END;
 $do$;
 
-DROP VIEW IF EXISTS __mj_BizAppsTasks."vwTimesheets" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTimesheets';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTimesheets"
 AS SELECT
@@ -2208,10 +12539,9 @@ EXCEPTION WHEN invalid_table_definition THEN
 END;
 $do$;
 
-DROP VIEW IF EXISTS __mj_BizAppsTasks."vwWorkReportItems" CASCADE;
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwWorkReportItems';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwWorkReportItems"
 AS SELECT
@@ -12153,20 +22483,20 @@ DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spUpdateTaskType" TO "c
 DO $$
 BEGIN
     IF to_regclass('__mj_BizAppsTasks."vwTasks"') IS NOT NULL THEN
-        REVOKE SELECT ON __mj_BizAppsTasks."vwTasks" FROM "cdp_Developer"
-DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwTasks" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
-DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwTasks" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END $$;
-DO $$ BEGIN GRANT SELECT ON __mj_BizAppsTasks."vwTasks" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+        REVOKE SELECT ON __mj_BizAppsTasks."vwTasks" FROM "cdp_Developer";
+        REVOKE SELECT ON __mj_BizAppsTasks."vwTasks" FROM "cdp_Integration";
+        REVOKE SELECT ON __mj_BizAppsTasks."vwTasks" FROM "cdp_UI";
+        GRANT SELECT ON __mj_BizAppsTasks."vwTasks" TO "cdp_UI", "cdp_Developer", "cdp_Integration";
     END IF;
 END $$;
 
 DO $$
 BEGIN
     IF to_regclass('__mj_BizAppsTasks."vwTasks"') IS NOT NULL THEN
-        REVOKE SELECT ON __mj_BizAppsTasks."vwTasks" FROM "cdp_Developer"
-DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwTasks" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
-DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwTasks" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END $$;
-DO $$ BEGIN GRANT SELECT ON __mj_BizAppsTasks."vwTasks" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+        REVOKE SELECT ON __mj_BizAppsTasks."vwTasks" FROM "cdp_Developer";
+        REVOKE SELECT ON __mj_BizAppsTasks."vwTasks" FROM "cdp_Integration";
+        REVOKE SELECT ON __mj_BizAppsTasks."vwTasks" FROM "cdp_UI";
+        GRANT SELECT ON __mj_BizAppsTasks."vwTasks" TO "cdp_UI", "cdp_Developer", "cdp_Integration";
     END IF;
 END $$;
 
@@ -12888,3 +23218,2369 @@ DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spDeleteWorkReportItem"
 /* spUpdate Permissions for MJ_BizApps_Tasks: Timesheets */
 
 /* spUpdate Permissions for MJ_BizApps_Tasks: Work Report Items */
+
+
+-- -----------------------------------------------------------------------------
+-- Section: V202612081200__v1.19.x__RecordAccess_Slice5_Triggers_ComputedUUID_And_Backfill.pg.sql
+-- -----------------------------------------------------------------------------
+-- =============================================================================
+-- Slice 5B: BizApps Tasks — Record Access Framework Adoption (PostgreSQL)
+-- =============================================================================
+-- Dual-DB parity counterpart for:
+--   migrations/V202612081200__v1.19.x__RecordAccess_Slice5_Triggers_ComputedUUID_And_Backfill.sql
+-- =============================================================================
+
+CREATE SCHEMA IF NOT EXISTS __mj_BizAppsTasks;
+SET search_path TO __mj_BizAppsTasks, public;
+SET standard_conforming_strings = on;
+
+-- -----------------------------------------------------------------------------
+-- 1. Stored Generated UUID Columns & Covering Indexes for Polymorphic Links
+-- -----------------------------------------------------------------------------
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_catalog.pg_attribute
+        WHERE attrelid = to_regclass('__mj_BizAppsTasks."TaskLink"')
+          AND attname = 'RecordUUID'
+          AND NOT attisdropped
+    ) THEN
+        ALTER TABLE __mj_BizAppsTasks."TaskLink"
+            ADD COLUMN "RecordUUID" UUID GENERATED ALWAYS AS ((
+                CASE
+                    WHEN BTRIM(
+                        CAST(CASE
+                            WHEN LENGTH(CAST(LTRIM(RTRIM("RecordID")) AS TEXT)) = 39
+                                 AND LOWER(LEFT(CAST(LTRIM(RTRIM("RecordID")) AS TEXT), 3)) = 'id|'
+                                THEN SUBSTRING(LTRIM(RTRIM("RecordID")) FROM 4 FOR 36)
+                            WHEN LENGTH(CAST(LTRIM(RTRIM("RecordID")) AS TEXT)) = 36
+                                THEN LTRIM(RTRIM("RecordID"))
+                            ELSE NULL
+                        END AS TEXT)
+                    ) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                    THEN CAST(BTRIM(
+                        CAST(CASE
+                            WHEN LENGTH(CAST(LTRIM(RTRIM("RecordID")) AS TEXT)) = 39
+                                 AND LOWER(LEFT(CAST(LTRIM(RTRIM("RecordID")) AS TEXT), 3)) = 'id|'
+                                THEN SUBSTRING(LTRIM(RTRIM("RecordID")) FROM 4 FOR 36)
+                            WHEN LENGTH(CAST(LTRIM(RTRIM("RecordID")) AS TEXT)) = 36
+                                THEN LTRIM(RTRIM("RecordID"))
+                            ELSE NULL
+                        END AS TEXT)
+                    ) AS UUID)
+                    ELSE NULL
+                END
+            )) STORED;
+    END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS "IX_TaskLink_EntityID_RecordUUID"
+    ON __mj_BizAppsTasks."TaskLink" ("EntityID", "RecordUUID") INCLUDE ("TaskID");
+
+COMMENT ON COLUMN __mj_BizAppsTasks."TaskLink"."RecordUUID" IS 'Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.';
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_catalog.pg_attribute
+        WHERE attrelid = to_regclass('__mj_BizAppsTasks."MeetingLink"')
+          AND attname = 'RecordUUID'
+          AND NOT attisdropped
+    ) THEN
+        ALTER TABLE __mj_BizAppsTasks."MeetingLink"
+            ADD COLUMN "RecordUUID" UUID GENERATED ALWAYS AS ((
+                CASE
+                    WHEN BTRIM(
+                        CAST(CASE
+                            WHEN LENGTH(CAST(LTRIM(RTRIM("RecordID")) AS TEXT)) = 39
+                                 AND LOWER(LEFT(CAST(LTRIM(RTRIM("RecordID")) AS TEXT), 3)) = 'id|'
+                                THEN SUBSTRING(LTRIM(RTRIM("RecordID")) FROM 4 FOR 36)
+                            WHEN LENGTH(CAST(LTRIM(RTRIM("RecordID")) AS TEXT)) = 36
+                                THEN LTRIM(RTRIM("RecordID"))
+                            ELSE NULL
+                        END AS TEXT)
+                    ) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                    THEN CAST(BTRIM(
+                        CAST(CASE
+                            WHEN LENGTH(CAST(LTRIM(RTRIM("RecordID")) AS TEXT)) = 39
+                                 AND LOWER(LEFT(CAST(LTRIM(RTRIM("RecordID")) AS TEXT), 3)) = 'id|'
+                                THEN SUBSTRING(LTRIM(RTRIM("RecordID")) FROM 4 FOR 36)
+                            WHEN LENGTH(CAST(LTRIM(RTRIM("RecordID")) AS TEXT)) = 36
+                                THEN LTRIM(RTRIM("RecordID"))
+                            ELSE NULL
+                        END AS TEXT)
+                    ) AS UUID)
+                    ELSE NULL
+                END
+            )) STORED;
+    END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS "IX_MeetingLink_EntityID_RecordUUID"
+    ON __mj_BizAppsTasks."MeetingLink" ("EntityID", "RecordUUID") INCLUDE ("MeetingID", "SeriesID");
+
+COMMENT ON COLUMN __mj_BizAppsTasks."MeetingLink"."RecordUUID" IS 'Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.';
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_catalog.pg_attribute
+        WHERE attrelid = to_regclass('__mj_BizAppsTasks."TimesheetLink"')
+          AND attname = 'RecordUUID'
+          AND NOT attisdropped
+    ) THEN
+        ALTER TABLE __mj_BizAppsTasks."TimesheetLink"
+            ADD COLUMN "RecordUUID" UUID GENERATED ALWAYS AS ((
+                CASE
+                    WHEN BTRIM(
+                        CAST(CASE
+                            WHEN LENGTH(CAST(LTRIM(RTRIM("RecordID")) AS TEXT)) = 39
+                                 AND LOWER(LEFT(CAST(LTRIM(RTRIM("RecordID")) AS TEXT), 3)) = 'id|'
+                                THEN SUBSTRING(LTRIM(RTRIM("RecordID")) FROM 4 FOR 36)
+                            WHEN LENGTH(CAST(LTRIM(RTRIM("RecordID")) AS TEXT)) = 36
+                                THEN LTRIM(RTRIM("RecordID"))
+                            ELSE NULL
+                        END AS TEXT)
+                    ) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                    THEN CAST(BTRIM(
+                        CAST(CASE
+                            WHEN LENGTH(CAST(LTRIM(RTRIM("RecordID")) AS TEXT)) = 39
+                                 AND LOWER(LEFT(CAST(LTRIM(RTRIM("RecordID")) AS TEXT), 3)) = 'id|'
+                                THEN SUBSTRING(LTRIM(RTRIM("RecordID")) FROM 4 FOR 36)
+                            WHEN LENGTH(CAST(LTRIM(RTRIM("RecordID")) AS TEXT)) = 36
+                                THEN LTRIM(RTRIM("RecordID"))
+                            ELSE NULL
+                        END AS TEXT)
+                    ) AS UUID)
+                    ELSE NULL
+                END
+            )) STORED;
+    END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS "IX_TimesheetLink_EntityID_RecordUUID"
+    ON __mj_BizAppsTasks."TimesheetLink" ("EntityID", "RecordUUID") INCLUDE ("TimesheetID");
+
+COMMENT ON COLUMN __mj_BizAppsTasks."TimesheetLink"."RecordUUID" IS 'Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.';
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_catalog.pg_attribute
+        WHERE attrelid = to_regclass('__mj_BizAppsTasks."TaskTimeEntryLink"')
+          AND attname = 'RecordUUID'
+          AND NOT attisdropped
+    ) THEN
+        ALTER TABLE __mj_BizAppsTasks."TaskTimeEntryLink"
+            ADD COLUMN "RecordUUID" UUID GENERATED ALWAYS AS ((
+                CASE
+                    WHEN BTRIM(
+                        CAST(CASE
+                            WHEN LENGTH(CAST(LTRIM(RTRIM("RecordID")) AS TEXT)) = 39
+                                 AND LOWER(LEFT(CAST(LTRIM(RTRIM("RecordID")) AS TEXT), 3)) = 'id|'
+                                THEN SUBSTRING(LTRIM(RTRIM("RecordID")) FROM 4 FOR 36)
+                            WHEN LENGTH(CAST(LTRIM(RTRIM("RecordID")) AS TEXT)) = 36
+                                THEN LTRIM(RTRIM("RecordID"))
+                            ELSE NULL
+                        END AS TEXT)
+                    ) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                    THEN CAST(BTRIM(
+                        CAST(CASE
+                            WHEN LENGTH(CAST(LTRIM(RTRIM("RecordID")) AS TEXT)) = 39
+                                 AND LOWER(LEFT(CAST(LTRIM(RTRIM("RecordID")) AS TEXT), 3)) = 'id|'
+                                THEN SUBSTRING(LTRIM(RTRIM("RecordID")) FROM 4 FOR 36)
+                            WHEN LENGTH(CAST(LTRIM(RTRIM("RecordID")) AS TEXT)) = 36
+                                THEN LTRIM(RTRIM("RecordID"))
+                            ELSE NULL
+                        END AS TEXT)
+                    ) AS UUID)
+                    ELSE NULL
+                END
+            )) STORED;
+    END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS "IX_TaskTimeEntryLink_EntityID_RecordUUID"
+    ON __mj_BizAppsTasks."TaskTimeEntryLink" ("EntityID", "RecordUUID") INCLUDE ("TaskTimeEntryID");
+
+COMMENT ON COLUMN __mj_BizAppsTasks."TaskTimeEntryLink"."RecordUUID" IS 'Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.';
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_catalog.pg_attribute
+        WHERE attrelid = to_regclass('__mj_BizAppsTasks."TimeApprover"')
+          AND attname = 'ScopeRecordUUID'
+          AND NOT attisdropped
+    ) THEN
+        ALTER TABLE __mj_BizAppsTasks."TimeApprover"
+            ADD COLUMN "ScopeRecordUUID" UUID GENERATED ALWAYS AS ((
+                CASE
+                    WHEN BTRIM(
+                        CAST(CASE
+                            WHEN LENGTH(CAST(LTRIM(RTRIM("ScopeRecordID")) AS TEXT)) = 39
+                                 AND LOWER(LEFT(CAST(LTRIM(RTRIM("ScopeRecordID")) AS TEXT), 3)) = 'id|'
+                                THEN SUBSTRING(LTRIM(RTRIM("ScopeRecordID")) FROM 4 FOR 36)
+                            WHEN LENGTH(CAST(LTRIM(RTRIM("ScopeRecordID")) AS TEXT)) = 36
+                                THEN LTRIM(RTRIM("ScopeRecordID"))
+                            ELSE NULL
+                        END AS TEXT)
+                    ) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                    THEN CAST(BTRIM(
+                        CAST(CASE
+                            WHEN LENGTH(CAST(LTRIM(RTRIM("ScopeRecordID")) AS TEXT)) = 39
+                                 AND LOWER(LEFT(CAST(LTRIM(RTRIM("ScopeRecordID")) AS TEXT), 3)) = 'id|'
+                                THEN SUBSTRING(LTRIM(RTRIM("ScopeRecordID")) FROM 4 FOR 36)
+                            WHEN LENGTH(CAST(LTRIM(RTRIM("ScopeRecordID")) AS TEXT)) = 36
+                                THEN LTRIM(RTRIM("ScopeRecordID"))
+                            ELSE NULL
+                        END AS TEXT)
+                    ) AS UUID)
+                    ELSE NULL
+                END
+            )) STORED;
+    END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS "IX_TimeApprover_ScopeEntityID_ScopeRecordUUID"
+    ON __mj_BizAppsTasks."TimeApprover" ("ScopeEntityID", "ScopeRecordUUID") WHERE "ScopeEntityID" IS NOT NULL;
+
+COMMENT ON COLUMN __mj_BizAppsTasks."TimeApprover"."ScopeRecordUUID" IS 'Persisted canonical UUID parsed from ScopeRecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.';
+
+DO $$
+BEGIN
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_catalog.pg_attribute
+        WHERE attrelid = to_regclass('__mj_BizAppsTasks."TimesheetSchedule"')
+          AND attname = 'ScopeRecordUUID'
+          AND NOT attisdropped
+    ) THEN
+        ALTER TABLE __mj_BizAppsTasks."TimesheetSchedule"
+            ADD COLUMN "ScopeRecordUUID" UUID GENERATED ALWAYS AS ((
+                CASE
+                    WHEN BTRIM(
+                        CAST(CASE
+                            WHEN LENGTH(CAST(LTRIM(RTRIM("ScopeRecordID")) AS TEXT)) = 39
+                                 AND LOWER(LEFT(CAST(LTRIM(RTRIM("ScopeRecordID")) AS TEXT), 3)) = 'id|'
+                                THEN SUBSTRING(LTRIM(RTRIM("ScopeRecordID")) FROM 4 FOR 36)
+                            WHEN LENGTH(CAST(LTRIM(RTRIM("ScopeRecordID")) AS TEXT)) = 36
+                                THEN LTRIM(RTRIM("ScopeRecordID"))
+                            ELSE NULL
+                        END AS TEXT)
+                    ) ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+                    THEN CAST(BTRIM(
+                        CAST(CASE
+                            WHEN LENGTH(CAST(LTRIM(RTRIM("ScopeRecordID")) AS TEXT)) = 39
+                                 AND LOWER(LEFT(CAST(LTRIM(RTRIM("ScopeRecordID")) AS TEXT), 3)) = 'id|'
+                                THEN SUBSTRING(LTRIM(RTRIM("ScopeRecordID")) FROM 4 FOR 36)
+                            WHEN LENGTH(CAST(LTRIM(RTRIM("ScopeRecordID")) AS TEXT)) = 36
+                                THEN LTRIM(RTRIM("ScopeRecordID"))
+                            ELSE NULL
+                        END AS TEXT)
+                    ) AS UUID)
+                    ELSE NULL
+                END
+            )) STORED;
+    END IF;
+END $$;
+
+CREATE INDEX IF NOT EXISTS "IX_TimesheetSchedule_ScopeEntityID_ScopeRecordUUID"
+    ON __mj_BizAppsTasks."TimesheetSchedule" ("ScopeEntityID", "ScopeRecordUUID") WHERE "ScopeEntityID" IS NOT NULL;
+
+COMMENT ON COLUMN __mj_BizAppsTasks."TimesheetSchedule"."ScopeRecordUUID" IS 'Persisted canonical UUID parsed from ScopeRecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.';
+
+-- Register EntityField metadata for the 6 new stored generated UUID columns
+INSERT INTO __mj."EntityField" (
+    "ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale",
+    "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed",
+    "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI",
+    "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique",
+    "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt"
+)
+SELECT
+    '792c81a0-d6c2-49d7-8eed-120aea7f632d'::uuid,
+    'B92E802C-5C1B-486D-B021-03E47069502C'::uuid,
+    (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM __mj."EntityField" WHERE "EntityID" = 'B92E802C-5C1B-486D-B021-03E47069502C'::uuid),
+    'RecordUUID', 'Record UUID',
+    'Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.',
+    'uniqueidentifier', 16, 0, 0, TRUE, NULL, FALSE, FALSE, TRUE, TRUE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW()
+WHERE NOT EXISTS (
+    SELECT 1 FROM __mj."EntityField"
+    WHERE "ID" = '792c81a0-d6c2-49d7-8eed-120aea7f632d'::uuid
+       OR ("EntityID" = 'B92E802C-5C1B-486D-B021-03E47069502C'::uuid AND "Name" = 'RecordUUID')
+);
+
+INSERT INTO __mj."EntityField" (
+    "ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale",
+    "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed",
+    "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI",
+    "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique",
+    "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt"
+)
+SELECT
+    '50b58133-a162-4a4f-a785-e33f0d2f3a5a'::uuid,
+    '3418E742-27E0-4DF9-9030-84EE319851F2'::uuid,
+    (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM __mj."EntityField" WHERE "EntityID" = '3418E742-27E0-4DF9-9030-84EE319851F2'::uuid),
+    'RecordUUID', 'Record UUID',
+    'Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.',
+    'uniqueidentifier', 16, 0, 0, TRUE, NULL, FALSE, FALSE, TRUE, TRUE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW()
+WHERE NOT EXISTS (
+    SELECT 1 FROM __mj."EntityField"
+    WHERE "ID" = '50b58133-a162-4a4f-a785-e33f0d2f3a5a'::uuid
+       OR ("EntityID" = '3418E742-27E0-4DF9-9030-84EE319851F2'::uuid AND "Name" = 'RecordUUID')
+);
+
+INSERT INTO __mj."EntityField" (
+    "ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale",
+    "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed",
+    "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI",
+    "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique",
+    "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt"
+)
+SELECT
+    '5a089b9a-2efc-4451-b6c7-0725db4658cb'::uuid,
+    'D594B91D-4DE0-4D20-8D71-21F041FA505D'::uuid,
+    (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM __mj."EntityField" WHERE "EntityID" = 'D594B91D-4DE0-4D20-8D71-21F041FA505D'::uuid),
+    'RecordUUID', 'Record UUID',
+    'Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.',
+    'uniqueidentifier', 16, 0, 0, TRUE, NULL, FALSE, FALSE, TRUE, TRUE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW()
+WHERE NOT EXISTS (
+    SELECT 1 FROM __mj."EntityField"
+    WHERE "ID" = '5a089b9a-2efc-4451-b6c7-0725db4658cb'::uuid
+       OR ("EntityID" = 'D594B91D-4DE0-4D20-8D71-21F041FA505D'::uuid AND "Name" = 'RecordUUID')
+);
+
+INSERT INTO __mj."EntityField" (
+    "ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale",
+    "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed",
+    "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI",
+    "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique",
+    "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt"
+)
+SELECT
+    '7a71ac66-d13e-498e-a3c9-1971a5c1acee'::uuid,
+    '5A25B67B-D67D-453F-8340-94BF69CF8CEE'::uuid,
+    (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM __mj."EntityField" WHERE "EntityID" = '5A25B67B-D67D-453F-8340-94BF69CF8CEE'::uuid),
+    'RecordUUID', 'Record UUID',
+    'Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.',
+    'uniqueidentifier', 16, 0, 0, TRUE, NULL, FALSE, FALSE, TRUE, TRUE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW()
+WHERE NOT EXISTS (
+    SELECT 1 FROM __mj."EntityField"
+    WHERE "ID" = '7a71ac66-d13e-498e-a3c9-1971a5c1acee'::uuid
+       OR ("EntityID" = '5A25B67B-D67D-453F-8340-94BF69CF8CEE'::uuid AND "Name" = 'RecordUUID')
+);
+
+INSERT INTO __mj."EntityField" (
+    "ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale",
+    "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed",
+    "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI",
+    "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique",
+    "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt"
+)
+SELECT
+    'b574f649-3392-45d3-aefa-e5c9e2eafd9e'::uuid,
+    'C82F6EF9-B9C4-4387-8C10-F5B59FA24133'::uuid,
+    (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM __mj."EntityField" WHERE "EntityID" = 'C82F6EF9-B9C4-4387-8C10-F5B59FA24133'::uuid),
+    'ScopeRecordUUID', 'Scope Record UUID',
+    'Persisted canonical UUID parsed from ScopeRecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.',
+    'uniqueidentifier', 16, 0, 0, TRUE, NULL, FALSE, FALSE, TRUE, TRUE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW()
+WHERE NOT EXISTS (
+    SELECT 1 FROM __mj."EntityField"
+    WHERE "ID" = 'b574f649-3392-45d3-aefa-e5c9e2eafd9e'::uuid
+       OR ("EntityID" = 'C82F6EF9-B9C4-4387-8C10-F5B59FA24133'::uuid AND "Name" = 'ScopeRecordUUID')
+);
+
+INSERT INTO __mj."EntityField" (
+    "ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "Type", "Length", "Precision", "Scale",
+    "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed",
+    "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI",
+    "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique",
+    "RelatedEntityDisplayType", "__mj_CreatedAt", "__mj_UpdatedAt"
+)
+SELECT
+    '6d86dc36-2336-4563-9fe3-08db474046f5'::uuid,
+    '6A27830F-A203-4D3E-8ADF-B1085E1F908C'::uuid,
+    (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM __mj."EntityField" WHERE "EntityID" = '6A27830F-A203-4D3E-8ADF-B1085E1F908C'::uuid),
+    'ScopeRecordUUID', 'Scope Record UUID',
+    'Persisted canonical UUID parsed from ScopeRecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins.',
+    'uniqueidentifier', 16, 0, 0, TRUE, NULL, FALSE, FALSE, TRUE, TRUE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', NOW(), NOW()
+WHERE NOT EXISTS (
+    SELECT 1 FROM __mj."EntityField"
+    WHERE "ID" = '6d86dc36-2336-4563-9fe3-08db474046f5'::uuid
+       OR ("EntityID" = '6A27830F-A203-4D3E-8ADF-B1085E1F908C'::uuid AND "Name" = 'ScopeRecordUUID')
+);
+
+-- -----------------------------------------------------------------------------
+-- 2. MaintainClosure Trigger: Task.ParentID (Containment, Visibility <> 'Private')
+-- -----------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgTask_ParentID_HierarchyClosure_func"()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+-- @mj-rls-closure-hash: 2270e487b6647a01bbc974ee8397f2cb559fe597b21c49401f7bbb8442da1813
+DECLARE
+    v_deleted_ids UUID[] := ARRAY[]::uuid[];
+    v_inserted_ids UUID[] := ARRAY[]::uuid[];
+    v_inserted_parents UUID[] := ARRAY[]::uuid[];
+    v_moved_ids UUID[] := ARRAY[]::uuid[];
+    v_moved_parents UUID[] := ARRAY[]::uuid[];
+BEGIN
+    IF TG_OP IN ('INSERT', 'UPDATE') THEN
+        IF EXISTS (SELECT 1 FROM new_tbl AS n WHERE n."ID" = n."ParentID") THEN
+            RAISE EXCEPTION 'Hierarchy cycle detected in MJ_BizApps_Tasks: Tasks (ParentID): a record cannot be its own ancestor.'
+                USING ERRCODE = 'check_violation';
+        END IF;
+    END IF;
+
+    IF TG_OP = 'DELETE' THEN
+        SELECT COALESCE(array_agg(o."ID"), ARRAY[]::uuid[])
+        INTO v_deleted_ids
+        FROM old_tbl AS o;
+    ELSIF TG_OP = 'INSERT' THEN
+        PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('MJ_RHC'), pg_catalog.hashtext(('B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid)::text || ':' || 'Containment'));
+        IF EXISTS (
+            WITH RECURSIVE phys_anc AS (
+                SELECT n."ID" AS start_id, n."ParentID" AS anc_id, ARRAY[n."ID"] AS path
+                FROM new_tbl AS n
+                WHERE n."ParentID" IS NOT NULL
+                UNION ALL
+                SELECT p.start_id, t."ParentID", p.path || p.anc_id
+                FROM phys_anc AS p
+                INNER JOIN __mj_BizAppsTasks."Task" AS t ON t."ID" = p.anc_id
+                WHERE t."ParentID" IS NOT NULL
+                  AND p.anc_id <> p.start_id
+                  AND NOT (p.anc_id = ANY(p.path))
+            )
+            SELECT 1 FROM phys_anc WHERE anc_id = start_id
+        ) THEN
+            RAISE EXCEPTION 'Hierarchy cycle detected in MJ_BizApps_Tasks: Tasks (ParentID): target parent is within subtree.'
+                USING ERRCODE = 'check_violation';
+        END IF;
+        SELECT
+            COALESCE(array_agg(n."ID"), ARRAY[]::uuid[]),
+            COALESCE(array_agg(CASE WHEN n."ParentID" IS NOT NULL AND (n."Visibility" <> 'Private') THEN n."ParentID" ELSE NULL::uuid END), ARRAY[]::uuid[])
+        INTO v_inserted_ids, v_inserted_parents
+        FROM new_tbl AS n;
+    ELSIF TG_OP = 'UPDATE' THEN
+        IF EXISTS (SELECT 1 FROM new_tbl AS n INNER JOIN old_tbl AS o ON o."ID" = n."ID" WHERE o."ParentID" IS DISTINCT FROM n."ParentID") THEN
+            PERFORM pg_catalog.pg_advisory_xact_lock(pg_catalog.hashtext('MJ_RHC'), pg_catalog.hashtext(('B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid)::text || ':' || 'Containment'));
+        END IF;
+        IF EXISTS (
+            WITH RECURSIVE phys_anc AS (
+                SELECT n."ID" AS start_id, n."ParentID" AS anc_id, ARRAY[n."ID"] AS path
+                FROM new_tbl AS n
+                WHERE n."ParentID" IS NOT NULL
+                  AND EXISTS (SELECT 1 FROM old_tbl AS o WHERE o."ID" = n."ID" AND o."ParentID" IS DISTINCT FROM n."ParentID")
+                UNION ALL
+                SELECT p.start_id, t."ParentID", p.path || p.anc_id
+                FROM phys_anc AS p
+                INNER JOIN __mj_BizAppsTasks."Task" AS t ON t."ID" = p.anc_id
+                WHERE t."ParentID" IS NOT NULL
+                  AND p.anc_id <> p.start_id
+                  AND NOT (p.anc_id = ANY(p.path))
+            )
+            SELECT 1 FROM phys_anc WHERE anc_id = start_id
+        ) THEN
+            RAISE EXCEPTION 'Hierarchy cycle detected in MJ_BizApps_Tasks: Tasks (ParentID): target parent is within subtree.'
+                USING ERRCODE = 'check_violation';
+        END IF;
+        IF NOT EXISTS (
+            SELECT 1
+            FROM new_tbl AS n
+            INNER JOIN old_tbl AS o ON o."ID" = n."ID"
+            WHERE (CASE WHEN n."ParentID" IS NOT NULL AND (n."Visibility" <> 'Private') THEN n."ParentID" ELSE NULL::uuid END) IS DISTINCT FROM (CASE WHEN o."ParentID" IS NOT NULL AND (o."Visibility" <> 'Private') THEN o."ParentID" ELSE NULL::uuid END)
+        ) THEN
+            RETURN NULL;
+        END IF;
+
+        SELECT COALESCE(array_agg(o."ID"), ARRAY[]::uuid[])
+        INTO v_deleted_ids
+        FROM old_tbl AS o
+        WHERE NOT EXISTS (SELECT 1 FROM new_tbl AS n WHERE n."ID" = o."ID");
+
+        SELECT
+            COALESCE(array_agg(n."ID"), ARRAY[]::uuid[]),
+            COALESCE(array_agg(CASE WHEN n."ParentID" IS NOT NULL AND (n."Visibility" <> 'Private') THEN n."ParentID" ELSE NULL::uuid END), ARRAY[]::uuid[])
+        INTO v_inserted_ids, v_inserted_parents
+        FROM new_tbl AS n
+        WHERE NOT EXISTS (SELECT 1 FROM old_tbl AS o WHERE o."ID" = n."ID");
+
+        SELECT
+            COALESCE(array_agg(n."ID"), ARRAY[]::uuid[]),
+            COALESCE(array_agg(CASE WHEN n."ParentID" IS NOT NULL AND (n."Visibility" <> 'Private') THEN n."ParentID" ELSE NULL::uuid END), ARRAY[]::uuid[])
+        INTO v_moved_ids, v_moved_parents
+        FROM new_tbl AS n
+        INNER JOIN old_tbl AS o ON o."ID" = n."ID"
+        WHERE (CASE WHEN n."ParentID" IS NOT NULL AND (n."Visibility" <> 'Private') THEN n."ParentID" ELSE NULL::uuid END) IS DISTINCT FROM (CASE WHEN o."ParentID" IS NOT NULL AND (o."Visibility" <> 'Private') THEN o."ParentID" ELSE NULL::uuid END);
+    END IF;
+
+    IF COALESCE(array_length(v_deleted_ids, 1), 0) = 0
+       AND COALESCE(array_length(v_inserted_ids, 1), 0) = 0
+       AND COALESCE(array_length(v_moved_ids, 1), 0) = 0 THEN
+        RETURN NULL;
+    END IF;
+
+    PERFORM __mj."fn_mj_rls_apply_hierarchy_closure_delta"(
+        'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid,
+        'Containment',
+        32,
+        'MJ_BizApps_Tasks: Tasks (ParentID)',
+        v_deleted_ids,
+        v_inserted_ids,
+        v_inserted_parents,
+        v_moved_ids,
+        v_moved_parents
+    );
+
+    RETURN NULL;
+END;
+$fn$;
+
+COMMENT ON FUNCTION __mj_BizAppsTasks."trgTask_ParentID_HierarchyClosure_func"() IS '@mj-rls-closure-hash: 2270e487b6647a01bbc974ee8397f2cb559fe597b21c49401f7bbb8442da1813';
+
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgTask_ParentID_HierarchyClosure_func"() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS "trgTask_MaintainHierarchyClosure" ON __mj_BizAppsTasks."Task";
+
+DROP TRIGGER IF EXISTS "trgTask_MaintainHierarchyClosure_ins" ON __mj_BizAppsTasks."Task";
+
+DROP TRIGGER IF EXISTS "trgTask_MaintainHierarchyClosure_upd" ON __mj_BizAppsTasks."Task";
+
+DROP TRIGGER IF EXISTS "trgTask_MaintainHierarchyClosure_del" ON __mj_BizAppsTasks."Task";
+
+DROP TRIGGER IF EXISTS "trgTask_ParentID_HierarchyClosure_ins" ON __mj_BizAppsTasks."Task";
+
+DROP TRIGGER IF EXISTS "trgTask_ParentID_HierarchyClosure_upd" ON __mj_BizAppsTasks."Task";
+
+DROP TRIGGER IF EXISTS "trgTask_ParentID_HierarchyClosure_del" ON __mj_BizAppsTasks."Task";
+
+CREATE TRIGGER "trgTask_ParentID_HierarchyClosure_ins"
+AFTER INSERT ON __mj_BizAppsTasks."Task"
+REFERENCING NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgTask_ParentID_HierarchyClosure_func"();
+
+CREATE TRIGGER "trgTask_ParentID_HierarchyClosure_upd"
+AFTER UPDATE ON __mj_BizAppsTasks."Task"
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgTask_ParentID_HierarchyClosure_func"();
+
+CREATE TRIGGER "trgTask_ParentID_HierarchyClosure_del"
+AFTER DELETE ON __mj_BizAppsTasks."Task"
+REFERENCING OLD TABLE AS old_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgTask_ParentID_HierarchyClosure_func"();
+
+DO $mj_rls_priv$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'mj_rls_bypass') THEN
+        GRANT USAGE ON SCHEMA __mj_BizAppsTasks TO "mj_rls_bypass";
+        GRANT SELECT ON __mj_BizAppsTasks."Task" TO "mj_rls_bypass";
+        IF pg_has_role(current_user, 'mj_rls_bypass', 'MEMBER') THEN
+            ALTER FUNCTION __mj_BizAppsTasks."trgTask_ParentID_HierarchyClosure_func"() OWNER TO "mj_rls_bypass";
+        END IF;
+    END IF;
+END $mj_rls_priv$;
+
+-- -----------------------------------------------------------------------------
+-- 3. Tier-1 Declarative EntityAccessPolicy Projection Triggers
+-- -----------------------------------------------------------------------------
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeeting_ProjectEntityAccessPolicy_func"()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+-- @mj-rls-policy-hash: f627d516ba35efba75dd46799dbafdf648c2925fa7714f650cde6349f076af95
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        DELETE FROM __mj."RecordAccessGrant" AS rag
+        WHERE rag."SourceEntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid
+          AND rag."SourceKind" IN ('Owner')
+          AND rag."SourceRecordKey" IN (SELECT DISTINCT (o."ID")::text FROM old_tbl AS o);
+        RETURN NULL;
+    END IF;
+
+    IF TG_OP = 'UPDATE' THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM new_tbl AS n INNER JOIN old_tbl AS o ON n."ID" = o."ID" WHERE n."CreatedByPersonID" IS DISTINCT FROM o."CreatedByPersonID" OR n."ID" IS DISTINCT FROM o."ID" OR n."OrganizerPersonID" IS DISTINCT FROM o."OrganizerPersonID" OR n."Visibility" IS DISTINCT FROM o."Visibility"
+        ) THEN
+            RETURN NULL;
+        END IF;
+        DELETE FROM __mj."RecordAccessGrant" AS rag
+        WHERE rag."SourceEntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid
+          AND rag."SourceKind" IN ('Owner')
+          AND rag."SourceRecordKey" IN (
+              SELECT (o."ID")::text FROM old_tbl AS o
+              UNION
+              SELECT (n."ID")::text FROM new_tbl AS n
+          );
+    ELSE
+        DELETE FROM __mj."RecordAccessGrant" AS rag
+        WHERE rag."SourceEntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid
+          AND rag."SourceKind" IN ('Owner')
+          AND rag."SourceRecordKey" IN (SELECT DISTINCT (n."ID")::text FROM new_tbl AS n);
+    END IF;
+
+    INSERT INTO __mj."RecordAccessGrant"
+        ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+         "CanRead", "CanUpdate", "CanDelete", "CanShare",
+         "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+         "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+    SELECT
+        u."EntityID",
+        u."RecordUUID",
+        u."RecordKey",
+        u."PrincipalType",
+        u."PrincipalID",
+        BOOL_OR(u."CanRead"),
+        BOOL_OR(u."CanUpdate"),
+        BOOL_OR(u."CanDelete"),
+        BOOL_OR(u."CanShare"),
+        CAST(MAX(u."MaxVisibilityTier") AS SMALLINT),
+        BOOL_OR(u."InheritUpHierarchy"),
+        BOOL_OR(u."PropagatesToLinked"),
+        u."SourceKind",
+        u."SourceEntityID",
+        u."SourceRecordKey",
+        MAX(u."ExpiresAt")
+    FROM (
+        SELECT
+            'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid AS "EntityID",
+            i."ID" AS "RecordUUID",
+            (i."ID")::text::varchar(350) AS "RecordKey",
+            'Person'::varchar(50) AS "PrincipalType",
+            (i."OrganizerPersonID")::uuid AS "PrincipalID",
+            TRUE AS "CanRead",
+            TRUE AS "CanUpdate",
+            TRUE AS "CanDelete",
+            TRUE AS "CanShare",
+            CAST(0 AS SMALLINT) AS "MaxVisibilityTier",
+            FALSE AS "InheritUpHierarchy",
+            TRUE AS "PropagatesToLinked",
+            'Owner'::varchar(30) AS "SourceKind",
+            'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid AS "SourceEntityID",
+            (i."ID")::text::varchar(250) AS "SourceRecordKey",
+            NULL::timestamptz AS "ExpiresAt"
+        FROM new_tbl AS i
+        WHERE i."ID" IS NOT NULL
+  AND char_length((i."ID")::text) > 0
+  AND (i."OrganizerPersonID")::uuid IS NOT NULL
+  AND (i."Visibility" = 'Private')
+        UNION ALL
+        SELECT
+            'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid AS "EntityID",
+            i."ID" AS "RecordUUID",
+            (i."ID")::text::varchar(350) AS "RecordKey",
+            'Person'::varchar(50) AS "PrincipalType",
+            (i."OrganizerPersonID")::uuid AS "PrincipalID",
+            TRUE AS "CanRead",
+            TRUE AS "CanUpdate",
+            TRUE AS "CanDelete",
+            TRUE AS "CanShare",
+            CAST(2 AS SMALLINT) AS "MaxVisibilityTier",
+            TRUE AS "InheritUpHierarchy",
+            TRUE AS "PropagatesToLinked",
+            'Owner'::varchar(30) AS "SourceKind",
+            'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid AS "SourceEntityID",
+            (i."ID")::text::varchar(250) AS "SourceRecordKey",
+            NULL::timestamptz AS "ExpiresAt"
+        FROM new_tbl AS i
+        WHERE i."ID" IS NOT NULL
+  AND char_length((i."ID")::text) > 0
+  AND (i."OrganizerPersonID")::uuid IS NOT NULL
+  AND (i."Visibility" = 'Standard')
+        UNION ALL
+        SELECT
+            'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid AS "EntityID",
+            i."ID" AS "RecordUUID",
+            (i."ID")::text::varchar(350) AS "RecordKey",
+            'Person'::varchar(50) AS "PrincipalType",
+            (i."CreatedByPersonID")::uuid AS "PrincipalID",
+            TRUE AS "CanRead",
+            TRUE AS "CanUpdate",
+            FALSE AS "CanDelete",
+            FALSE AS "CanShare",
+            CAST(0 AS SMALLINT) AS "MaxVisibilityTier",
+            FALSE AS "InheritUpHierarchy",
+            TRUE AS "PropagatesToLinked",
+            'Owner'::varchar(30) AS "SourceKind",
+            'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid AS "SourceEntityID",
+            (i."ID")::text::varchar(250) AS "SourceRecordKey",
+            NULL::timestamptz AS "ExpiresAt"
+        FROM new_tbl AS i
+        WHERE i."ID" IS NOT NULL
+  AND char_length((i."ID")::text) > 0
+  AND (i."CreatedByPersonID")::uuid IS NOT NULL
+  AND (i."Visibility" = 'Private')
+        UNION ALL
+        SELECT
+            'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid AS "EntityID",
+            i."ID" AS "RecordUUID",
+            (i."ID")::text::varchar(350) AS "RecordKey",
+            'Person'::varchar(50) AS "PrincipalType",
+            (i."CreatedByPersonID")::uuid AS "PrincipalID",
+            TRUE AS "CanRead",
+            TRUE AS "CanUpdate",
+            FALSE AS "CanDelete",
+            FALSE AS "CanShare",
+            CAST(2 AS SMALLINT) AS "MaxVisibilityTier",
+            TRUE AS "InheritUpHierarchy",
+            TRUE AS "PropagatesToLinked",
+            'Owner'::varchar(30) AS "SourceKind",
+            'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid AS "SourceEntityID",
+            (i."ID")::text::varchar(250) AS "SourceRecordKey",
+            NULL::timestamptz AS "ExpiresAt"
+        FROM new_tbl AS i
+        WHERE i."ID" IS NOT NULL
+  AND char_length((i."ID")::text) > 0
+  AND (i."CreatedByPersonID")::uuid IS NOT NULL
+  AND (i."Visibility" = 'Standard')
+    ) AS u
+    GROUP BY u."EntityID", u."RecordUUID", u."RecordKey", u."PrincipalType", u."PrincipalID", u."SourceKind", u."SourceEntityID", u."SourceRecordKey";
+
+    RETURN NULL;
+END;
+$fn$;
+
+COMMENT ON FUNCTION __mj_BizAppsTasks."trgMeeting_ProjectEntityAccessPolicy_func"() IS '@mj-rls-policy-hash: f627d516ba35efba75dd46799dbafdf648c2925fa7714f650cde6349f076af95';
+
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgMeeting_ProjectEntityAccessPolicy_func"() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS "trgMeeting_ProjectEntityAccessPolicy_ins" ON __mj_BizAppsTasks."Meeting";
+
+DROP TRIGGER IF EXISTS "trgMeeting_ProjectEntityAccessPolicy_upd" ON __mj_BizAppsTasks."Meeting";
+
+DROP TRIGGER IF EXISTS "trgMeeting_ProjectEntityAccessPolicy_del" ON __mj_BizAppsTasks."Meeting";
+
+CREATE TRIGGER "trgMeeting_ProjectEntityAccessPolicy_ins"
+AFTER INSERT ON __mj_BizAppsTasks."Meeting"
+REFERENCING NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgMeeting_ProjectEntityAccessPolicy_func"();
+
+CREATE TRIGGER "trgMeeting_ProjectEntityAccessPolicy_upd"
+AFTER UPDATE ON __mj_BizAppsTasks."Meeting"
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgMeeting_ProjectEntityAccessPolicy_func"();
+
+CREATE TRIGGER "trgMeeting_ProjectEntityAccessPolicy_del"
+AFTER DELETE ON __mj_BizAppsTasks."Meeting"
+REFERENCING OLD TABLE AS old_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgMeeting_ProjectEntityAccessPolicy_func"();
+
+DO $mj_rls_priv$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'mj_rls_bypass') THEN
+        GRANT USAGE ON SCHEMA __mj_BizAppsTasks TO "mj_rls_bypass";
+        GRANT SELECT ON __mj_BizAppsTasks."Meeting" TO "mj_rls_bypass";
+        IF pg_has_role(current_user, 'mj_rls_bypass', 'MEMBER') THEN
+            ALTER FUNCTION __mj_BizAppsTasks."trgMeeting_ProjectEntityAccessPolicy_func"() OWNER TO "mj_rls_bypass";
+        END IF;
+    END IF;
+END $mj_rls_priv$;
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeetingSeries_ProjectEntityAccessPolicy_func"()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+-- @mj-rls-policy-hash: 9e7841b00dcd9f490d9163f5fcc4ae392f2888dcd41cfd59947cbf5b09e1239e
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        DELETE FROM __mj."RecordAccessGrant" AS rag
+        WHERE rag."SourceEntityID" = '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid
+          AND rag."SourceKind" IN ('Owner')
+          AND rag."SourceRecordKey" IN (SELECT DISTINCT (o."ID")::text FROM old_tbl AS o);
+        RETURN NULL;
+    END IF;
+
+    IF TG_OP = 'UPDATE' THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM new_tbl AS n INNER JOIN old_tbl AS o ON n."ID" = o."ID" WHERE n."CreatedByPersonID" IS DISTINCT FROM o."CreatedByPersonID" OR n."ID" IS DISTINCT FROM o."ID" OR n."OrganizerPersonID" IS DISTINCT FROM o."OrganizerPersonID" OR n."Visibility" IS DISTINCT FROM o."Visibility"
+        ) THEN
+            RETURN NULL;
+        END IF;
+        DELETE FROM __mj."RecordAccessGrant" AS rag
+        WHERE rag."SourceEntityID" = '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid
+          AND rag."SourceKind" IN ('Owner')
+          AND rag."SourceRecordKey" IN (
+              SELECT (o."ID")::text FROM old_tbl AS o
+              UNION
+              SELECT (n."ID")::text FROM new_tbl AS n
+          );
+    ELSE
+        DELETE FROM __mj."RecordAccessGrant" AS rag
+        WHERE rag."SourceEntityID" = '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid
+          AND rag."SourceKind" IN ('Owner')
+          AND rag."SourceRecordKey" IN (SELECT DISTINCT (n."ID")::text FROM new_tbl AS n);
+    END IF;
+
+    INSERT INTO __mj."RecordAccessGrant"
+        ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+         "CanRead", "CanUpdate", "CanDelete", "CanShare",
+         "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+         "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+    SELECT
+        u."EntityID",
+        u."RecordUUID",
+        u."RecordKey",
+        u."PrincipalType",
+        u."PrincipalID",
+        BOOL_OR(u."CanRead"),
+        BOOL_OR(u."CanUpdate"),
+        BOOL_OR(u."CanDelete"),
+        BOOL_OR(u."CanShare"),
+        CAST(MAX(u."MaxVisibilityTier") AS SMALLINT),
+        BOOL_OR(u."InheritUpHierarchy"),
+        BOOL_OR(u."PropagatesToLinked"),
+        u."SourceKind",
+        u."SourceEntityID",
+        u."SourceRecordKey",
+        MAX(u."ExpiresAt")
+    FROM (
+        SELECT
+            '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid AS "EntityID",
+            i."ID" AS "RecordUUID",
+            (i."ID")::text::varchar(350) AS "RecordKey",
+            'Person'::varchar(50) AS "PrincipalType",
+            (i."OrganizerPersonID")::uuid AS "PrincipalID",
+            TRUE AS "CanRead",
+            TRUE AS "CanUpdate",
+            TRUE AS "CanDelete",
+            TRUE AS "CanShare",
+            CAST(0 AS SMALLINT) AS "MaxVisibilityTier",
+            FALSE AS "InheritUpHierarchy",
+            TRUE AS "PropagatesToLinked",
+            'Owner'::varchar(30) AS "SourceKind",
+            '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid AS "SourceEntityID",
+            (i."ID")::text::varchar(250) AS "SourceRecordKey",
+            NULL::timestamptz AS "ExpiresAt"
+        FROM new_tbl AS i
+        WHERE i."ID" IS NOT NULL
+  AND char_length((i."ID")::text) > 0
+  AND (i."OrganizerPersonID")::uuid IS NOT NULL
+  AND (i."Visibility" = 'Private')
+        UNION ALL
+        SELECT
+            '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid AS "EntityID",
+            i."ID" AS "RecordUUID",
+            (i."ID")::text::varchar(350) AS "RecordKey",
+            'Person'::varchar(50) AS "PrincipalType",
+            (i."OrganizerPersonID")::uuid AS "PrincipalID",
+            TRUE AS "CanRead",
+            TRUE AS "CanUpdate",
+            TRUE AS "CanDelete",
+            TRUE AS "CanShare",
+            CAST(2 AS SMALLINT) AS "MaxVisibilityTier",
+            TRUE AS "InheritUpHierarchy",
+            TRUE AS "PropagatesToLinked",
+            'Owner'::varchar(30) AS "SourceKind",
+            '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid AS "SourceEntityID",
+            (i."ID")::text::varchar(250) AS "SourceRecordKey",
+            NULL::timestamptz AS "ExpiresAt"
+        FROM new_tbl AS i
+        WHERE i."ID" IS NOT NULL
+  AND char_length((i."ID")::text) > 0
+  AND (i."OrganizerPersonID")::uuid IS NOT NULL
+  AND (i."Visibility" = 'Standard')
+        UNION ALL
+        SELECT
+            '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid AS "EntityID",
+            i."ID" AS "RecordUUID",
+            (i."ID")::text::varchar(350) AS "RecordKey",
+            'Person'::varchar(50) AS "PrincipalType",
+            (i."CreatedByPersonID")::uuid AS "PrincipalID",
+            TRUE AS "CanRead",
+            TRUE AS "CanUpdate",
+            FALSE AS "CanDelete",
+            FALSE AS "CanShare",
+            CAST(0 AS SMALLINT) AS "MaxVisibilityTier",
+            FALSE AS "InheritUpHierarchy",
+            TRUE AS "PropagatesToLinked",
+            'Owner'::varchar(30) AS "SourceKind",
+            '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid AS "SourceEntityID",
+            (i."ID")::text::varchar(250) AS "SourceRecordKey",
+            NULL::timestamptz AS "ExpiresAt"
+        FROM new_tbl AS i
+        WHERE i."ID" IS NOT NULL
+  AND char_length((i."ID")::text) > 0
+  AND (i."CreatedByPersonID")::uuid IS NOT NULL
+  AND (i."Visibility" = 'Private')
+        UNION ALL
+        SELECT
+            '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid AS "EntityID",
+            i."ID" AS "RecordUUID",
+            (i."ID")::text::varchar(350) AS "RecordKey",
+            'Person'::varchar(50) AS "PrincipalType",
+            (i."CreatedByPersonID")::uuid AS "PrincipalID",
+            TRUE AS "CanRead",
+            TRUE AS "CanUpdate",
+            FALSE AS "CanDelete",
+            FALSE AS "CanShare",
+            CAST(2 AS SMALLINT) AS "MaxVisibilityTier",
+            TRUE AS "InheritUpHierarchy",
+            TRUE AS "PropagatesToLinked",
+            'Owner'::varchar(30) AS "SourceKind",
+            '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid AS "SourceEntityID",
+            (i."ID")::text::varchar(250) AS "SourceRecordKey",
+            NULL::timestamptz AS "ExpiresAt"
+        FROM new_tbl AS i
+        WHERE i."ID" IS NOT NULL
+  AND char_length((i."ID")::text) > 0
+  AND (i."CreatedByPersonID")::uuid IS NOT NULL
+  AND (i."Visibility" = 'Standard')
+    ) AS u
+    GROUP BY u."EntityID", u."RecordUUID", u."RecordKey", u."PrincipalType", u."PrincipalID", u."SourceKind", u."SourceEntityID", u."SourceRecordKey";
+
+    RETURN NULL;
+END;
+$fn$;
+
+COMMENT ON FUNCTION __mj_BizAppsTasks."trgMeetingSeries_ProjectEntityAccessPolicy_func"() IS '@mj-rls-policy-hash: 9e7841b00dcd9f490d9163f5fcc4ae392f2888dcd41cfd59947cbf5b09e1239e';
+
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgMeetingSeries_ProjectEntityAccessPolicy_func"() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS "trgMeetingSeries_ProjectEntityAccessPolicy_ins" ON __mj_BizAppsTasks."MeetingSeries";
+
+DROP TRIGGER IF EXISTS "trgMeetingSeries_ProjectEntityAccessPolicy_upd" ON __mj_BizAppsTasks."MeetingSeries";
+
+DROP TRIGGER IF EXISTS "trgMeetingSeries_ProjectEntityAccessPolicy_del" ON __mj_BizAppsTasks."MeetingSeries";
+
+CREATE TRIGGER "trgMeetingSeries_ProjectEntityAccessPolicy_ins"
+AFTER INSERT ON __mj_BizAppsTasks."MeetingSeries"
+REFERENCING NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingSeries_ProjectEntityAccessPolicy_func"();
+
+CREATE TRIGGER "trgMeetingSeries_ProjectEntityAccessPolicy_upd"
+AFTER UPDATE ON __mj_BizAppsTasks."MeetingSeries"
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingSeries_ProjectEntityAccessPolicy_func"();
+
+CREATE TRIGGER "trgMeetingSeries_ProjectEntityAccessPolicy_del"
+AFTER DELETE ON __mj_BizAppsTasks."MeetingSeries"
+REFERENCING OLD TABLE AS old_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingSeries_ProjectEntityAccessPolicy_func"();
+
+DO $mj_rls_priv$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'mj_rls_bypass') THEN
+        GRANT USAGE ON SCHEMA __mj_BizAppsTasks TO "mj_rls_bypass";
+        GRANT SELECT ON __mj_BizAppsTasks."MeetingSeries" TO "mj_rls_bypass";
+        IF pg_has_role(current_user, 'mj_rls_bypass', 'MEMBER') THEN
+            ALTER FUNCTION __mj_BizAppsTasks."trgMeetingSeries_ProjectEntityAccessPolicy_func"() OWNER TO "mj_rls_bypass";
+        END IF;
+    END IF;
+END $mj_rls_priv$;
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgTask_ProjectEntityAccessPolicy_func"()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+-- @mj-rls-policy-hash: 9fd29f106b9fb923004c8ed1596ce6ed7e4118cb0e512b89dffa09472b1f994f
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        DELETE FROM __mj."RecordAccessGrant" AS rag
+        WHERE rag."SourceEntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid
+          AND rag."SourceKind" IN ('Organization', 'Owner')
+          AND rag."SourceRecordKey" IN (SELECT DISTINCT (o."ID")::text FROM old_tbl AS o);
+        RETURN NULL;
+    END IF;
+
+    IF TG_OP = 'UPDATE' THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM new_tbl AS n INNER JOIN old_tbl AS o ON n."ID" = o."ID" WHERE n."CreatedByPersonID" IS DISTINCT FROM o."CreatedByPersonID" OR n."ID" IS DISTINCT FROM o."ID" OR n."OrganizationID" IS DISTINCT FROM o."OrganizationID" OR n."Visibility" IS DISTINCT FROM o."Visibility"
+        ) THEN
+            RETURN NULL;
+        END IF;
+        DELETE FROM __mj."RecordAccessGrant" AS rag
+        WHERE rag."SourceEntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid
+          AND rag."SourceKind" IN ('Organization', 'Owner')
+          AND rag."SourceRecordKey" IN (
+              SELECT (o."ID")::text FROM old_tbl AS o
+              UNION
+              SELECT (n."ID")::text FROM new_tbl AS n
+          );
+    ELSE
+        DELETE FROM __mj."RecordAccessGrant" AS rag
+        WHERE rag."SourceEntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid
+          AND rag."SourceKind" IN ('Organization', 'Owner')
+          AND rag."SourceRecordKey" IN (SELECT DISTINCT (n."ID")::text FROM new_tbl AS n);
+    END IF;
+
+    INSERT INTO __mj."RecordAccessGrant"
+        ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+         "CanRead", "CanUpdate", "CanDelete", "CanShare",
+         "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+         "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+    SELECT
+        u."EntityID",
+        u."RecordUUID",
+        u."RecordKey",
+        u."PrincipalType",
+        u."PrincipalID",
+        BOOL_OR(u."CanRead"),
+        BOOL_OR(u."CanUpdate"),
+        BOOL_OR(u."CanDelete"),
+        BOOL_OR(u."CanShare"),
+        CAST(MAX(u."MaxVisibilityTier") AS SMALLINT),
+        BOOL_OR(u."InheritUpHierarchy"),
+        BOOL_OR(u."PropagatesToLinked"),
+        u."SourceKind",
+        u."SourceEntityID",
+        u."SourceRecordKey",
+        MAX(u."ExpiresAt")
+    FROM (
+        SELECT
+            'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid AS "EntityID",
+            i."ID" AS "RecordUUID",
+            (i."ID")::text::varchar(350) AS "RecordKey",
+            'Person'::varchar(50) AS "PrincipalType",
+            (i."CreatedByPersonID")::uuid AS "PrincipalID",
+            TRUE AS "CanRead",
+            TRUE AS "CanUpdate",
+            TRUE AS "CanDelete",
+            TRUE AS "CanShare",
+            CAST(0 AS SMALLINT) AS "MaxVisibilityTier",
+            FALSE AS "InheritUpHierarchy",
+            TRUE AS "PropagatesToLinked",
+            'Owner'::varchar(30) AS "SourceKind",
+            'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid AS "SourceEntityID",
+            (i."ID")::text::varchar(250) AS "SourceRecordKey",
+            NULL::timestamptz AS "ExpiresAt"
+        FROM new_tbl AS i
+        WHERE i."ID" IS NOT NULL
+  AND char_length((i."ID")::text) > 0
+  AND (i."CreatedByPersonID")::uuid IS NOT NULL
+  AND (i."Visibility" = 'Private')
+        UNION ALL
+        SELECT
+            'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid AS "EntityID",
+            i."ID" AS "RecordUUID",
+            (i."ID")::text::varchar(350) AS "RecordKey",
+            'Person'::varchar(50) AS "PrincipalType",
+            (i."CreatedByPersonID")::uuid AS "PrincipalID",
+            TRUE AS "CanRead",
+            TRUE AS "CanUpdate",
+            TRUE AS "CanDelete",
+            TRUE AS "CanShare",
+            CAST(1 AS SMALLINT) AS "MaxVisibilityTier",
+            TRUE AS "InheritUpHierarchy",
+            TRUE AS "PropagatesToLinked",
+            'Owner'::varchar(30) AS "SourceKind",
+            'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid AS "SourceEntityID",
+            (i."ID")::text::varchar(250) AS "SourceRecordKey",
+            NULL::timestamptz AS "ExpiresAt"
+        FROM new_tbl AS i
+        WHERE i."ID" IS NOT NULL
+  AND char_length((i."ID")::text) > 0
+  AND (i."CreatedByPersonID")::uuid IS NOT NULL
+  AND (i."Visibility" IN ('Team', 'Organization'))
+        UNION ALL
+        SELECT
+            'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid AS "EntityID",
+            i."ID" AS "RecordUUID",
+            (i."ID")::text::varchar(350) AS "RecordKey",
+            'Organization'::varchar(50) AS "PrincipalType",
+            (i."OrganizationID")::uuid AS "PrincipalID",
+            TRUE AS "CanRead",
+            TRUE AS "CanUpdate",
+            FALSE AS "CanDelete",
+            FALSE AS "CanShare",
+            CAST(1 AS SMALLINT) AS "MaxVisibilityTier",
+            TRUE AS "InheritUpHierarchy",
+            TRUE AS "PropagatesToLinked",
+            'Organization'::varchar(30) AS "SourceKind",
+            'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid AS "SourceEntityID",
+            (i."ID")::text::varchar(250) AS "SourceRecordKey",
+            NULL::timestamptz AS "ExpiresAt"
+        FROM new_tbl AS i
+        WHERE i."ID" IS NOT NULL
+  AND char_length((i."ID")::text) > 0
+  AND (i."OrganizationID")::uuid IS NOT NULL
+  AND (i."Visibility" = 'Organization')
+    ) AS u
+    GROUP BY u."EntityID", u."RecordUUID", u."RecordKey", u."PrincipalType", u."PrincipalID", u."SourceKind", u."SourceEntityID", u."SourceRecordKey";
+
+    RETURN NULL;
+END;
+$fn$;
+
+COMMENT ON FUNCTION __mj_BizAppsTasks."trgTask_ProjectEntityAccessPolicy_func"() IS '@mj-rls-policy-hash: 9fd29f106b9fb923004c8ed1596ce6ed7e4118cb0e512b89dffa09472b1f994f';
+
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgTask_ProjectEntityAccessPolicy_func"() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS "trgTask_ProjectEntityAccessPolicy_ins" ON __mj_BizAppsTasks."Task";
+
+DROP TRIGGER IF EXISTS "trgTask_ProjectEntityAccessPolicy_upd" ON __mj_BizAppsTasks."Task";
+
+DROP TRIGGER IF EXISTS "trgTask_ProjectEntityAccessPolicy_del" ON __mj_BizAppsTasks."Task";
+
+CREATE TRIGGER "trgTask_ProjectEntityAccessPolicy_ins"
+AFTER INSERT ON __mj_BizAppsTasks."Task"
+REFERENCING NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgTask_ProjectEntityAccessPolicy_func"();
+
+CREATE TRIGGER "trgTask_ProjectEntityAccessPolicy_upd"
+AFTER UPDATE ON __mj_BizAppsTasks."Task"
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgTask_ProjectEntityAccessPolicy_func"();
+
+CREATE TRIGGER "trgTask_ProjectEntityAccessPolicy_del"
+AFTER DELETE ON __mj_BizAppsTasks."Task"
+REFERENCING OLD TABLE AS old_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgTask_ProjectEntityAccessPolicy_func"();
+
+DO $mj_rls_priv$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'mj_rls_bypass') THEN
+        GRANT USAGE ON SCHEMA __mj_BizAppsTasks TO "mj_rls_bypass";
+        GRANT SELECT ON __mj_BizAppsTasks."Task" TO "mj_rls_bypass";
+        IF pg_has_role(current_user, 'mj_rls_bypass', 'MEMBER') THEN
+            ALTER FUNCTION __mj_BizAppsTasks."trgTask_ProjectEntityAccessPolicy_func"() OWNER TO "mj_rls_bypass";
+        END IF;
+    END IF;
+END $mj_rls_priv$;
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectEntityAccessPolicy_func"()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+-- @mj-rls-policy-hash: 4fc4bca16725792d88b1614cfba55919e0c5f62c35dacdecfca54b47b0e22457
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        DELETE FROM __mj."RecordAccessGrant" AS rag
+        WHERE rag."SourceEntityID" = 'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid
+          AND rag."SourceKind" IN ('Team')
+          AND rag."SourceRecordKey" IN (SELECT DISTINCT (o."ID")::text FROM old_tbl AS o);
+        RETURN NULL;
+    END IF;
+
+    IF TG_OP = 'UPDATE' THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM new_tbl AS n INNER JOIN old_tbl AS o ON n."ID" = o."ID" WHERE n."AssigneeEntityID" IS DISTINCT FROM o."AssigneeEntityID" OR n."AssigneeRecordID" IS DISTINCT FROM o."AssigneeRecordID" OR n."ID" IS DISTINCT FROM o."ID" OR n."TaskID" IS DISTINCT FROM o."TaskID"
+        ) THEN
+            RETURN NULL;
+        END IF;
+        DELETE FROM __mj."RecordAccessGrant" AS rag
+        WHERE rag."SourceEntityID" = 'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid
+          AND rag."SourceKind" IN ('Team')
+          AND rag."SourceRecordKey" IN (
+              SELECT (o."ID")::text FROM old_tbl AS o
+              UNION
+              SELECT (n."ID")::text FROM new_tbl AS n
+          );
+    ELSE
+        DELETE FROM __mj."RecordAccessGrant" AS rag
+        WHERE rag."SourceEntityID" = 'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid
+          AND rag."SourceKind" IN ('Team')
+          AND rag."SourceRecordKey" IN (SELECT DISTINCT (n."ID")::text FROM new_tbl AS n);
+    END IF;
+
+    INSERT INTO __mj."RecordAccessGrant"
+        ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+         "CanRead", "CanUpdate", "CanDelete", "CanShare",
+         "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+         "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+    SELECT
+        u."EntityID",
+        u."RecordUUID",
+        u."RecordKey",
+        u."PrincipalType",
+        u."PrincipalID",
+        BOOL_OR(u."CanRead"),
+        BOOL_OR(u."CanUpdate"),
+        BOOL_OR(u."CanDelete"),
+        BOOL_OR(u."CanShare"),
+        CAST(MAX(u."MaxVisibilityTier") AS SMALLINT),
+        BOOL_OR(u."InheritUpHierarchy"),
+        BOOL_OR(u."PropagatesToLinked"),
+        u."SourceKind",
+        u."SourceEntityID",
+        u."SourceRecordKey",
+        MAX(u."ExpiresAt")
+    FROM (
+        SELECT
+            'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid AS "EntityID",
+            i."TaskID" AS "RecordUUID",
+            (i."TaskID")::text::varchar(350) AS "RecordKey",
+            'Role'::varchar(50) AS "PrincipalType",
+            (CASE WHEN btrim((i."AssigneeRecordID")::text, E' \t\r\n\f\v\u00a0') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN btrim((i."AssigneeRecordID")::text, E' \t\r\n\f\v\u00a0')::uuid ELSE NULL::uuid END) AS "PrincipalID",
+            TRUE AS "CanRead",
+            TRUE AS "CanUpdate",
+            FALSE AS "CanDelete",
+            FALSE AS "CanShare",
+            CAST(1 AS SMALLINT) AS "MaxVisibilityTier",
+            FALSE AS "InheritUpHierarchy",
+            TRUE AS "PropagatesToLinked",
+            'Team'::varchar(30) AS "SourceKind",
+            'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid AS "SourceEntityID",
+            (i."ID")::text::varchar(250) AS "SourceRecordKey",
+            NULL::timestamptz AS "ExpiresAt"
+        FROM new_tbl AS i
+        WHERE i."TaskID" IS NOT NULL
+  AND char_length((i."TaskID")::text) > 0
+  AND (CASE WHEN btrim((i."AssigneeRecordID")::text, E' \t\r\n\f\v\u00a0') ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$' THEN btrim((i."AssigneeRecordID")::text, E' \t\r\n\f\v\u00a0')::uuid ELSE NULL::uuid END) IS NOT NULL
+  AND (i."AssigneeEntityID" = 'DA238F34-2837-EF11-86D4-6045BDEE16E6')
+    ) AS u
+    GROUP BY u."EntityID", u."RecordUUID", u."RecordKey", u."PrincipalType", u."PrincipalID", u."SourceKind", u."SourceEntityID", u."SourceRecordKey";
+
+    RETURN NULL;
+END;
+$fn$;
+
+COMMENT ON FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectEntityAccessPolicy_func"() IS '@mj-rls-policy-hash: 4fc4bca16725792d88b1614cfba55919e0c5f62c35dacdecfca54b47b0e22457';
+
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectEntityAccessPolicy_func"() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS "trgTaskAssignment_ProjectEntityAccessPolicy_ins" ON __mj_BizAppsTasks."TaskAssignment";
+
+DROP TRIGGER IF EXISTS "trgTaskAssignment_ProjectEntityAccessPolicy_upd" ON __mj_BizAppsTasks."TaskAssignment";
+
+DROP TRIGGER IF EXISTS "trgTaskAssignment_ProjectEntityAccessPolicy_del" ON __mj_BizAppsTasks."TaskAssignment";
+
+CREATE TRIGGER "trgTaskAssignment_ProjectEntityAccessPolicy_ins"
+AFTER INSERT ON __mj_BizAppsTasks."TaskAssignment"
+REFERENCING NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectEntityAccessPolicy_func"();
+
+CREATE TRIGGER "trgTaskAssignment_ProjectEntityAccessPolicy_upd"
+AFTER UPDATE ON __mj_BizAppsTasks."TaskAssignment"
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectEntityAccessPolicy_func"();
+
+CREATE TRIGGER "trgTaskAssignment_ProjectEntityAccessPolicy_del"
+AFTER DELETE ON __mj_BizAppsTasks."TaskAssignment"
+REFERENCING OLD TABLE AS old_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectEntityAccessPolicy_func"();
+
+DO $mj_rls_priv$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'mj_rls_bypass') THEN
+        GRANT USAGE ON SCHEMA __mj_BizAppsTasks TO "mj_rls_bypass";
+        GRANT SELECT ON __mj_BizAppsTasks."TaskAssignment" TO "mj_rls_bypass";
+        IF pg_has_role(current_user, 'mj_rls_bypass', 'MEMBER') THEN
+            ALTER FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectEntityAccessPolicy_func"() OWNER TO "mj_rls_bypass";
+        END IF;
+    END IF;
+END $mj_rls_priv$;
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgWorkReport_ProjectEntityAccessPolicy_func"()
+RETURNS TRIGGER
+LANGUAGE plpgsql
+SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+-- @mj-rls-policy-hash: e9537a4e76b5400f7f2aa8a5cb275a059a6659052b8f12a0234285c4c0fde8be
+BEGIN
+    IF TG_OP = 'DELETE' THEN
+        DELETE FROM __mj."RecordAccessGrant" AS rag
+        WHERE rag."SourceEntityID" = 'A9038030-2DBD-48E1-9075-03ED5373B85A'::uuid
+          AND rag."SourceKind" IN ('Owner')
+          AND rag."SourceRecordKey" IN (SELECT DISTINCT (o."ID")::text FROM old_tbl AS o);
+        RETURN NULL;
+    END IF;
+
+    IF TG_OP = 'UPDATE' THEN
+        IF NOT EXISTS (
+            SELECT 1 FROM new_tbl AS n INNER JOIN old_tbl AS o ON n."ID" = o."ID" WHERE n."ID" IS DISTINCT FROM o."ID" OR n."PersonID" IS DISTINCT FROM o."PersonID"
+        ) THEN
+            RETURN NULL;
+        END IF;
+        DELETE FROM __mj."RecordAccessGrant" AS rag
+        WHERE rag."SourceEntityID" = 'A9038030-2DBD-48E1-9075-03ED5373B85A'::uuid
+          AND rag."SourceKind" IN ('Owner')
+          AND rag."SourceRecordKey" IN (
+              SELECT (o."ID")::text FROM old_tbl AS o
+              UNION
+              SELECT (n."ID")::text FROM new_tbl AS n
+          );
+    ELSE
+        DELETE FROM __mj."RecordAccessGrant" AS rag
+        WHERE rag."SourceEntityID" = 'A9038030-2DBD-48E1-9075-03ED5373B85A'::uuid
+          AND rag."SourceKind" IN ('Owner')
+          AND rag."SourceRecordKey" IN (SELECT DISTINCT (n."ID")::text FROM new_tbl AS n);
+    END IF;
+
+    INSERT INTO __mj."RecordAccessGrant"
+        ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+         "CanRead", "CanUpdate", "CanDelete", "CanShare",
+         "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+         "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+    SELECT
+        u."EntityID",
+        u."RecordUUID",
+        u."RecordKey",
+        u."PrincipalType",
+        u."PrincipalID",
+        BOOL_OR(u."CanRead"),
+        BOOL_OR(u."CanUpdate"),
+        BOOL_OR(u."CanDelete"),
+        BOOL_OR(u."CanShare"),
+        CAST(MAX(u."MaxVisibilityTier") AS SMALLINT),
+        BOOL_OR(u."InheritUpHierarchy"),
+        BOOL_OR(u."PropagatesToLinked"),
+        u."SourceKind",
+        u."SourceEntityID",
+        u."SourceRecordKey",
+        MAX(u."ExpiresAt")
+    FROM (
+        SELECT
+            'A9038030-2DBD-48E1-9075-03ED5373B85A'::uuid AS "EntityID",
+            i."ID" AS "RecordUUID",
+            (i."ID")::text::varchar(350) AS "RecordKey",
+            'Person'::varchar(50) AS "PrincipalType",
+            (i."PersonID")::uuid AS "PrincipalID",
+            TRUE AS "CanRead",
+            TRUE AS "CanUpdate",
+            FALSE AS "CanDelete",
+            FALSE AS "CanShare",
+            CAST(0 AS SMALLINT) AS "MaxVisibilityTier",
+            TRUE AS "InheritUpHierarchy",
+            FALSE AS "PropagatesToLinked",
+            'Owner'::varchar(30) AS "SourceKind",
+            'A9038030-2DBD-48E1-9075-03ED5373B85A'::uuid AS "SourceEntityID",
+            (i."ID")::text::varchar(250) AS "SourceRecordKey",
+            NULL::timestamptz AS "ExpiresAt"
+        FROM new_tbl AS i
+        WHERE i."ID" IS NOT NULL
+  AND char_length((i."ID")::text) > 0
+  AND (i."PersonID")::uuid IS NOT NULL
+    ) AS u
+    GROUP BY u."EntityID", u."RecordUUID", u."RecordKey", u."PrincipalType", u."PrincipalID", u."SourceKind", u."SourceEntityID", u."SourceRecordKey";
+
+    RETURN NULL;
+END;
+$fn$;
+
+COMMENT ON FUNCTION __mj_BizAppsTasks."trgWorkReport_ProjectEntityAccessPolicy_func"() IS '@mj-rls-policy-hash: e9537a4e76b5400f7f2aa8a5cb275a059a6659052b8f12a0234285c4c0fde8be';
+
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgWorkReport_ProjectEntityAccessPolicy_func"() FROM PUBLIC;
+
+DROP TRIGGER IF EXISTS "trgWorkReport_ProjectEntityAccessPolicy_ins" ON __mj_BizAppsTasks."WorkReport";
+
+DROP TRIGGER IF EXISTS "trgWorkReport_ProjectEntityAccessPolicy_upd" ON __mj_BizAppsTasks."WorkReport";
+
+DROP TRIGGER IF EXISTS "trgWorkReport_ProjectEntityAccessPolicy_del" ON __mj_BizAppsTasks."WorkReport";
+
+CREATE TRIGGER "trgWorkReport_ProjectEntityAccessPolicy_ins"
+AFTER INSERT ON __mj_BizAppsTasks."WorkReport"
+REFERENCING NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgWorkReport_ProjectEntityAccessPolicy_func"();
+
+CREATE TRIGGER "trgWorkReport_ProjectEntityAccessPolicy_upd"
+AFTER UPDATE ON __mj_BizAppsTasks."WorkReport"
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgWorkReport_ProjectEntityAccessPolicy_func"();
+
+CREATE TRIGGER "trgWorkReport_ProjectEntityAccessPolicy_del"
+AFTER DELETE ON __mj_BizAppsTasks."WorkReport"
+REFERENCING OLD TABLE AS old_tbl
+FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgWorkReport_ProjectEntityAccessPolicy_func"();
+
+DO $mj_rls_priv$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'mj_rls_bypass') THEN
+        GRANT USAGE ON SCHEMA __mj_BizAppsTasks TO "mj_rls_bypass";
+        GRANT SELECT ON __mj_BizAppsTasks."WorkReport" TO "mj_rls_bypass";
+        IF pg_has_role(current_user, 'mj_rls_bypass', 'MEMBER') THEN
+            ALTER FUNCTION __mj_BizAppsTasks."trgWorkReport_ProjectEntityAccessPolicy_func"() OWNER TO "mj_rls_bypass";
+        END IF;
+    END IF;
+END $mj_rls_priv$;
+
+-- -----------------------------------------------------------------------------
+-- 3b. Parent-Visibility-Aware CustomProjector Triggers (SourceKind = 'Projector')
+-- -----------------------------------------------------------------------------
+-- Clean up any legacy two-pass or declarative attendee triggers if present
+DROP TRIGGER IF EXISTS "trgMeetingAttendee_ProjectEntityAccessPolicy_ins" ON __mj_BizAppsTasks."MeetingAttendee";
+DROP TRIGGER IF EXISTS "trgMeetingAttendee_ProjectEntityAccessPolicy_upd" ON __mj_BizAppsTasks."MeetingAttendee";
+DROP TRIGGER IF EXISTS "trgMeetingAttendee_ProjectEntityAccessPolicy_del" ON __mj_BizAppsTasks."MeetingAttendee";
+DROP TRIGGER IF EXISTS "trgMeetingSeriesAttendee_ProjectEntityAccessPolicy_ins" ON __mj_BizAppsTasks."MeetingSeriesAttendee";
+DROP TRIGGER IF EXISTS "trgMeetingSeriesAttendee_ProjectEntityAccessPolicy_upd" ON __mj_BizAppsTasks."MeetingSeriesAttendee";
+DROP TRIGGER IF EXISTS "trgMeetingSeriesAttendee_ProjectEntityAccessPolicy_del" ON __mj_BizAppsTasks."MeetingSeriesAttendee";
+DROP TRIGGER IF EXISTS "trgTask_SyncPrivateAssignmentGrants_upd" ON __mj_BizAppsTasks."Task";
+DROP TRIGGER IF EXISTS "trgTaskAssignment_SyncPrivateVisibility_ins" ON __mj_BizAppsTasks."TaskAssignment";
+DROP TRIGGER IF EXISTS "trgTaskAssignment_SyncPrivateVisibility_upd" ON __mj_BizAppsTasks."TaskAssignment";
+DROP TRIGGER IF EXISTS "trgMeeting_SyncPrivateAttendeeGrants_upd" ON __mj_BizAppsTasks."Meeting";
+DROP TRIGGER IF EXISTS "trgMeetingAttendee_SyncPrivateVisibility_ins" ON __mj_BizAppsTasks."MeetingAttendee";
+DROP TRIGGER IF EXISTS "trgMeetingAttendee_SyncPrivateVisibility_upd" ON __mj_BizAppsTasks."MeetingAttendee";
+DROP TRIGGER IF EXISTS "trgMeetingSeries_SyncPrivateAttendeeGrants_upd" ON __mj_BizAppsTasks."MeetingSeries";
+DROP TRIGGER IF EXISTS "trgMeetingSeriesAttendee_SyncPrivateVisibility_ins" ON __mj_BizAppsTasks."MeetingSeriesAttendee";
+DROP TRIGGER IF EXISTS "trgMeetingSeriesAttendee_SyncPrivateVisibility_upd" ON __mj_BizAppsTasks."MeetingSeriesAttendee";
+
+-- TaskAssignment (People & Users) single-pass CustomProjector (SourceKind = 'Projector')
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_ins_func"()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+BEGIN
+    DELETE FROM __mj."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = 'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid
+      AND rag."SourceKind" = 'Projector'
+      AND rag."SourceRecordKey" IN (SELECT lower(n."ID"::text) FROM new_tbl AS n);
+
+    INSERT INTO __mj."RecordAccessGrant"
+        ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+         "CanRead", "CanUpdate", "CanDelete", "CanShare",
+         "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+         "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+    SELECT
+        'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid,
+        n."TaskID",
+        lower(n."TaskID"::text)::varchar(350),
+        CASE WHEN n."AssigneeEntityID" = '7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F'::uuid THEN 'Person' ELSE 'User' END::varchar(50),
+        btrim(n."AssigneeRecordID")::uuid,
+        TRUE,
+        TRUE,
+        FALSE,
+        FALSE,
+        CASE WHEN t."Visibility" = 'Private' THEN 0::smallint ELSE 1::smallint END,
+        CASE WHEN t."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+        TRUE,
+        'Projector'::varchar(30),
+        'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid,
+        lower(n."ID"::text)::varchar(250),
+        NULL::timestamptz
+    FROM new_tbl AS n
+    INNER JOIN __mj_BizAppsTasks."Task" AS t ON t."ID" = n."TaskID"
+    WHERE n."AssigneeEntityID" IN ('7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F'::uuid, 'E1238F34-2837-EF11-86D4-6045BDEE16E6'::uuid)
+      AND btrim(n."AssigneeRecordID") ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+    RETURN NULL;
+END;
+$fn$;
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_upd_func"()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+BEGIN
+    DELETE FROM __mj."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = 'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid
+      AND rag."SourceKind" = 'Projector'
+      AND rag."SourceRecordKey" IN (
+          SELECT lower(o."ID"::text) FROM old_tbl AS o
+          UNION
+          SELECT lower(n."ID"::text) FROM new_tbl AS n
+      );
+
+    INSERT INTO __mj."RecordAccessGrant"
+        ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+         "CanRead", "CanUpdate", "CanDelete", "CanShare",
+         "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+         "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+    SELECT
+        'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid,
+        n."TaskID",
+        lower(n."TaskID"::text)::varchar(350),
+        CASE WHEN n."AssigneeEntityID" = '7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F'::uuid THEN 'Person' ELSE 'User' END::varchar(50),
+        btrim(n."AssigneeRecordID")::uuid,
+        TRUE,
+        TRUE,
+        FALSE,
+        FALSE,
+        CASE WHEN t."Visibility" = 'Private' THEN 0::smallint ELSE 1::smallint END,
+        CASE WHEN t."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+        TRUE,
+        'Projector'::varchar(30),
+        'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid,
+        lower(n."ID"::text)::varchar(250),
+        NULL::timestamptz
+    FROM new_tbl AS n
+    INNER JOIN __mj_BizAppsTasks."Task" AS t ON t."ID" = n."TaskID"
+    WHERE n."AssigneeEntityID" IN ('7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F'::uuid, 'E1238F34-2837-EF11-86D4-6045BDEE16E6'::uuid)
+      AND btrim(n."AssigneeRecordID") ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';
+    RETURN NULL;
+END;
+$fn$;
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_del_func"()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+BEGIN
+    DELETE FROM __mj."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = 'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid
+      AND rag."SourceKind" = 'Projector'
+      AND rag."SourceRecordKey" IN (SELECT lower(o."ID"::text) FROM old_tbl AS o);
+    RETURN NULL;
+END;
+$fn$;
+
+DROP TRIGGER IF EXISTS "trgTaskAssignment_ProjectCustomGrants_ins" ON __mj_BizAppsTasks."TaskAssignment";
+DROP TRIGGER IF EXISTS "trgTaskAssignment_ProjectCustomGrants_upd" ON __mj_BizAppsTasks."TaskAssignment";
+DROP TRIGGER IF EXISTS "trgTaskAssignment_ProjectCustomGrants_del" ON __mj_BizAppsTasks."TaskAssignment";
+CREATE TRIGGER "trgTaskAssignment_ProjectCustomGrants_ins"
+AFTER INSERT ON __mj_BizAppsTasks."TaskAssignment"
+REFERENCING NEW TABLE AS new_tbl FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_ins_func"();
+CREATE TRIGGER "trgTaskAssignment_ProjectCustomGrants_upd"
+AFTER UPDATE ON __mj_BizAppsTasks."TaskAssignment"
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_upd_func"();
+CREATE TRIGGER "trgTaskAssignment_ProjectCustomGrants_del"
+AFTER DELETE ON __mj_BizAppsTasks."TaskAssignment"
+REFERENCING OLD TABLE AS old_tbl FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_del_func"();
+
+-- Task Visibility-change sync onto TaskAssignment Projector grants
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgTask_SyncProjectorAssigneeGrants_func"()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+BEGIN
+    UPDATE __mj."RecordAccessGrant" AS rag
+       SET "InheritUpHierarchy" = CASE WHEN n."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+           "MaxVisibilityTier" = CASE WHEN n."Visibility" = 'Private' THEN 0::smallint ELSE 1::smallint END
+      FROM new_tbl AS n
+     INNER JOIN old_tbl AS o ON o."ID" = n."ID"
+     WHERE rag."EntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid
+       AND rag."SourceEntityID" = 'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid
+       AND rag."SourceKind" = 'Projector'
+       AND rag."RecordUUID" = n."ID"
+       AND n."Visibility" IS DISTINCT FROM o."Visibility";
+    RETURN NULL;
+END;
+$fn$;
+
+DROP TRIGGER IF EXISTS "trgTask_SyncProjectorAssigneeGrants_upd" ON __mj_BizAppsTasks."Task";
+CREATE TRIGGER "trgTask_SyncProjectorAssigneeGrants_upd"
+AFTER UPDATE ON __mj_BizAppsTasks."Task"
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgTask_SyncProjectorAssigneeGrants_func"();
+
+-- MeetingAttendee (Person & User) single-pass CustomProjector (SourceKind = 'Projector')
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectCustomGrants_ins_func"()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+BEGIN
+    DELETE FROM __mj."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid
+      AND rag."SourceKind" = 'Projector'
+      AND rag."SourceRecordKey" IN (SELECT lower(n."ID"::text) FROM new_tbl AS n);
+
+    INSERT INTO __mj."RecordAccessGrant"
+        ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+         "CanRead", "CanUpdate", "CanDelete", "CanShare",
+         "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+         "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+    SELECT
+        'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid,
+        n."MeetingID",
+        lower(n."MeetingID"::text)::varchar(350),
+        'Person'::varchar(50),
+        n."PersonID",
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        CASE WHEN m."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
+        CASE WHEN m."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+        TRUE,
+        'Projector'::varchar(30),
+        '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid,
+        lower(n."ID"::text)::varchar(250),
+        NULL::timestamptz
+    FROM new_tbl AS n
+    INNER JOIN __mj_BizAppsTasks."Meeting" AS m ON m."ID" = n."MeetingID"
+    WHERE n."PersonID" IS NOT NULL
+
+    UNION ALL
+
+    SELECT
+        'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid,
+        n."MeetingID",
+        lower(n."MeetingID"::text)::varchar(350),
+        'User'::varchar(50),
+        n."UserID",
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        CASE WHEN m."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
+        CASE WHEN m."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+        TRUE,
+        'Projector'::varchar(30),
+        '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid,
+        lower(n."ID"::text)::varchar(250),
+        NULL::timestamptz
+    FROM new_tbl AS n
+    INNER JOIN __mj_BizAppsTasks."Meeting" AS m ON m."ID" = n."MeetingID"
+    WHERE n."UserID" IS NOT NULL;
+    RETURN NULL;
+END;
+$fn$;
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectCustomGrants_upd_func"()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+BEGIN
+    DELETE FROM __mj."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid
+      AND rag."SourceKind" = 'Projector'
+      AND rag."SourceRecordKey" IN (
+          SELECT lower(o."ID"::text) FROM old_tbl AS o
+          UNION
+          SELECT lower(n."ID"::text) FROM new_tbl AS n
+      );
+
+    INSERT INTO __mj."RecordAccessGrant"
+        ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+         "CanRead", "CanUpdate", "CanDelete", "CanShare",
+         "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+         "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+    SELECT
+        'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid,
+        n."MeetingID",
+        lower(n."MeetingID"::text)::varchar(350),
+        'Person'::varchar(50),
+        n."PersonID",
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        CASE WHEN m."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
+        CASE WHEN m."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+        TRUE,
+        'Projector'::varchar(30),
+        '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid,
+        lower(n."ID"::text)::varchar(250),
+        NULL::timestamptz
+    FROM new_tbl AS n
+    INNER JOIN __mj_BizAppsTasks."Meeting" AS m ON m."ID" = n."MeetingID"
+    WHERE n."PersonID" IS NOT NULL
+
+    UNION ALL
+
+    SELECT
+        'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid,
+        n."MeetingID",
+        lower(n."MeetingID"::text)::varchar(350),
+        'User'::varchar(50),
+        n."UserID",
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        CASE WHEN m."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
+        CASE WHEN m."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+        TRUE,
+        'Projector'::varchar(30),
+        '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid,
+        lower(n."ID"::text)::varchar(250),
+        NULL::timestamptz
+    FROM new_tbl AS n
+    INNER JOIN __mj_BizAppsTasks."Meeting" AS m ON m."ID" = n."MeetingID"
+    WHERE n."UserID" IS NOT NULL;
+    RETURN NULL;
+END;
+$fn$;
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectCustomGrants_del_func"()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+BEGIN
+    DELETE FROM __mj."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid
+      AND rag."SourceKind" = 'Projector'
+      AND rag."SourceRecordKey" IN (SELECT lower(o."ID"::text) FROM old_tbl AS o);
+    RETURN NULL;
+END;
+$fn$;
+
+DROP TRIGGER IF EXISTS "trgMeetingAttendee_ProjectCustomGrants_ins" ON __mj_BizAppsTasks."MeetingAttendee";
+DROP TRIGGER IF EXISTS "trgMeetingAttendee_ProjectCustomGrants_upd" ON __mj_BizAppsTasks."MeetingAttendee";
+DROP TRIGGER IF EXISTS "trgMeetingAttendee_ProjectCustomGrants_del" ON __mj_BizAppsTasks."MeetingAttendee";
+CREATE TRIGGER "trgMeetingAttendee_ProjectCustomGrants_ins"
+AFTER INSERT ON __mj_BizAppsTasks."MeetingAttendee"
+REFERENCING NEW TABLE AS new_tbl FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectCustomGrants_ins_func"();
+CREATE TRIGGER "trgMeetingAttendee_ProjectCustomGrants_upd"
+AFTER UPDATE ON __mj_BizAppsTasks."MeetingAttendee"
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectCustomGrants_upd_func"();
+CREATE TRIGGER "trgMeetingAttendee_ProjectCustomGrants_del"
+AFTER DELETE ON __mj_BizAppsTasks."MeetingAttendee"
+REFERENCING OLD TABLE AS old_tbl FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectCustomGrants_del_func"();
+
+-- Meeting Visibility-change sync onto MeetingAttendee Projector grants
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeeting_SyncProjectorAttendeeGrants_func"()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+BEGIN
+    UPDATE __mj."RecordAccessGrant" AS rag
+       SET "InheritUpHierarchy" = CASE WHEN n."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+           "MaxVisibilityTier" = CASE WHEN n."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END
+      FROM new_tbl AS n
+     INNER JOIN old_tbl AS o ON o."ID" = n."ID"
+     WHERE rag."EntityID" = 'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid
+       AND rag."SourceEntityID" = '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid
+       AND rag."SourceKind" = 'Projector'
+       AND rag."RecordUUID" = n."ID"
+       AND n."Visibility" IS DISTINCT FROM o."Visibility";
+    RETURN NULL;
+END;
+$fn$;
+
+DROP TRIGGER IF EXISTS "trgMeeting_SyncProjectorAttendeeGrants_upd" ON __mj_BizAppsTasks."Meeting";
+CREATE TRIGGER "trgMeeting_SyncProjectorAttendeeGrants_upd"
+AFTER UPDATE ON __mj_BizAppsTasks."Meeting"
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgMeeting_SyncProjectorAttendeeGrants_func"();
+
+-- MeetingSeriesAttendee (Person & User) single-pass CustomProjector (SourceKind = 'Projector')
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectCustomGrants_ins_func"()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+BEGIN
+    DELETE FROM __mj."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = 'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid
+      AND rag."SourceKind" = 'Projector'
+      AND rag."SourceRecordKey" IN (SELECT lower(n."ID"::text) FROM new_tbl AS n);
+
+    INSERT INTO __mj."RecordAccessGrant"
+        ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+         "CanRead", "CanUpdate", "CanDelete", "CanShare",
+         "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+         "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+    SELECT
+        '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid,
+        n."SeriesID",
+        lower(n."SeriesID"::text)::varchar(350),
+        'Person'::varchar(50),
+        n."PersonID",
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        CASE WHEN ms."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
+        CASE WHEN ms."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+        TRUE,
+        'Projector'::varchar(30),
+        'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid,
+        lower(n."ID"::text)::varchar(250),
+        NULL::timestamptz
+    FROM new_tbl AS n
+    INNER JOIN __mj_BizAppsTasks."MeetingSeries" AS ms ON ms."ID" = n."SeriesID"
+    WHERE n."PersonID" IS NOT NULL
+
+    UNION ALL
+
+    SELECT
+        '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid,
+        n."SeriesID",
+        lower(n."SeriesID"::text)::varchar(350),
+        'User'::varchar(50),
+        n."UserID",
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        CASE WHEN ms."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
+        CASE WHEN ms."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+        TRUE,
+        'Projector'::varchar(30),
+        'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid,
+        lower(n."ID"::text)::varchar(250),
+        NULL::timestamptz
+    FROM new_tbl AS n
+    INNER JOIN __mj_BizAppsTasks."MeetingSeries" AS ms ON ms."ID" = n."SeriesID"
+    WHERE n."UserID" IS NOT NULL;
+    RETURN NULL;
+END;
+$fn$;
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectCustomGrants_upd_func"()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+BEGIN
+    DELETE FROM __mj."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = 'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid
+      AND rag."SourceKind" = 'Projector'
+      AND rag."SourceRecordKey" IN (
+          SELECT lower(o."ID"::text) FROM old_tbl AS o
+          UNION
+          SELECT lower(n."ID"::text) FROM new_tbl AS n
+      );
+
+    INSERT INTO __mj."RecordAccessGrant"
+        ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+         "CanRead", "CanUpdate", "CanDelete", "CanShare",
+         "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+         "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+    SELECT
+        '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid,
+        n."SeriesID",
+        lower(n."SeriesID"::text)::varchar(350),
+        'Person'::varchar(50),
+        n."PersonID",
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        CASE WHEN ms."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
+        CASE WHEN ms."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+        TRUE,
+        'Projector'::varchar(30),
+        'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid,
+        lower(n."ID"::text)::varchar(250),
+        NULL::timestamptz
+    FROM new_tbl AS n
+    INNER JOIN __mj_BizAppsTasks."MeetingSeries" AS ms ON ms."ID" = n."SeriesID"
+    WHERE n."PersonID" IS NOT NULL
+
+    UNION ALL
+
+    SELECT
+        '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid,
+        n."SeriesID",
+        lower(n."SeriesID"::text)::varchar(350),
+        'User'::varchar(50),
+        n."UserID",
+        TRUE,
+        FALSE,
+        FALSE,
+        FALSE,
+        CASE WHEN ms."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
+        CASE WHEN ms."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+        TRUE,
+        'Projector'::varchar(30),
+        'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid,
+        lower(n."ID"::text)::varchar(250),
+        NULL::timestamptz
+    FROM new_tbl AS n
+    INNER JOIN __mj_BizAppsTasks."MeetingSeries" AS ms ON ms."ID" = n."SeriesID"
+    WHERE n."UserID" IS NOT NULL;
+    RETURN NULL;
+END;
+$fn$;
+
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectCustomGrants_del_func"()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+BEGIN
+    DELETE FROM __mj."RecordAccessGrant" AS rag
+    WHERE rag."SourceEntityID" = 'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid
+      AND rag."SourceKind" = 'Projector'
+      AND rag."SourceRecordKey" IN (SELECT lower(o."ID"::text) FROM old_tbl AS o);
+    RETURN NULL;
+END;
+$fn$;
+
+DROP TRIGGER IF EXISTS "trgMeetingSeriesAttendee_ProjectCustomGrants_ins" ON __mj_BizAppsTasks."MeetingSeriesAttendee";
+DROP TRIGGER IF EXISTS "trgMeetingSeriesAttendee_ProjectCustomGrants_upd" ON __mj_BizAppsTasks."MeetingSeriesAttendee";
+DROP TRIGGER IF EXISTS "trgMeetingSeriesAttendee_ProjectCustomGrants_del" ON __mj_BizAppsTasks."MeetingSeriesAttendee";
+CREATE TRIGGER "trgMeetingSeriesAttendee_ProjectCustomGrants_ins"
+AFTER INSERT ON __mj_BizAppsTasks."MeetingSeriesAttendee"
+REFERENCING NEW TABLE AS new_tbl FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectCustomGrants_ins_func"();
+CREATE TRIGGER "trgMeetingSeriesAttendee_ProjectCustomGrants_upd"
+AFTER UPDATE ON __mj_BizAppsTasks."MeetingSeriesAttendee"
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectCustomGrants_upd_func"();
+CREATE TRIGGER "trgMeetingSeriesAttendee_ProjectCustomGrants_del"
+AFTER DELETE ON __mj_BizAppsTasks."MeetingSeriesAttendee"
+REFERENCING OLD TABLE AS old_tbl FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectCustomGrants_del_func"();
+
+-- MeetingSeries Visibility-change sync onto MeetingSeriesAttendee Projector grants
+CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."trgMeetingSeries_SyncProjectorAttendeeGrants_func"()
+RETURNS TRIGGER LANGUAGE plpgsql SECURITY DEFINER
+SET search_path = pg_catalog, __mj, __mj_BizAppsTasks, pg_temp
+AS $fn$
+BEGIN
+    UPDATE __mj."RecordAccessGrant" AS rag
+       SET "InheritUpHierarchy" = CASE WHEN n."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+           "MaxVisibilityTier" = CASE WHEN n."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END
+      FROM new_tbl AS n
+     INNER JOIN old_tbl AS o ON o."ID" = n."ID"
+     WHERE rag."EntityID" = '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid
+       AND rag."SourceEntityID" = 'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid
+       AND rag."SourceKind" = 'Projector'
+       AND rag."RecordUUID" = n."ID"
+       AND n."Visibility" IS DISTINCT FROM o."Visibility";
+    RETURN NULL;
+END;
+$fn$;
+
+DROP TRIGGER IF EXISTS "trgMeetingSeries_SyncProjectorAttendeeGrants_upd" ON __mj_BizAppsTasks."MeetingSeries";
+CREATE TRIGGER "trgMeetingSeries_SyncProjectorAttendeeGrants_upd"
+AFTER UPDATE ON __mj_BizAppsTasks."MeetingSeries"
+REFERENCING OLD TABLE AS old_tbl NEW TABLE AS new_tbl FOR EACH STATEMENT
+EXECUTE FUNCTION __mj_BizAppsTasks."trgMeetingSeries_SyncProjectorAttendeeGrants_func"();
+
+-- Harden SECURITY DEFINER trigger functions: REVOKE FROM PUBLIC and set owner to mj_rls_bypass
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_ins_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_upd_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_del_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgTask_SyncProjectorAssigneeGrants_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectCustomGrants_ins_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectCustomGrants_upd_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectCustomGrants_del_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgMeeting_SyncProjectorAttendeeGrants_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectCustomGrants_ins_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectCustomGrants_upd_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectCustomGrants_del_func"() FROM PUBLIC;
+REVOKE ALL ON FUNCTION __mj_BizAppsTasks."trgMeetingSeries_SyncProjectorAttendeeGrants_func"() FROM PUBLIC;
+
+DO $mj_custom_proj_owner$
+BEGIN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'mj_rls_bypass') THEN
+        IF pg_has_role(current_user, 'mj_rls_bypass', 'MEMBER') THEN
+            ALTER FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_ins_func"() OWNER TO mj_rls_bypass;
+            ALTER FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_upd_func"() OWNER TO mj_rls_bypass;
+            ALTER FUNCTION __mj_BizAppsTasks."trgTaskAssignment_ProjectCustomGrants_del_func"() OWNER TO mj_rls_bypass;
+            ALTER FUNCTION __mj_BizAppsTasks."trgTask_SyncProjectorAssigneeGrants_func"() OWNER TO mj_rls_bypass;
+            ALTER FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectCustomGrants_ins_func"() OWNER TO mj_rls_bypass;
+            ALTER FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectCustomGrants_upd_func"() OWNER TO mj_rls_bypass;
+            ALTER FUNCTION __mj_BizAppsTasks."trgMeetingAttendee_ProjectCustomGrants_del_func"() OWNER TO mj_rls_bypass;
+            ALTER FUNCTION __mj_BizAppsTasks."trgMeeting_SyncProjectorAttendeeGrants_func"() OWNER TO mj_rls_bypass;
+            ALTER FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectCustomGrants_ins_func"() OWNER TO mj_rls_bypass;
+            ALTER FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectCustomGrants_upd_func"() OWNER TO mj_rls_bypass;
+            ALTER FUNCTION __mj_BizAppsTasks."trgMeetingSeriesAttendee_ProjectCustomGrants_del_func"() OWNER TO mj_rls_bypass;
+            ALTER FUNCTION __mj_BizAppsTasks."trgMeetingSeries_SyncProjectorAttendeeGrants_func"() OWNER TO mj_rls_bypass;
+        END IF;
+    END IF;
+END $mj_custom_proj_owner$;
+
+-- -----------------------------------------------------------------------------
+-- 4. Atomic Backfill-Before-Flip (Single Transaction Block)
+-- -----------------------------------------------------------------------------
+DO $backfill$
+BEGIN
+    -- 4a. Backfill Task Containment closure (honoring Visibility <> 'Private' cutoff)
+    DELETE FROM __mj."RecordHierarchyClosure"
+    WHERE "EntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid
+      AND "InheritanceScope" = 'Containment';
+
+    WITH RECURSIVE task_closure AS (
+        SELECT
+            t."ID" AS ancestor_uuid,
+            t."ID" AS descendant_uuid,
+            0 AS depth,
+            ARRAY[t."ID"] AS visited
+        FROM __mj_BizAppsTasks."Task" AS t
+        UNION ALL
+        SELECT
+            c.ancestor_uuid,
+            ch."ID" AS descendant_uuid,
+            c.depth + 1 AS depth,
+            c.visited || ch."ID"
+        FROM task_closure AS c
+        INNER JOIN __mj_BizAppsTasks."Task" AS ch
+            ON ch."ParentID" = c.descendant_uuid
+        WHERE ch."Visibility" <> 'Private'
+          AND NOT (ch."ID" = ANY(c.visited))
+          AND c.depth < 32
+    )
+    INSERT INTO __mj."RecordHierarchyClosure"
+        ("EntityID", "AncestorUUID", "DescendantUUID", "AncestorKey", "DescendantKey", "Depth", "InheritanceScope")
+    SELECT
+        'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid,
+        ancestor_uuid,
+        descendant_uuid,
+        lower(ancestor_uuid::text),
+        lower(descendant_uuid::text),
+        MIN(depth),
+        'Containment'
+    FROM task_closure
+    GROUP BY ancestor_uuid, descendant_uuid;
+
+    -- 4b. Backfill RecordAccessGrant across Tasks, Meetings, Meeting Series, and Work Reports
+    DELETE FROM __mj."RecordAccessGrant"
+    WHERE "SourceEntityID" IN (
+        'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid,
+        'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid,
+        'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid,
+        '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid,
+        '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid,
+        'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid,
+        'A9038030-2DBD-48E1-9075-03ED5373B85A'::uuid
+    );
+
+    INSERT INTO __mj."RecordAccessGrant"
+        ("EntityID", "RecordUUID", "RecordKey", "PrincipalType", "PrincipalID",
+         "CanRead", "CanUpdate", "CanDelete", "CanShare",
+         "MaxVisibilityTier", "InheritUpHierarchy", "PropagatesToLinked",
+         "SourceKind", "SourceEntityID", "SourceRecordKey", "ExpiresAt")
+    SELECT
+        u."EntityID",
+        u."RecordUUID",
+        u."RecordKey",
+        u."PrincipalType",
+        u."PrincipalID",
+        BOOL_OR(u."CanRead"),
+        BOOL_OR(u."CanUpdate"),
+        BOOL_OR(u."CanDelete"),
+        BOOL_OR(u."CanShare"),
+        CAST(MAX(u."MaxVisibilityTier") AS SMALLINT),
+        BOOL_OR(u."InheritUpHierarchy"),
+        BOOL_OR(u."PropagatesToLinked"),
+        u."SourceKind",
+        u."SourceEntityID",
+        u."SourceRecordKey",
+        NULL::timestamptz
+    FROM (
+        -- Task: Creator (Owner)
+        SELECT
+            'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid AS "EntityID",
+            t."ID" AS "RecordUUID",
+            lower(t."ID"::text)::varchar(350) AS "RecordKey",
+            'Person'::varchar(50) AS "PrincipalType",
+            t."CreatedByPersonID" AS "PrincipalID",
+            TRUE AS "CanRead",
+            TRUE AS "CanUpdate",
+            TRUE AS "CanDelete",
+            TRUE AS "CanShare",
+            CASE WHEN t."Visibility" = 'Private' THEN 0::smallint ELSE 1::smallint END AS "MaxVisibilityTier",
+            CASE WHEN t."Visibility" = 'Private' THEN FALSE ELSE TRUE END AS "InheritUpHierarchy",
+            TRUE AS "PropagatesToLinked",
+            'Owner'::varchar(30) AS "SourceKind",
+            'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid AS "SourceEntityID",
+            lower(t."ID"::text)::varchar(250) AS "SourceRecordKey"
+        FROM __mj_BizAppsTasks."Task" AS t
+        WHERE t."CreatedByPersonID" IS NOT NULL
+
+        UNION ALL
+
+        -- Task: Organization Scope (Organization)
+        SELECT
+            'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid,
+            t."ID",
+            lower(t."ID"::text)::varchar(350),
+            'Organization'::varchar(50),
+            t."OrganizationID",
+            TRUE,
+            TRUE,
+            FALSE,
+            FALSE,
+            1::smallint,
+            TRUE,
+            TRUE,
+            'Organization'::varchar(30),
+            'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid,
+            lower(t."ID"::text)::varchar(250)
+        FROM __mj_BizAppsTasks."Task" AS t
+        WHERE t."Visibility" = 'Organization'
+          AND t."OrganizationID" IS NOT NULL
+
+        UNION ALL
+
+        -- TaskAssignment: People / Users (CustomProjector -> SourceKind='Projector')
+        SELECT
+            'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid,
+            ta."TaskID",
+            lower(ta."TaskID"::text)::varchar(350),
+            CASE WHEN ta."AssigneeEntityID" = '7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F'::uuid THEN 'Person' ELSE 'User' END::varchar(50),
+            btrim(ta."AssigneeRecordID")::uuid,
+            TRUE,
+            TRUE,
+            FALSE,
+            FALSE,
+            CASE WHEN t."Visibility" = 'Private' THEN 0::smallint ELSE 1::smallint END,
+            CASE WHEN t."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+            TRUE,
+            'Projector'::varchar(30),
+            'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid,
+            lower(ta."ID"::text)::varchar(250)
+        FROM __mj_BizAppsTasks."TaskAssignment" AS ta
+        INNER JOIN __mj_BizAppsTasks."Task" AS t ON t."ID" = ta."TaskID"
+        WHERE ta."AssigneeEntityID" IN ('7A94ADA9-7880-4FAE-97D8-DB0E934C3F5F'::uuid, 'E1238F34-2837-EF11-86D4-6045BDEE16E6'::uuid)
+          AND btrim(ta."AssigneeRecordID") ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+
+        UNION ALL
+
+        -- TaskAssignment: Roles (Declarative TeamJoin -> SourceKind='Team', InheritUpHierarchy=FALSE)
+        SELECT
+            'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid,
+            ta."TaskID",
+            lower(ta."TaskID"::text)::varchar(350),
+            'Role'::varchar(50),
+            btrim(ta."AssigneeRecordID")::uuid,
+            TRUE,
+            TRUE,
+            FALSE,
+            FALSE,
+            1::smallint,
+            FALSE,
+            TRUE,
+            'Team'::varchar(30),
+            'DF98E700-1992-442B-B93E-E47379F2CA52'::uuid,
+            lower(ta."ID"::text)::varchar(250)
+        FROM __mj_BizAppsTasks."TaskAssignment" AS ta
+        WHERE ta."AssigneeEntityID" = 'DA238F34-2837-EF11-86D4-6045BDEE16E6'::uuid
+          AND btrim(ta."AssigneeRecordID") ~* '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'
+
+        UNION ALL
+
+        -- Meeting: Organizer (Owner)
+        SELECT
+            'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid,
+            m."ID",
+            lower(m."ID"::text)::varchar(350),
+            'Person'::varchar(50),
+            m."OrganizerPersonID",
+            TRUE,
+            TRUE,
+            TRUE,
+            TRUE,
+            CASE WHEN m."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
+            CASE WHEN m."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+            TRUE,
+            'Owner'::varchar(30),
+            'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid,
+            lower(m."ID"::text)::varchar(250)
+        FROM __mj_BizAppsTasks."Meeting" AS m
+        WHERE m."OrganizerPersonID" IS NOT NULL
+
+        UNION ALL
+
+        -- Meeting: Creator (Owner)
+        SELECT
+            'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid,
+            m."ID",
+            lower(m."ID"::text)::varchar(350),
+            'Person'::varchar(50),
+            m."CreatedByPersonID",
+            TRUE,
+            TRUE,
+            FALSE,
+            FALSE,
+            CASE WHEN m."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
+            CASE WHEN m."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+            TRUE,
+            'Owner'::varchar(30),
+            'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid,
+            lower(m."ID"::text)::varchar(250)
+        FROM __mj_BizAppsTasks."Meeting" AS m
+        WHERE m."CreatedByPersonID" IS NOT NULL
+
+        UNION ALL
+
+        -- MeetingAttendee: Person (CustomProjector -> SourceKind='Projector')
+        SELECT
+            'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid,
+            ma."MeetingID",
+            lower(ma."MeetingID"::text)::varchar(350),
+            'Person'::varchar(50),
+            ma."PersonID",
+            TRUE,
+            FALSE,
+            FALSE,
+            FALSE,
+            CASE WHEN m."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
+            CASE WHEN m."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+            TRUE,
+            'Projector'::varchar(30),
+            '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid,
+            lower(ma."ID"::text)::varchar(250)
+        FROM __mj_BizAppsTasks."MeetingAttendee" AS ma
+        INNER JOIN __mj_BizAppsTasks."Meeting" AS m ON m."ID" = ma."MeetingID"
+        WHERE ma."PersonID" IS NOT NULL
+
+        UNION ALL
+
+        -- MeetingAttendee: User (CustomProjector -> SourceKind='Projector')
+        SELECT
+            'D8B37817-4EB1-414C-9273-5977AB80DB63'::uuid,
+            ma."MeetingID",
+            lower(ma."MeetingID"::text)::varchar(350),
+            'User'::varchar(50),
+            ma."UserID",
+            TRUE,
+            FALSE,
+            FALSE,
+            FALSE,
+            CASE WHEN m."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
+            CASE WHEN m."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+            TRUE,
+            'Projector'::varchar(30),
+            '87EF481F-8E24-4863-B5DE-1E31B17E89F3'::uuid,
+            lower(ma."ID"::text)::varchar(250)
+        FROM __mj_BizAppsTasks."MeetingAttendee" AS ma
+        INNER JOIN __mj_BizAppsTasks."Meeting" AS m ON m."ID" = ma."MeetingID"
+        WHERE ma."UserID" IS NOT NULL
+
+        UNION ALL
+
+        -- MeetingSeries: Organizer (Owner)
+        SELECT
+            '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid,
+            ms."ID",
+            lower(ms."ID"::text)::varchar(350),
+            'Person'::varchar(50),
+            ms."OrganizerPersonID",
+            TRUE,
+            TRUE,
+            TRUE,
+            TRUE,
+            CASE WHEN ms."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
+            CASE WHEN ms."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+            TRUE,
+            'Owner'::varchar(30),
+            '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid,
+            lower(ms."ID"::text)::varchar(250)
+        FROM __mj_BizAppsTasks."MeetingSeries" AS ms
+        WHERE ms."OrganizerPersonID" IS NOT NULL
+
+        UNION ALL
+
+        -- MeetingSeries: Creator (Owner)
+        SELECT
+            '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid,
+            ms."ID",
+            lower(ms."ID"::text)::varchar(350),
+            'Person'::varchar(50),
+            ms."CreatedByPersonID",
+            TRUE,
+            TRUE,
+            FALSE,
+            FALSE,
+            CASE WHEN ms."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
+            CASE WHEN ms."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+            TRUE,
+            'Owner'::varchar(30),
+            '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid,
+            lower(ms."ID"::text)::varchar(250)
+        FROM __mj_BizAppsTasks."MeetingSeries" AS ms
+        WHERE ms."CreatedByPersonID" IS NOT NULL
+
+        UNION ALL
+
+        -- MeetingSeriesAttendee: Person (CustomProjector -> SourceKind='Projector')
+        SELECT
+            '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid,
+            msa."SeriesID",
+            lower(msa."SeriesID"::text)::varchar(350),
+            'Person'::varchar(50),
+            msa."PersonID",
+            TRUE,
+            FALSE,
+            FALSE,
+            FALSE,
+            CASE WHEN ms."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
+            CASE WHEN ms."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+            TRUE,
+            'Projector'::varchar(30),
+            'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid,
+            lower(msa."ID"::text)::varchar(250)
+        FROM __mj_BizAppsTasks."MeetingSeriesAttendee" AS msa
+        INNER JOIN __mj_BizAppsTasks."MeetingSeries" AS ms ON ms."ID" = msa."SeriesID"
+        WHERE msa."PersonID" IS NOT NULL
+
+        UNION ALL
+
+        -- MeetingSeriesAttendee: User (CustomProjector -> SourceKind='Projector')
+        SELECT
+            '02B53C81-832E-428A-8CE8-493189EE4B28'::uuid,
+            msa."SeriesID",
+            lower(msa."SeriesID"::text)::varchar(350),
+            'User'::varchar(50),
+            msa."UserID",
+            TRUE,
+            FALSE,
+            FALSE,
+            FALSE,
+            CASE WHEN ms."Visibility" = 'Private' THEN 0::smallint ELSE 2::smallint END,
+            CASE WHEN ms."Visibility" = 'Private' THEN FALSE ELSE TRUE END,
+            TRUE,
+            'Projector'::varchar(30),
+            'E4283E35-10E3-41AC-AA30-D28890A55D62'::uuid,
+            lower(msa."ID"::text)::varchar(250)
+        FROM __mj_BizAppsTasks."MeetingSeriesAttendee" AS msa
+        INNER JOIN __mj_BizAppsTasks."MeetingSeries" AS ms ON ms."ID" = msa."SeriesID"
+        WHERE msa."UserID" IS NOT NULL
+
+        UNION ALL
+
+        -- WorkReport: Author (Owner)
+        SELECT
+            'A9038030-2DBD-48E1-9075-03ED5373B85A'::uuid,
+            wr."ID",
+            lower(wr."ID"::text)::varchar(350),
+            'Person'::varchar(50),
+            wr."PersonID",
+            TRUE,
+            TRUE,
+            FALSE,
+            FALSE,
+            0::smallint,
+            TRUE,
+            FALSE,
+            'Owner'::varchar(30),
+            'A9038030-2DBD-48E1-9075-03ED5373B85A'::uuid,
+            lower(wr."ID"::text)::varchar(250)
+        FROM __mj_BizAppsTasks."WorkReport" AS wr
+        WHERE wr."PersonID" IS NOT NULL
+    ) AS u
+    GROUP BY u."EntityID", u."RecordUUID", u."RecordKey", u."PrincipalType", u."PrincipalID", u."SourceKind", u."SourceEntityID", u."SourceRecordKey";
+
+    -- 4c. Atomic Model Flip (strictly AFTER backfill completes in the same transaction)
+    UPDATE __mj."Entity"
+       SET "HasContainmentClosure" = TRUE
+     WHERE "ID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'::uuid;
+
+    UPDATE __mj."Entity"
+       SET "RecordAccessModel" = 'RecordGrant'
+     WHERE "Name" IN (
+        'MJ_BizApps_Tasks: Tasks',
+        'MJ_BizApps_Tasks: Task Assignments',
+        'MJ_BizApps_Tasks: Task Comments',
+        'MJ_BizApps_Tasks: Task Check Ins',
+        'MJ_BizApps_Tasks: Task Links',
+        'MJ_BizApps_Tasks: Task Activities',
+        'MJ_BizApps_Tasks: Task Decisions',
+        'MJ_BizApps_Tasks: Task Dependencies',
+        'MJ_BizApps_Tasks: Task Tag Links',
+        'MJ_BizApps_Tasks: Task Risk Assessments',
+        'MJ_BizApps_Tasks: Task Agent Runs',
+        'MJ_BizApps_Tasks: Task Notification Logs',
+        'MJ_BizApps_Tasks: Task Time Entries',
+        'MJ_BizApps_Tasks: Task Timers',
+        'MJ_BizApps_Tasks: Meetings',
+        'MJ_BizApps_Tasks: Meeting Series',
+        'MJ_BizApps_Tasks: Meeting Attendees',
+        'MJ_BizApps_Tasks: Meeting Series Attendees',
+        'MJ_BizApps_Tasks: Meeting Agenda Items',
+        'MJ_BizApps_Tasks: Meeting Notes',
+        'MJ_BizApps_Tasks: Meeting Decisions',
+        'MJ_BizApps_Tasks: Meeting Links',
+        'MJ_BizApps_Tasks: Meeting Transcripts',
+        'MJ_BizApps_Tasks: Work Reports',
+        'MJ_BizApps_Tasks: Work Report Items'
+     );
+END $backfill$;
+
