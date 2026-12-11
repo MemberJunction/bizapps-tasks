@@ -17496,3 +17496,744 @@ BEGIN
         WHERE "ID" = '3503CDCE-C0F2-48AC-B034-5D74C9E0432B';
     END IF;
 END $$;
+
+-- -----------------------------------------------------------------------------
+-- PostgreSQL View Refresh: Re-expand SELECT * views after RecordUUID / ScopeRecordUUID
+-- columns were added late in V202612180000__v7.0.x__MJ_6_3_Consolidated_Edge.pg.sql.
+-- PostgreSQL freezes SELECT * column lists at view creation time and requires
+-- DROP VIEW ... CASCADE when column positions shift, which also drops RETURNS SETOF
+-- CRUD functions; each view's spCreate*/spUpdate* functions and GRANTs are recreated
+-- immediately afterward.
+-- -----------------------------------------------------------------------------
+
+-- Refresh vwMeetingLinks + spCreateMeetingLink + spUpdateMeetingLink
+DROP VIEW IF EXISTS ${flyway:defaultSchema}."vwMeetingLinks" CASCADE;
+CREATE OR REPLACE VIEW ${flyway:defaultSchema}."vwMeetingLinks"
+AS SELECT
+    m.*,
+    "mjBizAppsTasksMeeting_MeetingID"."Name" AS "Meeting",
+    "mjBizAppsTasksMeetingSeries_SeriesID"."Name" AS "Series",
+    "MJEntity_EntityID"."Name" AS "Entity"
+FROM
+    ${flyway:defaultSchema}."MeetingLink" AS m
+LEFT OUTER JOIN
+    ${flyway:defaultSchema}."Meeting" AS "mjBizAppsTasksMeeting_MeetingID"
+  ON
+    m."MeetingID" = "mjBizAppsTasksMeeting_MeetingID"."ID"
+LEFT OUTER JOIN
+    ${flyway:defaultSchema}."MeetingSeries" AS "mjBizAppsTasksMeetingSeries_SeriesID"
+  ON
+    m."SeriesID" = "mjBizAppsTasksMeetingSeries_SeriesID"."ID"
+LEFT OUTER JOIN
+    ${mjSchema}."Entity" AS "MJEntity_EntityID"
+  ON
+    m."EntityID" = "MJEntity_EntityID"."ID";
+DO $$ BEGIN GRANT SELECT ON ${flyway:defaultSchema}."vwMeetingLinks" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+CREATE OR REPLACE FUNCTION ${flyway:defaultSchema}."spCreateMeetingLink"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_MeetingID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MeetingID UUID DEFAULT NULL,
+    IN p_SeriesID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_SeriesID UUID DEFAULT NULL,
+    IN p_EntityID UUID DEFAULT NULL,
+    IN p_RecordID VARCHAR(450) DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description VARCHAR(500) DEFAULT NULL
+)
+RETURNS SETOF ${flyway:defaultSchema}."vwMeetingLinks" AS
+$$
+BEGIN
+IF p_ID IS NOT NULL THEN
+        -- User provided a value, use it
+        INSERT INTO ${flyway:defaultSchema}."MeetingLink"
+            (
+                "ID",
+                "MeetingID",
+                "SeriesID",
+                "EntityID",
+                "RecordID",
+                "Description"
+            )
+        VALUES
+            (
+                p_ID,
+                CASE WHEN p_MeetingID_Clear = TRUE THEN NULL ELSE COALESCE(p_MeetingID, NULL) END,
+                CASE WHEN p_SeriesID_Clear = TRUE THEN NULL ELSE COALESCE(p_SeriesID, NULL) END,
+                p_EntityID,
+                p_RecordID,
+                CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END
+            );
+    ELSE
+        -- No value provided, let database use its default (e.g., gen_random_uuid())
+        INSERT INTO ${flyway:defaultSchema}."MeetingLink"
+            (
+                "MeetingID",
+                "SeriesID",
+                "EntityID",
+                "RecordID",
+                "Description"
+            )
+        VALUES
+            (
+                CASE WHEN p_MeetingID_Clear = TRUE THEN NULL ELSE COALESCE(p_MeetingID, NULL) END,
+                CASE WHEN p_SeriesID_Clear = TRUE THEN NULL ELSE COALESCE(p_SeriesID, NULL) END,
+                p_EntityID,
+                p_RecordID,
+                CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END
+            );
+    END IF;
+    -- return the new record from the base view, which might have some calculated fields
+    RETURN QUERY SELECT * FROM ${flyway:defaultSchema}."vwMeetingLinks" WHERE "ID" = p_ID;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION ${flyway:defaultSchema}."spCreateMeetingLink" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+CREATE OR REPLACE FUNCTION ${flyway:defaultSchema}."spUpdateMeetingLink"(
+    IN p_ID UUID,
+    IN p_MeetingID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_MeetingID UUID DEFAULT NULL,
+    IN p_SeriesID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_SeriesID UUID DEFAULT NULL,
+    IN p_EntityID UUID DEFAULT NULL,
+    IN p_RecordID VARCHAR(450) DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description VARCHAR(500) DEFAULT NULL
+)
+RETURNS SETOF ${flyway:defaultSchema}."vwMeetingLinks" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+UPDATE
+        ${flyway:defaultSchema}."MeetingLink"
+    SET
+        "MeetingID" = CASE WHEN p_MeetingID_Clear = TRUE THEN NULL ELSE COALESCE(p_MeetingID, "MeetingID") END,
+        "SeriesID" = CASE WHEN p_SeriesID_Clear = TRUE THEN NULL ELSE COALESCE(p_SeriesID, "SeriesID") END,
+        "EntityID" = COALESCE(p_EntityID, "EntityID"),
+        "RecordID" = COALESCE(p_RecordID, "RecordID"),
+        "Description" = CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, "Description") END,
+        "__mj_UpdatedAt" = NOW()
+    WHERE
+        "ID" = p_ID;
+
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT * FROM ${flyway:defaultSchema}."vwMeetingLinks" WHERE 1=0;
+    ELSE
+        RETURN QUERY SELECT * FROM ${flyway:defaultSchema}."vwMeetingLinks" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION ${flyway:defaultSchema}."spUpdateMeetingLink" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+-- Refresh vwTaskLinks + spCreateTaskLink + spUpdateTaskLink
+DROP VIEW IF EXISTS ${flyway:defaultSchema}."vwTaskLinks" CASCADE;
+CREATE OR REPLACE VIEW ${flyway:defaultSchema}."vwTaskLinks"
+AS SELECT
+    t.*,
+    "mjBizAppsTasksTask_TaskID"."Name" AS "Task",
+    "MJEntity_EntityID"."Name" AS "Entity"
+FROM
+    ${flyway:defaultSchema}."TaskLink" AS t
+LEFT OUTER JOIN
+    ${flyway:defaultSchema}."Task" AS "mjBizAppsTasksTask_TaskID"
+  ON
+    t."TaskID" = "mjBizAppsTasksTask_TaskID"."ID"
+LEFT OUTER JOIN
+    ${mjSchema}."Entity" AS "MJEntity_EntityID"
+  ON
+    t."EntityID" = "MJEntity_EntityID"."ID";
+DO $$ BEGIN GRANT SELECT ON ${flyway:defaultSchema}."vwTaskLinks" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+CREATE OR REPLACE FUNCTION ${flyway:defaultSchema}."spCreateTaskLink"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_TaskID UUID DEFAULT NULL,
+    IN p_EntityID UUID DEFAULT NULL,
+    IN p_RecordID VARCHAR(450) DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description VARCHAR(500) DEFAULT NULL
+)
+RETURNS SETOF ${flyway:defaultSchema}."vwTaskLinks" AS
+$$
+#variable_conflict use_column
+DECLARE
+    v_new_id UUID;
+BEGIN
+    v_new_id := COALESCE(p_ID, gen_random_uuid());
+    INSERT INTO ${flyway:defaultSchema}."TaskLink"
+        (
+            "ID",
+            "TaskID",
+            "EntityID",
+            "RecordID",
+            "Description"
+        )
+    VALUES
+        (
+            v_new_id,
+            p_TaskID,
+            p_EntityID,
+            p_RecordID,
+            CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END
+        );
+
+    RETURN QUERY
+    SELECT * FROM ${flyway:defaultSchema}."vwTaskLinks"
+    WHERE "ID" = v_new_id;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION ${flyway:defaultSchema}."spCreateTaskLink" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+CREATE OR REPLACE FUNCTION ${flyway:defaultSchema}."spUpdateTaskLink"(
+    IN p_ID UUID,
+    IN p_TaskID UUID DEFAULT NULL,
+    IN p_EntityID UUID DEFAULT NULL,
+    IN p_RecordID VARCHAR(450) DEFAULT NULL,
+    IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Description VARCHAR(500) DEFAULT NULL
+)
+RETURNS SETOF ${flyway:defaultSchema}."vwTaskLinks" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+UPDATE
+        ${flyway:defaultSchema}."TaskLink"
+    SET
+        "TaskID" = COALESCE(p_TaskID, "TaskID"),
+        "EntityID" = COALESCE(p_EntityID, "EntityID"),
+        "RecordID" = COALESCE(p_RecordID, "RecordID"),
+        "Description" = CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, "Description") END,
+        "__mj_UpdatedAt" = NOW()
+    WHERE
+        "ID" = p_ID;
+
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT * FROM ${flyway:defaultSchema}."vwTaskLinks" WHERE 1=0;
+    ELSE
+        RETURN QUERY SELECT * FROM ${flyway:defaultSchema}."vwTaskLinks" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION ${flyway:defaultSchema}."spUpdateTaskLink" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+-- Refresh vwTaskTimeEntryLinks + spCreateTaskTimeEntryLink + spUpdateTaskTimeEntryLink
+DROP VIEW IF EXISTS ${flyway:defaultSchema}."vwTaskTimeEntryLinks" CASCADE;
+CREATE OR REPLACE VIEW ${flyway:defaultSchema}."vwTaskTimeEntryLinks"
+AS SELECT
+    t.*,
+    "MJEntity_EntityID"."Name" AS "Entity"
+FROM
+    ${flyway:defaultSchema}."TaskTimeEntryLink" AS t
+LEFT OUTER JOIN
+    ${mjSchema}."Entity" AS "MJEntity_EntityID"
+  ON
+    t."EntityID" = "MJEntity_EntityID"."ID";
+DO $$ BEGIN GRANT SELECT ON ${flyway:defaultSchema}."vwTaskTimeEntryLinks" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+CREATE OR REPLACE FUNCTION ${flyway:defaultSchema}."spCreateTaskTimeEntryLink"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_TaskTimeEntryID UUID DEFAULT NULL,
+    IN p_EntityID UUID DEFAULT NULL,
+    IN p_RecordID VARCHAR(450) DEFAULT NULL,
+    IN p_Relationship VARCHAR(30) DEFAULT NULL
+)
+RETURNS SETOF ${flyway:defaultSchema}."vwTaskTimeEntryLinks" AS
+$$
+BEGIN
+IF p_ID IS NOT NULL THEN
+        -- User provided a value, use it
+        INSERT INTO ${flyway:defaultSchema}."TaskTimeEntryLink"
+            (
+                "ID",
+                "TaskTimeEntryID",
+                "EntityID",
+                "RecordID",
+                "Relationship"
+            )
+        VALUES
+            (
+                p_ID,
+                p_TaskTimeEntryID,
+                p_EntityID,
+                p_RecordID,
+                COALESCE(p_Relationship, 'Related')
+            );
+    ELSE
+        -- No value provided, let database use its default (e.g., gen_random_uuid())
+        INSERT INTO ${flyway:defaultSchema}."TaskTimeEntryLink"
+            (
+                "TaskTimeEntryID",
+                "EntityID",
+                "RecordID",
+                "Relationship"
+            )
+        VALUES
+            (
+                p_TaskTimeEntryID,
+                p_EntityID,
+                p_RecordID,
+                COALESCE(p_Relationship, 'Related')
+            );
+    END IF;
+    -- return the new record from the base view, which might have some calculated fields
+    RETURN QUERY SELECT * FROM ${flyway:defaultSchema}."vwTaskTimeEntryLinks" WHERE "ID" = p_ID;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION ${flyway:defaultSchema}."spCreateTaskTimeEntryLink" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+CREATE OR REPLACE FUNCTION ${flyway:defaultSchema}."spUpdateTaskTimeEntryLink"(
+    IN p_ID UUID,
+    IN p_TaskTimeEntryID UUID DEFAULT NULL,
+    IN p_EntityID UUID DEFAULT NULL,
+    IN p_RecordID VARCHAR(450) DEFAULT NULL,
+    IN p_Relationship VARCHAR(30) DEFAULT NULL
+)
+RETURNS SETOF ${flyway:defaultSchema}."vwTaskTimeEntryLinks" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+UPDATE
+        ${flyway:defaultSchema}."TaskTimeEntryLink"
+    SET
+        "TaskTimeEntryID" = COALESCE(p_TaskTimeEntryID, "TaskTimeEntryID"),
+        "EntityID" = COALESCE(p_EntityID, "EntityID"),
+        "RecordID" = COALESCE(p_RecordID, "RecordID"),
+        "Relationship" = COALESCE(p_Relationship, "Relationship"),
+        "__mj_UpdatedAt" = NOW()
+    WHERE
+        "ID" = p_ID;
+
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT * FROM ${flyway:defaultSchema}."vwTaskTimeEntryLinks" WHERE 1=0;
+    ELSE
+        RETURN QUERY SELECT * FROM ${flyway:defaultSchema}."vwTaskTimeEntryLinks" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION ${flyway:defaultSchema}."spUpdateTaskTimeEntryLink" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+-- Refresh vwTimeApprovers + spCreateTimeApprover + spUpdateTimeApprover
+DROP VIEW IF EXISTS ${flyway:defaultSchema}."vwTimeApprovers" CASCADE;
+CREATE OR REPLACE VIEW ${flyway:defaultSchema}."vwTimeApprovers"
+AS SELECT
+    t.*,
+    "mjBizAppsCommonPerson_ApproverPersonID"."DisplayName" AS "ApproverPerson",
+    "mjBizAppsCommonPerson_WorkerPersonID"."DisplayName" AS "WorkerPerson",
+    "mjBizAppsTasksTask_ScopeTaskID"."Name" AS "ScopeTask",
+    "MJEntity_ScopeEntityID"."Name" AS "ScopeEntity"
+FROM
+    ${flyway:defaultSchema}."TimeApprover" AS t
+LEFT OUTER JOIN
+    __mj_BizAppsCommon."Person" AS "mjBizAppsCommonPerson_ApproverPersonID"
+  ON
+    t."ApproverPersonID" = "mjBizAppsCommonPerson_ApproverPersonID"."ID"
+LEFT OUTER JOIN
+    __mj_BizAppsCommon."Person" AS "mjBizAppsCommonPerson_WorkerPersonID"
+  ON
+    t."WorkerPersonID" = "mjBizAppsCommonPerson_WorkerPersonID"."ID"
+LEFT OUTER JOIN
+    ${flyway:defaultSchema}."Task" AS "mjBizAppsTasksTask_ScopeTaskID"
+  ON
+    t."ScopeTaskID" = "mjBizAppsTasksTask_ScopeTaskID"."ID"
+LEFT OUTER JOIN
+    ${mjSchema}."Entity" AS "MJEntity_ScopeEntityID"
+  ON
+    t."ScopeEntityID" = "MJEntity_ScopeEntityID"."ID";
+DO $$ BEGIN GRANT SELECT ON ${flyway:defaultSchema}."vwTimeApprovers" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+CREATE OR REPLACE FUNCTION ${flyway:defaultSchema}."spCreateTimeApprover"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_ApproverPersonID UUID DEFAULT NULL,
+    IN p_WorkerPersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_WorkerPersonID UUID DEFAULT NULL,
+    IN p_ScopeTaskID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ScopeTaskID UUID DEFAULT NULL,
+    IN p_IncludeDescendants BOOLEAN DEFAULT NULL,
+    IN p_ScopeEntityID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ScopeEntityID UUID DEFAULT NULL,
+    IN p_ScopeRecordID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ScopeRecordID VARCHAR(450) DEFAULT NULL,
+    IN p_EffectiveFrom_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EffectiveFrom DATE DEFAULT NULL,
+    IN p_EffectiveTo_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EffectiveTo DATE DEFAULT NULL,
+    IN p_IsActive BOOLEAN DEFAULT NULL,
+    IN p_Notes_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Notes TEXT DEFAULT NULL
+)
+RETURNS SETOF ${flyway:defaultSchema}."vwTimeApprovers" AS
+$$
+BEGIN
+IF p_ID IS NOT NULL THEN
+        -- User provided a value, use it
+        INSERT INTO ${flyway:defaultSchema}."TimeApprover"
+            (
+                "ID",
+                "ApproverPersonID",
+                "WorkerPersonID",
+                "ScopeTaskID",
+                "IncludeDescendants",
+                "ScopeEntityID",
+                "ScopeRecordID",
+                "EffectiveFrom",
+                "EffectiveTo",
+                "IsActive",
+                "Notes"
+            )
+        VALUES
+            (
+                p_ID,
+                p_ApproverPersonID,
+                CASE WHEN p_WorkerPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_WorkerPersonID, NULL) END,
+                CASE WHEN p_ScopeTaskID_Clear = TRUE THEN NULL ELSE COALESCE(p_ScopeTaskID, NULL) END,
+                COALESCE(p_IncludeDescendants, TRUE),
+                CASE WHEN p_ScopeEntityID_Clear = TRUE THEN NULL ELSE COALESCE(p_ScopeEntityID, NULL) END,
+                CASE WHEN p_ScopeRecordID_Clear = TRUE THEN NULL ELSE COALESCE(p_ScopeRecordID, NULL) END,
+                CASE WHEN p_EffectiveFrom_Clear = TRUE THEN NULL ELSE COALESCE(p_EffectiveFrom, NULL) END,
+                CASE WHEN p_EffectiveTo_Clear = TRUE THEN NULL ELSE COALESCE(p_EffectiveTo, NULL) END,
+                COALESCE(p_IsActive, TRUE),
+                CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE COALESCE(p_Notes, NULL) END
+            );
+    ELSE
+        -- No value provided, let database use its default (e.g., gen_random_uuid())
+        INSERT INTO ${flyway:defaultSchema}."TimeApprover"
+            (
+                "ApproverPersonID",
+                "WorkerPersonID",
+                "ScopeTaskID",
+                "IncludeDescendants",
+                "ScopeEntityID",
+                "ScopeRecordID",
+                "EffectiveFrom",
+                "EffectiveTo",
+                "IsActive",
+                "Notes"
+            )
+        VALUES
+            (
+                p_ApproverPersonID,
+                CASE WHEN p_WorkerPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_WorkerPersonID, NULL) END,
+                CASE WHEN p_ScopeTaskID_Clear = TRUE THEN NULL ELSE COALESCE(p_ScopeTaskID, NULL) END,
+                COALESCE(p_IncludeDescendants, TRUE),
+                CASE WHEN p_ScopeEntityID_Clear = TRUE THEN NULL ELSE COALESCE(p_ScopeEntityID, NULL) END,
+                CASE WHEN p_ScopeRecordID_Clear = TRUE THEN NULL ELSE COALESCE(p_ScopeRecordID, NULL) END,
+                CASE WHEN p_EffectiveFrom_Clear = TRUE THEN NULL ELSE COALESCE(p_EffectiveFrom, NULL) END,
+                CASE WHEN p_EffectiveTo_Clear = TRUE THEN NULL ELSE COALESCE(p_EffectiveTo, NULL) END,
+                COALESCE(p_IsActive, TRUE),
+                CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE COALESCE(p_Notes, NULL) END
+            );
+    END IF;
+    -- return the new record from the base view, which might have some calculated fields
+    RETURN QUERY SELECT * FROM ${flyway:defaultSchema}."vwTimeApprovers" WHERE "ID" = p_ID;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION ${flyway:defaultSchema}."spCreateTimeApprover" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+CREATE OR REPLACE FUNCTION ${flyway:defaultSchema}."spUpdateTimeApprover"(
+    IN p_ID UUID,
+    IN p_ApproverPersonID UUID DEFAULT NULL,
+    IN p_WorkerPersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_WorkerPersonID UUID DEFAULT NULL,
+    IN p_ScopeTaskID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ScopeTaskID UUID DEFAULT NULL,
+    IN p_IncludeDescendants BOOLEAN DEFAULT NULL,
+    IN p_ScopeEntityID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ScopeEntityID UUID DEFAULT NULL,
+    IN p_ScopeRecordID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ScopeRecordID VARCHAR(450) DEFAULT NULL,
+    IN p_EffectiveFrom_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EffectiveFrom DATE DEFAULT NULL,
+    IN p_EffectiveTo_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EffectiveTo DATE DEFAULT NULL,
+    IN p_IsActive BOOLEAN DEFAULT NULL,
+    IN p_Notes_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Notes TEXT DEFAULT NULL
+)
+RETURNS SETOF ${flyway:defaultSchema}."vwTimeApprovers" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+UPDATE
+        ${flyway:defaultSchema}."TimeApprover"
+    SET
+        "ApproverPersonID" = COALESCE(p_ApproverPersonID, "ApproverPersonID"),
+        "WorkerPersonID" = CASE WHEN p_WorkerPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_WorkerPersonID, "WorkerPersonID") END,
+        "ScopeTaskID" = CASE WHEN p_ScopeTaskID_Clear = TRUE THEN NULL ELSE COALESCE(p_ScopeTaskID, "ScopeTaskID") END,
+        "IncludeDescendants" = COALESCE(p_IncludeDescendants, "IncludeDescendants"),
+        "ScopeEntityID" = CASE WHEN p_ScopeEntityID_Clear = TRUE THEN NULL ELSE COALESCE(p_ScopeEntityID, "ScopeEntityID") END,
+        "ScopeRecordID" = CASE WHEN p_ScopeRecordID_Clear = TRUE THEN NULL ELSE COALESCE(p_ScopeRecordID, "ScopeRecordID") END,
+        "EffectiveFrom" = CASE WHEN p_EffectiveFrom_Clear = TRUE THEN NULL ELSE COALESCE(p_EffectiveFrom, "EffectiveFrom") END,
+        "EffectiveTo" = CASE WHEN p_EffectiveTo_Clear = TRUE THEN NULL ELSE COALESCE(p_EffectiveTo, "EffectiveTo") END,
+        "IsActive" = COALESCE(p_IsActive, "IsActive"),
+        "Notes" = CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE COALESCE(p_Notes, "Notes") END,
+        "__mj_UpdatedAt" = NOW()
+    WHERE
+        "ID" = p_ID;
+
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT * FROM ${flyway:defaultSchema}."vwTimeApprovers" WHERE 1=0;
+    ELSE
+        RETURN QUERY SELECT * FROM ${flyway:defaultSchema}."vwTimeApprovers" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION ${flyway:defaultSchema}."spUpdateTimeApprover" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+-- Refresh vwTimesheetLinks + spCreateTimesheetLink + spUpdateTimesheetLink
+DROP VIEW IF EXISTS ${flyway:defaultSchema}."vwTimesheetLinks" CASCADE;
+CREATE OR REPLACE VIEW ${flyway:defaultSchema}."vwTimesheetLinks"
+AS SELECT
+    t.*,
+    "MJEntity_EntityID"."Name" AS "Entity"
+FROM
+    ${flyway:defaultSchema}."TimesheetLink" AS t
+LEFT OUTER JOIN
+    ${mjSchema}."Entity" AS "MJEntity_EntityID"
+  ON
+    t."EntityID" = "MJEntity_EntityID"."ID";
+DO $$ BEGIN GRANT SELECT ON ${flyway:defaultSchema}."vwTimesheetLinks" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+CREATE OR REPLACE FUNCTION ${flyway:defaultSchema}."spCreateTimesheetLink"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_TimesheetID UUID DEFAULT NULL,
+    IN p_EntityID UUID DEFAULT NULL,
+    IN p_RecordID VARCHAR(450) DEFAULT NULL,
+    IN p_Relationship VARCHAR(30) DEFAULT NULL
+)
+RETURNS SETOF ${flyway:defaultSchema}."vwTimesheetLinks" AS
+$$
+BEGIN
+IF p_ID IS NOT NULL THEN
+        -- User provided a value, use it
+        INSERT INTO ${flyway:defaultSchema}."TimesheetLink"
+            (
+                "ID",
+                "TimesheetID",
+                "EntityID",
+                "RecordID",
+                "Relationship"
+            )
+        VALUES
+            (
+                p_ID,
+                p_TimesheetID,
+                p_EntityID,
+                p_RecordID,
+                COALESCE(p_Relationship, 'Related')
+            );
+    ELSE
+        -- No value provided, let database use its default (e.g., gen_random_uuid())
+        INSERT INTO ${flyway:defaultSchema}."TimesheetLink"
+            (
+                "TimesheetID",
+                "EntityID",
+                "RecordID",
+                "Relationship"
+            )
+        VALUES
+            (
+                p_TimesheetID,
+                p_EntityID,
+                p_RecordID,
+                COALESCE(p_Relationship, 'Related')
+            );
+    END IF;
+    -- return the new record from the base view, which might have some calculated fields
+    RETURN QUERY SELECT * FROM ${flyway:defaultSchema}."vwTimesheetLinks" WHERE "ID" = p_ID;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION ${flyway:defaultSchema}."spCreateTimesheetLink" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+CREATE OR REPLACE FUNCTION ${flyway:defaultSchema}."spUpdateTimesheetLink"(
+    IN p_ID UUID,
+    IN p_TimesheetID UUID DEFAULT NULL,
+    IN p_EntityID UUID DEFAULT NULL,
+    IN p_RecordID VARCHAR(450) DEFAULT NULL,
+    IN p_Relationship VARCHAR(30) DEFAULT NULL
+)
+RETURNS SETOF ${flyway:defaultSchema}."vwTimesheetLinks" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+UPDATE
+        ${flyway:defaultSchema}."TimesheetLink"
+    SET
+        "TimesheetID" = COALESCE(p_TimesheetID, "TimesheetID"),
+        "EntityID" = COALESCE(p_EntityID, "EntityID"),
+        "RecordID" = COALESCE(p_RecordID, "RecordID"),
+        "Relationship" = COALESCE(p_Relationship, "Relationship"),
+        "__mj_UpdatedAt" = NOW()
+    WHERE
+        "ID" = p_ID;
+
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT * FROM ${flyway:defaultSchema}."vwTimesheetLinks" WHERE 1=0;
+    ELSE
+        RETURN QUERY SELECT * FROM ${flyway:defaultSchema}."vwTimesheetLinks" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION ${flyway:defaultSchema}."spUpdateTimesheetLink" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+-- Refresh vwTimesheetSchedules + spCreateTimesheetSchedule + spUpdateTimesheetSchedule
+DROP VIEW IF EXISTS ${flyway:defaultSchema}."vwTimesheetSchedules" CASCADE;
+CREATE OR REPLACE VIEW ${flyway:defaultSchema}."vwTimesheetSchedules"
+AS SELECT
+    t.*,
+    "mjBizAppsCommonPerson_PersonID"."DisplayName" AS "Person",
+    "MJEntity_ScopeEntityID"."Name" AS "ScopeEntity"
+FROM
+    ${flyway:defaultSchema}."TimesheetSchedule" AS t
+LEFT OUTER JOIN
+    __mj_BizAppsCommon."Person" AS "mjBizAppsCommonPerson_PersonID"
+  ON
+    t."PersonID" = "mjBizAppsCommonPerson_PersonID"."ID"
+LEFT OUTER JOIN
+    ${mjSchema}."Entity" AS "MJEntity_ScopeEntityID"
+  ON
+    t."ScopeEntityID" = "MJEntity_ScopeEntityID"."ID";
+DO $$ BEGIN GRANT SELECT ON ${flyway:defaultSchema}."vwTimesheetSchedules" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+CREATE OR REPLACE FUNCTION ${flyway:defaultSchema}."spCreateTimesheetSchedule"(
+    IN p_ID UUID DEFAULT NULL,
+    IN p_PersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PersonID UUID DEFAULT NULL,
+    IN p_ScopeEntityID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ScopeEntityID UUID DEFAULT NULL,
+    IN p_ScopeRecordID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ScopeRecordID VARCHAR(450) DEFAULT NULL,
+    IN p_Cadence VARCHAR(20) DEFAULT NULL,
+    IN p_WeekStartDay VARCHAR(10) DEFAULT NULL,
+    IN p_BiWeeklyAnchorDate DATE DEFAULT NULL,
+    IN p_EffectiveFrom DATE DEFAULT NULL,
+    IN p_EffectiveTo_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EffectiveTo DATE DEFAULT NULL,
+    IN p_Notes_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Notes TEXT DEFAULT NULL
+)
+RETURNS SETOF ${flyway:defaultSchema}."vwTimesheetSchedules" AS
+$$
+BEGIN
+IF p_ID IS NOT NULL THEN
+        -- User provided a value, use it
+        INSERT INTO ${flyway:defaultSchema}."TimesheetSchedule"
+            (
+                "ID",
+                "PersonID",
+                "ScopeEntityID",
+                "ScopeRecordID",
+                "Cadence",
+                "WeekStartDay",
+                "BiWeeklyAnchorDate",
+                "EffectiveFrom",
+                "EffectiveTo",
+                "Notes"
+            )
+        VALUES
+            (
+                p_ID,
+                CASE WHEN p_PersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_PersonID, NULL) END,
+                CASE WHEN p_ScopeEntityID_Clear = TRUE THEN NULL ELSE COALESCE(p_ScopeEntityID, NULL) END,
+                CASE WHEN p_ScopeRecordID_Clear = TRUE THEN NULL ELSE COALESCE(p_ScopeRecordID, NULL) END,
+                p_Cadence,
+                COALESCE(p_WeekStartDay, 'Monday'),
+                COALESCE(p_BiWeeklyAnchorDate, '2026-01-05'),
+                p_EffectiveFrom,
+                CASE WHEN p_EffectiveTo_Clear = TRUE THEN NULL ELSE COALESCE(p_EffectiveTo, NULL) END,
+                CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE COALESCE(p_Notes, NULL) END
+            );
+    ELSE
+        -- No value provided, let database use its default (e.g., gen_random_uuid())
+        INSERT INTO ${flyway:defaultSchema}."TimesheetSchedule"
+            (
+                "PersonID",
+                "ScopeEntityID",
+                "ScopeRecordID",
+                "Cadence",
+                "WeekStartDay",
+                "BiWeeklyAnchorDate",
+                "EffectiveFrom",
+                "EffectiveTo",
+                "Notes"
+            )
+        VALUES
+            (
+                CASE WHEN p_PersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_PersonID, NULL) END,
+                CASE WHEN p_ScopeEntityID_Clear = TRUE THEN NULL ELSE COALESCE(p_ScopeEntityID, NULL) END,
+                CASE WHEN p_ScopeRecordID_Clear = TRUE THEN NULL ELSE COALESCE(p_ScopeRecordID, NULL) END,
+                p_Cadence,
+                COALESCE(p_WeekStartDay, 'Monday'),
+                COALESCE(p_BiWeeklyAnchorDate, '2026-01-05'),
+                p_EffectiveFrom,
+                CASE WHEN p_EffectiveTo_Clear = TRUE THEN NULL ELSE COALESCE(p_EffectiveTo, NULL) END,
+                CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE COALESCE(p_Notes, NULL) END
+            );
+    END IF;
+    -- return the new record from the base view, which might have some calculated fields
+    RETURN QUERY SELECT * FROM ${flyway:defaultSchema}."vwTimesheetSchedules" WHERE "ID" = p_ID;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION ${flyway:defaultSchema}."spCreateTimesheetSchedule" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
+
+CREATE OR REPLACE FUNCTION ${flyway:defaultSchema}."spUpdateTimesheetSchedule"(
+    IN p_ID UUID,
+    IN p_PersonID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_PersonID UUID DEFAULT NULL,
+    IN p_ScopeEntityID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ScopeEntityID UUID DEFAULT NULL,
+    IN p_ScopeRecordID_Clear BOOLEAN DEFAULT FALSE,
+    IN p_ScopeRecordID VARCHAR(450) DEFAULT NULL,
+    IN p_Cadence VARCHAR(20) DEFAULT NULL,
+    IN p_WeekStartDay VARCHAR(10) DEFAULT NULL,
+    IN p_BiWeeklyAnchorDate DATE DEFAULT NULL,
+    IN p_EffectiveFrom DATE DEFAULT NULL,
+    IN p_EffectiveTo_Clear BOOLEAN DEFAULT FALSE,
+    IN p_EffectiveTo DATE DEFAULT NULL,
+    IN p_Notes_Clear BOOLEAN DEFAULT FALSE,
+    IN p_Notes TEXT DEFAULT NULL
+)
+RETURNS SETOF ${flyway:defaultSchema}."vwTimesheetSchedules" AS
+$$
+DECLARE
+    _v_row_count INTEGER;
+BEGIN
+UPDATE
+        ${flyway:defaultSchema}."TimesheetSchedule"
+    SET
+        "PersonID" = CASE WHEN p_PersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_PersonID, "PersonID") END,
+        "ScopeEntityID" = CASE WHEN p_ScopeEntityID_Clear = TRUE THEN NULL ELSE COALESCE(p_ScopeEntityID, "ScopeEntityID") END,
+        "ScopeRecordID" = CASE WHEN p_ScopeRecordID_Clear = TRUE THEN NULL ELSE COALESCE(p_ScopeRecordID, "ScopeRecordID") END,
+        "Cadence" = COALESCE(p_Cadence, "Cadence"),
+        "WeekStartDay" = COALESCE(p_WeekStartDay, "WeekStartDay"),
+        "BiWeeklyAnchorDate" = COALESCE(p_BiWeeklyAnchorDate, "BiWeeklyAnchorDate"),
+        "EffectiveFrom" = COALESCE(p_EffectiveFrom, "EffectiveFrom"),
+        "EffectiveTo" = CASE WHEN p_EffectiveTo_Clear = TRUE THEN NULL ELSE COALESCE(p_EffectiveTo, "EffectiveTo") END,
+        "Notes" = CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE COALESCE(p_Notes, "Notes") END,
+        "__mj_UpdatedAt" = NOW()
+    WHERE
+        "ID" = p_ID;
+
+    GET DIAGNOSTICS _v_row_count = ROW_COUNT;
+
+    IF _v_row_count = 0 THEN
+        RETURN QUERY SELECT * FROM ${flyway:defaultSchema}."vwTimesheetSchedules" WHERE 1=0;
+    ELSE
+        RETURN QUERY SELECT * FROM ${flyway:defaultSchema}."vwTimesheetSchedules" WHERE "ID" = p_ID;
+    END IF;
+END;
+$$ LANGUAGE plpgsql;
+DO $$ BEGIN GRANT EXECUTE ON FUNCTION ${flyway:defaultSchema}."spUpdateTimesheetSchedule" TO "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
