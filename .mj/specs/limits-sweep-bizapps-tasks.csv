@@ -148,6 +148,7 @@ packages/Angular/src/lib/components/task-gantt/task-gantt.component.ts,874,MaxRo
 packages/Angular/src/lib/components/task-gantt/task-gantt.component.ts,881,MaxRows,1000,TaskGanttComponent.LoadData,UX,deferred-ux:ResourceGuards
 packages/Angular/src/lib/components/task-gantt/task-gantt.component.ts,1084,setTimeout,60,TaskGanttComponent.scheduleBarDecoration,UX,retained-ux-local
 packages/Angular/src/lib/components/task-gantt/task-gantt.component.ts,1106,bar.offsetWidth_Bound,136,TaskGanttComponent.decorateGanttBars.<anon>,UX,retained-ux-local
+packages/Angular/src/lib/components/task-kanban/task-kanban.component.ts,1155,Math.min_Bound,100,TaskKanbanComponent.ClampPercent,UX,retained-ux-local
 packages/Angular/src/lib/components/task-list/task-list.component.ts,984,setTimeout,150,TaskListComponent.onSearchChange,UX,retained-ux-local
 packages/Angular/src/lib/components/task-overview/task-overview.component.ts,586,MaxRows,10,TaskOverviewComponent.LoadData,UX,deferred-ux:ResourceGuards
 packages/Angular/src/lib/components/task-overview/task-overview.component.ts,601,MaxRows,1,TaskOverviewComponent.LoadData,UX,deferred-ux:ResourceGuards
