@@ -2,7 +2,7 @@ import '@angular/compiler';
 import { ChangeDetectorRef, Injector, runInInjectionContext } from '@angular/core';
 import { describe, expect, it, vi } from 'vitest';
 import type { IMetadataProvider, UserInfo } from '@memberjunction/core';
-import { KanbanBeforeCardMoveEvent } from '@memberjunction/ng-kanban';
+import type { KanbanBeforeCardMoveEvent } from '@memberjunction/ng-kanban';
 import {
     TaskKanbanComponent,
     type KanbanQuickAddTaskEvent,
@@ -192,13 +192,14 @@ describe('TaskKanbanComponent (Unified <mj-kanban-board> migration)', () => {
         comp.ngOnInit();
 
         const card = comp.cards[0];
-        const before = new KanbanBeforeCardMoveEvent<KanbanTaskData>(
-            card,
-            'Open',
-            'Open',
-            'MoreCheese',
-            'Blue Cypress',
-        );
+        const before: KanbanBeforeCardMoveEvent<KanbanTaskData> = {
+            Card: card,
+            FromColumn: 'Open',
+            ToColumn: 'Open',
+            FromSwimlane: 'MoreCheese',
+            ToSwimlane: 'Blue Cypress',
+            Cancel: false,
+        };
         comp.OnBeforeBoardCardMove(before);
         expect(before.Cancel).toBe(true);
     });
