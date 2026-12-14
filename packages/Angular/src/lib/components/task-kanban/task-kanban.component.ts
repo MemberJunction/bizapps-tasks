@@ -80,7 +80,7 @@ export interface KanbanTaskMutatedEvent {
     PercentComplete?: number;
 }
 
-export interface KanbanTaskData {
+export type KanbanTaskData = {
     ID: string;
     Name: string;
     Description: string | null;
