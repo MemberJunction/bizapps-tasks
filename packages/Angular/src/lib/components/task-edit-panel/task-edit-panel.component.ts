@@ -1183,6 +1183,7 @@ export class TaskEditPanelComponent implements OnChanges {
             {
                 EntityName: 'MJ_BizApps_Tasks: Tasks',
                 ExtraFilter: this.ParentTaskFilter || "Status <> 'Cancelled'",
+                Fields: ['ID', 'Name'],
                 OrderBy: 'Name ASC',
                 MaxRows: 250,
                 ResultType: 'simple',
@@ -1192,6 +1193,7 @@ export class TaskEditPanelComponent implements OnChanges {
             dynamicParams.push({
                 EntityName: 'MJ_BizApps_Common: People',
                 ExtraFilter: scopeFilter,
+                Fields: ['ID', 'FirstName', 'LastName'],
                 OrderBy: 'FirstName ASC, LastName ASC',
                 ResultType: 'simple',
             });
