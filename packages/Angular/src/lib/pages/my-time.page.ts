@@ -72,6 +72,12 @@ import { RunningTimerChipComponent } from '../components/running-timer-chip/runn
         .mjt-body-card {
             background: var(--mj-bg-surface-card); border: 1px solid var(--mj-border-default);
             border-radius: var(--mj-radius-lg, 12px); padding: 16px; box-shadow: var(--mj-shadow-sm);
+            min-width: 0;
+        }
+        @media (max-width: 640px) {
+            .mjt-page-wrap { padding: 12px; gap: 12px; }
+            .mjt-header-card { padding: 12px 14px; }
+            .mjt-body-card { padding: 12px; }
         }
     `],
 })

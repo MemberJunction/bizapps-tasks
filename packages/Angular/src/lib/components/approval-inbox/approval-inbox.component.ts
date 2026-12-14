@@ -261,6 +261,7 @@ export interface ApprovalProjectGroup {
             border-radius: var(--mj-radius-lg, 12px);
             box-shadow: var(--mj-shadow-sm);
             overflow: hidden;
+            min-width: 0;
         }
         .inbox-card-header {
             display: flex; align-items: center; justify-content: space-between; gap: var(--mj-space-2, 8px); flex-wrap: wrap;
@@ -404,8 +405,19 @@ export interface ApprovalProjectGroup {
             border: 1px solid var(--mj-brand-primary);
             font-size: var(--mj-text-xs, 0.75rem); font-weight: var(--mj-font-semibold, 600);
             font-family: inherit; cursor: pointer;
+            white-space: nowrap; flex-shrink: 0;
         }
         .btn-approve-all:disabled { opacity: 0.5; cursor: not-allowed; }
+        @media (max-width: 640px) {
+            .inbox-card-header { padding: var(--mj-space-3, 12px); }
+            .inbox-toolbar { padding: var(--mj-space-2, 8px) var(--mj-space-3, 12px); }
+            .inbox-sort { width: 100%; }
+            .inbox-group-header,
+            .inbox-org-header { flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
+            .inbox-row { flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; }
+            .row-main { width: 100%; }
+            .row-badges { flex-wrap: wrap; }
+        }
     `]
 })
 export class ApprovalInboxComponent implements OnInit, OnDestroy {

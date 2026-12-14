@@ -17,11 +17,17 @@ import { NgTemplateOutlet } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { CompositeKey, Metadata, RunView, type IMetadataProvider, type IRunViewProvider } from '@memberjunction/core';
 import { EscapeSQLString, IsValidUUID, NormalizeUUID, UUIDsEqual } from '@memberjunction/global';
-import type {
-    KanbanCardData,
-    KanbanCardMovedEvent,
-    KanbanColumnDef,
+import {
+    MjKanbanBoardComponent,
+    type KanbanAfterCardMoveEvent,
+    type KanbanBeforeCardMoveEvent,
+    type KanbanCardData,
+    type KanbanCardMovedEvent,
+    type KanbanColumnDef,
+    type KanbanColumnSummary,
+    type KanbanSwimlaneDefinition,
 } from '@memberjunction/ng-kanban';
+import { MJButtonDirective } from '@memberjunction/ng-ui-components';
 import {
     FormatDurationMinutes,
     MatchesAssigneeFilter,
@@ -46,11 +52,11 @@ import {
     TaskFieldSuggestionsHelper,
     type TaskPendingSuggestionsSummary,
 } from '../../task-field-suggestions.helper';
-
 import { TASKS_USER_PREF_KEYS } from '../../preferences/tasks-user-preferences';
 import { TasksUserPreferencesService } from '../../preferences/tasks-user-preferences.service';
 
 export type KanbanGroupByMode = 'status' | 'workflow' | 'priority' | 'assignee' | 'organization';
+export type KanbanSwimlaneMode = 'none' | 'organization' | 'assignee' | 'priority';
 
 const KANBAN_GROUP_SETTING = TASKS_USER_PREF_KEYS.KanbanGroupBy;
 
@@ -60,7 +66,7 @@ export class BeforeKanbanStatusChangeEvent {
         public TaskID: string,
         public OldStatus: string,
         public NewStatus: string,
-        public Card?: KanbanCardData,
+        public Card?: KanbanCardData<KanbanTaskData>,
     ) {}
 }
 
@@ -78,6 +84,15 @@ export interface KanbanTaskMutatedEvent {
     TaskTypeStatusID?: string | null;
     TaskTypeStatusName?: string | null;
     PercentComplete?: number;
+}
+
+export interface KanbanQuickAddTaskEvent {
+    Title: string;
+    ColumnKey: string;
+    SwimlaneKey?: string;
+    Status: TaskStatusValue;
+    Priority: TaskPriorityValue;
+    TaskTypeStatusID?: string | null;
 }
 
 export interface KanbanTaskData {
@@ -105,7 +120,7 @@ export interface KanbanTaskData {
 export interface AfterKanbanStatusChangeEvent {
     TaskID: string;
     NewStatus: string;
-    Card?: KanbanCardData;
+    Card?: KanbanCardData<KanbanTaskData>;
 }
 
 export interface TaskClickRow {
@@ -114,8 +129,8 @@ export interface TaskClickRow {
 }
 
 export interface KanbanCardBadgeContext {
-    $implicit: KanbanCardData;
-    card: KanbanCardData;
+    $implicit: KanbanCardData<KanbanTaskData>;
+    card: KanbanCardData<KanbanTaskData>;
     taskId: string;
 }
 
@@ -134,7 +149,7 @@ const PRIORITY_BADGE_COLORS: Record<string, string> = {
 };
 
 const MACRO_COLUMNS: KanbanColumnDef[] = [
-    { Key: 'Open', Label: 'Open', Color: 'var(--mj-text-muted)' },
+    { Key: 'Open', Label: 'Open', Color: 'var(--mj-text-muted)', HollowDot: true },
     { Key: 'InProgress', Label: 'In Progress', Color: 'var(--mj-brand-primary)' },
     { Key: 'Blocked', Label: 'Blocked', Color: 'var(--mj-status-error)' },
     { Key: 'Completed', Label: 'Completed', Color: 'var(--mj-status-success)' },
@@ -148,20 +163,19 @@ const PRIORITY_COLUMNS: KanbanColumnDef[] = [
 ];
 
 /**
- * 5-Mode Kanban Board (Macro Status, Workflow Stages, Priority, Assignee, Organization).
+ * 5-Mode Task Kanban Board powered by the unified L1 `<mj-kanban-board>` widget.
  *
- * Designed to WCAG 2.1 AA contrast & calm-surface craft:
- * - 8px colored stage dots in column headers (zero top/left accent stripes)
- * - Uniform 1px card borders with soft high-contrast (>= 5.5:1) semantic priority pills
- * - Hover-reveal multi-select checkboxes (+ Shift+click range select) feeding `<mjt-bulk-action-dock>`
- * - Native HTML5 drag-and-drop across columns with optimistic status/stage/priority updates
- * - Persists user's preferred grouping via `UserInfoEngine` (never `localStorage`)
+ * Supplies task-specific `#cardTemplate`, `#columnHeaderTemplate`, and `#columnFooterTemplate`
+ * slots while inheriting calm-surface columns, 8px stage dots, horizontal swimlanes
+ * (Organization / Assignee / Priority), WIP limit alerts, 44px collapsed rails, multi-select
+ * + Shift+click range selection, keyboard column moves, inline quick-add, and optimistic
+ * drag-and-drop updates with instant rollback on persistence failure.
  */
 @Component({
     selector: 'bizapps-task-kanban',
     standalone: true,
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [FormsModule, NgTemplateOutlet],
+    imports: [FormsModule, NgTemplateOutlet, MjKanbanBoardComponent, MJButtonDirective],
     template: `
         <div class="mjt-kb-wrap" [class.has-selection]="SelectedIDs.length > 0">
             @if (ShowGroupByBar) {
@@ -170,7 +184,11 @@ const PRIORITY_COLUMNS: KanbanColumnDef[] = [
                         <label class="mjt-kb-label" for="mjtKbGroup">
                             <i class="fa-solid fa-layer-group" aria-hidden="true"></i> Group by
                         </label>
-                        <select id="mjtKbGroup" class="mjt-kb-select" [(ngModel)]="GroupBy" (ngModelChange)="onGroupByChange($event)">
+                        <select
+                            id="mjtKbGroup"
+                            class="mjt-kb-select"
+                            [(ngModel)]="GroupBy"
+                            (ngModelChange)="onGroupByChange($event)">
                             <option value="status">Macro Status</option>
                             @if (workflowStatuses.length > 0) {
                                 <option value="workflow">Workflow Stages (TaskTypeStatus)</option>
@@ -179,6 +197,27 @@ const PRIORITY_COLUMNS: KanbanColumnDef[] = [
                             <option value="assignee">Assignee</option>
                             <option value="organization">Organization / Company</option>
                         </select>
+
+                        <label class="mjt-kb-label" for="mjtKbSwimlane">
+                            <i class="fa-solid fa-bars-staggered" aria-hidden="true"></i> Swimlanes
+                        </label>
+                        <select
+                            id="mjtKbSwimlane"
+                            class="mjt-kb-select"
+                            [(ngModel)]="SwimlaneBy"
+                            (ngModelChange)="OnSwimlaneByChange($event)">
+                            <option value="none">None</option>
+                            @if (GroupBy !== 'organization') {
+                                <option value="organization">Organization</option>
+                            }
+                            @if (GroupBy !== 'assignee') {
+                                <option value="assignee">Assignee</option>
+                            }
+                            @if (GroupBy !== 'priority') {
+                                <option value="priority">Priority</option>
+                            }
+                        </select>
+
                         @if (EnableBulkSelect && !ReadOnly && cards.length > 0) {
                             <label class="mjt-kb-select-all">
                                 <input
@@ -190,148 +229,278 @@ const PRIORITY_COLUMNS: KanbanColumnDef[] = [
                             </label>
                         }
                     </div>
-                    <span class="mjt-kb-hint">
-                        @if (GroupBy === 'workflow') {
-                            Drag cards between stages to update both TaskTypeStatus and Macro Status
-                        } @else if (GroupBy === 'priority') {
-                            Drag cards across lanes to reprioritize
-                        } @else if (GroupBy === 'assignee') {
-                            Grouped by primary assignee (drag disabled in assignee view)
-                        } @else if (GroupBy === 'organization') {
-                            Grouped by Organization / Company (drag disabled in organization view)
-                        } @else {
-                            Drag cards across columns to update task status
+
+                    <div class="mjt-kb-bar-right">
+                        @if (TotalPendingSuggestions > 0) {
+                            <span class="mjt-kb-ai-pill">
+                                <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+                                {{ TotalPendingSuggestions }} AI {{ TotalPendingSuggestions === 1 ? 'Suggestion' : 'Suggestions' }}
+                            </span>
                         }
-                    </span>
+                        <span class="mjt-kb-hint">
+                            @if (GroupBy === 'workflow') {
+                                Drag cards between stages to update both TaskTypeStatus and Macro Status
+                            } @else if (GroupBy === 'priority') {
+                                Drag cards across lanes to reprioritize
+                            } @else if (GroupBy === 'assignee') {
+                                Grouped by primary assignee (drag disabled in assignee view)
+                            } @else if (GroupBy === 'organization') {
+                                Grouped by Organization / Company (drag disabled in organization view)
+                            } @else {
+                                Drag cards across columns to update task status
+                            }
+                        </span>
+                    </div>
                 </div>
             }
 
             @if (moveError) {
-                <div class="mjt-kb-error" role="alert">{{ moveError }}</div>
+                <div class="mjt-kb-error" role="alert">
+                    <i class="fa-solid fa-circle-exclamation" aria-hidden="true"></i>
+                    <span>{{ moveError }}</span>
+                    <button
+                        mjButton
+                        type="button"
+                        Variant="icon"
+                        Size="sm"
+                        AriaLabel="Dismiss error"
+                        (click)="DismissMoveError()">
+                        <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                    </button>
+                </div>
             }
 
-            <div class="mjt-kb-board" role="region" aria-label="Tasks board">
-                @for (col of columns; track col.Key) {
-                    @let colCards = CardsForColumn(col.Key);
-                    <section
-                        class="mjt-kb-col"
-                        [class.is-drag-over]="dragOverColKey === col.Key"
-                        (dragover)="onColumnDragOver($event, col.Key)"
-                        (dragleave)="onColumnDragLeave(col.Key)"
-                        (drop)="onColumnDrop($event, col.Key)">
-                        <header class="mjt-kb-col-head">
-                            <div class="mjt-kb-col-title-row">
-                                <span
-                                    class="mjt-kb-stage-dot"
-                                    [class.is-hollow]="GroupBy === 'status' && col.Key === 'Open'"
-                                    [style.--mjt-dot-color]="col.Color || 'var(--mj-brand-primary)'"
-                                    aria-hidden="true"></span>
-                                <h3 class="mjt-kb-col-title">{{ col.Label }}</h3>
-                            </div>
-                            <span class="mjt-kb-col-count">{{ colCards.length }}</span>
-                        </header>
+            <mj-kanban-board
+                [Columns]="columns"
+                [Cards]="cards"
+                [Swimlanes]="swimlanes"
+                [ReadOnly]="!CanDrag"
+                [EnableSelection]="EnableBulkSelect && !ReadOnly"
+                [SelectedIDs]="SelectedIDs"
+                [CollapsedColumns]="CollapsedColumns"
+                [CollapsedSwimlanes]="CollapsedSwimlanes"
+                [EnableQuickAdd]="false"
+                EmptyColumnText="No tasks"
+                EmptyColumnReadOnlyText="No tasks"
+                (BeforeCardMove)="OnBeforeBoardCardMove($event)"
+                (AfterCardMove)="OnAfterBoardCardMove($event)"
+                (CardClicked)="onCardClicked($event)"
+                (CardDoubleClicked)="onCardDoubleClicked($event)"
+                (SelectedIDsChange)="OnBoardSelectedIDsChange($event)"
+                (CollapsedColumnsChange)="OnCollapsedColumnsChange($event)"
+                (CollapsedSwimlanesChange)="OnCollapsedSwimlanesChange($event)">
+                <ng-template
+                    #columnHeaderTemplate
+                    let-col
+                    let-count="count"
+                    let-isOverWip="isOverWip"
+                    let-isAtWip="isAtWip"
+                    let-summary="summary"
+                    let-toggleCollapse="toggleCollapse">
+                    <div class="mjt-kb-col-head-top">
+                        <div class="mjt-kb-col-title-row">
+                            <span
+                                class="mjt-kb-stage-dot"
+                                [class.is-hollow]="col.HollowDot"
+                                [style.--mjt-dot-color]="col.Color || 'var(--mj-brand-primary)'"
+                                aria-hidden="true"></span>
+                            <h3 class="mjt-kb-col-title">{{ col.Label }}</h3>
+                        </div>
+                        <div class="mjt-kb-col-head-right">
+                            <span
+                                class="mjt-kb-col-count"
+                                [class.is-over-wip]="isOverWip"
+                                [class.is-at-wip]="isAtWip">
+                                @if (col.WipLimit && col.WipLimit > 0) {
+                                    {{ count }} / {{ col.WipLimit }}
+                                } @else {
+                                    {{ count }}
+                                }
+                            </span>
+                            <button
+                                mjButton
+                                type="button"
+                                Variant="icon"
+                                Size="sm"
+                                [AriaLabel]="'Collapse ' + col.Label"
+                                (click)="toggleCollapse()">
+                                <i class="fa-solid fa-angles-left" aria-hidden="true"></i>
+                            </button>
+                        </div>
+                    </div>
 
-                        <div class="mjt-kb-col-cards">
-                            @for (card of colCards; track card.ID) {
-                                @let task = asTaskData(card);
-                                <article
-                                    class="mjt-kb-card"
-                                    [class.is-selected]="IsSelected(card.ID)"
-                                    [class.is-dragging]="draggingCardId === card.ID"
-                                    [attr.draggable]="CanDrag ? 'true' : 'false'"
-                                    (dragstart)="onCardDragStart($event, card)"
-                                    (dragend)="onCardDragEnd()"
-                                    (click)="onCardClicked(card)"
-                                    (dblclick)="onCardDoubleClicked(card)">
-                                    <div class="mjt-kb-card-top">
-                                        @if (card.BadgeText) {
-                                            <span class="mjt-kb-pri" [class]="priorityPillClass(card.BadgeText)">
-                                                {{ card.BadgeText }}
-                                            </span>
-                                        }
-                                        @if (EnableBulkSelect && !ReadOnly) {
-                                            <input
-                                                type="checkbox"
-                                                class="mjt-kb-chk"
-                                                [checked]="IsSelected(card.ID)"
-                                                [attr.aria-label]="'Select ' + card.Title"
-                                                (click)="onCheckboxClick($event, card.ID)" />
-                                        }
-                                    </div>
+                    @if (summary) {
+                        <div class="mjt-kb-col-summary">
+                            <span>{{ summary.Label || 'Est.' }}</span>
+                            <strong>{{ summary.FormattedValue }}</strong>
+                        </div>
+                    }
 
-                                    <div class="mjt-kb-card-title">{{ card.Title }}</div>
+                    @if (isOverWip) {
+                        <div class="mjt-kb-wip-strip mjt-kb-wip-strip--over" role="status">
+                            <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+                            <span>Over WIP limit ({{ count }} / {{ col.WipLimit }})</span>
+                        </div>
+                    } @else if (isAtWip) {
+                        <div class="mjt-kb-wip-strip mjt-kb-wip-strip--at" role="status">
+                            <i class="fa-solid fa-circle-info" aria-hidden="true"></i>
+                            <span>At WIP limit ({{ count }} / {{ col.WipLimit }})</span>
+                        </div>
+                    }
+                </ng-template>
 
-                                    @if (card.Subtitle) {
-                                        <p class="mjt-kb-card-sub">{{ card.Subtitle }}</p>
-                                    }
-
-                                    @if (task || EffectiveCardBadgesTemplate || resolveCardBadges(card.ID).length > 0) {
-                                        <div class="mjt-kb-card-meta">
-                                            @if (EffectiveCardBadgesTemplate) {
-                                                <span class="mjt-kb-slot-badges" (click)="$event.stopPropagation()">
-                                                    <ng-container
-                                                        *ngTemplateOutlet="
-                                                            EffectiveCardBadgesTemplate;
-                                                            context: { $implicit: card, card: card, taskId: card.ID }
-                                                        ">
-                                                    </ng-container>
-                                                </span>
-                                            }
-                                            @for (badge of resolveCardBadges(card.ID); track badge.Label) {
-                                                <span
-                                                    class="mjt-kb-badge"
-                                                    [class]="'mjt-kb-badge mjt-kb-badge--' + badge.Tone"
-                                                    [attr.title]="badge.Tooltip || badge.Label">
-                                                    @if (badge.Icon) {
-                                                        <i [class]="badge.Icon" aria-hidden="true"></i>
-                                                    }
-                                                    <span>{{ badge.Label }}</span>
-                                                </span>
-                                            }
-                                            @if (task && GroupBy !== 'organization' && task.Organization) {
-                                                <span class="mjt-kb-chip mjt-kb-chip--org" [title]="task.Organization">
-                                                    <i class="fa-solid fa-building" aria-hidden="true"></i>
-                                                    <span>{{ task.Organization }}</span>
-                                                </span>
-                                            }
-                                            @if (task && GroupBy !== 'workflow' && task.TaskTypeStatus) {
-                                                <span class="mjt-kb-chip mjt-kb-chip--stage">{{ task.TaskTypeStatus }}</span>
-                                            }
-                                        </div>
-                                    }
-
-                                    @if (card.FooterText) {
-                                        <div class="mjt-kb-card-foot">
-                                            @if (GroupBy !== 'assignee' && PrimaryAssigneeName(card.ID)) {
-                                                <span class="mjt-kb-assignee" [title]="PrimaryAssigneeName(card.ID)">
-                                                    <span class="mjt-kb-avatar">{{ AssigneeInitials(PrimaryAssigneeName(card.ID)) }}</span>
-                                                    <span class="mjt-kb-assignee-lbl">{{ PrimaryAssigneeShort(card.ID) }}</span>
-                                                </span>
-                                            }
-                                            @if (task?.DueAt) {
-                                                <span class="mjt-kb-due" [class.is-overdue]="isTaskOverdue(task)">
-                                                    <i class="fa-regular fa-calendar" aria-hidden="true"></i>
-                                                    {{ formatShortDate(task?.DueAt ?? null) }}
-                                                </span>
-                                            }
-                                            @if (task?.LoggedMinutes && (task?.LoggedMinutes ?? 0) > 0) {
-                                                <span class="mjt-kb-logged">
-                                                    <i class="fa-regular fa-clock" aria-hidden="true"></i>
-                                                    {{ formatLogged(task?.LoggedMinutes ?? 0) }}
-                                                </span>
-                                            }
-                                        </div>
-                                    }
-                                </article>
+                <ng-template #cardTemplate let-card let-selected="selected" let-toggleSelect="toggleSelect">
+                    @let task = asTaskData(card);
+                    <div class="mjt-kb-card-inner">
+                        <div class="mjt-kb-card-top">
+                            @if (card.BadgeText) {
+                                <span class="mjt-kb-pri" [class]="priorityPillClass(card.BadgeText)">
+                                    {{ card.BadgeText }}
+                                </span>
                             }
-
-                            @if (colCards.length === 0) {
-                                <div class="mjt-kb-col-empty">No tasks</div>
+                            @if (EnableBulkSelect && !ReadOnly) {
+                                <input
+                                    type="checkbox"
+                                    class="mjt-kb-chk"
+                                    [checked]="selected"
+                                    [attr.aria-label]="'Select ' + card.Title"
+                                    (click)="toggleSelect($event)" />
                             }
                         </div>
-                    </section>
-                }
-            </div>
+
+                        <div class="mjt-kb-card-title">{{ card.Title }}</div>
+
+                        @if (card.Subtitle) {
+                            <p class="mjt-kb-card-sub">{{ card.Subtitle }}</p>
+                        }
+
+                        @if (task || EffectiveCardBadgesTemplate || resolveCardBadges(card.ID).length > 0) {
+                            <div class="mjt-kb-card-meta">
+                                @if (task && (task.PendingSuggestionCount ?? 0) > 0) {
+                                    <span
+                                        class="mjt-kb-chip mjt-kb-chip--ai"
+                                        [attr.title]="task.PendingSuggestionTooltip || 'Pending AI suggestions'">
+                                        <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+                                        <span>{{ task.PendingSuggestionCount }} AI</span>
+                                    </span>
+                                }
+                                @if (EffectiveCardBadgesTemplate) {
+                                    <span class="mjt-kb-slot-badges" (click)="$event.stopPropagation()">
+                                        <ng-container
+                                            *ngTemplateOutlet="
+                                                EffectiveCardBadgesTemplate;
+                                                context: { $implicit: card, card: card, taskId: card.ID }
+                                            ">
+                                        </ng-container>
+                                    </span>
+                                }
+                                @for (badge of resolveCardBadges(card.ID); track badge.Label) {
+                                    <span
+                                        class="mjt-kb-badge"
+                                        [class]="'mjt-kb-badge mjt-kb-badge--' + badge.Tone"
+                                        [attr.title]="badge.Tooltip || badge.Label">
+                                        @if (badge.Icon) {
+                                            <i [class]="badge.Icon" aria-hidden="true"></i>
+                                        }
+                                        <span>{{ badge.Label }}</span>
+                                    </span>
+                                }
+                                @if (task && GroupBy !== 'organization' && SwimlaneBy !== 'organization' && task.Organization) {
+                                    <span class="mjt-kb-chip mjt-kb-chip--org" [title]="task.Organization">
+                                        <i class="fa-solid fa-building" aria-hidden="true"></i>
+                                        <span>{{ task.Organization }}</span>
+                                    </span>
+                                }
+                                @if (task && GroupBy !== 'workflow' && task.TaskTypeStatus) {
+                                    <span class="mjt-kb-chip mjt-kb-chip--stage">{{ task.TaskTypeStatus }}</span>
+                                }
+                            </div>
+                        }
+
+                        @if (task && (task.PercentComplete ?? 0) > 0 && (task.PercentComplete ?? 0) < 100) {
+                            <div class="mjt-kb-progress" [attr.aria-label]="(task.PercentComplete ?? 0) + '% complete'">
+                                <div class="mjt-kb-progress-track">
+                                    <div
+                                        class="mjt-kb-progress-fill"
+                                        [style.width.%]="ClampPercent(task.PercentComplete ?? 0)"></div>
+                                </div>
+                                <span class="mjt-kb-progress-pct">{{ ClampPercent(task.PercentComplete ?? 0) }}%</span>
+                            </div>
+                        }
+
+                        @if (card.FooterText) {
+                            <div class="mjt-kb-card-foot">
+                                @if (GroupBy !== 'assignee' && SwimlaneBy !== 'assignee' && PrimaryAssigneeName(card.ID)) {
+                                    <span class="mjt-kb-assignee" [title]="PrimaryAssigneeName(card.ID)">
+                                        <span class="mjt-kb-avatar">{{ AssigneeInitials(PrimaryAssigneeName(card.ID)) }}</span>
+                                        <span class="mjt-kb-assignee-lbl">{{ PrimaryAssigneeShort(card.ID) }}</span>
+                                    </span>
+                                }
+                                @if (task?.DueAt) {
+                                    <span class="mjt-kb-due" [class.is-overdue]="isTaskOverdue(task)">
+                                        <i class="fa-regular fa-calendar" aria-hidden="true"></i>
+                                        {{ formatShortDate(task?.DueAt ?? null) }}
+                                    </span>
+                                }
+                                @if (task?.LoggedMinutes && (task?.LoggedMinutes ?? 0) > 0) {
+                                    <span class="mjt-kb-logged">
+                                        <i class="fa-regular fa-clock" aria-hidden="true"></i>
+                                        {{ formatLogged(task?.LoggedMinutes ?? 0) }}
+                                    </span>
+                                }
+                            </div>
+                        }
+                    </div>
+                </ng-template>
+
+                <ng-template #columnFooterTemplate let-col let-lane="swimlane">
+                    @if (EnableQuickAdd && CanDrag) {
+                        @let cellKey = QuickAddCellKey(col.Key, lane?.Key);
+                        @if (ActiveQuickAddKey === cellKey) {
+                            <div class="mjt-kb-quick-add">
+                                <input
+                                    type="text"
+                                    class="mjt-kb-quick-add-input"
+                                    [placeholder]="'Task title for ' + col.Label + '...'"
+                                    [(ngModel)]="QuickAddDraftTitle"
+                                    (keydown.enter)="SubmitQuickAdd(col.Key, lane?.Key)"
+                                    (keydown.escape)="CancelQuickAdd()" />
+                                <div class="mjt-kb-quick-add-actions">
+                                    <button
+                                        mjButton
+                                        type="button"
+                                        Variant="primary"
+                                        Size="sm"
+                                        [disabled]="!QuickAddDraftTitle.trim() || IsQuickAdding"
+                                        (click)="SubmitQuickAdd(col.Key, lane?.Key)">
+                                        <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                                        Add
+                                    </button>
+                                    <button
+                                        mjButton
+                                        type="button"
+                                        Variant="flat"
+                                        Size="sm"
+                                        (click)="CancelQuickAdd()">
+                                        Cancel
+                                    </button>
+                                </div>
+                            </div>
+                        } @else {
+                            <button
+                                mjButton
+                                type="button"
+                                Variant="flat"
+                                Size="sm"
+                                class="mjt-kb-quick-add-btn"
+                                (click)="OpenQuickAdd(col.Key, lane?.Key)">
+                                <i class="fa-solid fa-plus" aria-hidden="true"></i>
+                                <span>Add task to {{ col.Label }}</span>
+                            </button>
+                        }
+                    }
+                </ng-template>
+            </mj-kanban-board>
         </div>
     `,
     styles: [`
@@ -347,7 +516,8 @@ const PRIORITY_COLUMNS: KanbanColumnDef[] = [
             border: 1px solid var(--mj-border-default);
             border-radius: var(--mj-radius-md, 8px);
         }
-        .mjt-kb-group-ctl { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+        .mjt-kb-group-ctl,
+        .mjt-kb-bar-right { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
         .mjt-kb-label {
             font-size: var(--mj-text-xs, 12px);
             font-weight: var(--mj-font-semibold, 600);
@@ -371,33 +541,26 @@ const PRIORITY_COLUMNS: KanbanColumnDef[] = [
         }
         .mjt-kb-select-all input { accent-color: var(--mj-brand-primary); cursor: pointer; }
         .mjt-kb-hint { font-size: 11.5px; color: var(--mj-text-muted); }
+        .mjt-kb-ai-pill {
+            display: inline-flex; align-items: center; gap: 5px;
+            padding: 2px 9px; border-radius: var(--mj-radius-full, 9999px);
+            font-size: 11px; font-weight: var(--mj-font-semibold, 600);
+            background: color-mix(in srgb, var(--mj-text-violet) 12%, var(--mj-bg-surface));
+            color: var(--mj-text-violet);
+            border: 1px solid color-mix(in srgb, var(--mj-text-violet) 26%, transparent);
+        }
         .mjt-kb-error {
+            display: flex; align-items: center; gap: 8px;
             padding: 8px 12px; border-radius: var(--mj-radius-sm, 6px);
             background: var(--mj-status-error-bg); color: var(--mj-status-error-text);
             font-size: var(--mj-text-xs, 12px);
         }
-        .mjt-kb-board {
-            display: flex; align-items: flex-start; gap: 12px;
-            overflow-x: auto; padding-bottom: 8px; min-height: 360px;
-        }
-        .mjt-kb-col {
-            flex: 1 0 268px; max-width: 340px; min-width: 256px;
-            background: var(--mj-bg-surface-sunken);
-            border: 1px solid var(--mj-border-default);
-            border-radius: var(--mj-radius-lg, 10px);
-            display: flex; flex-direction: column;
-            transition: border-color 140ms ease, background 140ms ease;
-        }
-        .mjt-kb-col.is-drag-over {
-            border-color: var(--mj-brand-primary);
-            background: color-mix(in oklab, var(--mj-brand-primary) 7%, var(--mj-bg-surface-sunken));
-        }
-        .mjt-kb-col-head {
+        .mjt-kb-error span { flex: 1 1 auto; }
+        .mjt-kb-col-head-top {
             display: flex; align-items: center; justify-content: space-between; gap: 8px;
-            padding: 10px 12px;
-            border-bottom: 1px solid var(--mj-border-subtle);
         }
         .mjt-kb-col-title-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+        .mjt-kb-col-head-right { display: inline-flex; align-items: center; gap: 4px; flex-shrink: 0; }
         .mjt-kb-stage-dot {
             width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0;
             background: var(--mjt-dot-color, var(--mj-brand-primary));
@@ -421,43 +584,41 @@ const PRIORITY_COLUMNS: KanbanColumnDef[] = [
             border-radius: var(--mj-radius-full, 9999px);
             padding: 1px 7px; flex-shrink: 0;
         }
-        .mjt-kb-col-cards {
-            display: flex; flex-direction: column; gap: 8px;
-            padding: 10px; min-height: 100px;
+        .mjt-kb-col-count.is-at-wip {
+            background: var(--mj-status-warning-bg);
+            color: var(--mj-status-warning-text);
+            border-color: color-mix(in srgb, var(--mj-status-warning) 45%, transparent);
         }
-        .mjt-kb-col-empty {
-            padding: 20px 10px; text-align: center;
-            font-size: 12px; color: var(--mj-text-muted); font-style: italic;
+        .mjt-kb-col-count.is-over-wip {
+            background: var(--mj-status-error-bg);
+            color: var(--mj-status-error-text);
+            border-color: color-mix(in srgb, var(--mj-status-error) 45%, transparent);
         }
-        .mjt-kb-card {
-            display: flex; flex-direction: column; gap: 7px;
-            padding: 11px 12px;
-            background: var(--mj-bg-surface);
-            border: 1px solid var(--mj-border-default);
-            border-radius: var(--mj-radius-md, 8px);
-            cursor: pointer;
-            transition: border-color 140ms ease, background 140ms ease, box-shadow 140ms ease;
+        .mjt-kb-col-summary {
+            display: flex; align-items: center; justify-content: space-between;
+            font-size: 11px; color: var(--mj-text-muted); font-variant-numeric: tabular-nums;
         }
-        .mjt-kb-card:hover {
-            border-color: var(--mj-brand-primary);
-            box-shadow: var(--mj-shadow-sm, 0 1px 3px rgba(0, 0, 0, 0.08));
+        .mjt-kb-col-summary strong {
+            font-family: var(--mj-font-family-mono, monospace);
+            color: var(--mj-text-primary); font-size: 11.5px;
         }
-        .mjt-kb-card.is-selected {
-            border-color: var(--mj-brand-primary);
-            background: color-mix(in oklab, var(--mj-brand-primary) 7%, var(--mj-bg-surface));
+        .mjt-kb-wip-strip {
+            display: flex; align-items: center; gap: 5px;
+            padding: 3px 8px; border-radius: var(--mj-radius-sm, 5px);
+            font-size: 10.5px; font-weight: var(--mj-font-semibold, 600);
         }
-        .mjt-kb-card.is-dragging { opacity: 0.45; }
-        .mjt-kb-card-top {
-            display: flex; align-items: center; justify-content: space-between; gap: 8px;
-        }
+        .mjt-kb-wip-strip--at { background: var(--mj-status-warning-bg); color: var(--mj-status-warning-text); }
+        .mjt-kb-wip-strip--over { background: var(--mj-status-error-bg); color: var(--mj-status-error-text); }
+        .mjt-kb-card-inner { display: flex; flex-direction: column; gap: 7px; }
+        .mjt-kb-card-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
         .mjt-kb-chk {
             width: 15px; height: 15px; accent-color: var(--mj-brand-primary);
             cursor: pointer; opacity: 0; transition: opacity 140ms ease; margin: 0;
         }
-        .mjt-kb-card:hover .mjt-kb-chk,
-        .mjt-kb-card:focus-within .mjt-kb-chk,
         .mjt-kb-wrap.has-selection .mjt-kb-chk,
-        .mjt-kb-chk:checked { opacity: 1; }
+        .mjt-kb-chk:checked,
+        .mjt-kb-card-inner:hover .mjt-kb-chk,
+        .mjt-kb-card-inner:focus-within .mjt-kb-chk { opacity: 1; }
         .mjt-kb-pri {
             display: inline-flex; align-items: center;
             padding: 2px 8px; border-radius: var(--mj-radius-full, 9999px);
@@ -466,15 +627,15 @@ const PRIORITY_COLUMNS: KanbanColumnDef[] = [
         }
         .mjt-kb-pri--critical {
             background: var(--mj-status-error-bg); color: var(--mj-status-error-text);
-            border-color: color-mix(in oklab, var(--mj-status-error) 30%, transparent);
+            border-color: color-mix(in srgb, var(--mj-status-error) 30%, transparent);
         }
         .mjt-kb-pri--high {
             background: var(--mj-status-warning-bg); color: var(--mj-status-warning-text);
-            border-color: color-mix(in oklab, var(--mj-status-warning) 32%, transparent);
+            border-color: color-mix(in srgb, var(--mj-status-warning) 32%, transparent);
         }
         .mjt-kb-pri--medium {
             background: var(--mj-status-info-bg); color: var(--mj-status-info-text);
-            border-color: color-mix(in oklab, var(--mj-status-info) 28%, transparent);
+            border-color: color-mix(in srgb, var(--mj-status-info) 28%, transparent);
         }
         .mjt-kb-pri--low {
             background: var(--mj-bg-surface-sunken); color: var(--mj-text-secondary);
@@ -496,10 +657,10 @@ const PRIORITY_COLUMNS: KanbanColumnDef[] = [
             border: 1px solid transparent; white-space: nowrap;
         }
         .mjt-kb-badge--neutral { background: var(--mj-bg-surface-sunken); color: var(--mj-text-secondary); border-color: var(--mj-border-default); }
-        .mjt-kb-badge--info { background: var(--mj-status-info-bg); color: var(--mj-status-info-text); border-color: color-mix(in oklab, var(--mj-brand-primary) 26%, transparent); }
-        .mjt-kb-badge--success { background: var(--mj-status-success-bg); color: var(--mj-status-success-text); border-color: color-mix(in oklab, var(--mj-status-success) 30%, transparent); }
-        .mjt-kb-badge--warning { background: var(--mj-status-warning-bg); color: var(--mj-status-warning-text); border-color: color-mix(in oklab, var(--mj-status-warning) 32%, transparent); }
-        .mjt-kb-badge--error { background: var(--mj-status-error-bg); color: var(--mj-status-error-text); border-color: color-mix(in oklab, var(--mj-status-error) 32%, transparent); }
+        .mjt-kb-badge--info { background: var(--mj-status-info-bg); color: var(--mj-status-info-text); border-color: color-mix(in srgb, var(--mj-brand-primary) 26%, transparent); }
+        .mjt-kb-badge--success { background: var(--mj-status-success-bg); color: var(--mj-status-success-text); border-color: color-mix(in srgb, var(--mj-status-success) 30%, transparent); }
+        .mjt-kb-badge--warning { background: var(--mj-status-warning-bg); color: var(--mj-status-warning-text); border-color: color-mix(in srgb, var(--mj-status-warning) 32%, transparent); }
+        .mjt-kb-badge--error { background: var(--mj-status-error-bg); color: var(--mj-status-error-text); border-color: color-mix(in srgb, var(--mj-status-error) 32%, transparent); }
         .mjt-kb-chip {
             display: inline-flex; align-items: center; gap: 4px;
             padding: 1px 7px; border-radius: var(--mj-radius-sm, 4px);
@@ -511,9 +672,27 @@ const PRIORITY_COLUMNS: KanbanColumnDef[] = [
             border: 1px solid var(--mj-border-default);
         }
         .mjt-kb-chip--stage {
-            background: color-mix(in oklab, var(--mj-brand-primary) 12%, var(--mj-bg-surface));
+            background: color-mix(in srgb, var(--mj-brand-primary) 12%, var(--mj-bg-surface));
             color: var(--mj-brand-primary);
-            border: 1px solid color-mix(in oklab, var(--mj-brand-primary) 26%, transparent);
+            border: 1px solid color-mix(in srgb, var(--mj-brand-primary) 26%, transparent);
+        }
+        .mjt-kb-chip--ai {
+            background: color-mix(in srgb, var(--mj-text-violet) 12%, var(--mj-bg-surface));
+            color: var(--mj-text-violet);
+            border: 1px solid color-mix(in srgb, var(--mj-text-violet) 26%, transparent);
+        }
+        .mjt-kb-progress { display: flex; align-items: center; gap: 6px; }
+        .mjt-kb-progress-track {
+            flex: 1 1 auto; height: 4px; border-radius: var(--mj-radius-full, 9999px);
+            background: var(--mj-bg-surface-sunken); overflow: hidden;
+        }
+        .mjt-kb-progress-fill {
+            height: 100%; border-radius: var(--mj-radius-full, 9999px);
+            background: var(--mj-brand-primary);
+        }
+        .mjt-kb-progress-pct {
+            font-size: 10.5px; font-family: var(--mj-font-family-mono, monospace);
+            color: var(--mj-text-muted);
         }
         .mjt-kb-card-foot {
             display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap;
@@ -527,17 +706,27 @@ const PRIORITY_COLUMNS: KanbanColumnDef[] = [
         }
         .mjt-kb-avatar {
             width: 20px; height: 20px; border-radius: 50%; flex-shrink: 0;
-            background: color-mix(in oklab, var(--mj-brand-primary) 15%, var(--mj-bg-surface));
+            background: color-mix(in srgb, var(--mj-brand-primary) 15%, var(--mj-bg-surface));
             color: var(--mj-brand-primary);
             font-size: 9.5px; font-weight: var(--mj-font-bold, 700);
             display: inline-flex; align-items: center; justify-content: center;
         }
         .mjt-kb-assignee-lbl { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 120px; }
         .mjt-kb-due,
-        .mjt-kb-logged {
-            display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
-        }
+        .mjt-kb-logged { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
         .mjt-kb-due.is-overdue { color: var(--mj-status-error-text); font-weight: var(--mj-font-semibold, 600); }
+        .mjt-kb-quick-add-btn { width: 100%; justify-content: flex-start; }
+        .mjt-kb-quick-add {
+            background: var(--mj-bg-surface);
+            border: 1.5px solid var(--mj-brand-primary);
+            border-radius: var(--mj-radius-md, 8px);
+            padding: 8px; display: flex; flex-direction: column; gap: 6px;
+        }
+        .mjt-kb-quick-add-input {
+            width: 100%; border: none; outline: none; background: transparent;
+            color: var(--mj-text-primary); font-family: inherit; font-size: 12px;
+        }
+        .mjt-kb-quick-add-actions { display: flex; align-items: center; gap: 6px; }
         @media (max-width: 768px) {
             .mjt-kb-select-all,
             .mjt-kb-chk { display: none; }
@@ -567,6 +756,16 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
     @Input() ReadOnly = false;
     @Input() EnableBulkSelect = false;
     @Input() SelectedIDs: string[] = [];
+    /** Optional horizontal swimlane mode (`'none' | 'organization' | 'assignee' | 'priority'`). */
+    @Input() SwimlaneBy: KanbanSwimlaneMode = 'none';
+    /** Optional per-column WIP limits keyed by column key. */
+    @Input() WipLimits: Readonly<Record<string, number>> = {};
+    /** Optional list of collapsed column keys rendered as 44px vertical rails. */
+    @Input() CollapsedColumns: string[] = [];
+    /** Optional list of collapsed swimlane keys. */
+    @Input() CollapsedSwimlanes: string[] = [];
+    /** Shows inline `+ Add task` quick-add footer inside each column when true and editable. */
+    @Input() EnableQuickAdd = true;
     /** Optional resolver returning declarative badges rendered on each Kanban card. */
     @Input() CardBadgeResolver: ((taskId: string) => readonly TaskBadgeDescriptor[]) | null = null;
     /** Optional forwarded template for card badges (e.g. from TaskPanelComponent). */
@@ -611,22 +810,26 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
     @Output() TaskDoubleClicked = new EventEmitter<string>();
     @Output() SelectedIDsChange = new EventEmitter<string[]>();
     @Output() VisibleTaskIDsChange = new EventEmitter<string[]>();
+    @Output() CollapsedColumnsChange = new EventEmitter<string[]>();
+    @Output() CollapsedSwimlanesChange = new EventEmitter<string[]>();
+    @Output() QuickAddTaskRequested = new EventEmitter<KanbanQuickAddTaskEvent>();
 
     public GroupBy: KanbanGroupByMode = 'status';
     public columns: KanbanColumnDef[] = [...MACRO_COLUMNS];
-    public cards: KanbanCardData[] = [];
+    public cards: KanbanCardData<KanbanTaskData>[] = [];
+    public swimlanes: KanbanSwimlaneDefinition[] = [];
     public workflowStatuses: TaskWidgetTypeStatus[] = [];
     public rawTasks: KanbanTaskData[] = [];
     public fieldSuggestionsAvailable = false;
     public pendingSuggestionsByTask = new Map<string, TaskPendingSuggestionsSummary>();
     public moveError = '';
-    public draggingCardId: string | null = null;
-    public dragOverColKey: string | null = null;
+    public ActiveQuickAddKey: string | null = null;
+    public QuickAddDraftTitle = '';
+    public IsQuickAdding = false;
 
     private assigneeByTask = new Map<string, string>();
     private assigneesByTask = new Map<string, Array<TaskAssigneeFilterRef & { DisplayName: string }>>();
-    private lastCheckedTaskID: string | null = null;
-    private cdr = inject(ChangeDetectorRef);
+    private readonly cdr = inject(ChangeDetectorRef);
     private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
     private userInteractedWithPrefs = false;
     private destroyed = false;
@@ -637,6 +840,10 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
 
     public get AllVisibleSelected(): boolean {
         return this.cards.length > 0 && this.cards.every((c) => this.IsSelected(c.ID));
+    }
+
+    public get TotalPendingSuggestions(): number {
+        return this.cards.reduce((sum, card) => sum + (card.Data?.PendingSuggestionCount ?? 0), 0);
     }
 
     private parseGroupBy(saved: string | undefined): KanbanGroupByMode | null {
@@ -704,7 +911,9 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
         } else if (
             (changes['SearchText'] && !changes['SearchText'].firstChange) ||
             (changes['AssigneeFilter'] && !changes['AssigneeFilter'].firstChange) ||
-            (changes['DueDateFilter'] && !changes['DueDateFilter'].firstChange)
+            (changes['DueDateFilter'] && !changes['DueDateFilter'].firstChange) ||
+            (changes['SwimlaneBy'] && !changes['SwimlaneBy'].firstChange) ||
+            (changes['WipLimits'] && !changes['WipLimits'].firstChange)
         ) {
             this.rebuildBoard();
         }
@@ -721,11 +930,42 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
     public onGroupByChange(mode: KanbanGroupByMode): void {
         this.userInteractedWithPrefs = true;
         this.GroupBy = mode;
+        if (this.SwimlaneBy === mode) {
+            this.SwimlaneBy = 'none';
+        }
         this.userPrefs.WriteRawDebounced(KANBAN_GROUP_SETTING, mode, this.Provider);
         this.rebuildBoard();
     }
 
-    public CardsForColumn(columnKey: string): KanbanCardData[] {
+    public OnSwimlaneByChange(mode: KanbanSwimlaneMode): void {
+        this.SwimlaneBy = mode;
+        this.rebuildBoard();
+    }
+
+    public OnCollapsedColumnsChange(cols: string[]): void {
+        this.CollapsedColumns = cols;
+        this.CollapsedColumnsChange.emit([...cols]);
+        this.cdr.markForCheck();
+    }
+
+    public OnCollapsedSwimlanesChange(lanes: string[]): void {
+        this.CollapsedSwimlanes = lanes;
+        this.CollapsedSwimlanesChange.emit([...lanes]);
+        this.cdr.markForCheck();
+    }
+
+    public OnBoardSelectedIDsChange(ids: string[]): void {
+        this.SelectedIDs = [...ids];
+        this.SelectedIDsChange.emit([...ids]);
+        this.cdr.markForCheck();
+    }
+
+    public DismissMoveError(): void {
+        this.moveError = '';
+        this.cdr.markForCheck();
+    }
+
+    public CardsForColumn(columnKey: string): KanbanCardData<KanbanTaskData>[] {
         return this.cards.filter((c) => c.ColumnKey === columnKey);
     }
 
@@ -734,104 +974,144 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
     }
 
     public ToggleSelectAllVisible(): void {
-        if (this.AllVisibleSelected) {
-            this.SelectedIDs = [];
-        } else {
-            this.SelectedIDs = this.cards.map((c) => c.ID);
-        }
+        this.SelectedIDs = this.AllVisibleSelected ? [] : this.cards.map((c) => c.ID);
         this.SelectedIDsChange.emit([...this.SelectedIDs]);
         this.cdr.markForCheck();
     }
 
-    public onCheckboxClick(event: MouseEvent, taskID: string): void {
-        event.stopPropagation();
-        if (event.shiftKey && this.lastCheckedTaskID) {
-            const visibleIds = this.cards.map((c) => c.ID);
-            const fromIdx = visibleIds.findIndex((id) => UUIDsEqual(id, this.lastCheckedTaskID));
-            const toIdx = visibleIds.findIndex((id) => UUIDsEqual(id, taskID));
-            if (fromIdx >= 0 && toIdx >= 0) {
-                const start = Math.min(fromIdx, toIdx);
-                const end = Math.max(fromIdx, toIdx);
-                const seen = new Set(this.SelectedIDs.map((id) => id.toLowerCase()));
-                const merged = [...this.SelectedIDs];
-                for (let i = start; i <= end; i++) {
-                    const id = visibleIds[i];
-                    if (!seen.has(id.toLowerCase())) {
-                        seen.add(id.toLowerCase());
-                        merged.push(id);
-                    }
-                }
-                this.SelectedIDs = merged;
-                this.lastCheckedTaskID = taskID;
-                this.SelectedIDsChange.emit([...this.SelectedIDs]);
+    public QuickAddCellKey(columnKey: string, swimlaneKey?: string | null): string {
+        return swimlaneKey != null ? `${swimlaneKey}::${columnKey}` : columnKey;
+    }
+
+    public OpenQuickAdd(columnKey: string, swimlaneKey?: string | null): void {
+        if (!this.CanDrag) return;
+        this.ActiveQuickAddKey = this.QuickAddCellKey(columnKey, swimlaneKey);
+        this.QuickAddDraftTitle = '';
+        this.cdr.markForCheck();
+    }
+
+    public CancelQuickAdd(): void {
+        this.ActiveQuickAddKey = null;
+        this.QuickAddDraftTitle = '';
+        this.cdr.markForCheck();
+    }
+
+    public async SubmitQuickAdd(columnKey: string, swimlaneKey?: string | null): Promise<void> {
+        const title = this.QuickAddDraftTitle.trim();
+        if (!title || !this.CanDrag) return;
+        const laneKey = swimlaneKey ?? undefined;
+
+        const targetStage =
+            this.GroupBy === 'workflow'
+                ? this.workflowStatuses.find((s) => UUIDsEqual(s.ID, columnKey))
+                : undefined;
+        const status: TaskStatusValue =
+            this.GroupBy === 'status'
+                ? (columnKey as TaskStatusValue)
+                : targetStage?.MacroStatus ?? 'Open';
+        const priority: TaskPriorityValue =
+            this.GroupBy === 'priority'
+                ? (columnKey as TaskPriorityValue)
+                : this.SwimlaneBy === 'priority' && laneKey
+                  ? (laneKey as TaskPriorityValue)
+                  : 'Medium';
+
+        const eventPayload: KanbanQuickAddTaskEvent = {
+            Title: title,
+            ColumnKey: columnKey,
+            ...(laneKey ? { SwimlaneKey: laneKey } : {}),
+            Status: status,
+            Priority: priority,
+            TaskTypeStatusID: targetStage?.ID ?? null,
+        };
+
+        this.QuickAddTaskRequested.emit(eventPayload);
+        this.CancelQuickAdd();
+
+        if (this.QuickAddTaskRequested.observed) {
+            return;
+        }
+
+        // Default self-contained creation through ProviderToUse when host does not intercept.
+        this.IsQuickAdding = true;
+        this.cdr.markForCheck();
+        try {
+            const provider = this.ProviderToUse;
+            const entity = await provider.GetEntityObject<mjBizAppsTasksTaskEntity>(
+                'MJ_BizApps_Tasks: Tasks',
+                provider.CurrentUser,
+            );
+            entity.NewRecord();
+            entity.Name = title;
+            entity.Status = status;
+            entity.Priority = priority;
+            if (targetStage) {
+                entity.TaskTypeStatusID = targetStage.ID;
+            }
+            if (this.ParentTaskID) {
+                entity.ParentID = this.ParentTaskID;
+            }
+            const saved = await entity.Save();
+            if (!saved) {
+                this.moveError = entity.LatestResult?.CompleteMessage || 'Failed to create task.';
                 this.cdr.markForCheck();
                 return;
             }
+            this.moveError = '';
+            this.AfterTaskMutated.emit({
+                TaskID: entity.ID,
+                Status: status,
+                Priority: priority,
+                TaskTypeStatusID: targetStage?.ID ?? null,
+                TaskTypeStatusName: targetStage?.Name ?? null,
+            });
+            if (this.Tasks === null) {
+                await this.LoadTasks(true);
+            }
+        } finally {
+            this.IsQuickAdding = false;
+            this.cdr.markForCheck();
         }
-        if (this.IsSelected(taskID)) {
-            this.SelectedIDs = this.SelectedIDs.filter((id) => !UUIDsEqual(id, taskID));
-        } else {
-            this.SelectedIDs = [...this.SelectedIDs, taskID];
-        }
-        this.lastCheckedTaskID = taskID;
-        this.SelectedIDsChange.emit([...this.SelectedIDs]);
-        this.cdr.markForCheck();
     }
 
-    public onCardDragStart(event: DragEvent, card: KanbanCardData): void {
+    /** Synchronous veto check wired to `<mj-kanban-board (BeforeCardMove)>`. */
+    public OnBeforeBoardCardMove(event: KanbanBeforeCardMoveEvent<KanbanTaskData>): void {
         if (!this.CanDrag) {
-            event.preventDefault();
+            event.Cancel = true;
             return;
         }
-        this.draggingCardId = card.ID;
-        event.dataTransfer?.setData('text/plain', card.ID);
-        if (event.dataTransfer) {
-            event.dataTransfer.effectAllowed = 'move';
-        }
-    }
-
-    public onCardDragEnd(): void {
-        this.draggingCardId = null;
-        this.dragOverColKey = null;
-        this.cdr.markForCheck();
-    }
-
-    public onColumnDragOver(event: DragEvent, colKey: string): void {
-        if (!this.CanDrag || !this.draggingCardId) return;
-        event.preventDefault();
-        if (this.dragOverColKey !== colKey) {
-            this.dragOverColKey = colKey;
-            this.cdr.markForCheck();
-        }
-    }
-
-    public onColumnDragLeave(colKey: string): void {
-        if (this.dragOverColKey === colKey) {
-            this.dragOverColKey = null;
-            this.cdr.markForCheck();
-        }
-    }
-
-    public onColumnDrop(event: DragEvent, targetColKey: string): void {
-        event.preventDefault();
-        this.dragOverColKey = null;
-        if (!this.CanDrag) return;
-        const cardId = this.draggingCardId || event.dataTransfer?.getData('text/plain') || '';
-        this.draggingCardId = null;
-        const card = this.cards.find((c) => UUIDsEqual(c.ID, cardId));
-        if (!card || card.ColumnKey === targetColKey) {
-            this.cdr.markForCheck();
+        const laneChanged = event.ToSwimlane !== undefined && event.ToSwimlane !== event.FromSwimlane;
+        if (laneChanged && this.SwimlaneBy !== 'priority' && event.FromColumn === event.ToColumn) {
+            event.Cancel = true;
+            event.CancelReason = `Cross-swimlane drag is disabled when grouped by ${this.SwimlaneBy}.`;
             return;
         }
-        void this.onCardMoved({
-            Card: card,
-            FromColumn: card.ColumnKey,
-            ToColumn: targetColKey,
-        });
+        if (this.GroupBy === 'status' || this.GroupBy === 'workflow') {
+            const targetStatus =
+                this.GroupBy === 'workflow'
+                    ? (this.workflowStatuses.find((s) => UUIDsEqual(s.ID, event.ToColumn))?.MacroStatus ?? 'Open')
+                    : (event.ToColumn as TaskStatusValue);
+            const before = new BeforeKanbanStatusChangeEvent(event.Card.ID, event.FromColumn, targetStatus, event.Card);
+            this.BeforeStatusChange.emit(before);
+            if (before.Cancel) {
+                event.Cancel = true;
+            }
+        }
     }
 
-    public asTaskData(card: KanbanCardData): KanbanTaskData | null {
-        return (card.Data as KanbanTaskData | undefined) ?? null;
+    /** Handles `<mj-kanban-board (AfterCardMove)>`. */
+    public async OnAfterBoardCardMove(event: KanbanAfterCardMoveEvent<KanbanTaskData>): Promise<void> {
+        await this.onCardMoved({
+            Card: event.Card,
+            FromColumn: event.FromColumn,
+            ToColumn: event.ToColumn,
+            FromSwimlane: event.FromSwimlane,
+            ToSwimlane: event.ToSwimlane,
+        }, true);
+    }
+
+    public asTaskData(card: KanbanCardData<KanbanTaskData>): KanbanTaskData | null {
+        return card.Data ?? null;
     }
 
     public PrimaryAssigneeName(taskID: string): string {
@@ -869,6 +1149,10 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
     public isTaskOverdue(task: KanbanTaskData | null): boolean {
         if (!task?.DueAt || task.Status === 'Completed' || task.Status === 'Cancelled') return false;
         return new Date(task.DueAt) < new Date();
+    }
+
+    public ClampPercent(value: number): number {
+        return Math.max(0, Math.min(100, Math.round(value)));
     }
 
     private createRunView(): RunView {
@@ -1098,6 +1382,20 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
     }
 
     private rebuildBoard(): void {
+        const visible = this.filterVisibleTasks();
+        const baseColumns = this.buildColumnsForVisible(visible);
+        this.cards = visible.map((r) => this.toCard(r, this.resolveColumnKeyForTask(r), this.resolveSwimlaneKeyForTask(r)));
+        this.columns = baseColumns.map((col) => ({
+            ...col,
+            WipLimit: this.WipLimits[col.Key],
+            Summary: this.computeHoursSummary(this.cards.filter((c) => c.ColumnKey === col.Key)),
+        }));
+        this.swimlanes = this.buildSwimlanesForVisible(visible);
+        this.VisibleTaskIDsChange.emit(visible.map((r) => r.ID));
+        this.cdr.markForCheck();
+    }
+
+    private filterVisibleTasks(): KanbanTaskData[] {
         const q = this.SearchText.trim().toLowerCase();
         const currentRoles = CurrentUserRoleIDs();
         let visible = this.rawTasks.filter((t) => {
@@ -1119,15 +1417,17 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
             return true;
         });
         if (this._pendingSuggestionsOnly) {
-            if (this.pendingSuggestionsByTask.size > 0) {
-                visible = FilterTasksByPendingSuggestions(visible, true, this.pendingSuggestionsByTask);
-            } else {
-                visible = visible.filter((t) => (t.PendingSuggestionCount ?? 0) > 0);
-            }
+            visible =
+                this.pendingSuggestionsByTask.size > 0
+                    ? FilterTasksByPendingSuggestions(visible, true, this.pendingSuggestionsByTask)
+                    : visible.filter((t) => (t.PendingSuggestionCount ?? 0) > 0);
         }
+        return visible;
+    }
 
+    private buildColumnsForVisible(visible: readonly KanbanTaskData[]): KanbanColumnDef[] {
         if (this.GroupBy === 'workflow' && this.workflowStatuses.length > 0) {
-            this.columns = [
+            return [
                 ...this.workflowStatuses.map((s) => ({
                     Key: s.ID,
                     Label: s.Name,
@@ -1135,39 +1435,104 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
                 })),
                 { Key: '__unassigned_stage__', Label: 'No Workflow Stage', Color: 'var(--mj-border-strong)' },
             ];
-            this.cards = visible.map((r) => this.toCard(r, r.TaskTypeStatusID || '__unassigned_stage__'));
-        } else if (this.GroupBy === 'priority') {
-            this.columns = [...PRIORITY_COLUMNS];
-            this.cards = visible.map((r) => this.toCard(r, r.Priority));
-        } else if (this.GroupBy === 'assignee') {
+        }
+        if (this.GroupBy === 'priority') {
+            return [...PRIORITY_COLUMNS];
+        }
+        if (this.GroupBy === 'assignee') {
             const names = [...new Set(visible.map((r) => this.assigneeByTask.get(r.ID.toLowerCase()) || 'Unassigned'))].sort();
-            this.columns = names.map((name) => ({
+            return names.map((name) => ({
                 Key: name,
                 Label: name,
                 Color: name === 'Unassigned' ? 'var(--mj-border-strong)' : 'var(--mj-brand-primary)',
             }));
-            this.cards = visible.map((r) => this.toCard(r, this.assigneeByTask.get(r.ID.toLowerCase()) || 'Unassigned'));
-        } else if (this.GroupBy === 'organization') {
+        }
+        if (this.GroupBy === 'organization') {
             const orgNames = [...new Set(visible.map((r) => r.Organization || 'No Organization'))].sort((a, b) => {
                 if (a === 'No Organization') return 1;
                 if (b === 'No Organization') return -1;
                 return a.localeCompare(b);
             });
-            this.columns = orgNames.map((name) => ({
+            return orgNames.map((name) => ({
                 Key: name,
                 Label: name,
                 Color: name === 'No Organization' ? 'var(--mj-border-strong)' : 'var(--mj-brand-primary)',
             }));
-            this.cards = visible.map((r) => this.toCard(r, r.Organization || 'No Organization'));
-        } else {
-            this.columns = [...MACRO_COLUMNS];
-            this.cards = visible.map((r) => this.toCard(r, r.Status));
         }
-        this.VisibleTaskIDsChange.emit(visible.map((r) => r.ID));
-        this.cdr.markForCheck();
+        return [...MACRO_COLUMNS];
     }
 
-    private toCard(r: KanbanTaskData, columnKey: string): KanbanCardData {
+    private resolveColumnKeyForTask(r: KanbanTaskData): string {
+        if (this.GroupBy === 'workflow' && this.workflowStatuses.length > 0) {
+            return r.TaskTypeStatusID || '__unassigned_stage__';
+        }
+        if (this.GroupBy === 'priority') return r.Priority;
+        if (this.GroupBy === 'assignee') return this.assigneeByTask.get(r.ID.toLowerCase()) || 'Unassigned';
+        if (this.GroupBy === 'organization') return r.Organization || 'No Organization';
+        return r.Status;
+    }
+
+    private resolveSwimlaneKeyForTask(r: KanbanTaskData): string | undefined {
+        if (this.SwimlaneBy === 'none' || this.SwimlaneBy === this.GroupBy) return undefined;
+        if (this.SwimlaneBy === 'organization') return r.Organization || 'No Organization';
+        if (this.SwimlaneBy === 'assignee') return this.assigneeByTask.get(r.ID.toLowerCase()) || 'Unassigned';
+        if (this.SwimlaneBy === 'priority') return r.Priority;
+        return undefined;
+    }
+
+    private buildSwimlanesForVisible(visible: readonly KanbanTaskData[]): KanbanSwimlaneDefinition[] {
+        if (this.SwimlaneBy === 'none' || this.SwimlaneBy === this.GroupBy) {
+            return [];
+        }
+        const orderedKeys =
+            this.SwimlaneBy === 'priority'
+                ? PRIORITY_COLUMNS.map((c) => c.Key)
+                : [...new Set(visible.map((r) => this.resolveSwimlaneKeyForTask(r) ?? 'Unassigned'))].sort((a, b) => {
+                      if (a === 'Unassigned' || a === 'No Organization') return 1;
+                      if (b === 'Unassigned' || b === 'No Organization') return -1;
+                      return a.localeCompare(b);
+                  });
+
+        return orderedKeys.map((laneKey) => {
+            const laneCards = this.cards.filter((c) => c.SwimlaneKey === laneKey);
+            const colSummaries: Record<string, KanbanColumnSummary> = {};
+            for (const col of this.columns) {
+                const s = this.computeHoursSummary(laneCards.filter((c) => c.ColumnKey === col.Key));
+                if (s) colSummaries[col.Key] = s;
+            }
+            return {
+                Key: laneKey,
+                Label: laneKey,
+                Color: this.SwimlaneBy === 'priority' ? PRIORITY_COLORS[laneKey] : 'var(--mj-brand-primary)',
+                Summary: this.computeHoursSummary(laneCards),
+                ColumnSummaries: Object.keys(colSummaries).length > 0 ? colSummaries : undefined,
+            };
+        });
+    }
+
+    private computeHoursSummary(cards: readonly KanbanCardData<KanbanTaskData>[]): KanbanColumnSummary | undefined {
+        let totalHours = 0;
+        let hasAny = false;
+        for (const card of cards) {
+            const hrs = card.Data?.HoursEstimated;
+            if (hrs != null && Number.isFinite(hrs) && hrs > 0) {
+                totalHours += hrs;
+                hasAny = true;
+            }
+        }
+        if (!hasAny) return undefined;
+        return {
+            Label: 'Sum(HoursEst)',
+            FormattedValue: `${Number.isInteger(totalHours) ? totalHours : totalHours.toFixed(1)}h`,
+            RawValue: totalHours,
+        };
+    }
+
+    private toCard(
+        r: KanbanTaskData,
+        columnKey: string,
+        swimlaneKey?: string,
+    ): KanbanCardData<KanbanTaskData> {
         const dueStr = r.DueAt ? new Date(r.DueAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '';
         const list = this.assigneesByTask.get(r.ID.toLowerCase()) ?? [];
         const assigneeStr =
@@ -1190,6 +1555,7 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
             Title: r.Name,
             Subtitle: r.Description || undefined,
             ColumnKey: columnKey,
+            ...(swimlaneKey !== undefined ? { SwimlaneKey: swimlaneKey } : {}),
             Color: PRIORITY_COLORS[r.Priority] || undefined,
             BadgeText: r.Priority,
             BadgeColor: PRIORITY_BADGE_COLORS[r.Priority] || undefined,
@@ -1198,126 +1564,150 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
         };
     }
 
-    public async onCardMoved(event: KanbanCardMovedEvent): Promise<void> {
+    /**
+     * Persists drag-and-drop card updates with optimistic UI projection and automatic
+     * snapshot rollback if `BaseEntity.Save()` fails or throws.
+     */
+    public async onCardMoved(
+        event: KanbanCardMovedEvent<KanbanTaskData>,
+        beforeAlreadyChecked = false,
+    ): Promise<void> {
         if (this.GroupBy === 'assignee' || this.GroupBy === 'organization') return;
-        const provider = this.ProviderToUse;
 
-        if (this.GroupBy === 'priority') {
-            const nextPriority = event.ToColumn as TaskPriorityValue;
-            const entity = await provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
+        const provider = this.ProviderToUse;
+        const previousTasks = this.rawTasks.map((t) => ({ ...t }));
+        const crossLanePriority =
+            this.SwimlaneBy === 'priority' &&
+            event.ToSwimlane &&
+            event.ToSwimlane !== event.FromSwimlane
+                ? (event.ToSwimlane as TaskPriorityValue)
+                : undefined;
+
+        const patch = this.buildMovePatch(event, crossLanePriority, beforeAlreadyChecked);
+        if (!patch) return;
+
+        // Optimistic update immediately before awaiting server Save().
+        this.moveError = '';
+        this.rawTasks = this.rawTasks.map((t) => (UUIDsEqual(t.ID, event.Card.ID) ? { ...t, ...patch.Optimistic } : t));
+        this.rebuildBoard();
+
+        try {
+            const entity = await provider.GetEntityObject<mjBizAppsTasksTaskEntity>(
+                'MJ_BizApps_Tasks: Tasks',
+                provider.CurrentUser,
+            );
             await entity.InnerLoad(CompositeKey.FromID(event.Card.ID));
-            entity.Priority = nextPriority;
+            if (patch.Mutated.Priority !== undefined) entity.Priority = patch.Mutated.Priority;
+            if (patch.Mutated.TaskTypeStatusID !== undefined) entity.TaskTypeStatusID = patch.Mutated.TaskTypeStatusID;
+            if (patch.Mutated.Status !== undefined) entity.Status = patch.Mutated.Status;
+            if (patch.Mutated.PercentComplete !== undefined) entity.PercentComplete = patch.Mutated.PercentComplete;
+
             const saved = await entity.Save();
             if (!saved) {
-                this.moveError = entity.LatestResult?.CompleteMessage || 'Priority update was refused.';
-                if (this.Tasks === null) {
-                    await this.LoadTasks(true);
-                } else {
-                    this.rebuildBoard();
-                }
+                this.rollbackMove(previousTasks, entity.LatestResult?.CompleteMessage || patch.FallbackError);
                 return;
             }
-            this.moveError = '';
-            this.AfterTaskMutated.emit({ TaskID: event.Card.ID, Priority: nextPriority });
-            if (this.Tasks === null) {
-                await this.LoadTasks(true);
-            } else {
-                this.rawTasks = this.rawTasks.map((t) =>
-                    UUIDsEqual(t.ID, event.Card.ID) ? { ...t, Priority: nextPriority } : t,
-                );
-                this.rebuildBoard();
-            }
+        } catch (err) {
+            const message = err instanceof Error ? err.message : patch.FallbackError;
+            this.rollbackMove(previousTasks, message);
             return;
+        }
+
+        if (patch.EmitStatusAfter && patch.Mutated.Status) {
+            this.AfterStatusChange.emit({
+                TaskID: event.Card.ID,
+                NewStatus: patch.Mutated.Status,
+                Card: event.Card,
+            });
+        }
+        this.AfterTaskMutated.emit(patch.Mutated);
+        if (this.Tasks === null) {
+            await this.LoadTasks(true);
+        }
+    }
+
+    private buildMovePatch(
+        event: KanbanCardMovedEvent<KanbanTaskData>,
+        crossLanePriority: TaskPriorityValue | undefined,
+        beforeAlreadyChecked: boolean,
+    ): {
+        Optimistic: Partial<KanbanTaskData>;
+        Mutated: KanbanTaskMutatedEvent;
+        EmitStatusAfter: boolean;
+        FallbackError: string;
+    } | null {
+        if (this.GroupBy === 'priority') {
+            const nextPriority = event.ToColumn as TaskPriorityValue;
+            return {
+                Optimistic: { Priority: nextPriority },
+                Mutated: { TaskID: event.Card.ID, Priority: nextPriority },
+                EmitStatusAfter: false,
+                FallbackError: 'Priority update was refused.',
+            };
         }
 
         if (this.GroupBy === 'workflow') {
             const stage = this.workflowStatuses.find((s) => UUIDsEqual(s.ID, event.ToColumn));
             const targetMacro: TaskStatusValue = stage ? stage.MacroStatus : 'Open';
-            const before = new BeforeKanbanStatusChangeEvent(event.Card.ID, event.FromColumn, targetMacro, event.Card);
-            this.BeforeStatusChange.emit(before);
-            if (before.Cancel) return;
-
-            const entity = await provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
-            await entity.InnerLoad(CompositeKey.FromID(event.Card.ID));
-            entity.TaskTypeStatusID = stage ? stage.ID : null;
-            entity.Status = targetMacro;
-            if (targetMacro === 'Completed') entity.PercentComplete = 100;
-            const saved = await entity.Save();
-            if (!saved) {
-                this.moveError = entity.LatestResult?.CompleteMessage || 'The stage change was refused.';
-                if (this.Tasks === null) {
-                    await this.LoadTasks(true);
-                } else {
-                    this.rebuildBoard();
-                }
-                return;
+            if (!beforeAlreadyChecked) {
+                const before = new BeforeKanbanStatusChangeEvent(event.Card.ID, event.FromColumn, targetMacro, event.Card);
+                this.BeforeStatusChange.emit(before);
+                if (before.Cancel) return null;
             }
-            this.moveError = '';
-            this.AfterStatusChange.emit({ TaskID: event.Card.ID, NewStatus: targetMacro, Card: event.Card });
-            this.AfterTaskMutated.emit({
-                TaskID: event.Card.ID,
-                Status: targetMacro,
-                TaskTypeStatusID: stage ? stage.ID : null,
-                TaskTypeStatusName: stage ? stage.Name : null,
-                PercentComplete: targetMacro === 'Completed' ? 100 : undefined,
-            });
-            if (this.Tasks === null) {
-                await this.LoadTasks(true);
-            } else {
-                this.rawTasks = this.rawTasks.map((t) =>
-                    UUIDsEqual(t.ID, event.Card.ID)
-                        ? {
-                              ...t,
-                              Status: targetMacro,
-                              TaskTypeStatusID: stage ? stage.ID : null,
-                              TaskTypeStatus: stage ? stage.Name : null,
-                              PercentComplete: targetMacro === 'Completed' ? 100 : t.PercentComplete,
-                          }
-                        : t,
-                );
-                this.rebuildBoard();
-            }
-            return;
+            return {
+                Optimistic: {
+                    Status: targetMacro,
+                    TaskTypeStatusID: stage ? stage.ID : null,
+                    TaskTypeStatus: stage ? stage.Name : null,
+                    ...(targetMacro === 'Completed' ? { PercentComplete: 100 } : {}),
+                    ...(crossLanePriority ? { Priority: crossLanePriority } : {}),
+                },
+                Mutated: {
+                    TaskID: event.Card.ID,
+                    Status: targetMacro,
+                    TaskTypeStatusID: stage ? stage.ID : null,
+                    TaskTypeStatusName: stage ? stage.Name : null,
+                    ...(targetMacro === 'Completed' ? { PercentComplete: 100 } : {}),
+                    ...(crossLanePriority ? { Priority: crossLanePriority } : {}),
+                },
+                EmitStatusAfter: true,
+                FallbackError: 'The stage change was refused.',
+            };
         }
 
         const nextStatus = event.ToColumn as TaskStatusValue;
-        const before = new BeforeKanbanStatusChangeEvent(event.Card.ID, event.FromColumn, nextStatus, event.Card);
-        this.BeforeStatusChange.emit(before);
-        if (before.Cancel) return;
-
-        const entity = await provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
-        await entity.InnerLoad(CompositeKey.FromID(event.Card.ID));
-        entity.Status = nextStatus;
-        const saved = await entity.Save();
-        if (!saved) {
-            this.moveError = entity.LatestResult?.CompleteMessage || 'The status change was refused.';
-            if (this.Tasks === null) {
-                await this.LoadTasks(true);
-            } else {
-                this.rebuildBoard();
-            }
-            return;
+        if (!beforeAlreadyChecked) {
+            const before = new BeforeKanbanStatusChangeEvent(event.Card.ID, event.FromColumn, nextStatus, event.Card);
+            this.BeforeStatusChange.emit(before);
+            if (before.Cancel) return null;
         }
-        this.moveError = '';
-
-        this.AfterStatusChange.emit({ TaskID: event.Card.ID, NewStatus: nextStatus, Card: event.Card });
-        this.AfterTaskMutated.emit({ TaskID: event.Card.ID, Status: nextStatus });
-        if (this.Tasks === null) {
-            await this.LoadTasks(true);
-        } else {
-            this.rawTasks = this.rawTasks.map((t) =>
-                UUIDsEqual(t.ID, event.Card.ID) ? { ...t, Status: nextStatus } : t,
-            );
-            this.rebuildBoard();
-        }
+        return {
+            Optimistic: {
+                Status: nextStatus,
+                ...(crossLanePriority ? { Priority: crossLanePriority } : {}),
+            },
+            Mutated: {
+                TaskID: event.Card.ID,
+                Status: nextStatus,
+                ...(crossLanePriority ? { Priority: crossLanePriority } : {}),
+            },
+            EmitStatusAfter: true,
+            FallbackError: 'The status change was refused.',
+        };
     }
 
-    public onCardClicked(card: KanbanCardData): void {
+    private rollbackMove(previousTasks: KanbanTaskData[], message: string): void {
+        this.rawTasks = previousTasks;
+        this.moveError = message;
+        this.rebuildBoard();
+    }
+
+    public onCardClicked(card: KanbanCardData<KanbanTaskData>): void {
         this.TaskClicked.emit(card.ID);
         this.TaskRowClicked.emit({ ID: card.ID, Name: card.Title });
     }
 
-    public onCardDoubleClicked(card: KanbanCardData): void {
+    public onCardDoubleClicked(card: KanbanCardData<KanbanTaskData>): void {
         this.TaskDoubleClicked.emit(card.ID);
     }
 }

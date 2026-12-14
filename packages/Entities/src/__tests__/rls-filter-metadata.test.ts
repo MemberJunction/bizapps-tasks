@@ -400,11 +400,11 @@ describe('Slice 5B: Native Record Access Framework — Dual-Dialect RLS Filters,
 
     it('ships dual-DB SQL Server & PostgreSQL migrations with computed RecordUUID columns, closure triggers, and atomic backfill-before-flip', () => {
         const ssMig = readFileSync(
-            resolve(repoRoot, 'migrations/V202612081200__v1.19.x__RecordAccess_Slice5_Triggers_ComputedUUID_And_Backfill.sql'),
+            resolve(repoRoot, 'migrations/V202612180000__v7.0.x__MJ_6_3_Consolidated_Edge.sql'),
             'utf8',
         );
         const pgMig = readFileSync(
-            resolve(repoRoot, 'migrations-pg/V202612081200__v1.19.x__RecordAccess_Slice5_Triggers_ComputedUUID_And_Backfill.pg.sql'),
+            resolve(repoRoot, 'migrations-pg/V202612180000__v7.0.x__MJ_6_3_Consolidated_Edge.pg.sql'),
             'utf8',
         );
 
