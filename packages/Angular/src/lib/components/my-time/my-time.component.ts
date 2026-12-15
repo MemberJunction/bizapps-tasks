@@ -670,6 +670,7 @@ interface TaskLookupItem {
             display: flex;
             flex-direction: column;
             gap: 14px;
+            min-width: 0;
         }
         .mt-toolbar {
             display: flex;
@@ -711,6 +712,7 @@ interface TaskLookupItem {
         .period-nav {
             display: inline-flex;
             align-items: center;
+            flex-wrap: wrap;
             gap: 6px;
         }
         .nav-btn {
@@ -831,6 +833,7 @@ interface TaskLookupItem {
         }
         .mt-dialog-actions {
             display: flex;
+            flex-wrap: wrap;
             gap: 8px;
         }
         .breakdown-list {
@@ -867,6 +870,8 @@ interface TaskLookupItem {
         }
         .mt-grid-wrap {
             overflow-x: auto;
+            max-width: 100%;
+            -webkit-overflow-scrolling: touch;
             border: 1px solid var(--mj-border-default);
             border-radius: var(--mj-radius-lg);
             background: var(--mj-bg-surface);
@@ -1091,9 +1096,51 @@ interface TaskLookupItem {
         .status-right {
             display: flex;
             align-items: center;
+            flex-wrap: wrap;
             gap: 8px;
             color: var(--mj-text-secondary);
             font-variant-numeric: tabular-nums;
+        }
+        @media (max-width: 640px) {
+            .mt-confirm-banner {
+                flex-direction: column;
+                align-items: flex-start;
+            }
+            .mt-dialog-row {
+                flex-direction: column;
+            }
+            .mt-field,
+            .mt-field.flex-2 {
+                min-width: 0;
+                width: 100%;
+                flex: 1 1 auto;
+            }
+            .mt-input {
+                width: 100%;
+                box-sizing: border-box;
+            }
+            .breakdown-row {
+                flex-wrap: wrap;
+                gap: 6px 10px;
+            }
+            .bd-notes {
+                flex: 1 1 100%;
+                order: 10;
+            }
+            .btn-icon-danger {
+                margin-left: auto;
+            }
+            .col-task {
+                min-width: 150px;
+            }
+            .add-task-search,
+            .add-task-select {
+                width: 100%;
+                min-width: 0;
+            }
+            .mt-status-bar {
+                padding: 10px 12px;
+            }
         }
     `],
 })
