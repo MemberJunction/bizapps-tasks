@@ -1319,7 +1319,7 @@ export class TasksDashboardPageComponent implements OnInit, OnDestroy {
                 LogError(err);
                 return null;
             }),
-            this.LoadCategoriesAndTypes(),
+            this.loadCategoriesAndTypes(),
         ]);
         this.CurrentPersonID = personID;
         this.pruneStaleLookupFilters();
@@ -2154,7 +2154,7 @@ export class TasksDashboardPageComponent implements OnInit, OnDestroy {
             return;
         }
         await this.LoadKPIs();
-        this.RefreshActiveView();
+        this.refreshActiveView();
     }
 
     public ToggleSaveViewComposer(): void {
@@ -2311,14 +2311,14 @@ export class TasksDashboardPageComponent implements OnInit, OnDestroy {
     }
 
     public async RefreshAll(): Promise<void> {
-        await Promise.all([this.LoadCategoriesAndTypes(), this.LoadWbsTasks()]);
+        await Promise.all([this.loadCategoriesAndTypes(), this.LoadWbsTasks()]);
         await this.LoadKPIs();
         this.buildCategoryNav();
         this.buildFilterFields();
         this.cdr.markForCheck();
     }
 
-    private async LoadCategoriesAndTypes(): Promise<void> {
+    private async loadCategoriesAndTypes(): Promise<void> {
         const provider = this.ProviderToUse;
         const [engine, people, orgs] = await Promise.all([
             EnsureTasksEngineLoaded(provider),
@@ -2578,7 +2578,7 @@ export class TasksDashboardPageComponent implements OnInit, OnDestroy {
         }
         this.recomputeWbsProjection();
         void this.LoadKPIs();
-        this.RefreshActiveView();
+        this.refreshActiveView();
     }
 
     public OpenPanel(
@@ -2636,7 +2636,7 @@ export class TasksDashboardPageComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
     }
 
-    private RefreshActiveView(): void {
+    private refreshActiveView(): void {
         if (this.wbsLoaded) {
             void this.LoadWbsTasks();
             this.cdr.markForCheck();

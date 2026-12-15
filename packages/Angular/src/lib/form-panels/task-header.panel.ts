@@ -76,14 +76,14 @@ export class TaskHeaderPanel extends BaseFormPanel<mjBizAppsTasksTaskEntity> imp
         );
     }
 
-    private get StorageKey(): string {
+    private get storageKey(): string {
         const id = this.Record?.ID ? String(this.Record.ID).toLowerCase() : 'new';
         return `mj.taskHero.collapsed.${id}`;
     }
 
     public ngOnInit(): void {
         this.initialized = true;
-        const raw = UserInfoEngine.Instance.GetSetting(this.StorageKey);
+        const raw = UserInfoEngine.Instance.GetSetting(this.storageKey);
         if (raw) {
             try {
                 this.IsCollapsed = JSON.parse(raw) === true;
@@ -199,7 +199,7 @@ export class TaskHeaderPanel extends BaseFormPanel<mjBizAppsTasksTaskEntity> imp
 
     public ToggleCollapse(): void {
         this.IsCollapsed = !this.IsCollapsed;
-        UserInfoEngine.Instance.SetSettingDebounced(this.StorageKey, JSON.stringify(this.IsCollapsed));
+        UserInfoEngine.Instance.SetSettingDebounced(this.storageKey, JSON.stringify(this.IsCollapsed));
         this.cdr.markForCheck();
     }
 
