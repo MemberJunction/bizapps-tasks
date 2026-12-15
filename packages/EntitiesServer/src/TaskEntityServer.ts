@@ -18,7 +18,8 @@ import {
     ValidationResult,
     WellKnownUserSource,
 } from '@memberjunction/core';
-import { RegisterClass, UUIDsEqual } from '@memberjunction/global';
+import type { MJAccessControlRuleEntity } from '@memberjunction/core-entities';
+import { IsValidUUID, RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import { ActionEngineServer } from '@memberjunction/actions';
 import {
     TaskEntity,
@@ -47,7 +48,9 @@ import {
 } from './TimesheetApprovalOutcome.js';
 import { EnterTaskCheckInGraphScope, EnterTaskGraphChildScope, EnterTaskGraphScope } from './composite-graph-scope.js';
 import { wakeAssigneesForTaskUnblock } from './cos-wake-helpers.js';
-import { RecordEntityDeleteRefusal, VerifyTasksReadable } from './TaskAccessGuard.js';
+import { RecordEntityDeleteRefusal, TASK_ENTITY_NAME, VerifyTasksReadable } from './TaskAccessGuard.js';
+
+const ACCESS_CONTROL_RULE_ENTITY = 'MJ: Access Control Rules';
 
 /**
  * Action hook trigger types supported on TaskType and TaskTypeStatus.
@@ -295,6 +298,14 @@ export class TaskEntityServer extends TaskEntity {
             exitTaskScope();
         }
         if (!result) return false;
+
+        // 3b. Creator access grant for users/service principals with no linked Person
+        try {
+            await this.ensureCreatorAccessGrant(lifecycleContext);
+        } catch (e) {
+            const msg = e instanceof Error ? e.message : String(e);
+            LogError(`TaskEntityServer: creator access grant failed for task ${this.ID}: ${msg}`);
+        }
 
         // 4. Activity logging — server-only audit trail
         try {
@@ -570,6 +581,7 @@ export class TaskEntityServer extends TaskEntity {
                 User: user,
                 RunViewProvider: this.RunViewProviderToUse,
                 ChildEntity: this,
+                TransactionGroup: this.TransactionGroup,
                 OperationLabel: 'create',
             });
         }
@@ -946,6 +958,61 @@ export class TaskEntityServer extends TaskEntity {
             newDue: this.DueAt,
             typeID: this.TypeID,
         };
+    }
+
+    /**
+     * Grants direct `User` access to the creating non-System user when the task has no
+     * `CreatedByPersonID`, so MJ Core projects a `RecordAccessGrant` for creators without a
+     * linked `Person` record.
+     */
+    private async ensureCreatorAccessGrant(ctx: TaskLifecycleContext): Promise<void> {
+        if (!ctx.isNew || this.CreatedByPersonID) {
+            return;
+        }
+        const actingUser = this.ContextCurrentUser;
+        if (!actingUser?.ID || !IsValidUUID(actingUser.ID) || IsSystemActor(actingUser)) {
+            return;
+        }
+        const taskID = this.ID?.trim();
+        if (!taskID) {
+            return;
+        }
+        const taskEntityID =
+            this.EntityInfo?.ID ?? this.ruleMetadataProvider.EntityByName?.(TASK_ENTITY_NAME)?.ID ?? null;
+        if (!taskEntityID) {
+            return;
+        }
+
+        const systemUser =
+            typeof WellKnownUserSource.Instance?.GetSystemUser === 'function'
+                ? await WellKnownUserSource.Instance.GetSystemUser(this.ruleMetadataProvider)
+                : null;
+        const grantSaveUser = systemUser ?? actingUser;
+
+        const rule = await this.saveProvider.GetEntityObject<MJAccessControlRuleEntity>(
+            ACCESS_CONTROL_RULE_ENTITY,
+            grantSaveUser,
+        );
+        rule.NewRecord();
+        rule.EntityID = taskEntityID;
+        rule.RecordID = taskID;
+        rule.GranteeType = 'User';
+        rule.GranteeID = actingUser.ID;
+        rule.CanRead = true;
+        rule.CanCreate = false;
+        rule.CanUpdate = true;
+        rule.CanDelete = true;
+        rule.CanShare = true;
+        rule.GrantedByUserID = actingUser.ID;
+        if (this.TransactionGroup) {
+            rule.TransactionGroup = this.TransactionGroup;
+        }
+        const saved = await rule.Save();
+        if (!saved) {
+            LogError(
+                `TaskEntityServer: failed to save creator AccessControlRule for task ${taskID}: ${rule.LatestResult?.CompleteMessage ?? 'unknown error'}`,
+            );
+        }
     }
 
     /**
