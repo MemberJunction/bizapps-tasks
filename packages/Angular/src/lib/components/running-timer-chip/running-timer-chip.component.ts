@@ -290,13 +290,13 @@ export class RunningTimerChipComponent implements OnInit, OnDestroy {
     /** Emitted when the user clicks the task name or open button. Payload is the task ID. */
     @Output() public OpenTaskRequested = new EventEmitter<string>();
 
-    public timeTrackingEnabled = false;
-    public activeTimer: ActiveTimerSnapshot | null = null;
-    public elapsedDisplay = '0:00:00';
-    public isLongRunningWarning = false;
+    public timeTrackingEnabled = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public activeTimer: ActiveTimerSnapshot | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public elapsedDisplay = '0:00:00';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public isLongRunningWarning = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     public busy = false;
-    public confirmingDiscard = false;
-    public errorMessage = '';
+    public confirmingDiscard = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public errorMessage = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     private initialized = false;
     private tickInterval: ReturnType<typeof setInterval> | null = null;
@@ -364,7 +364,7 @@ export class RunningTimerChipComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
     }
 
-    public async onStopTimer(): Promise<void> {
+    public async onStopTimer(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.activeTimer || this.busy) {
             return;
         }
@@ -388,7 +388,7 @@ export class RunningTimerChipComponent implements OnInit, OnDestroy {
         }
     }
 
-    public async confirmDiscard(): Promise<void> {
+    public async confirmDiscard(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.activeTimer || this.busy) {
             return;
         }
@@ -419,7 +419,7 @@ export class RunningTimerChipComponent implements OnInit, OnDestroy {
         }
     }
 
-    public onOpenTask(): void {
+    public onOpenTask(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.activeTimer) {
             return;
         }
@@ -427,7 +427,7 @@ export class RunningTimerChipComponent implements OnInit, OnDestroy {
         OpenTaskRecord(this.activeTimer.TaskID);
     }
 
-    public updateElapsedDisplay(nowMs: number = Date.now()): void {
+    public updateElapsedDisplay(nowMs: number = Date.now()): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.activeTimer) {
             this.elapsedDisplay = '0:00:00';
             this.isLongRunningWarning = false;

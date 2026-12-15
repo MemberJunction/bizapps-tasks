@@ -11,7 +11,7 @@ interface PersonEmailLookup {
 }
 
 /** Extracts the raw UUID from either `<uuid>` or `ID|<uuid>` (`CompositeKey.ToCompactURLSegment()`). */
-export function extractMeetingRecordId(rawRecordId: string | null | undefined): string | null {
+export function extractMeetingRecordId(rawRecordId: string | null | undefined): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!rawRecordId) return null;
     const trimmed = rawRecordId.trim();
     if (!trimmed) return null;

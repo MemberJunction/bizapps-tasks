@@ -4,17 +4,17 @@
  * an invitation hold one event, not two), times as UTC instants, text escaped as RFC 5545 asks, and lines folded at 75
  * octets. It needs nothing from a calendar provider.
  */
-export interface IcsPerson {
+export interface IcsPerson {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     email: string;
     name?: string | null;
 }
 
-export interface IcsAttendee extends IcsPerson {
+export interface IcsAttendee extends IcsPerson {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     role?: 'REQ-PARTICIPANT' | 'OPT-PARTICIPANT';
     status?: 'NEEDS-ACTION' | 'ACCEPTED' | 'TENTATIVE' | 'DECLINED';
 }
 
-export interface IcsMeeting {
+export interface IcsMeeting {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     uid: string;
     method: 'REQUEST' | 'CANCEL';
     summary: string;
@@ -36,12 +36,12 @@ export interface IcsMeeting {
 const CRLF = '\r\n';
 
 /** Text as RFC 5545 § 3.3.11 wants it: backslash, semicolon and comma escaped, newlines as \n. */
-export function escapeIcsText(text: string): string {
+export function escapeIcsText(text: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return text.replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r\n|\r|\n/g, '\\n');
 }
 
 /** An instant as an iCalendar UTC date-time: 20261103T150000Z. */
-export function icsUtc(instant: Date): string {
+export function icsUtc(instant: Date): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return instant.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}Z$/, 'Z');
 }
 
@@ -49,7 +49,7 @@ export function icsUtc(instant: Date): string {
  * A content line folded at 75 octets (RFC 5545 § 3.1): a long line continues on the next line after one space. The
  * split never lands inside a multi-byte character.
  */
-export function foldIcsLine(line: string): string {
+export function foldIcsLine(line: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const LIMIT = 75;
     const encoder = new TextEncoder();
     const out: string[] = [];
@@ -85,7 +85,7 @@ function escapeParam(value: string): string {
 }
 
 /** The whole file, lines ending in CRLF, folded. */
-export function buildMeetingIcs(meeting: IcsMeeting): string {
+export function buildMeetingIcs(meeting: IcsMeeting): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const lines: string[] = [
         'BEGIN:VCALENDAR',
         'VERSION:2.0',

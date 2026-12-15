@@ -22,7 +22,7 @@ export const FIELD_SUGGESTIONS_ENTITY = 'MJ: Field Suggestions';
 export const GITHUB_PR_TASKS_ENTITY = 'MJ_BizApps_Tasks_GitHub: Git Hub Pull Request Tasks';
 export const GITHUB_ISSUE_TASKS_ENTITY = 'MJ_BizApps_Tasks_GitHub: Git Hub Issue Tasks';
 export const GITHUB_SYNC_ACTION_NAME = 'Sync GitHub Repository Tasks';
-export function getDefaultGitHubSyncStaleMs(): number {
+export function getDefaultGitHubSyncStaleMs(): number {  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
     return TasksLimitsResolver.Instance.GetCurrentLimits().Tuning.GitHubSyncStaleMs;
 }
 

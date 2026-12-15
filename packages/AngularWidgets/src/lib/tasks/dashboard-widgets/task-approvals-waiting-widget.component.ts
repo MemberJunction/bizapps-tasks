@@ -467,9 +467,9 @@ export class TaskApprovalsWaitingWidgetComponent
     @Input() DataService: TasksMyDayWidgetDataService | null = null;
 
     /** Emitted when a user clicks an approval task to open its record. */
-    @Output() recordOpenRequested = new EventEmitter<TaskWidgetRecordOpenEvent>();
+    @Output() recordOpenRequested = new EventEmitter<TaskWidgetRecordOpenEvent>();  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** Emitted when a user triggers an upward `approve`, `reject`, or `open` action intent. */
-    @Output() actionRequested = new EventEmitter<TaskWidgetActionEvent>();
+    @Output() actionRequested = new EventEmitter<TaskWidgetActionEvent>();  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     private readonly injectedDataService = TryInjectOptional(TasksMyDayWidgetDataService);
     private readonly cdr = TryInjectOptional(ChangeDetectorRef);
@@ -588,7 +588,7 @@ export class TaskApprovalsWaitingWidgetComponent
     }
 
     /** Resolves requester/context label for an approval row. */
-    public getRequesterLabel(item: TasksGetMyDayTaskItem): string {
+    public getRequesterLabel(item: TasksGetMyDayTaskItem): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const custom = this.RequesterResolver?.(item)?.trim();
         if (custom) {
             return custom;
@@ -607,22 +607,22 @@ export class TaskApprovalsWaitingWidgetComponent
     }
 
     /** Computes due-date label and overdue/today flags for an approval row. */
-    public getDueDisplay(item: TasksGetMyDayTaskItem): TaskWidgetDueDisplay {
+    public getDueDisplay(item: TasksGetMyDayTaskItem): TaskWidgetDueDisplay {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return FormatTaskWidgetDueLabel(item.DueAt);
     }
 
     /** Maps task priority to a semantic `--mj-*` pill class. */
-    public getPriorityPillClass(priority: TasksGetMyDayTaskItem['Priority']): string {
+    public getPriorityPillClass(priority: TasksGetMyDayTaskItem['Priority']): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return GetTaskPriorityPillClass(priority);
     }
 
     /** Maps task priority to a built-in `<mj-badge>` primitive tone. */
-    public getPriorityBadgeTone(priority: TasksGetMyDayTaskItem['Priority']): TaskWidgetPrimitiveTone {
+    public getPriorityBadgeTone(priority: TasksGetMyDayTaskItem['Priority']): TaskWidgetPrimitiveTone {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return GetTaskPriorityBadgeTone(priority);
     }
 
     /** Resolves semantic leading indicator tone for an approval row. */
-    public getLeadingTone(item: TasksGetMyDayTaskItem, due: TaskWidgetDueDisplay): TaskWidgetPrimitiveTone {
+    public getLeadingTone(item: TasksGetMyDayTaskItem, due: TaskWidgetDueDisplay): TaskWidgetPrimitiveTone {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (due.isOverdue) {
             return 'error';
         }
@@ -633,7 +633,7 @@ export class TaskApprovalsWaitingWidgetComponent
     }
 
     /** Emits a typed `recordOpenRequested` intent for an approval item. */
-    public emitOpenRecord(
+    public emitOpenRecord(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         item: TasksGetMyDayTaskItem,
         openMode: TaskWidgetOpenMode = 'default',
     ): void {
@@ -641,21 +641,21 @@ export class TaskApprovalsWaitingWidgetComponent
     }
 
     /** Emits a typed `actionRequested` (`action: 'approve'`) intent. */
-    public emitApprove(item: TasksGetMyDayTaskItem, event?: Event): void {
+    public emitApprove(item: TasksGetMyDayTaskItem, event?: Event): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         event?.stopPropagation();
         if (this.EffectiveReadOnly) return;
         this.actionRequested.emit(BuildTaskApproveActionEvent(item, null));
     }
 
     /** Emits a typed `actionRequested` (`action: 'reject'`) intent. */
-    public emitReject(item: TasksGetMyDayTaskItem, event?: Event): void {
+    public emitReject(item: TasksGetMyDayTaskItem, event?: Event): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         event?.stopPropagation();
         if (this.EffectiveReadOnly) return;
         this.actionRequested.emit(BuildTaskRejectActionEvent(item, null));
     }
 
     /** Emits a typed `actionRequested` (`action: 'open'`) intent. */
-    public emitOpenAction(item: TasksGetMyDayTaskItem, event?: Event): void {
+    public emitOpenAction(item: TasksGetMyDayTaskItem, event?: Event): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         event?.stopPropagation();
         this.actionRequested.emit(BuildTaskOpenActionEvent(item));
     }

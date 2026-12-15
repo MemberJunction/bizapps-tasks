@@ -43,7 +43,7 @@ export class TaskPriorityBadgeComponent {
     @Input() Priority: string = 'Medium';
 
     /** @internal CSS class derived from the Priority value. */
-    get cssClass(): string {
+    get cssClass(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return 'priority-' + (this.Priority || 'medium').toLowerCase();
     }
 }

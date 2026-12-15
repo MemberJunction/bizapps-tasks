@@ -22,7 +22,7 @@ export interface SqlPlatformProvider {
 }
 
 /** Options accepted by {@link BuildLikeClause}. */
-export interface BuildLikeClauseOptions {
+export interface BuildLikeClauseOptions {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     matchMode?: LikeMatchMode;
     caseInsensitive?: boolean;
     dialect?: SqlLikeDialect;

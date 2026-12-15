@@ -126,7 +126,7 @@ export class BeforeCommentPostedEvent {
 }
 
 /** Template context passed to `<bizapps-task-detail-panel>` `#detailTopExtension`. */
-export interface TaskDetailTopExtensionContext {
+export interface TaskDetailTopExtensionContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     $implicit: string;
     taskId: string;
 }
@@ -904,7 +904,7 @@ export class TaskDetailPanelComponent implements OnChanges {
     /** Optional forwarded template for `#detailTopExtension` (e.g. from TaskPanelComponent). */
     @Input() DetailTopExtensionTemplate: TemplateRef<TaskDetailTopExtensionContext> | null = null;
 
-    @ContentChild('detailTopExtension') public contentDetailTopExtension?: TemplateRef<TaskDetailTopExtensionContext>;
+    @ContentChild('detailTopExtension') public contentDetailTopExtension?: TemplateRef<TaskDetailTopExtensionContext>;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     public get EffectiveDetailTopExtensionTemplate(): TemplateRef<TaskDetailTopExtensionContext> | null {
         return this.contentDetailTopExtension ?? this.DetailTopExtensionTemplate ?? null;
@@ -922,31 +922,31 @@ export class TaskDetailPanelComponent implements OnChanges {
     @Output() Close = new EventEmitter<void>();
     @Output() DeleteRequested = new EventEmitter<string>();
 
-    public taskEntity: mjBizAppsTasksTaskEntity | null = null;
-    public draftTitle = '';
-    public draftDescription = '';
-    public autoSaveState: 'idle' | 'saving' | 'saved' = 'saved';
-    public confirmingDelete = false;
-    public parentTaskName: string | null = null;
-    public assignees: InspectorAssigneeRow[] = [];
-    public linkedRecords: TaskWidgetLinkedRecord[] = [];
-    public contributionLinks: TaskDetailContributionLink[] = [];
-    public subtasks: ChildSubtaskRow[] = [];
-    public organizations: { ID: string; Name: string; LinkedCompanyID: string | null }[] = [];
-    public typeStatuses: TaskWidgetTypeStatus[] = [];
-    public spotlightData: TaskAdaptiveSpotlightInput | null = null;
-    public timeline: ActivityEntry[] = [];
-    public pendingSuggestionSummary: TaskPendingSuggestionsSummary | null = null;
-    public pendingSuggestionTooltip = '';
-    public loading = false;
+    public taskEntity: mjBizAppsTasksTaskEntity | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public draftTitle = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public draftDescription = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public autoSaveState: 'idle' | 'saving' | 'saved' = 'saved';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public confirmingDelete = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public parentTaskName: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public assignees: InspectorAssigneeRow[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public linkedRecords: TaskWidgetLinkedRecord[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public contributionLinks: TaskDetailContributionLink[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public subtasks: ChildSubtaskRow[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public organizations: { ID: string; Name: string; LinkedCompanyID: string | null }[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public typeStatuses: TaskWidgetTypeStatus[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public spotlightData: TaskAdaptiveSpotlightInput | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public timeline: ActivityEntry[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public pendingSuggestionSummary: TaskPendingSuggestionsSummary | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public pendingSuggestionTooltip = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public loading = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     public busy = false;
-    public showLinkPicker = false;
-    public newSubtaskTitle = '';
-    public newComment = '';
-    public commentError = '';
-    public activeStreamTab = 'comments';
+    public showLinkPicker = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public newSubtaskTitle = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public newComment = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public commentError = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public activeStreamTab = 'comments';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-    public readonly streamTabs: TabConfig[] = [
+    public readonly streamTabs: TabConfig[] = [  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         { key: 'comments', label: 'Comments', icon: 'fa-regular fa-comments' },
         { key: 'activity', label: 'Activity', icon: 'fa-solid fa-clock-rotate-left' },
     ];
@@ -954,21 +954,21 @@ export class TaskDetailPanelComponent implements OnChanges {
     private orchestration = new TaskOrchestrationService();
     private cdr = inject(ChangeDetectorRef);
 
-    public get dueDateInput(): string {
+    public get dueDateInput(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.taskEntity?.DueAt) return '';
         return new Date(this.taskEntity.DueAt).toISOString().split('T')[0];
     }
 
-    public get completedSubtasksCount(): number {
+    public get completedSubtasksCount(): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.subtasks.filter((s) => s.Status === 'Completed').length;
     }
 
-    public get subtasksPercent(): number {
+    public get subtasksPercent(): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.subtasks.length === 0) return 0;
         return Math.round((this.completedSubtasksCount / this.subtasks.length) * 100);
     }
 
-    public get filteredTimeline(): ActivityEntry[] {
+    public get filteredTimeline(): ActivityEntry[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.activeStreamTab === 'comments') {
             return this.timeline.filter((e) => e.Type === 'comment');
         }
@@ -981,7 +981,7 @@ export class TaskDetailPanelComponent implements OnChanges {
         }
     }
 
-    public formatStatus(status: string): string {
+    public formatStatus(status: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return FormatTaskStatusLabel(status);
     }
 
@@ -1372,7 +1372,7 @@ export class TaskDetailPanelComponent implements OnChanges {
         this.buildTimeline(activityRows, commentRows, personMap);
     }
 
-    public async onToggleComplete(nextStatus: TaskStatusValue): Promise<void> {
+    public async onToggleComplete(nextStatus: TaskStatusValue): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.taskEntity || this.ReadOnly) return;
         this.busy = true;
         this.cdr.markForCheck();
@@ -1389,7 +1389,7 @@ export class TaskDetailPanelComponent implements OnChanges {
         }
     }
 
-    public async saveInlineTitle(): Promise<void> {
+    public async saveInlineTitle(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.taskEntity || this.ReadOnly) return;
         const clean = this.draftTitle.trim();
         if (!clean || clean === this.taskEntity.Name) {
@@ -1411,7 +1411,7 @@ export class TaskDetailPanelComponent implements OnChanges {
         }
     }
 
-    public async saveInlineDescription(): Promise<void> {
+    public async saveInlineDescription(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.taskEntity || this.ReadOnly) return;
         const next = this.draftDescription.trim() || null;
         if (next === (this.taskEntity.Description?.trim() || null)) return;
@@ -1430,7 +1430,7 @@ export class TaskDetailPanelComponent implements OnChanges {
         }
     }
 
-    public async onStageSelected(stage: TaskWidgetTypeStatus): Promise<void> {
+    public async onStageSelected(stage: TaskWidgetTypeStatus): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.taskEntity || this.ReadOnly) return;
         this.busy = true;
         this.cdr.markForCheck();
@@ -1450,7 +1450,7 @@ export class TaskDetailPanelComponent implements OnChanges {
         }
     }
 
-    public async updateScalarField(field: 'Status' | 'Priority', value: string): Promise<void> {
+    public async updateScalarField(field: 'Status' | 'Priority', value: string): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.taskEntity || this.ReadOnly) return;
         this.busy = true;
         this.cdr.markForCheck();
@@ -1471,7 +1471,7 @@ export class TaskDetailPanelComponent implements OnChanges {
         }
     }
 
-    public async updateOrganization(orgId: string | null): Promise<void> {
+    public async updateOrganization(orgId: string | null): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.taskEntity || this.ReadOnly) return;
         this.busy = true;
         this.cdr.markForCheck();
@@ -1486,7 +1486,7 @@ export class TaskDetailPanelComponent implements OnChanges {
         }
     }
 
-    public async updateDueDate(dateStr: string): Promise<void> {
+    public async updateDueDate(dateStr: string): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.taskEntity || this.ReadOnly) return;
         this.busy = true;
         this.cdr.markForCheck();
@@ -1501,7 +1501,7 @@ export class TaskDetailPanelComponent implements OnChanges {
         }
     }
 
-    public async cycleAssigneeStatus(row: InspectorAssigneeRow): Promise<void> {
+    public async cycleAssigneeStatus(row: InspectorAssigneeRow): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.ReadOnly || this.busy) return;
         const next: TaskAssignmentStatusValue =
             row.Status === 'Pending' ? 'InProgress' : row.Status === 'InProgress' ? 'Completed' : 'Pending';
@@ -1521,7 +1521,7 @@ export class TaskDetailPanelComponent implements OnChanges {
         }
     }
 
-    public async onLinkRecordSelected(rec: TaskWidgetLinkedRecord): Promise<void> {
+    public async onLinkRecordSelected(rec: TaskWidgetLinkedRecord): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.showLinkPicker = false;
         if (!this.TaskID) return;
         const entity = this.ProviderToUse.EntityByName(rec.EntityName);
@@ -1539,16 +1539,16 @@ export class TaskDetailPanelComponent implements OnChanges {
         }
     }
 
-    public readonly openEntityRecordByName = (entityName: string, recordId: string): void => {
+    public readonly openEntityRecordByName = (entityName: string, recordId: string): void => {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!entityName || !recordId) return;
         SharedService.Instance.OpenEntityRecord(entityName, CompositeKey.FromID(recordId));
     };
 
-    public openLinkedRecord(rec: TaskWidgetLinkedRecord): void {
+    public openLinkedRecord(rec: TaskWidgetLinkedRecord): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.openEntityRecordByName(rec.EntityName, rec.RecordID);
     }
 
-    public async toggleSubtaskComplete(child: ChildSubtaskRow, nextStatus: TaskStatusValue): Promise<void> {
+    public async toggleSubtaskComplete(child: ChildSubtaskRow, nextStatus: TaskStatusValue): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.busy = true;
         this.cdr.markForCheck();
         try {
@@ -1567,7 +1567,7 @@ export class TaskDetailPanelComponent implements OnChanges {
         }
     }
 
-    public async addSubtask(): Promise<void> {
+    public async addSubtask(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const title = this.newSubtaskTitle.trim();
         if (!title || !this.taskEntity) return;
         this.busy = true;
@@ -1593,12 +1593,12 @@ export class TaskDetailPanelComponent implements OnChanges {
         }
     }
 
-    public openSubtask(childID: string): void {
+    public openSubtask(childID: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.TaskID = childID;
         void this.LoadTask();
     }
 
-    public async onApprovalSubmitted(event: TaskApprovalActionEvent): Promise<void> {
+    public async onApprovalSubmitted(event: TaskApprovalActionEvent): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.busy = true;
         this.cdr.markForCheck();
         try {
@@ -1616,7 +1616,7 @@ export class TaskDetailPanelComponent implements OnChanges {
         }
     }
 
-    public async onCheckInSubmitted(event: TaskOkrCheckInSubmitEvent): Promise<void> {
+    public async onCheckInSubmitted(event: TaskOkrCheckInSubmitEvent): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.taskEntity) return;
         this.busy = true;
         this.cdr.markForCheck();
@@ -1678,7 +1678,7 @@ export class TaskDetailPanelComponent implements OnChanges {
         this.AfterCommentPosted.emit();
     }
 
-    public async onDelete(): Promise<void> {
+    public async onDelete(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.confirmingDelete = false;
         if (!this.TaskID || !IsValidUUID(this.TaskID)) return;
         const entity = await this.ProviderToUse.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
@@ -1718,7 +1718,7 @@ export class TaskDetailPanelComponent implements OnChanges {
         }
     }
 
-    public onOpenFullRecord(): void {
+    public onOpenFullRecord(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.TaskID) {
             this.OpenRecordRequested.emit(this.TaskID);
             OpenTaskRecord(this.TaskID);

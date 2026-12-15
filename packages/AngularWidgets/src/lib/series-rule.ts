@@ -15,14 +15,14 @@ export const WEEKDAYS: ReadonlyArray<{ code: string; label: string; short: strin
     { code: 'SU', label: 'Sunday', short: 'Sun' },
 ];
 
-export function emptySeriesRule(): SeriesRuleDraft {
+export function emptySeriesRule(): SeriesRuleDraft {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return { frequency: 'WEEKLY', interval: 1, byDay: [], ends: 'never', until: null, count: null };
 }
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 
 /** The RRULE value for the draft, without the `RRULE:` prefix. */
-export function buildRecurrenceRule(draft: SeriesRuleDraft): string {
+export function buildRecurrenceRule(draft: SeriesRuleDraft): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const parts = [`FREQ=${draft.frequency}`];
     const interval = Math.max(1, Math.floor(draft.interval || 1));
     if (interval > 1) parts.push(`INTERVAL=${interval}`);
@@ -39,7 +39,7 @@ export function buildRecurrenceRule(draft: SeriesRuleDraft): string {
 }
 
 /** The draft a rule reads as, or null when the rule says something the editor does not express. */
-export function parseRecurrenceRuleDraft(rule: string | null | undefined): SeriesRuleDraft | null {
+export function parseRecurrenceRuleDraft(rule: string | null | undefined): SeriesRuleDraft | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!rule) return null;
     const value = rule.replace(/^\s*RRULE:/i, '').trim();
     const draft = emptySeriesRule();
@@ -89,7 +89,7 @@ export function parseRecurrenceRuleDraft(rule: string | null | undefined): Serie
 }
 
 /** The rule in words: "Every 2 weeks on Tuesday and Thursday, 10 times". */
-export function describeRecurrenceRule(draft: SeriesRuleDraft): string {
+export function describeRecurrenceRule(draft: SeriesRuleDraft): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const interval = Math.max(1, Math.floor(draft.interval || 1));
     const unit = { DAILY: 'day', WEEKLY: 'week', MONTHLY: 'month', YEARLY: 'year' }[draft.frequency];
     let text = interval === 1 ? `Every ${unit}` : `Every ${interval} ${unit}s`;

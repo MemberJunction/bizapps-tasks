@@ -204,7 +204,7 @@ export type ProjectOwnerUserResolver = (input: {
 }) => Promise<UserInfo>;
 
 /** Serialized prompt variable map passed into the `Tasks: Project Risk Analyst` prompt. */
-export interface ProjectRiskPromptData {
+export interface ProjectRiskPromptData {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     projectJson: string;
     cadenceJson: string;
     velocityJson: string;

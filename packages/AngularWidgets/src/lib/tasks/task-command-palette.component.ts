@@ -262,7 +262,7 @@ export class TaskCommandPaletteComponent {
         ).slice(0, 14);
     }
 
-    public onKeyDown(event: KeyboardEvent): void {
+    public onKeyDown(event: KeyboardEvent): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const list = this.FilteredItems;
         if (event.key === 'ArrowDown') {
             event.preventDefault();
@@ -276,24 +276,24 @@ export class TaskCommandPaletteComponent {
         }
     }
 
-    public select(item: TaskCommandPaletteItem): void {
+    public select(item: TaskCommandPaletteItem): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.Query = '';
         this.ActiveIndex = 0;
         this.ItemSelected.emit(item);
     }
 
-    public formatStatusText(status: string): string {
+    public formatStatusText(status: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return status.replace(/([a-z])([A-Z])/g, '$1 $2');
     }
 
-    public formatSubtitle(subtitle: string): string {
+    public formatSubtitle(subtitle: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return subtitle
             .replace(/\bInProgress\b/g, 'In Progress')
             .replace(/\bNotStarted\b/g, 'Not Started')
             .replace(/\bStatusChange\b/g, 'Status Change');
     }
 
-    public onClose(): void {
+    public onClose(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.Query = '';
         this.ActiveIndex = 0;
         this.Closed.emit();

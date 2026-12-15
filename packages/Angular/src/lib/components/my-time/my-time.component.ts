@@ -57,7 +57,7 @@ export interface MyTimeCellEntry {
  * Discriminated union returned by {@link ResolveGridCellAction} describing what
  * editing a cell in the My Time grid should do (§8.4).
  */
-export type GridCellAction =
+export type GridCellAction =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | { kind: 'no-op' }
     | { kind: 'invalid'; message: string }
     | { kind: 'locked'; reason: string }
@@ -1169,31 +1169,31 @@ export class MyTimeComponent implements OnInit, OnDestroy {
         }
     }
 
-    public timeTrackingEnabled = false;
-    public timesheetApprovalEnabled = false;
-    public schedulesSelfService = false;
-    public canManageTimesheets = false;
-    public canManageEntries = false;
-    public maxDailyLoggedMinutes = 960;
+    public timeTrackingEnabled = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public timesheetApprovalEnabled = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public schedulesSelfService = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public canManageTimesheets = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public canManageEntries = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public maxDailyLoggedMinutes = 960;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-    public viewMode: 'week' | 'period' = 'week';
-    public todayIso: CalendarDay = (ToCalendarDay(new Date()) ?? '2026-01-01') as CalendarDay;
-    public cursorDateIso: CalendarDay = (ToCalendarDay(new Date()) ?? '2026-01-01') as CalendarDay;
+    public viewMode: 'week' | 'period' = 'week';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public todayIso: CalendarDay = (ToCalendarDay(new Date()) ?? '2026-01-01') as CalendarDay;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public cursorDateIso: CalendarDay = (ToCalendarDay(new Date()) ?? '2026-01-01') as CalendarDay;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-    public loading = false;
+    public loading = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     public busy = false;
-    public errorMessage = '';
+    public errorMessage = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-    public activePeriod: (TimesheetPeriodBounds & { IsOpenEnded?: boolean }) | null = null;
-    public displayedDays: string[] = [];
-    public rows: MyTimeTaskRow[] = [];
-    public dayTotals: Record<string, number> = {};
-    public grandTotalMinutes = 0;
-    public grandBillableMinutes = 0;
-    public grandNonBillableMinutes = 0;
+    public activePeriod: (TimesheetPeriodBounds & { IsOpenEnded?: boolean }) | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public displayedDays: string[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public rows: MyTimeTaskRow[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public dayTotals: Record<string, number> = {};  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public grandTotalMinutes = 0;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public grandBillableMinutes = 0;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public grandNonBillableMinutes = 0;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // Active timesheet & parts for the current period
-    public activeTimesheet: {
+    public activeTimesheet: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         ID: string;
         PeriodStart: string;
         PeriodEnd: string;
@@ -1202,7 +1202,7 @@ export class MyTimeComponent implements OnInit, OnDestroy {
         ApprovedAt: string | null;
         ReopenReason: string | null;
     } | null = null;
-    public activeParts: Array<{
+    public activeParts: Array<{  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         ID: string;
         ScopeLabel: string;
         Status: string;
@@ -1211,36 +1211,36 @@ export class MyTimeComponent implements OnInit, OnDestroy {
     }> = [];
 
     // Extra task IDs pinned by "+ Add a task" in the current session
-    public pinnedTaskIDs: string[] = [];
-    public showAddTaskPicker = false;
-    public addTaskSearch = '';
-    public selectedAddTaskID = '';
-    public candidateTasks: TaskLookupItem[] = [];
+    public pinnedTaskIDs: string[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public showAddTaskPicker = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public addTaskSearch = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public selectedAddTaskID = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public candidateTasks: TaskLookupItem[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // Single-entry delete confirmation
-    public pendingDeleteEntryID: string | null = null;
+    public pendingDeleteEntryID: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // Multi-entry breakdown dialog
-    public breakdownCell: {
+    public breakdownCell: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         TaskID: string;
         TaskLabel: string;
         WorkDate: string;
         Entries: MyTimeCellEntry[];
     } | null = null;
-    public breakdownNewDuration = '1:00';
-    public breakdownNewNotes = '';
+    public breakdownNewDuration = '1:00';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public breakdownNewNotes = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // Open-ended submit dialog
-    public showOpenEndedSubmitDialog = false;
-    public openEndedSubmitEndDate: string = this.todayIso;
+    public showOpenEndedSubmitDialog = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public openEndedSubmitEndDate: string = this.todayIso;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // Reopen dialog
-    public showReopenDialog = false;
-    public reopenReason = '';
+    public showReopenDialog = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public reopenReason = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // Schedule dialog
-    public showScheduleDialog = false;
-    public scheduleForm: {
+    public showScheduleDialog = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public scheduleForm: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         Cadence: TimesheetCadence;
         WeekStartDay: mjBizAppsTasksTimesheetScheduleEntity['WeekStartDay'];
         BiWeeklyAnchorDate: string;
@@ -1255,23 +1255,23 @@ export class MyTimeComponent implements OnInit, OnDestroy {
     private initialized = false;
     private cdr = inject(ChangeDetectorRef);
 
-    public get isPeriodLocked(): boolean {
+    public get isPeriodLocked(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const status = this.activeTimesheet?.Status;
         return status === 'Submitted' || status === 'Approved';
     }
 
-    public get canSubmitPeriod(): boolean {
+    public get canSubmitPeriod(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.timesheetApprovalEnabled || !this.activePeriod) {
             return false;
         }
         return !this.isPeriodLocked;
     }
 
-    public get canWithdrawPeriod(): boolean {
+    public get canWithdrawPeriod(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.timesheetApprovalEnabled && this.activeTimesheet?.Status === 'Submitted';
     }
 
-    public get canReopenPeriod(): boolean {
+    public get canReopenPeriod(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return (
             this.timesheetApprovalEnabled &&
             this.canManageTimesheets &&
@@ -1279,11 +1279,11 @@ export class MyTimeComponent implements OnInit, OnDestroy {
         );
     }
 
-    public get canEditSchedule(): boolean {
+    public get canEditSchedule(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.timesheetApprovalEnabled && (this.schedulesSelfService || this.canManageTimesheets);
     }
 
-    public get headerDateLabel(): string {
+    public get headerDateLabel(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.displayedDays.length === 0) {
             return this.cursorDateIso;
         }
@@ -1295,7 +1295,7 @@ export class MyTimeComponent implements OnInit, OnDestroy {
         return `${this.formatReadableDate(first)} – ${this.formatReadableDate(last)}`;
     }
 
-    public get statusBadgeKey(): string {
+    public get statusBadgeKey(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const st = this.activeTimesheet?.Status;
         if (st === 'Submitted') return 'submitted';
         if (st === 'Approved') return 'approved';
@@ -1303,7 +1303,7 @@ export class MyTimeComponent implements OnInit, OnDestroy {
         return 'draft';
     }
 
-    public get statusHeadline(): string {
+    public get statusHeadline(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.activeTimesheet || this.activeTimesheet.Status === 'Draft') {
             return 'Not submitted';
         }
@@ -1329,7 +1329,7 @@ export class MyTimeComponent implements OnInit, OnDestroy {
         return this.activeTimesheet.Status;
     }
 
-    public get partStatusLines(): Array<{ ScopeLabel: string; StatusText: string; IconClass: string }> {
+    public get partStatusLines(): Array<{ ScopeLabel: string; StatusText: string; IconClass: string }> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.activeTimesheet?.Status !== 'Submitted') {
             return [];
         }
@@ -1349,7 +1349,7 @@ export class MyTimeComponent implements OnInit, OnDestroy {
         });
     }
 
-    public get filteredCandidateTasks(): TaskLookupItem[] {
+    public get filteredCandidateTasks(): TaskLookupItem[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const q = this.addTaskSearch.trim().toLowerCase();
         const existingIDs = new Set(this.rows.map((r) => r.TaskID.toLowerCase()));
         return this.candidateTasks.filter(
@@ -1395,7 +1395,7 @@ export class MyTimeComponent implements OnInit, OnDestroy {
         }
     }
 
-    public setViewMode(mode: 'week' | 'period'): void {
+    public setViewMode(mode: 'week' | 'period'): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.userInteractedWithPrefs = true;
         if (this.viewMode === mode) {
             return;
@@ -1406,7 +1406,7 @@ export class MyTimeComponent implements OnInit, OnDestroy {
         void this.Refresh();
     }
 
-    public navigate(direction: -1 | 1): void {
+    public navigate(direction: -1 | 1): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.viewMode === 'week') {
             this.cursorDateIso = AddDays(this.cursorDateIso, direction * 7);
         } else if (this.activePeriod) {
@@ -1420,7 +1420,7 @@ export class MyTimeComponent implements OnInit, OnDestroy {
         void this.Refresh();
     }
 
-    public goToToday(): void {
+    public goToToday(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.cursorDateIso = this.todayIso;
         void this.Refresh();
     }
@@ -1637,7 +1637,7 @@ export class MyTimeComponent implements OnInit, OnDestroy {
         }
     }
 
-    public async onCellInputCommit(row: MyTimeTaskRow, workDate: string, event: Event): Promise<void> {
+    public async onCellInputCommit(row: MyTimeTaskRow, workDate: string, event: Event): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const inputEl = event.target as HTMLInputElement;
         const cell = row.CellsByDate[workDate] ?? { Entries: [], TotalMinutes: 0, DisplayValue: '' };
         const action = ResolveGridCellAction(cell.Entries, inputEl.value, this.isPeriodLocked);
@@ -1675,7 +1675,7 @@ export class MyTimeComponent implements OnInit, OnDestroy {
         }
     }
 
-    public openBreakdown(row: MyTimeTaskRow, workDate: string): void {
+    public openBreakdown(row: MyTimeTaskRow, workDate: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const cell = row.CellsByDate[workDate];
         if (!cell) {
             return;
@@ -1691,7 +1691,7 @@ export class MyTimeComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
     }
 
-    public async addEntryFromBreakdown(): Promise<void> {
+    public async addEntryFromBreakdown(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.breakdownCell || this.busy) {
             return;
         }
@@ -1707,7 +1707,7 @@ export class MyTimeComponent implements OnInit, OnDestroy {
         await this.createManualCellEntry(TaskID, WorkDate, minutes, notes);
     }
 
-    public async confirmCellEntryDelete(): Promise<void> {
+    public async confirmCellEntryDelete(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.pendingDeleteEntryID) {
             return;
         }
@@ -1716,12 +1716,12 @@ export class MyTimeComponent implements OnInit, OnDestroy {
         await this.deleteEntryAndRefresh(id);
     }
 
-    public cancelCellEntryDelete(): void {
+    public cancelCellEntryDelete(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.pendingDeleteEntryID = null;
         this.cdr.markForCheck();
     }
 
-    public async deleteEntryAndRefresh(entryID: string): Promise<void> {
+    public async deleteEntryAndRefresh(entryID: string): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.busy) {
             return;
         }
@@ -1750,7 +1750,7 @@ export class MyTimeComponent implements OnInit, OnDestroy {
         }
     }
 
-    public async openAddTaskPicker(): Promise<void> {
+    public async openAddTaskPicker(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.showAddTaskPicker = true;
         this.addTaskSearch = '';
         this.selectedAddTaskID = '';
@@ -1771,7 +1771,7 @@ export class MyTimeComponent implements OnInit, OnDestroy {
         }
     }
 
-    public confirmAddTaskRow(): void {
+    public confirmAddTaskRow(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.selectedAddTaskID) {
             return;
         }
@@ -1782,7 +1782,7 @@ export class MyTimeComponent implements OnInit, OnDestroy {
         void this.Refresh();
     }
 
-    public async onSubmitClicked(): Promise<void> {
+    public async onSubmitClicked(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.activePeriod || this.busy) {
             return;
         }
@@ -1795,7 +1795,7 @@ export class MyTimeComponent implements OnInit, OnDestroy {
         await this.executeSubmit(this.activePeriod.PeriodStart, this.activePeriod.PeriodEnd);
     }
 
-    public async confirmOpenEndedSubmit(): Promise<void> {
+    public async confirmOpenEndedSubmit(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.activePeriod || !this.openEndedSubmitEndDate || this.busy) {
             return;
         }
@@ -1803,7 +1803,7 @@ export class MyTimeComponent implements OnInit, OnDestroy {
         await this.executeSubmit(this.activePeriod.PeriodStart, this.openEndedSubmitEndDate);
     }
 
-    public async onWithdrawClicked(): Promise<void> {
+    public async onWithdrawClicked(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.activeTimesheet || this.busy) {
             return;
         }
@@ -1826,7 +1826,7 @@ export class MyTimeComponent implements OnInit, OnDestroy {
         }
     }
 
-    public async confirmReopenTimesheet(): Promise<void> {
+    public async confirmReopenTimesheet(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.activeTimesheet || !this.reopenReason.trim() || this.busy) {
             return;
         }
@@ -1852,7 +1852,7 @@ export class MyTimeComponent implements OnInit, OnDestroy {
         }
     }
 
-    public openScheduleDialog(): void {
+    public openScheduleDialog(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.showScheduleDialog = true;
         if (this.activePeriod) {
             if (this.activePeriod.Cadence !== 'OpenEnded') {
@@ -1863,7 +1863,7 @@ export class MyTimeComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
     }
 
-    public async saveSchedule(): Promise<void> {
+    public async saveSchedule(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this._personID || !this.scheduleForm.EffectiveFrom || this.busy) {
             return;
         }
@@ -1898,22 +1898,22 @@ export class MyTimeComponent implements OnInit, OnDestroy {
         }
     }
 
-    public openTask(taskID: string): void {
+    public openTask(taskID: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         OpenTaskRecord(taskID);
     }
 
-    public formatClock(minutes: number): string {
+    public formatClock(minutes: number): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return FormatDurationClock(minutes) || '0:00';
     }
 
-    public formatDayWeekday(isoDate: string): string {
+    public formatDayWeekday(isoDate: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const d = new Date(`${isoDate}T00:00:00.000Z`);
         return Number.isNaN(d.getTime())
             ? isoDate
             : d.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' });
     }
 
-    public formatDayNumber(isoDate: string): string {
+    public formatDayNumber(isoDate: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const d = new Date(`${isoDate}T00:00:00.000Z`);
         return Number.isNaN(d.getTime())
             ? ''

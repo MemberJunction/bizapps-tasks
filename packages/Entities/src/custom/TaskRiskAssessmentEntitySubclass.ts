@@ -22,7 +22,7 @@ export type TaskRiskSeverity = (typeof TASK_RISK_SEVERITIES)[number];
 /**
  * Strongly-typed risk entry stored inside the `Risks` JSON array column.
  */
-export interface TaskRiskItem {
+export interface TaskRiskItem {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     kind: string;
     severity: TaskRiskSeverity;
     evidenceLinks: string[];
@@ -44,7 +44,7 @@ export const TaskRiskItemSchema = z.object({
  */
 export const TaskRiskItemsSchema = z.array(TaskRiskItemSchema);
 
-export interface ParseTaskRiskItemsResult {
+export interface ParseTaskRiskItemsResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     valid: boolean;
     items: TaskRiskItem[];
     error?: string;

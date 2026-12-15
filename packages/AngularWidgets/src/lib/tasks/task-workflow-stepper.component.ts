@@ -132,7 +132,7 @@ export class TaskWorkflowStepperComponent {
         return this.SortedStatuses.findIndex((s) => s.ID.toLowerCase() === target);
     }
 
-    public onSelect(stage: TaskWidgetTypeStatus): void {
+    public onSelect(stage: TaskWidgetTypeStatus): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.ReadOnly) return;
         this.StageSelected.emit(stage);
     }

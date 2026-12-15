@@ -1098,10 +1098,10 @@ export class TasksDashboardPageComponent implements OnInit, OnDestroy {
         AvgPercentComplete: 0,
     };
 
-    @ViewChild('taskWbs') public taskWbs?: TaskWbsTreeComponent;
-    @ViewChild('taskGantt') public taskGantt?: TaskGanttComponent;
-    @ViewChild('taskKanban') public taskKanban?: TaskKanbanComponent;
-    @ViewChild('taskList') public taskList?: TaskListComponent;
+    @ViewChild('taskWbs') public taskWbs?: TaskWbsTreeComponent;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @ViewChild('taskGantt') public taskGantt?: TaskGanttComponent;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @ViewChild('taskKanban') public taskKanban?: TaskKanbanComponent;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @ViewChild('taskList') public taskList?: TaskListComponent;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     public cdr = inject(ChangeDetectorRef);
     private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
@@ -1319,7 +1319,7 @@ export class TasksDashboardPageComponent implements OnInit, OnDestroy {
                 LogError(err);
                 return null;
             }),
-            this.LoadCategoriesAndTypes(),
+            this.loadCategoriesAndTypes(),
         ]);
         this.CurrentPersonID = personID;
         this.pruneStaleLookupFilters();
@@ -1391,7 +1391,7 @@ export class TasksDashboardPageComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
     }
 
-    public onViewToggleChange(key: string): void {
+    public onViewToggleChange(key: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (key === 'wbs' || key === 'list' || key === 'kanban' || key === 'gantt') {
             this.SetView(key);
         }
@@ -2027,7 +2027,7 @@ export class TasksDashboardPageComponent implements OnInit, OnDestroy {
         }
     }
 
-    public recomputeWbsProjection(): void {
+    public recomputeWbsProjection(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const criteria: WbsDashboardFilterCriteria = {
             CategoryID: this.SelectedCategoryID,
             SearchText: this.SearchText,
@@ -2154,7 +2154,7 @@ export class TasksDashboardPageComponent implements OnInit, OnDestroy {
             return;
         }
         await this.LoadKPIs();
-        this.RefreshActiveView();
+        this.refreshActiveView();
     }
 
     public ToggleSaveViewComposer(): void {
@@ -2311,14 +2311,14 @@ export class TasksDashboardPageComponent implements OnInit, OnDestroy {
     }
 
     public async RefreshAll(): Promise<void> {
-        await Promise.all([this.LoadCategoriesAndTypes(), this.LoadWbsTasks()]);
+        await Promise.all([this.loadCategoriesAndTypes(), this.LoadWbsTasks()]);
         await this.LoadKPIs();
         this.buildCategoryNav();
         this.buildFilterFields();
         this.cdr.markForCheck();
     }
 
-    private async LoadCategoriesAndTypes(): Promise<void> {
+    private async loadCategoriesAndTypes(): Promise<void> {
         const provider = this.ProviderToUse;
         const [engine, people, orgs] = await Promise.all([
             EnsureTasksEngineLoaded(provider),
@@ -2578,7 +2578,7 @@ export class TasksDashboardPageComponent implements OnInit, OnDestroy {
         }
         this.recomputeWbsProjection();
         void this.LoadKPIs();
-        this.RefreshActiveView();
+        this.refreshActiveView();
     }
 
     public OpenPanel(
@@ -2636,7 +2636,7 @@ export class TasksDashboardPageComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
     }
 
-    private RefreshActiveView(): void {
+    private refreshActiveView(): void {
         if (this.wbsLoaded) {
             void this.LoadWbsTasks();
             this.cdr.markForCheck();

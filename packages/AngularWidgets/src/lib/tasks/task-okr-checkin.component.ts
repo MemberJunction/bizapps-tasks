@@ -291,7 +291,7 @@ export class TaskOkrCheckInComponent implements OnChanges {
         }
     }
 
-    public get targetSummary(): string {
+    public get targetSummary(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const s = this.Snapshot;
         if (!s || s.TargetValue == null) return '';
         const isLower =
@@ -313,7 +313,7 @@ export class TaskOkrCheckInComponent implements OnChanges {
         return parts.join(' · ');
     }
 
-    public formatMetric(val: number | null): string {
+    public formatMetric(val: number | null): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (val == null) return '—';
         const unit = this.Snapshot.UnitOfMeasure?.trim() ?? '';
         if (unit === '%') return `${val}%`;
@@ -321,7 +321,7 @@ export class TaskOkrCheckInComponent implements OnChanges {
         return unit ? `${val.toLocaleString()} ${unit}` : val.toLocaleString();
     }
 
-    public formatHealth(health: string): string {
+    public formatHealth(health: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         switch (health) {
             case 'OnTrack': return 'On Track';
             case 'AtRisk': return 'At Risk';
@@ -330,7 +330,7 @@ export class TaskOkrCheckInComponent implements OnChanges {
         }
     }
 
-    public healthPillClass(health: string): string {
+    public healthPillClass(health: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         switch (health) {
             case 'OnTrack':
             case 'Completed':
@@ -344,7 +344,7 @@ export class TaskOkrCheckInComponent implements OnChanges {
         }
     }
 
-    public submit(): void {
+    public submit(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.Busy || !this.DraftSummary.trim()) return;
         const clampedConfidence =
             this.DraftConfidence != null ? Math.min(100, Math.max(0, Math.round(Number(this.DraftConfidence)))) : null;

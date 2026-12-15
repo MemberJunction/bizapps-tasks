@@ -5,13 +5,13 @@ import { buildMeetingIcs, type IcsAttendee, type IcsPerson } from '../meetings/i
 import { PEOPLE_ENTITY } from '../meetings/person-user.js';
 import { TasksLimitsResolver } from '../config/TasksLimits.js';
 
-export interface CalendarFile {
+export interface CalendarFile {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     fileName: string;
     mimeType: 'text/calendar';
     content: string;
 }
 
-export interface CalendarFileOptions {
+export interface CalendarFileOptions {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** The calendar link's iCalendar UID when there is one (T2); else the meeting's ID is the UID. */
     uid?: string | null;
     /** The revision; a change or a cancellation sends a higher one. Default 0. */
@@ -43,7 +43,7 @@ const PARTSTAT: Record<AttendeeRow['ResponseStatus'], IcsAttendee['status']> = {
 export class MeetingCalendarFile {
     constructor(private readonly provider: IMetadataProvider = Metadata.Provider) {}
 
-    async forMeeting(meetingId: string, method: 'REQUEST' | 'CANCEL', contextUser: UserInfo, options: CalendarFileOptions = {}): Promise<CalendarFile> {
+    async forMeeting(meetingId: string, method: 'REQUEST' | 'CANCEL', contextUser: UserInfo, options: CalendarFileOptions = {}): Promise<CalendarFile> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const meeting = await this.provider.GetEntityObject<mjBizAppsTasksMeetingEntity>(MEETING_ENTITY, contextUser);
         if (!(await meeting.Load(meetingId))) throw new Error(`Meeting ${meetingId} was not found.`);
         const attendees = await this.attendees(meeting.ID, contextUser);

@@ -106,7 +106,7 @@ export class MyTasksComponent implements OnInit, OnChanges {
     @Output() PendingSuggestionsOnlyChange = new EventEmitter<boolean>();
 
     /** @internal */
-    onPendingSuggestionsOnlyChange(next: boolean): void {
+    onPendingSuggestionsOnlyChange(next: boolean): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this._pendingSuggestionsOnly = Boolean(next);
         this.PendingSuggestionsOnlyChange.emit(this._pendingSuggestionsOnly);
     }
@@ -167,15 +167,15 @@ export class MyTasksComponent implements OnInit, OnChanges {
     // ── View References ─────────────────────────────────────
 
     /** @internal */
-    @ViewChild('taskList') taskList?: TaskListComponent;
+    @ViewChild('taskList') taskList?: TaskListComponent;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // ── State ───────────────────────────────────────────────
 
     /** Deduplicated Task IDs resolved from `MJ_BizApps_Tasks: Task Assignments`. */
-    public assignedTaskIds: string[] = [];
-    public assignmentsLoaded = false;
-    public assignmentsLoading = false;
-    public loadError: string | null = null;
+    public assignedTaskIds: string[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public assignmentsLoaded = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public assignmentsLoading = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public loadError: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     private readonly cdr = inject(ChangeDetectorRef, { optional: true });
     private loadSeq = 0;

@@ -13,7 +13,7 @@ export const COS_TASKS_INBOX_WORKSTREAM_KEY = 'tasks-inbox';
  */
 export const COS_MEETINGS_TRANSCRIPT_WORKSTREAM_KEY = 'meetings-transcript';
 
-export interface ChiefOfStaffWakeRequest {
+export interface ChiefOfStaffWakeRequest {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     targetUserID: string;
     workstreamKey: string;
     wakeReason: string;

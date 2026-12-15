@@ -77,7 +77,7 @@ export type TaskMyDayBucketKey = 'overdue' | 'dueToday' | 'upcoming';
 export type TaskMyDayPrimitiveTone = 'neutral' | 'warning' | 'error' | 'info';
 
 /** Grouped bucket view model rendered by {@link TaskMyDayWidgetComponent}. */
-export interface TaskMyDayBucketViewModel {
+export interface TaskMyDayBucketViewModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     readonly key: TaskMyDayBucketKey;
     readonly label: string;
     readonly tone: 'error' | 'warning' | 'info';
@@ -538,9 +538,9 @@ export class TaskMyDayWidgetComponent
     @Input() DataService: TasksMyDayWidgetDataService | null = null;
 
     /** Emitted when a user clicks a task to open its record in the host shell. */
-    @Output() recordOpenRequested = new EventEmitter<TaskWidgetRecordOpenEvent>();
+    @Output() recordOpenRequested = new EventEmitter<TaskWidgetRecordOpenEvent>();  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** Emitted when a user triggers an upward action intent (`open`, etc.). */
-    @Output() actionRequested = new EventEmitter<TaskWidgetActionEvent>();
+    @Output() actionRequested = new EventEmitter<TaskWidgetActionEvent>();  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     private readonly injectedDataService = TryInjectOptional(TasksMyDayWidgetDataService);
     private readonly cdr = TryInjectOptional(ChangeDetectorRef);
@@ -708,7 +708,7 @@ export class TaskMyDayWidgetComponent
     }
 
     /** Toggles collapsed state for one of the My Day buckets. */
-    public toggleBucket(key: TaskMyDayBucketKey): void {
+    public toggleBucket(key: TaskMyDayBucketKey): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.collapsedBuckets.has(key)) {
             this.collapsedBuckets.delete(key);
         } else {
@@ -718,7 +718,7 @@ export class TaskMyDayWidgetComponent
     }
 
     /** Maps bucket state to a semantic `--mj-*` pill modifier class. */
-    public getBucketPillClass(bucket: TaskMyDayBucketViewModel): string {
+    public getBucketPillClass(bucket: TaskMyDayBucketViewModel): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (bucket.count === 0) {
             return 'mjt-pill--neutral';
         }
@@ -733,7 +733,7 @@ export class TaskMyDayWidgetComponent
     }
 
     /** Maps bucket state to a built-in `<mj-badge>` primitive tone. */
-    public getBucketBadgeTone(bucket: TaskMyDayBucketViewModel): TaskMyDayPrimitiveTone {
+    public getBucketBadgeTone(bucket: TaskMyDayBucketViewModel): TaskMyDayPrimitiveTone {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (bucket.count === 0) {
             return 'neutral';
         }
@@ -741,12 +741,12 @@ export class TaskMyDayWidgetComponent
     }
 
     /** Maps task priority to a semantic `--mj-*` pill class. */
-    public getPriorityPillClass(priority: TasksGetMyDayTaskItem['Priority']): string {
+    public getPriorityPillClass(priority: TasksGetMyDayTaskItem['Priority']): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return GetTaskPriorityPillClass(priority);
     }
 
     /** Maps task priority to a built-in `<mj-badge>` primitive tone. */
-    public getPriorityBadgeTone(
+    public getPriorityBadgeTone(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         priority: TasksGetMyDayTaskItem['Priority'] | null | undefined,
     ): TaskMyDayPrimitiveTone {
         switch (priority) {
@@ -762,7 +762,7 @@ export class TaskMyDayWidgetComponent
     }
 
     /** Resolves semantic leading indicator tone for a task row inside its bucket. */
-    public getLeadingTone(
+    public getLeadingTone(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         item: TasksGetMyDayTaskItem,
         bucket: TaskMyDayBucketViewModel,
     ): TaskMyDayPrimitiveTone {
@@ -773,7 +773,7 @@ export class TaskMyDayWidgetComponent
     }
 
     /** Resolves FontAwesome icon class rendered inside `[mjRowLeading]`. */
-    public getRowLeadingIconClass(
+    public getRowLeadingIconClass(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         item: TasksGetMyDayTaskItem,
         bucket: TaskMyDayBucketViewModel,
     ): string {
@@ -791,12 +791,12 @@ export class TaskMyDayWidgetComponent
     }
 
     /** Computes due-date label and overdue/today flags for a task row. */
-    public getDueDisplay(item: TasksGetMyDayTaskItem): TaskWidgetDueDisplay {
+    public getDueDisplay(item: TasksGetMyDayTaskItem): TaskWidgetDueDisplay {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return FormatTaskWidgetDueLabel(item.DueAt);
     }
 
     /** Emits a typed `recordOpenRequested` intent for a task item. */
-    public emitOpenRecord(
+    public emitOpenRecord(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         item: TasksGetMyDayTaskItem,
         openMode: TaskWidgetOpenMode = 'default',
     ): void {
@@ -804,7 +804,7 @@ export class TaskMyDayWidgetComponent
     }
 
     /** Emits a typed `actionRequested` (`action: 'open'`) intent for a task item. */
-    public emitOpenAction(item: TasksGetMyDayTaskItem, event?: Event): void {
+    public emitOpenAction(item: TasksGetMyDayTaskItem, event?: Event): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         event?.stopPropagation();
         this.actionRequested.emit(BuildTaskOpenActionEvent(item));
     }

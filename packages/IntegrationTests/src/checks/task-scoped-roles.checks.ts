@@ -55,7 +55,7 @@ let fixture: ScopeFixture | null = null;
 /** A plain task type (no approval, no create hook) the fixture's tasks use. */
 let taskTypeID = '';
 
-function F(): ScopeFixture {
+function fHelper(): ScopeFixture {
     Assert(fixture != null, 'task-scoped-roles setup ran');
     return fixture!;
 }
@@ -218,7 +218,7 @@ export const TaskScopedRolesChecks: NamedCheck[] = [
         Name: 'SR1 — Tasks Assignee reads the tasks assigned to them and only their own assignment rows',
         RequiresMutation: false,
         Fn: async (ctx) => {
-            const f = F();
+            const f = fHelper();
             const me = holderOf(ctx, f.Visible, ASSIGNEE);
             const tasks = await idsAs(ctx, me, TASK_ENTITY, [f.TaskIn, f.TaskOut, f.TaskFree]);
             Assert(has(tasks, f.TaskIn) && has(tasks, f.TaskOut), 'reads both tasks assigned to them');
@@ -234,7 +234,7 @@ export const TaskScopedRolesChecks: NamedCheck[] = [
         Name: 'SR2 — Tasks Organization Viewer reads its organization\'s tasks, not the hidden assignee\'s rows',
         RequiresMutation: false,
         Fn: async (ctx) => {
-            const f = F();
+            const f = fHelper();
             const viewer = holderOf(ctx, f.Staff, VIEWER);
             const tasks = await idsAs(ctx, viewer, TASK_ENTITY, [f.TaskIn, f.TaskOut, f.TaskFree]);
             Assert(has(tasks, f.TaskIn) && has(tasks, f.TaskFree) && !has(tasks, f.TaskOut), 'reads its organization\'s tasks only');
@@ -249,7 +249,7 @@ export const TaskScopedRolesChecks: NamedCheck[] = [
         Name: 'SR3 — Tasks Organization Manager reads hidden assignees and writes only in its organization',
         RequiresMutation: true,
         Fn: async (ctx) => {
-            const f = F();
+            const f = fHelper();
             const manager = holderOf(ctx, f.Staff, MANAGER);
             const rows = await idsAs(ctx, manager, TASK_ASSIGNMENT_ENTITY, [f.VisibleAssignmentIn, f.HiddenAssignmentIn]);
             Assert(has(rows, f.VisibleAssignmentIn) && has(rows, f.HiddenAssignmentIn), 'reads every assignment of its organization\'s task');
@@ -268,7 +268,7 @@ export const TaskScopedRolesChecks: NamedCheck[] = [
         Name: 'SR4 — BizAppsTasks.GetTaskAssignees shows a hidden assignee\'s label, never the person, to those who may not know',
         RequiresMutation: false,
         Fn: async (ctx) => {
-            const f = F();
+            const f = fHelper();
             const asViewer = await assigneesAs(ctx, holderOf(ctx, f.Staff, VIEWER), f.TaskIn);
             Assert(asViewer.Success && asViewer.Assignees.length === 2, `Viewer: ${asViewer.ResultCode} (${asViewer.Assignees.length})`);
             const hidden = asViewer.Assignees.find((a) => a.AssignmentID.toLowerCase() === f.HiddenAssignmentIn.toLowerCase())!;
@@ -296,7 +296,7 @@ export const TaskScopedRolesChecks: NamedCheck[] = [
         Name: 'SR5 — BizAppsTasks.GetTaskAssignees on a task the caller cannot read answers NOT_FOUND',
         RequiresMutation: false,
         Fn: async (ctx) => {
-            const f = F();
+            const f = fHelper();
             const r = await assigneesAs(ctx, holderOf(ctx, f.Visible, ASSIGNEE), f.TaskFree);
             Assert(!r.Success && r.ResultCode === 'NOT_FOUND', `got ${r.ResultCode}`);
         },
@@ -306,7 +306,7 @@ export const TaskScopedRolesChecks: NamedCheck[] = [
         Name: 'SR6 — a UI user with no scoped role changes their task\'s organization as before; with a scoped role as well, the organization rule refuses',
         RequiresMutation: true,
         Fn: async (ctx) => {
-            const f = F();
+            const f = fHelper();
             const who = await personWithLinkedUser(ctx);
             const uiOnly = holderOf(ctx, who, UI);
             const task = await createTask(ctx, `Scoped roles UI ${Date.now()}`, f.InOrganizationID, uiOnly);

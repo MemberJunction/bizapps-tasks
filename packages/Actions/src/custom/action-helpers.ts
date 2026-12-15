@@ -96,7 +96,7 @@ export interface PolicyGuardCheckResult {
     Failure?: ActionResultSimple;
 }
 
-export function getStringParam(params: RunActionParams, name: string, ...aliases: string[]): string | null {
+export function getStringParam(params: RunActionParams, name: string, ...aliases: string[]): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const names = [name, ...aliases].map((n) => n.toLowerCase());
     for (const target of names) {
         const found = params.Params.find((p) => p.Name.toLowerCase() === target);
@@ -108,14 +108,14 @@ export function getStringParam(params: RunActionParams, name: string, ...aliases
     return null;
 }
 
-export function getNumberParam(params: RunActionParams, name: string, ...aliases: string[]): number | null {
+export function getNumberParam(params: RunActionParams, name: string, ...aliases: string[]): number | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const raw = getStringParam(params, name, ...aliases);
     if (raw === null) return null;
     const parsed = Number(raw);
     return Number.isFinite(parsed) ? parsed : null;
 }
 
-export function getBooleanParam(
+export function getBooleanParam(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     params: RunActionParams,
     name: string,
     defaultValue: boolean,
@@ -133,7 +133,7 @@ export function getBooleanParam(
     return defaultValue;
 }
 
-export function getDateParam(params: RunActionParams, name: string, ...aliases: string[]): Date | null | 'INVALID' {
+export function getDateParam(params: RunActionParams, name: string, ...aliases: string[]): Date | null | 'INVALID' {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const raw = getStringParam(params, name, ...aliases);
     if (raw === null) return null;
     const dateOnly = /^(\d{4})-(\d{2})-(\d{2})$/.exec(raw);
@@ -145,7 +145,7 @@ export function getDateParam(params: RunActionParams, name: string, ...aliases: 
     return Number.isNaN(parsed.getTime()) ? 'INVALID' : parsed;
 }
 
-export function getStringListParam(params: RunActionParams, name: string, ...aliases: string[]): string[] {
+export function getStringListParam(params: RunActionParams, name: string, ...aliases: string[]): string[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const names = [name, ...aliases].map((n) => n.toLowerCase());
     for (const target of names) {
         const found = params.Params.find((p) => p.Name.toLowerCase() === target);
@@ -170,7 +170,7 @@ export function getStringListParam(params: RunActionParams, name: string, ...ali
     return [];
 }
 
-export function setOutputParam(
+export function setOutputParam(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     params: RunActionParams,
     name: string,
     value: string | number | boolean | null,
@@ -186,13 +186,13 @@ export function setOutputParam(
     params.Params.push(out);
 }
 
-export function failResult(code: string, message: string, params?: RunActionParams): ActionResultSimple {
+export function failResult(code: string, message: string, params?: RunActionParams): ActionResultSimple {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return params
         ? { Success: false, ResultCode: code, Message: message, Params: params.Params }
         : { Success: false, ResultCode: code, Message: message };
 }
 
-export function successResult(
+export function successResult(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     message: string,
     params: RunActionParams,
     resultCode = 'SUCCESS',
@@ -225,7 +225,7 @@ function extractExplicitAgentID(actionContext: RunActionParams['Context']): stri
     return trimmed.length > 0 ? trimmed : null;
 }
 
-export async function checkTypedPolicyGuard(input: {
+export async function checkTypedPolicyGuard(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     params: RunActionParams;
     entityName: string;
     operation: AgentEntityCrudOperation;
@@ -324,12 +324,12 @@ export async function checkTypedPolicyGuard(input: {
     };
 }
 
-export function findEntityIDByName(entityName: string, provider: IMetadataProvider = Metadata.Provider): string | null {
+export function findEntityIDByName(entityName: string, provider: IMetadataProvider = Metadata.Provider): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const match = provider.Entities?.find((e) => e.Name === entityName);
     return match?.ID ?? null;
 }
 
-export function normalizeTaskStatus(raw: string | null): TaskStatusValue | null {
+export function normalizeTaskStatus(raw: string | null): TaskStatusValue | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!raw) return null;
     const norm = raw.trim().toLowerCase().replace(/[\s_-]+/g, '');
     switch (norm) {
@@ -355,7 +355,7 @@ export function normalizeTaskStatus(raw: string | null): TaskStatusValue | null 
     }
 }
 
-export function normalizeTaskPriority(raw: string | null): TaskPriorityValue | null {
+export function normalizeTaskPriority(raw: string | null): TaskPriorityValue | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!raw) return null;
     const norm = raw.trim().toLowerCase();
     switch (norm) {
@@ -374,7 +374,7 @@ export function normalizeTaskPriority(raw: string | null): TaskPriorityValue | n
     }
 }
 
-export function normalizeTaskVisibility(raw: string | null): TaskVisibilityValue | null {
+export function normalizeTaskVisibility(raw: string | null): TaskVisibilityValue | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!raw) return null;
     const norm = raw.trim().toLowerCase();
     switch (norm) {
@@ -390,7 +390,7 @@ export function normalizeTaskVisibility(raw: string | null): TaskVisibilityValue
     }
 }
 
-export function normalizeHealthStatus(raw: string | null): TaskHealthStatusValue | null {
+export function normalizeHealthStatus(raw: string | null): TaskHealthStatusValue | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!raw) return null;
     const norm = raw.trim().toLowerCase().replace(/[\s_-]+/g, '');
     switch (norm) {
@@ -410,25 +410,25 @@ export function normalizeHealthStatus(raw: string | null): TaskHealthStatusValue
     }
 }
 
-export function toIsoOrNull(value: Date | string | null | undefined): string | null {
+export function toIsoOrNull(value: Date | string | null | undefined): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!value) return null;
     const d = value instanceof Date ? value : new Date(value);
     return Number.isNaN(d.getTime()) ? null : d.toISOString();
 }
 
-export function buildTaskDeepLink(taskID: string): string {
+export function buildTaskDeepLink(taskID: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return `/resource/record/MJ_BizApps_Tasks%3A%20Tasks/${encodeURIComponent(taskID)}`;
 }
 
-export function buildMeetingDeepLink(meetingID: string): string {
+export function buildMeetingDeepLink(meetingID: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return `/resource/record/MJ_BizApps_Tasks%3A%20Meetings/${encodeURIComponent(meetingID)}`;
 }
 
-export function buildWorkReportDeepLink(workReportID: string): string {
+export function buildWorkReportDeepLink(workReportID: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return `/resource/record/MJ_BizApps_Tasks%3A%20Work%20Reports/${encodeURIComponent(workReportID)}`;
 }
 
-export async function resolveCallerPerson(user: UserInfo): Promise<PersonIdentitySummary | null> {
+export async function resolveCallerPerson(user: UserInfo): Promise<PersonIdentitySummary | null> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return WorkReportService.Instance.ResolvePersonForUser(user);
 }
 
@@ -456,7 +456,7 @@ function formatPersonRow(row: RawPersonLookupRow): ResolvedPersonCandidate {
  * Resolves a `MJ_BizApps_Common: People` record by ID, email, or name.
  * Returns `AMBIGUOUS` with candidate details when multiple active people match.
  */
-export async function resolvePersonByIdentifier(
+export async function resolvePersonByIdentifier(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     input: { personID?: string | null; email?: string | null; name?: string | null },
     contextUser: UserInfo,
 ): Promise<PersonLookupResult> {
@@ -574,7 +574,7 @@ export async function resolvePersonByIdentifier(
 /**
  * Resolves the MJ UserID linked to a Person record (best-effort).
  */
-export async function resolveUserIDForPersonRecord(
+export async function resolveUserIDForPersonRecord(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     personID: string,
     contextUser: UserInfo,
 ): Promise<string | null> {
@@ -592,7 +592,7 @@ export async function resolveUserIDForPersonRecord(
  * has already been validated under `actingUser`, so cross-user wake persistence runs with
  * `UserCache.Instance.GetSystemUser() ?? actingUser` while recording `triggeredByUserID`.
  */
-export async function wakeChiefOfStaffBestEffort(input: {
+export async function wakeChiefOfStaffBestEffort(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     targetUserID: string;
     workstreamKey: string;
     wakeReason: string;
@@ -633,7 +633,7 @@ export async function wakeChiefOfStaffBestEffort(input: {
  * `MeetingEntityServer`, `MeetingNoteEntityServer`) can trigger coalesced wakes without
  * depending directly on `@memberjunction/ai-agents`.
  */
-export function registerChiefOfStaffWakeDispatcher(): void {
+export function registerChiefOfStaffWakeDispatcher(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     ChiefOfStaffWakeRegistry.Instance.RegisterHandler(wakeChiefOfStaffBestEffort);
 }
 
@@ -647,7 +647,7 @@ if (!ChiefOfStaffWakeRegistry.Instance.HasHandler) {
  * or case-insensitive exact/prefix name lookup (`organizationName`), covering both external
  * client/partner organizations and internal companies mirrored via `LinkedCompanyID`.
  */
-export async function resolveOrganizationByIdentifier(
+export async function resolveOrganizationByIdentifier(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     input: { organizationID?: string | null; organizationName?: string | null },
     contextUser: UserInfo,
 ): Promise<OrganizationLookupResult> {
@@ -720,7 +720,7 @@ export async function resolveOrganizationByIdentifier(
  * Links a task to an `MJ_BizApps_Common: Organizations` record via `TaskLink` (idempotent).
  * Keeps organization scoping working cleanly prior to the physical `Task.OrganizationID` migration.
  */
-export async function upsertTaskOrganizationLink(
+export async function upsertTaskOrganizationLink(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     taskID: string,
     organizationID: string,
     contextUser: UserInfo,

@@ -27,7 +27,7 @@ export class TaskAssignmentService {
      *
      * @throws when the assignment does not save. No activity is logged for a refused assignment.
      */
-    async assignToTask(params: {
+    async assignToTask(params: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         taskID: string;
         assigneeEntityID: string;
         assigneeRecordID: string;
@@ -75,7 +75,7 @@ export class TaskAssignmentService {
      *
      * @throws when the assignment cannot be loaded or the delete is refused (no activity is logged on refusal).
      */
-    async removeAssignment(
+    async removeAssignment(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         assignmentID: string,
         removedByPersonID?: string,
         contextUser?: UserInfo,
@@ -116,7 +116,7 @@ export class TaskAssignmentService {
      *
      * @throws when `taskID` is not a UUID — it reaches SQL text, so an invalid value fails loudly.
      */
-    async getAssignmentsForTask(
+    async getAssignmentsForTask(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         taskID: string,
         contextUser?: UserInfo,
         provider?: IRunViewProvider,

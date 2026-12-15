@@ -7,12 +7,12 @@ import type { mjBizAppsTasksMeetingEntity } from '@mj-biz-apps/tasks-entities';
  * Meetings), the organizer (their Person is the meeting's organizer), or someone else. The server subclasses ask this
  * before a change the plan reserves to the organizer, so the rule holds over the API and not only in the app.
  */
-export interface MeetingCaller {
+export interface MeetingCaller {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     administers: boolean;
     personId: string | null;
 }
 
-export async function meetingCaller(provider: IMetadataProvider, user: UserInfo | undefined): Promise<MeetingCaller> {
+export async function meetingCaller(provider: IMetadataProvider, user: UserInfo | undefined): Promise<MeetingCaller> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!user) return { administers: false, personId: null };
     const administers = callerAdministersMeetings(provider, user);
     const personId = await personIdForUser(provider, user);
@@ -20,12 +20,12 @@ export async function meetingCaller(provider: IMetadataProvider, user: UserInfo 
 }
 
 /** Whether the caller may change the meeting itself, invite and remove its attendees, or run it. */
-export function callerOwnsMeeting(caller: MeetingCaller, organizerPersonId: string | null | undefined): boolean {
+export function callerOwnsMeeting(caller: MeetingCaller, organizerPersonId: string | null | undefined): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return caller.administers || callerIsOrganizer(caller.personId, organizerPersonId);
 }
 
 /** Whether the caller sits on the meeting's attendee list: their user or their Person names a row. */
-export async function callerAttendsMeeting(provider: IMetadataProvider, user: UserInfo, caller: MeetingCaller, meetingId: string): Promise<boolean> {
+export async function callerAttendsMeeting(provider: IMetadataProvider, user: UserInfo, caller: MeetingCaller, meetingId: string): Promise<boolean> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const clauses = [`UserID = '${user.ID}'`];
     if (caller.personId) clauses.push(`PersonID = '${caller.personId}'`);
     const rows = await RunView.FromMetadataProvider(provider).RunView<{ ID: string }>(
@@ -42,7 +42,7 @@ export async function callerAttendsMeeting(provider: IMetadataProvider, user: Us
 }
 
 /** What the caller is to one meeting, in one read: not there (unreadable), owns it, or attends it. */
-export async function callerAndMeeting(
+export async function callerAndMeeting(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     user: UserInfo | undefined,
     meetingId: string,
@@ -57,7 +57,7 @@ export async function callerAndMeeting(
 }
 
 /** The value a field held before this save, or its current value when it did not change. */
-export function valueBefore(entity: { Fields: Array<{ CodeName: string; Dirty: boolean; OldValue: unknown; Value: unknown }> }, codeName: string): string | null {
+export function valueBefore(entity: { Fields: Array<{ CodeName: string; Dirty: boolean; OldValue: unknown; Value: unknown }> }, codeName: string): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const field = entity.Fields.find((f) => f.CodeName === codeName);
     if (!field) return null;
     const value = field.Dirty ? field.OldValue : field.Value;
@@ -65,7 +65,7 @@ export function valueBefore(entity: { Fields: Array<{ CodeName: string; Dirty: b
 }
 
 /** Whether a saved row's meeting changed, and the caller may not take it from the meeting it was on. */
-export async function movedFromMeetingRefusal(provider: IMetadataProvider, user: UserInfo | undefined, entity: { IsSaved: boolean; Fields: Array<{ CodeName: string; Dirty: boolean; OldValue: unknown; Value: unknown }> }): Promise<string | null> {
+export async function movedFromMeetingRefusal(provider: IMetadataProvider, user: UserInfo | undefined, entity: { IsSaved: boolean; Fields: Array<{ CodeName: string; Dirty: boolean; OldValue: unknown; Value: unknown }> }): Promise<string | null> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!entity.IsSaved) return null;
     const field = entity.Fields.find((f) => f.CodeName === 'MeetingID');
     if (!field?.Dirty) return null;

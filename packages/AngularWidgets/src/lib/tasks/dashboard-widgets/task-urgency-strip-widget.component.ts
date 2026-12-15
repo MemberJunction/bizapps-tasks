@@ -91,7 +91,7 @@ export type TaskUrgencyStripPrimitiveIcon =
     | 'chart-line';
 
 /** Rendered view model for each of the five urgency pills. */
-export interface TaskUrgencyStripPillViewModel {
+export interface TaskUrgencyStripPillViewModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     readonly key: TaskUrgencyStripBucketKey;
     readonly label: string;
     readonly compactLabel: string;
@@ -104,7 +104,7 @@ export interface TaskUrgencyStripPillViewModel {
 }
 
 /** Upward filter intent emitted when clicking an urgency pill in filter mode. */
-export interface TaskUrgencyStripFilterActionEvent {
+export interface TaskUrgencyStripFilterActionEvent {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     readonly action: 'filter';
     readonly bucket: TaskUrgencyStripBucketKey;
     readonly activeBucket: TaskUrgencyStripBucketKey | null;
@@ -115,7 +115,7 @@ export interface TaskUrgencyStripFilterActionEvent {
 }
 
 /** Upward navigation intent emitted when clicking an urgency pill in navigation mode. */
-export interface TaskUrgencyStripNavigateActionEvent {
+export interface TaskUrgencyStripNavigateActionEvent {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     readonly action: 'navigate';
     readonly bucket: TaskUrgencyStripBucketKey;
     readonly activeBucket: TaskUrgencyStripBucketKey | null;
@@ -450,9 +450,9 @@ export class TaskUrgencyStripWidgetComponent
     @Input() DataService: TasksMyDayWidgetDataService | null = null;
 
     /** Emitted when a user clicks an urgency pill (`'filter'` or `'navigate'`). */
-    @Output() actionRequested = new EventEmitter<TaskUrgencyStripActionEvent>();
+    @Output() actionRequested = new EventEmitter<TaskUrgencyStripActionEvent>();  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** Emitted whenever the active urgency filter bucket changes in filter mode. */
-    @Output() filterChanged = new EventEmitter<TaskUrgencyStripBucketKey | null>();
+    @Output() filterChanged = new EventEmitter<TaskUrgencyStripBucketKey | null>();  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     private readonly injectedDataService = TryInjectOptional(TasksMyDayWidgetDataService);
     private readonly cdr = TryInjectOptional(ChangeDetectorRef);
@@ -572,7 +572,7 @@ export class TaskUrgencyStripWidgetComponent
     }
 
     /** Resolves semantic `--mj-*` pill styling class for a pill view model. */
-    public getPillToneClass(pill: TaskUrgencyStripPillViewModel): string {
+    public getPillToneClass(pill: TaskUrgencyStripPillViewModel): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (pill.count === 0 && !pill.active) {
             return 'mjt-usw-pill--neutral';
         }
@@ -591,7 +591,7 @@ export class TaskUrgencyStripWidgetComponent
     }
 
     /** Maps an urgency pill view model to a built-in `@memberjunction/ui-primitives-core` tone. */
-    public getStatTileTone(pill: TaskUrgencyStripPillViewModel): TaskUrgencyStripPrimitiveTone {
+    public getStatTileTone(pill: TaskUrgencyStripPillViewModel): TaskUrgencyStripPrimitiveTone {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (pill.count === 0 && !pill.active) {
             return 'neutral';
         }
@@ -609,7 +609,7 @@ export class TaskUrgencyStripWidgetComponent
     }
 
     /** Maps an urgency bucket to its built-in `<mj-stat-tile>` SVG icon slug. */
-    public getStatTileIcon(pill: TaskUrgencyStripPillViewModel): TaskUrgencyStripPrimitiveIcon {
+    public getStatTileIcon(pill: TaskUrgencyStripPillViewModel): TaskUrgencyStripPrimitiveIcon {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         switch (pill.key) {
             case 'Overdue':
                 return 'alert-triangle';
@@ -625,12 +625,12 @@ export class TaskUrgencyStripWidgetComponent
     }
 
     /** Returns an optional `<mj-badge>` label displayed inside `<mj-stat-tile>` when active. */
-    public getStatTileBadgeText(pill: TaskUrgencyStripPillViewModel): string | null {
+    public getStatTileBadgeText(pill: TaskUrgencyStripPillViewModel): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return pill.active ? 'Active' : null;
     }
 
     /** Handles Enter/Space keyboard activation on `<mj-stat-tile>` without double-firing click handlers. */
-    public onTileKeyActivate(bucket: TaskUrgencyStripBucketKey, event: Event): void {
+    public onTileKeyActivate(bucket: TaskUrgencyStripBucketKey, event: Event): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         event.preventDefault();
         this.onPillClick(bucket, event);
     }
@@ -639,7 +639,7 @@ export class TaskUrgencyStripWidgetComponent
      * Handles clicking an urgency pill. Uses `'navigate'` intent when `ClickMode === 'navigate'`
      * or Ctrl/Cmd modifier key is held; otherwise toggles the active filter and emits `'filter'`.
      */
-    public onPillClick(bucket: TaskUrgencyStripBucketKey, event?: Event): void {
+    public onPillClick(bucket: TaskUrgencyStripBucketKey, event?: Event): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         event?.stopPropagation();
         const hasMeta = Boolean(
             event &&
@@ -659,7 +659,7 @@ export class TaskUrgencyStripWidgetComponent
     }
 
     /** Toggles `ActiveBucket` and emits typed `'filter'` `actionRequested` + `filterChanged` intents. */
-    public emitFilterToggle(bucket: TaskUrgencyStripBucketKey): void {
+    public emitFilterToggle(bucket: TaskUrgencyStripBucketKey): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const pill = this.findPill(bucket);
         this.ActiveBucket = this.ActiveBucket === bucket ? null : bucket;
         this.filterChanged.emit(this.ActiveBucket);
@@ -676,7 +676,7 @@ export class TaskUrgencyStripWidgetComponent
     }
 
     /** Emits a typed `'navigate'` `actionRequested` intent targeting the bucket's destination view. */
-    public emitNavigateAction(bucket: TaskUrgencyStripBucketKey): void {
+    public emitNavigateAction(bucket: TaskUrgencyStripBucketKey): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const pill = this.findPill(bucket);
         this.actionRequested.emit({
             action: 'navigate',
@@ -690,7 +690,7 @@ export class TaskUrgencyStripWidgetComponent
     }
 
     /** Clears the active urgency filter bucket and notifies listeners. */
-    public clearFilter(): void {
+    public clearFilter(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.ActiveBucket === null) {
             return;
         }

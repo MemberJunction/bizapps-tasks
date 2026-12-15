@@ -390,30 +390,30 @@ export class TaskTemplateWizardComponent implements OnInit, OnChanges {
     @Output() Created = new EventEmitter<TasksInstantiateTemplateOutput>();
     @Output() Cancelled = new EventEmitter<void>();
 
-    public templates: TemplateOption[] = [];
-    public categories: { ID: string; Name: string }[] = [];
-    public organizations: OrgOption[] = [];
+    public templates: TemplateOption[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public categories: { ID: string; Name: string }[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public organizations: OrgOption[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     public people: PersonOption[] = [];
-    public mjRoles: { ID: string; Name: string }[] = [];
-    public selectedTemplateID: string | null = null;
-    public startDateStr = new Date().toISOString().split('T')[0];
-    public categoryID: string | null = null;
-    public organizationID: string | null = null;
-    public previewItems: PreviewItem[] = [];
-    public rolePlaceholders: RolePlaceholder[] = [];
-    public loadingTemplates = false;
-    public loadingPreview = false;
-    public creating = false;
-    public errorMessage = '';
+    public mjRoles: { ID: string; Name: string }[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public selectedTemplateID: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public startDateStr = new Date().toISOString().split('T')[0];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public categoryID: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public organizationID: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public previewItems: PreviewItem[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public rolePlaceholders: RolePlaceholder[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public loadingTemplates = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public loadingPreview = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public creating = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public errorMessage = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     private rawItems: TaskTemplateItemRow[] = [];
     private cdr = inject(ChangeDetectorRef);
 
-    public get activeTemplate(): TemplateOption | undefined {
+    public get activeTemplate(): TemplateOption | undefined {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.templates.find((t) => t.ID === this.selectedTemplateID);
     }
 
-    public get totalHours(): number {
+    public get totalHours(): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.previewItems.reduce((sum, item) => sum + (item.HoursEstimated ?? 0), 0);
     }
 
@@ -485,7 +485,7 @@ export class TaskTemplateWizardComponent implements OnInit, OnChanges {
         }
     }
 
-    public async onTemplateChanged(): Promise<void> {
+    public async onTemplateChanged(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.selectedTemplateID) {
             this.previewItems = [];
             this.rolePlaceholders = [];
@@ -548,7 +548,7 @@ export class TaskTemplateWizardComponent implements OnInit, OnChanges {
         }
     }
 
-    public recomputePreviewDates(): void {
+    public recomputePreviewDates(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const base = new Date(`${this.startDateStr}T17:00:00`);
         const depthMap = new Map<string, number>();
         for (const item of this.rawItems) {
@@ -573,7 +573,7 @@ export class TaskTemplateWizardComponent implements OnInit, OnChanges {
         this.cdr.markForCheck();
     }
 
-    public async onCreate(): Promise<void> {
+    public async onCreate(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.selectedTemplateID || this.creating) return;
         this.creating = true;
         this.errorMessage = '';

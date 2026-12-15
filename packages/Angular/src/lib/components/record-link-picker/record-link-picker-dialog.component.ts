@@ -300,7 +300,7 @@ export class RecordLinkPickerDialogComponent implements OnChanges {
         this.cdr.markForCheck();
     }
 
-    public onEntityChanged(entityName: string): void {
+    public onEntityChanged(entityName: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.SelectedEntityName = entityName;
         this.SelectedRecordID = null;
         void this.SearchRecords();

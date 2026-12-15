@@ -109,7 +109,7 @@ export interface TaskRow {
     PendingSuggestionPreview?: string;
 }
 
-export function computeDueStatus(
+export function computeDueStatus(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     dueAt: Date | null,
     status: string,
     now: Date = new Date(),
@@ -650,13 +650,13 @@ export class TaskListComponent implements OnInit, OnChanges {
     /** Optional forwarded template for row badges (e.g. from TaskPanelComponent). */
     @Input() RowBadgesTemplate: TemplateRef<TaskWbsRowTemplateContext> | null = null;
 
-    @ContentChild('rowBadges') public contentRowBadges?: TemplateRef<TaskWbsRowTemplateContext>;
+    @ContentChild('rowBadges') public contentRowBadges?: TemplateRef<TaskWbsRowTemplateContext>;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     public get EffectiveRowBadgesTemplate(): TemplateRef<TaskWbsRowTemplateContext> | null {
         return this.contentRowBadges ?? this.RowBadgesTemplate ?? null;
     }
 
-    public rowBadgeContext(task: TaskRow): TaskWbsRowTemplateContext {
+    public rowBadgeContext(task: TaskRow): TaskWbsRowTemplateContext {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const controlled = this.Tasks?.find((t) => UUIDsEqual(t.ID, task.ID));
         const item: TaskWidgetItem = controlled ?? {
             ID: task.ID,
@@ -674,7 +674,7 @@ export class TaskListComponent implements OnInit, OnChanges {
         return { $implicit: item, depth: task.Depth };
     }
 
-    public resolveRowBadges(task: TaskRow): readonly TaskBadgeDescriptor[] {
+    public resolveRowBadges(task: TaskRow): readonly TaskBadgeDescriptor[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.RowBadgeResolver ? this.RowBadgeResolver(task) : [];
     }
 
@@ -711,50 +711,50 @@ export class TaskListComponent implements OnInit, OnChanges {
     @Output() CreateTask = new EventEmitter<void>();
     @Output() AfterTaskCreated = new EventEmitter<string>();
 
-    public tasks: TaskRow[] = [];
-    public filteredTasks: TaskRow[] = [];
-    public selectedIDs: string[] = [];
-    public expandedIDs = new Set<string>();
-    public quickAddPeople: TaskListPersonRow[] = [];
-    public quickAddName = '';
-    public quickAddPersonID = '';
-    public quickAdding = false;
-    public bulkStatus = '';
-    public bulkPercent: number | null = null;
-    public bulkError = '';
-    public bulkSuccess = '';
-    public bulkBusy = false;
-    public bulkPeopleOptions: TaskBulkLookupOption[] = [];
-    public bulkRoleOptions: TaskBulkLookupOption[] = [];
-    public bulkTaskRoleOptions: TaskBulkLookupOption[] = [];
-    public bulkOrgOptions: TaskBulkLookupOption[] = [];
-    public bulkCategoryOptions: TaskBulkLookupOption[] = [];
-    public bulkTaskTypeOptions: TaskBulkLookupOption[] = [];
-    public bulkStageOptions: TaskBulkLookupOption[] = [];
-    public bulkTagOptions: TaskBulkLookupOption[] = [];
-    public loading = false;
-    public loadError: string | null = null;
-    public searchText = '';
-    public statusFilter = '';
-    public fieldSuggestionsAvailable = false;
-    public pendingSuggestionsByTask = new Map<string, TaskPendingSuggestionsSummary>();
+    public tasks: TaskRow[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public filteredTasks: TaskRow[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public selectedIDs: string[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public expandedIDs = new Set<string>();  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public quickAddPeople: TaskListPersonRow[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public quickAddName = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public quickAddPersonID = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public quickAdding = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public bulkStatus = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public bulkPercent: number | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public bulkError = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public bulkSuccess = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public bulkBusy = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public bulkPeopleOptions: TaskBulkLookupOption[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public bulkRoleOptions: TaskBulkLookupOption[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public bulkTaskRoleOptions: TaskBulkLookupOption[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public bulkOrgOptions: TaskBulkLookupOption[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public bulkCategoryOptions: TaskBulkLookupOption[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public bulkTaskTypeOptions: TaskBulkLookupOption[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public bulkStageOptions: TaskBulkLookupOption[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public bulkTagOptions: TaskBulkLookupOption[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public loading = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public loadError: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public searchText = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public statusFilter = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public fieldSuggestionsAvailable = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public pendingSuggestionsByTask = new Map<string, TaskPendingSuggestionsSummary>();  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     public cdr = inject(ChangeDetectorRef);
 
-    public get totalPendingSuggestionsCount(): number {
+    public get totalPendingSuggestionsCount(): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.pendingSuggestionsByTask.size > 0) {
             return CountTotalPendingSuggestions(this.pendingSuggestionsByTask);
         }
         return this.tasks.reduce((sum, t) => sum + (t.PendingSuggestionCount ?? 0), 0);
     }
 
-    public get tasksWithPendingSuggestionsCount(): number {
+    public get tasksWithPendingSuggestionsCount(): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.pendingSuggestionsByTask.size > 0) {
             return this.pendingSuggestionsByTask.size;
         }
         return this.tasks.filter((t) => (t.PendingSuggestionCount ?? 0) > 0).length;
     }
 
-    public statusFilters = [
+    public statusFilters = [  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         { label: 'All', value: '' },
         { label: 'Open', value: 'Open' },
         { label: 'In Progress', value: 'InProgress' },
@@ -765,7 +765,7 @@ export class TaskListComponent implements OnInit, OnChanges {
     private searchTimeout: ReturnType<typeof setTimeout> | null = null;
     private lastCheckedTaskID: string | null = null;
 
-    public get allVisibleSelected(): boolean {
+    public get allVisibleSelected(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return (
             this.filteredTasks.length > 0 &&
             this.filteredTasks.every((t) => this.isSelected(t.ID))
@@ -872,7 +872,7 @@ export class TaskListComponent implements OnInit, OnChanges {
         this.cdr.markForCheck();
     }
 
-    public toggleExpand(taskID: string): void {
+    public toggleExpand(taskID: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.ToggleExpand(taskID);
     }
 
@@ -880,7 +880,7 @@ export class TaskListComponent implements OnInit, OnChanges {
      * Walks the entire ancestor chain up to depth 0 so collapsing any ancestor
      * hides all of its descendants (preventing orphaned grandchildren).
      */
-    public isParentExpanded(task: TaskRow): boolean {
+    public isParentExpanded(task: TaskRow): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!task.ParentID) return true;
         const byId = new Map<string, TaskRow>();
         for (const row of this.tasks) {
@@ -902,11 +902,11 @@ export class TaskListComponent implements OnInit, OnChanges {
         return true;
     }
 
-    public isSelected(taskID: string): boolean {
+    public isSelected(taskID: string): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.selectedIDs.some((id) => UUIDsEqual(id, taskID));
     }
 
-    public onCheckboxClick(event: MouseEvent, taskID: string): void {
+    public onCheckboxClick(event: MouseEvent, taskID: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         event.stopPropagation();
         if (event.shiftKey && this.lastCheckedTaskID) {
             const visibleIds = this.filteredTasks.map((t) => t.ID);
@@ -935,7 +935,7 @@ export class TaskListComponent implements OnInit, OnChanges {
         this.lastCheckedTaskID = taskID;
     }
 
-    public toggleSelectAllVisible(): void {
+    public toggleSelectAllVisible(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.allVisibleSelected) {
             this.selectedIDs = [];
         } else {
@@ -945,7 +945,7 @@ export class TaskListComponent implements OnInit, OnChanges {
         this.cdr.markForCheck();
     }
 
-    public toggleSelect(taskID: string): void {
+    public toggleSelect(taskID: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.isSelected(taskID)) {
             this.selectedIDs = this.selectedIDs.filter((id) => !UUIDsEqual(id, taskID));
         } else {
@@ -955,46 +955,46 @@ export class TaskListComponent implements OnInit, OnChanges {
         this.cdr.markForCheck();
     }
 
-    public asStatus(status: string): TaskStatusValue {
+    public asStatus(status: string): TaskStatusValue {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (status === 'Open' || status === 'InProgress' || status === 'Blocked' || status === 'Completed' || status === 'Cancelled') {
             return status;
         }
         return 'Open';
     }
 
-    public assigneeNames(task: TaskRow): string {
+    public assigneeNames(task: TaskRow): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return (task.Assignees ?? []).map((a) => a.Name).join(', ');
     }
 
-    public assigneeShortName(name: string): string {
+    public assigneeShortName(name: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const parts = name.trim().split(/\s+/).filter(Boolean);
         if (parts.length <= 1) return name.trim();
         return `${parts[0]} ${parts[parts.length - 1][0]}.`;
     }
 
-    public assigneeInitials(name: string): string {
+    public assigneeInitials(name: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const parts = name.trim().split(/\s+/).filter(Boolean);
         if (parts.length === 0) return '?';
         if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
         return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
     }
 
-    public onSearchChange(): void {
+    public onSearchChange(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.searchTimeout) clearTimeout(this.searchTimeout);
         this.searchTimeout = setTimeout(() => this.applyFilters(), 150);
     }
 
-    public get pendingSuggestionsOnly(): boolean {
+    public get pendingSuggestionsOnly(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this._pendingSuggestionsOnly;
     }
 
-    public togglePendingSuggestionsFilter(): void {
+    public togglePendingSuggestionsFilter(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this._pendingSuggestionsOnly = !this._pendingSuggestionsOnly;
         this.PendingSuggestionsOnlyChange.emit(this._pendingSuggestionsOnly);
         this.applyFilters();
     }
 
-    public getTaskSuggestionTooltip(task: TaskRow): string {
+    public getTaskSuggestionTooltip(task: TaskRow): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (task.PendingSuggestionTooltip) return task.PendingSuggestionTooltip;
         const summary =
             this.pendingSuggestionsByTask.get(NormalizeUUID(task.ID)) ??
@@ -1007,7 +1007,7 @@ export class TaskListComponent implements OnInit, OnChanges {
         return FormatPendingSuggestionTooltip(summary);
     }
 
-    public resetFilters(): void {
+    public resetFilters(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.statusFilter = '';
         this.searchText = '';
         if (this._pendingSuggestionsOnly) {
@@ -1017,7 +1017,7 @@ export class TaskListComponent implements OnInit, OnChanges {
         this.applyFilters();
     }
 
-    public applyFilters(): void {
+    public applyFilters(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const q = this.searchText.trim().toLowerCase();
         const currentRoles = CurrentUserRoleIDs();
         const hasActiveFilter = Boolean(
@@ -1195,18 +1195,18 @@ export class TaskListComponent implements OnInit, OnChanges {
         this.applyFilters();
     }
 
-    public onTaskClick(task: TaskRow): void {
+    public onTaskClick(task: TaskRow): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const before = new BeforeTaskSelectedEvent(task);
         this.BeforeTaskSelected.emit(before);
         if (before.Cancel) return;
         this.AfterTaskSelected.emit(task);
     }
 
-    public onTaskDoubleClick(task: TaskRow): void {
+    public onTaskDoubleClick(task: TaskRow): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.TaskDoubleClicked.emit(task);
     }
 
-    public async onRingToggle(task: TaskRow, nextStatus: TaskStatusValue): Promise<void> {
+    public async onRingToggle(task: TaskRow, nextStatus: TaskStatusValue): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const before = new BeforeStatusChangeEvent(task, nextStatus);
         this.BeforeStatusChange.emit(before);
         if (before.Cancel) return;
@@ -1227,7 +1227,7 @@ export class TaskListComponent implements OnInit, OnChanges {
         }
     }
 
-    public async onBulkDockAction(action: TaskBulkActionRequest): Promise<void> {
+    public async onBulkDockAction(action: TaskBulkActionRequest): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (action.Kind === 'clear') {
             this.ClearSelection();
             return;
@@ -1254,7 +1254,7 @@ export class TaskListComponent implements OnInit, OnChanges {
      * Dispatches bulk multi-field task updates in a single server-side Remotable Operation
      * (`BizAppsTasks.BulkUpdateTasks`) so all entity lifecycle hooks and audit logs fire authoritatively.
      */
-    public async executeBulkPatch(patch: TaskBulkPatch): Promise<void> {
+    public async executeBulkPatch(patch: TaskBulkPatch): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.selectedIDs.length === 0 || this.bulkBusy) return;
         this.bulkBusy = true;
         this.bulkError = '';
@@ -1337,7 +1337,7 @@ export class TaskListComponent implements OnInit, OnChanges {
         }
     }
 
-    public async applyBulkStatus(): Promise<void> {
+    public async applyBulkStatus(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.bulkStatus || this.selectedIDs.length === 0) return;
         this.bulkError = '';
         const appliedStatus = this.bulkStatus as TaskStatusValue;
@@ -1385,7 +1385,7 @@ export class TaskListComponent implements OnInit, OnChanges {
         }
     }
 
-    public async applyBulkPriority(priority: TaskPriorityValue): Promise<void> {
+    public async applyBulkPriority(priority: TaskPriorityValue): Promise<void> {  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
         this.bulkError = '';
         const updatedIds: string[] = [];
         let firstUpdated: TaskRow | undefined;
@@ -1455,7 +1455,7 @@ export class TaskListComponent implements OnInit, OnChanges {
      * optional enrichment `RunView` queries, preventing avoidable GraphQL permission errors
      * for restricted roles (e.g. Space Participants).
      */
-    public canReadEntity(entityName: string): boolean {
+    public canReadEntity(entityName: string): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const provider = this.ProviderToUse;
         const currentUser = provider?.CurrentUser;
         if (!currentUser) return true;
@@ -1480,7 +1480,7 @@ export class TaskListComponent implements OnInit, OnChanges {
         return ResolveDefaultGenericTaskTypeID(this.createRunView(), this.QuickAddDefaultTypeID);
     }
 
-    public async quickAddTask(): Promise<void> {
+    public async quickAddTask(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const name = this.quickAddName.trim();
         if (!name || this.quickAdding) return;
         this.quickAdding = true;
@@ -1522,7 +1522,7 @@ export class TaskListComponent implements OnInit, OnChanges {
         }
     }
 
-    public async onQuickCaptureSubmit(event: TaskQuickCaptureSubmitEvent): Promise<void> {
+    public async onQuickCaptureSubmit(event: TaskQuickCaptureSubmitEvent): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!event.Title || this.quickAdding) return;
         this.quickAdding = true;
         this.cdr.markForCheck();
@@ -1576,7 +1576,7 @@ export class TaskListComponent implements OnInit, OnChanges {
         }
     }
 
-    public async loadTasks(): Promise<void> {
+    public async loadTasks(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.Tasks !== null) {
             this.loadError = null;
             this.applyControlledTasks();

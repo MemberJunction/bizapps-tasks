@@ -20,7 +20,7 @@ const same = (a: string | null | undefined, b: string | null | undefined): boole
  * parents upward must never come back to the item. `siblings` is the meeting's agenda as it is, the item itself included
  * or not.
  */
-export function agendaParentProblem(item: AgendaNode, agenda: readonly AgendaNode[]): string | null {
+export function agendaParentProblem(item: AgendaNode, agenda: readonly AgendaNode[]): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!item.ParentID) return null;
     if (same(item.ParentID, item.ID)) return 'An agenda item cannot sit under itself.';
     const byId = new Map(agenda.map((node) => [node.ID.toLowerCase(), node]));
@@ -40,7 +40,7 @@ export function agendaParentProblem(item: AgendaNode, agenda: readonly AgendaNod
 }
 
 /** The agenda in reading order: each item followed by its sub-items, siblings by Sequence then by ID. */
-export function orderAgenda(agenda: readonly AgendaNode[]): AgendaNode[] {
+export function orderAgenda(agenda: readonly AgendaNode[]): AgendaNode[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const children = new Map<string, AgendaNode[]>();
     const roots: AgendaNode[] = [];
     const ids = new Set(agenda.map((node) => node.ID.toLowerCase()));
@@ -76,7 +76,7 @@ export function orderAgenda(agenda: readonly AgendaNode[]): AgendaNode[] {
  * How long the agenda takes, in minutes: each top-level item counts its own duration when it has one, else the sum of
  * its sub-items the same way. An item without a duration and without timed sub-items counts 0.
  */
-export function agendaDurationTotal(agenda: readonly AgendaNode[]): number {
+export function agendaDurationTotal(agenda: readonly AgendaNode[]): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const children = new Map<string, AgendaNode[]>();
     for (const node of agenda) {
         if (!node.ParentID) continue;

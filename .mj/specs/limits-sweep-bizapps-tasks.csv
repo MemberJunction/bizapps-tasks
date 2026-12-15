@@ -398,8 +398,8 @@ packages/IntegrationTests/src/checks/meetings.checks.ts,553,durationMinutes,15,<
 packages/IntegrationTests/src/checks/task-cos-live.checks.ts,62,MAX_COMPLIANCE_ATTEMPTS,2,<module>,ResourceGuard,retained-integration-test-harness
 packages/IntegrationTests/src/checks/task-cos-live.checks.ts,63,SETTLE_MS,1500,<module>,Tuning,retained-integration-test-harness
 packages/IntegrationTests/src/checks/task-cos-live.checks.ts,168,guard,0,collectRunTreeIds,Tuning,retained-integration-test-harness
-packages/IntegrationTests/src/checks/task-hook-routing.checks.ts,102,i_LoopBound,16,CountRuns,ResourceGuard,retained-integration-test-harness
-packages/IntegrationTests/src/checks/task-hook-routing.checks.ts,103,setTimeout,500,CountRuns.<anon>,ResourceGuard,retained-integration-test-harness
+packages/IntegrationTests/src/checks/task-hook-routing.checks.ts,102,i_LoopBound,16,countRuns,ResourceGuard,retained-integration-test-harness
+packages/IntegrationTests/src/checks/task-hook-routing.checks.ts,103,setTimeout,500,countRuns.<anon>,ResourceGuard,retained-integration-test-harness
 packages/IntegrationTests/src/checks/workflow-human-tasks.checks.ts,46,SETTLE_TIMEOUT_MS,45000,<module>,ResourceGuard,retained-integration-test-harness
 packages/IntegrationTests/src/checks/workflow-human-tasks.checks.ts,145,MaxConcurrentTasks,5,withDispatcher,ResourceGuard,retained-integration-test-harness
 packages/IntegrationTests/src/checks/workflow-human-tasks.checks.ts,157,MaxRows,1,firstID,ResourceGuard,retained-integration-test-harness

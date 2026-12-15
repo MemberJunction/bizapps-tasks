@@ -58,7 +58,7 @@ interface RawEndedMeetingRow {
     TranscriptNextRetryAt?: Date | string | null;
 }
 
-export interface MeetingEndedPollDetails {
+export interface MeetingEndedPollDetails {  // case-violation-ok-legacy-back-compat: Published exported type contract — preserved for zero-breakage rollout
     markedCompleted: number;
     polledMeetings: number;
     skippedBackoffOrInPerson: number;

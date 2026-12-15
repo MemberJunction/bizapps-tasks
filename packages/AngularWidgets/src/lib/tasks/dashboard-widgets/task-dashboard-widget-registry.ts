@@ -38,7 +38,7 @@ export type TaskDashboardWidgetConstructor = new () => TaskDashboardWidgetBase;
  * Unified discovery registry entry describing one compiled BizApps Tasks dashboard widget
  * across Home, Dashboard, Tray, Companion, and Desktop Widget host surfaces.
  */
-export interface TaskDashboardWidgetRegistryEntry extends TaskDashboardWidgetMetadata {
+export interface TaskDashboardWidgetRegistryEntry extends TaskDashboardWidgetMetadata {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     readonly owningApp: typeof BIZAPPS_TASKS_OWNING_APP;
     readonly category: typeof BIZAPPS_TASKS_WIDGET_CATEGORY;
     readonly supportedSizes: readonly TaskWidgetSizeClass[];

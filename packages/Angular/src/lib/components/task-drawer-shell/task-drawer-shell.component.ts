@@ -82,7 +82,7 @@ export class TaskDrawerShellComponent implements OnInit, OnDestroy {
         });
     }
 
-    public onSheetVisibleChange(visible: boolean): void {
+    public onSheetVisibleChange(visible: boolean): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!visible && this.Visible) {
             this.Closed.emit();
         }

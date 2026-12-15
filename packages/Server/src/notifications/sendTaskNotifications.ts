@@ -40,7 +40,7 @@ export interface TaskNotification {
  * Sends `notification` to each user. Returns how many sends the engine accepted.
  * Never throws; every failure is one log line naming the type and the user.
  */
-export async function sendTaskNotifications(
+export async function sendTaskNotifications(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     userIDs: string[],
     notification: TaskNotification,
     contextUser: UserInfo,

@@ -50,7 +50,7 @@ export interface TaskWidgetSettingsMap {
  * Strongly-typed host environment context passed to mounted widgets,
  * aligned with MemberJunction `WidgetHostContext` without Explorer coupling.
  */
-export interface TaskWidgetHostContext {
+export interface TaskWidgetHostContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** Optional host application identifier. */
     applicationId?: string;
     /** Optional host application display name (e.g., `'MJExplorer'`, `'CompanionDesktop'`). */
@@ -78,7 +78,7 @@ export interface TaskWidgetHostContext {
 /**
  * Portable primary-key field/value pair matching `WidgetRecordKeyField`.
  */
-export interface TaskWidgetRecordKeyField {
+export interface TaskWidgetRecordKeyField {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     readonly fieldName: string;
     readonly value: string | number;
 }
@@ -87,7 +87,7 @@ export interface TaskWidgetRecordKeyField {
  * Upward intent emitted when a user requests opening a task record in the host shell.
  * Structurally compatible with MemberJunction `WidgetOpenRecordRequest`.
  */
-export interface TaskWidgetRecordOpenEvent {
+export interface TaskWidgetRecordOpenEvent {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** Canonical MJ entity name (`'MJ_BizApps_Tasks: Tasks'`). */
     readonly entityName: string;
     /** Target record primary key (`TasksGetMyDayTaskItem.ID`). */
@@ -103,7 +103,7 @@ export interface TaskWidgetRecordOpenEvent {
 }
 
 /** Upward intent emitted when an approver requests approving an approval task. */
-export interface TaskWidgetApproveActionEvent {
+export interface TaskWidgetApproveActionEvent {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     readonly action: 'approve';
     readonly taskId: string;
     readonly outcomeCode: 'Approved';
@@ -112,7 +112,7 @@ export interface TaskWidgetApproveActionEvent {
 }
 
 /** Upward intent emitted when an approver requests rejecting an approval task. */
-export interface TaskWidgetRejectActionEvent {
+export interface TaskWidgetRejectActionEvent {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     readonly action: 'reject';
     readonly taskId: string;
     readonly outcomeCode: 'Rejected';
@@ -121,7 +121,7 @@ export interface TaskWidgetRejectActionEvent {
 }
 
 /** Upward intent emitted when a user triggers an explicit open action on a widget item. */
-export interface TaskWidgetOpenActionEvent {
+export interface TaskWidgetOpenActionEvent {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     readonly action: 'open';
     readonly taskId: string;
     readonly entityName: string;
@@ -141,7 +141,7 @@ export type TaskWidgetActionEvent =
  * Host props contract mirrored by BizApps Tasks L1/L2 dashboard widgets,
  * aligned with `WidgetHostProps` (`componentRole: 'widget'`).
  */
-export interface TaskWidgetHostProps<TSettings extends TaskWidgetSettingsMap = TaskWidgetSettingsMap> {
+export interface TaskWidgetHostProps<TSettings extends TaskWidgetSettingsMap = TaskWidgetSettingsMap> {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     readonly componentRole: 'widget';
     readonly surface: TaskWidgetSurfaceKind;
     readonly placementId: string;
@@ -153,7 +153,7 @@ export interface TaskWidgetHostProps<TSettings extends TaskWidgetSettingsMap = T
 /**
  * P13 discovery metadata describing a compiled Angular dashboard widget.
  */
-export interface TaskDashboardWidgetMetadata {
+export interface TaskDashboardWidgetMetadata {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     readonly widgetId: string;
     readonly name: string;
     readonly title: string;
@@ -177,7 +177,7 @@ export abstract class TaskDashboardWidgetBase {
      *
      * @param force When `true` (default), bypasses the short TTL cache and re-fetches.
      */
-    public abstract refresh(force?: boolean): Promise<void>;
+    public abstract refresh(force?: boolean): Promise<void>;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 }
 
 /** Canonical entity name for `MJ_BizApps_Tasks: Tasks` used in upward record-open intents. */
@@ -296,7 +296,7 @@ export function GetTaskPriorityBadgeTone(
 }
 
 /** Formatted due-date metadata for dashboard widget task rows. */
-export interface TaskWidgetDueDisplay {
+export interface TaskWidgetDueDisplay {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     readonly label: string;
     readonly isOverdue: boolean;
     readonly isDueToday: boolean;

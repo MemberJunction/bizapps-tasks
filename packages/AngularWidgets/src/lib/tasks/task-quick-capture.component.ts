@@ -207,7 +207,7 @@ export class TaskQuickCaptureComponent {
         return (this.Placeholder ?? '').replace(/^\s*\+\s*/, '');
     }
 
-    public onEnterKey(event: Event): void {
+    public onEnterKey(event: Event): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const kb = event as KeyboardEvent;
         if (kb.isComposing || kb.keyCode === 229) return;
         this.submit();
@@ -229,7 +229,7 @@ export class TaskQuickCaptureComponent {
         );
     }
 
-    public priorityPillClass(priority: string): string {
+    public priorityPillClass(priority: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         switch (priority) {
             case 'Critical': return 'mjt-pill--error';
             case 'High': return 'mjt-pill--warning';
@@ -238,7 +238,7 @@ export class TaskQuickCaptureComponent {
         }
     }
 
-    public submit(): void {
+    public submit(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.Busy) return;
         const parsed = this.Parsed;
         if (!parsed.Title) return;

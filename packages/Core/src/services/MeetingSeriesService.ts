@@ -11,14 +11,14 @@ import { MEETING_ATTENDEE_ENTITY, MEETING_ENTITY, MEETING_LINK_ENTITY, MEETING_S
 import { expandOccurrences, seriesHasEnded } from '../meetings/recurrence.js';
 import { TasksLimitsResolver } from '../config/TasksLimits.js';
 
-export interface MaterializeOptions {
+export interface MaterializeOptions {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** How far ahead occurrences are made. Default 90 days. */
     horizonDays?: number;
     /** "Now", for tests. Default the clock. */
     now?: Date;
 }
 
-export interface MaterializeResult {
+export interface MaterializeResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     seriesId: string;
     created: number;
     updated: number;
@@ -50,7 +50,7 @@ const inFlight = new Map<string, Promise<MaterializeResult>>();
 export class MeetingSeriesService {
     constructor(private readonly provider: IMetadataProvider = Metadata.Provider) {}
 
-    async materialize(seriesId: string, contextUser: UserInfo, options: MaterializeOptions = {}): Promise<MaterializeResult> {
+    async materialize(seriesId: string, contextUser: UserInfo, options: MaterializeOptions = {}): Promise<MaterializeResult> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const key = seriesId.toLowerCase();
         const previous = inFlight.get(key) ?? Promise.resolve(null);
         const run = previous.then(
@@ -171,7 +171,7 @@ export class MeetingSeriesService {
      * not yet held, moved or not, is cancelled with the series named as the reason; one already started, ended or
      * cancelled is left as it is. One that cannot be cancelled is noted and skipped.
      */
-    async cancelFutureOccurrences(seriesId: string, contextUser: UserInfo, options: { now?: Date } = {}): Promise<{ cancelled: number; failures: string[] }> {
+    async cancelFutureOccurrences(seriesId: string, contextUser: UserInfo, options: { now?: Date } = {}): Promise<{ cancelled: number; failures: string[] }> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const now = options.now ?? new Date();
         const result = { cancelled: 0, failures: [] as string[] };
         const rows = await RunView.FromMetadataProvider(this.provider).RunView<{ ID: string; Status: string }>(
@@ -203,7 +203,7 @@ export class MeetingSeriesService {
     }
 
     /** The series' meetings whose slot is at or after the instant. */
-    async futureOccurrences(seriesId: string, from: Date, contextUser: UserInfo): Promise<OccurrenceRow[]> {
+    async futureOccurrences(seriesId: string, from: Date, contextUser: UserInfo): Promise<OccurrenceRow[]> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const res = await RunView.FromMetadataProvider(this.provider).RunView<OccurrenceRow>(
             {
                 EntityName: MEETING_ENTITY,
@@ -222,7 +222,7 @@ export class MeetingSeriesService {
         }));
     }
 
-    async seriesAttendees(seriesId: string, contextUser: UserInfo): Promise<mjBizAppsTasksMeetingSeriesAttendeeEntity[]> {
+    async seriesAttendees(seriesId: string, contextUser: UserInfo): Promise<mjBizAppsTasksMeetingSeriesAttendeeEntity[]> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const res = await RunView.FromMetadataProvider(this.provider).RunView<mjBizAppsTasksMeetingSeriesAttendeeEntity>(
             {
                 EntityName: MEETING_SERIES_ATTENDEE_ENTITY,
@@ -236,7 +236,7 @@ export class MeetingSeriesService {
         return res.Results;
     }
 
-    async seriesLinks(seriesId: string, contextUser: UserInfo): Promise<mjBizAppsTasksMeetingLinkEntity[]> {
+    async seriesLinks(seriesId: string, contextUser: UserInfo): Promise<mjBizAppsTasksMeetingLinkEntity[]> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const res = await RunView.FromMetadataProvider(this.provider).RunView<mjBizAppsTasksMeetingLinkEntity>(
             {
                 EntityName: MEETING_LINK_ENTITY,

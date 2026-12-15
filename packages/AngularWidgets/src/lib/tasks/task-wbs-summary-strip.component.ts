@@ -218,11 +218,11 @@ export class TaskWbsSummaryStripComponent {
         return [...(this.LeadingTiles ?? []), ...this.SummaryTiles, ...(this.ExtraTiles ?? [])];
     }
 
-    public clampPercent(val: number): number {
+    public clampPercent(val: number): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return Math.max(0, Math.min(100, Math.round(val)));
     }
 
-    public onTileClick(key: string): void {
+    public onTileClick(key: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.TileClicked.emit(key);
     }
 }

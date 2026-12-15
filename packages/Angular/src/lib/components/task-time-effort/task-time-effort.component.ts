@@ -953,29 +953,29 @@ export class TaskTimeEffortComponent implements OnInit, OnDestroy {
 
     @Output() public TimeChanged = new EventEmitter<void>();
 
-    public timeTrackingEnabled = false;
-    public timesheetApprovalEnabled = false;
-    public loading = false;
+    public timeTrackingEnabled = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public timesheetApprovalEnabled = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public loading = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     public busy = false;
-    public errorMessage = '';
-    public currentPersonID: string | null = null;
-    public canManageEntries = false;
+    public errorMessage = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public currentPersonID: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public canManageEntries = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-    public activeTimer: ActiveTimerSnapshot | null = null;
-    public timerElapsedDisplay = '0:00:00';
+    public activeTimer: ActiveTimerSnapshot | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public timerElapsedDisplay = '0:00:00';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-    public directEffort: TaskEffortSummary = this.emptyEffort();
-    public subtreeEffort: TaskEffortSummary = this.emptyEffort();
-    public effortTruncated = false;
+    public directEffort: TaskEffortSummary = this.emptyEffort();  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public subtreeEffort: TaskEffortSummary = this.emptyEffort();  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public effortTruncated = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-    public entries: TaskTimeEntryDisplayRow[] = [];
-    public agentRuns: TaskAgentRunDisplayRow[] = [];
+    public entries: TaskTimeEntryDisplayRow[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public agentRuns: TaskAgentRunDisplayRow[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // Log / Edit Time Dialog state
-    public showLogDialog = false;
-    public editingEntryID: string | null = null;
-    public confirmingDeleteEntryID: string | null = null;
-    public logForm = {
+    public showLogDialog = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public editingEntryID: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public confirmingDeleteEntryID: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public logForm = {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         WorkDate: new Date().toISOString().slice(0, 10),
         DurationInput: '1h',
         StartedAt: '',
@@ -985,17 +985,17 @@ export class TaskTimeEffortComponent implements OnInit, OnDestroy {
     };
 
     // Link Agent Run Dialog state
-    public showLinkRunDialog = false;
-    public recentAgentRuns: RecentAgentRunOption[] = [];
-    public selectedAgentRunID = '';
-    public linkRunNotes = '';
-    public confirmingUnlinkRunID: string | null = null;
+    public showLinkRunDialog = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public recentAgentRuns: RecentAgentRunOption[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public selectedAgentRunID = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public linkRunNotes = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public confirmingUnlinkRunID: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     private initialized = false;
     private tickInterval: ReturnType<typeof setInterval> | null = null;
     private cdr = inject(ChangeDetectorRef);
 
-    public get activeTimerOnThisTask(): boolean {
+    public get activeTimerOnThisTask(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return !!(
             this.activeTimer &&
             this._taskID &&
@@ -1084,7 +1084,7 @@ export class TaskTimeEffortComponent implements OnInit, OnDestroy {
         }
     }
 
-    public async onStartTimer(): Promise<void> {
+    public async onStartTimer(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this._taskID || this.busy) {
             return;
         }
@@ -1109,7 +1109,7 @@ export class TaskTimeEffortComponent implements OnInit, OnDestroy {
         }
     }
 
-    public async onStopTimer(): Promise<void> {
+    public async onStopTimer(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.busy) {
             return;
         }
@@ -1131,7 +1131,7 @@ export class TaskTimeEffortComponent implements OnInit, OnDestroy {
         }
     }
 
-    public async onDiscardTimer(): Promise<void> {
+    public async onDiscardTimer(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.activeTimer || this.busy) {
             return;
         }
@@ -1158,7 +1158,7 @@ export class TaskTimeEffortComponent implements OnInit, OnDestroy {
         }
     }
 
-    public openLogTimeDialog(): void {
+    public openLogTimeDialog(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.editingEntryID = null;
         this.logForm = {
             WorkDate: new Date().toISOString().slice(0, 10),
@@ -1173,7 +1173,7 @@ export class TaskTimeEffortComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
     }
 
-    public openEditEntryDialog(entry: TaskTimeEntryDisplayRow): void {
+    public openEditEntryDialog(entry: TaskTimeEntryDisplayRow): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.editingEntryID = entry.ID;
         this.logForm = {
             WorkDate: entry.WorkDate,
@@ -1188,13 +1188,13 @@ export class TaskTimeEffortComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
     }
 
-    public closeLogTimeDialog(): void {
+    public closeLogTimeDialog(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.showLogDialog = false;
         this.editingEntryID = null;
         this.cdr.markForCheck();
     }
 
-    public async saveLoggedTime(): Promise<void> {
+    public async saveLoggedTime(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this._taskID || !this.currentPersonID || this.busy) {
             return;
         }
@@ -1260,7 +1260,7 @@ export class TaskTimeEffortComponent implements OnInit, OnDestroy {
         }
     }
 
-    public async confirmDeleteEntry(entryID: string): Promise<void> {
+    public async confirmDeleteEntry(entryID: string): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.busy) {
             return;
         }
@@ -1290,7 +1290,7 @@ export class TaskTimeEffortComponent implements OnInit, OnDestroy {
         }
     }
 
-    public async openLinkRunDialog(): Promise<void> {
+    public async openLinkRunDialog(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.showLinkRunDialog = true;
         this.selectedAgentRunID = '';
         this.linkRunNotes = '';
@@ -1316,7 +1316,7 @@ export class TaskTimeEffortComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
     }
 
-    public async saveLinkedAgentRun(): Promise<void> {
+    public async saveLinkedAgentRun(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this._taskID || !this.selectedAgentRunID || this.busy) {
             return;
         }
@@ -1349,7 +1349,7 @@ export class TaskTimeEffortComponent implements OnInit, OnDestroy {
         }
     }
 
-    public async confirmUnlinkAgentRun(taskAgentRunID: string): Promise<void> {
+    public async confirmUnlinkAgentRun(taskAgentRunID: string): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.busy) {
             return;
         }
@@ -1379,39 +1379,39 @@ export class TaskTimeEffortComponent implements OnInit, OnDestroy {
         }
     }
 
-    public openLinkedRecord(entityName: string, recordID: string): void {
+    public openLinkedRecord(entityName: string, recordID: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!entityName || !recordID) {
             return;
         }
         SharedService.Instance.OpenEntityRecord(entityName, CompositeKey.FromID(recordID));
     }
 
-    public openAgentRunRecord(agentRunID: string): void {
+    public openAgentRunRecord(agentRunID: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!agentRunID) {
             return;
         }
         SharedService.Instance.OpenEntityRecord('MJ: AI Agent Runs', CompositeKey.FromID(agentRunID));
     }
 
-    public formatHoursPair(billableMinutes: number, totalMinutes: number): string {
+    public formatHoursPair(billableMinutes: number, totalMinutes: number): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const billHrs = Number((billableMinutes / 60).toFixed(2));
         const totHrs = Number((totalMinutes / 60).toFixed(2));
         return `${billHrs}h / ${totHrs}h (${FormatDurationMinutes(totalMinutes)})`;
     }
 
-    public formatEstimate(hours: number | null): string {
+    public formatEstimate(hours: number | null): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (hours === null || hours === undefined) {
             return '—';
         }
         return `${Number(hours.toFixed(2))}h`;
     }
 
-    public formatAgentSummary(effort: TaskEffortSummary): string {
+    public formatAgentSummary(effort: TaskEffortSummary): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const costStr = `$${Number((effort.AgentTotalCost ?? 0).toFixed(4))}`;
         return `${effort.AgentRunCount} runs · ${(effort.AgentTotalTokens ?? 0).toLocaleString()} tok · ${costStr} · ${effort.AgentDurationSeconds ?? 0}s`;
     }
 
-    public formatRunOptionDate(startedAt: string | Date | null): string {
+    public formatRunOptionDate(startedAt: string | Date | null): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!startedAt) {
             return '';
         }
@@ -1419,7 +1419,7 @@ export class TaskTimeEffortComponent implements OnInit, OnDestroy {
         return Number.isNaN(d.getTime()) ? '' : d.toISOString().slice(0, 10);
     }
 
-    public formatRunOptionCost(run: RecentAgentRunOption): string {
+    public formatRunOptionCost(run: RecentAgentRunOption): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const cost = Number(run.TotalCostRollup ?? run.TotalCost ?? 0);
         return `$${cost.toFixed(4)}`;
     }

@@ -6,19 +6,19 @@ import { MeetingStatusChipComponent, ResponseChipComponent } from './meeting-chi
 import { AttendeeResponseComponent } from './attendee-response.component';
 import type { MeetingRow, ResponseStatus } from './types';
 
-export interface MeetingResponseChange {
+export interface MeetingResponseChange {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     meeting: MeetingRow;
     response: ResponseStatus;
 }
 
-export interface MeetingListGroup {
+export interface MeetingListGroup {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     key: string;
     label: string;
     meetings: MeetingRow[];
 }
 
 /** Meetings grouped by day in the viewer's zone, upcoming first. */
-export function groupMeetingsByDay(meetings: readonly MeetingRow[], viewerZone: string, order: 'asc' | 'desc' = 'asc'): MeetingListGroup[] {
+export function groupMeetingsByDay(meetings: readonly MeetingRow[], viewerZone: string, order: 'asc' | 'desc' = 'asc'): MeetingListGroup[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const sorted = [...meetings].sort((a, b) => (order === 'asc' ? a.startsAt.getTime() - b.startsAt.getTime() : b.startsAt.getTime() - a.startsAt.getTime()));
     const groups = new Map<string, MeetingListGroup>();
     for (const meeting of sorted) {

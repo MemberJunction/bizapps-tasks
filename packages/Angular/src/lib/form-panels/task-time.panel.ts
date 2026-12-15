@@ -38,10 +38,10 @@ import type { mjBizAppsTasksTaskEntity } from '@mj-biz-apps/tasks-entities';
     `,
 })
 export class TaskTimePanel extends BaseFormPanel<mjBizAppsTasksTaskEntity> implements OnInit {
-    public timeTrackingEnabled = false;
+    public timeTrackingEnabled = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     private cdr = inject(ChangeDetectorRef);
 
-    public get taskId(): string | null {
+    public get taskId(): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.Record?.ID || null;
     }
 

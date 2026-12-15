@@ -17,17 +17,17 @@ const MOVES: Record<MeetingStatus, readonly MeetingStatus[]> = {
 /** The statuses only the organizer, or someone who may edit every meeting, moves a meeting into: start, end, cancel. */
 const ORGANIZER_MOVES: readonly MeetingStatus[] = ['InProgress', 'Completed', 'Cancelled'];
 
-export function isMeetingStatus(value: string): value is MeetingStatus {
+export function isMeetingStatus(value: string): value is MeetingStatus {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return (MEETING_STATUSES as readonly string[]).includes(value);
 }
 
 /** Whether a meeting may move from one status to another. Staying put is always allowed. */
-export function meetingStatusMoveAllowed(from: MeetingStatus, to: MeetingStatus): boolean {
+export function meetingStatusMoveAllowed(from: MeetingStatus, to: MeetingStatus): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return from === to || MOVES[from].includes(to);
 }
 
 /** Why a move is refused, in a sentence for the person who tried it, or null when it is allowed. */
-export function meetingStatusMoveRefusal(from: MeetingStatus, to: MeetingStatus): string | null {
+export function meetingStatusMoveRefusal(from: MeetingStatus, to: MeetingStatus): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (meetingStatusMoveAllowed(from, to)) return null;
     if (from === 'Completed') return 'A completed meeting does not change status.';
     if (from === 'Cancelled') return 'A cancelled meeting does not change status.';
@@ -36,6 +36,6 @@ export function meetingStatusMoveRefusal(from: MeetingStatus, to: MeetingStatus)
 }
 
 /** Whether a move is one that starts, ends or cancels the meeting: the organizer's to make. */
-export function isOrganizerOnlyMove(from: MeetingStatus, to: MeetingStatus): boolean {
+export function isOrganizerOnlyMove(from: MeetingStatus, to: MeetingStatus): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return from !== to && ORGANIZER_MOVES.includes(to);
 }

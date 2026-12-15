@@ -37,7 +37,7 @@ type ProbeFixture = {
 };
 
 /** Creates (or reuses) the probe TaskType: OnReject → calc, OnCancel → color, OnComplete → calc. */
-async function EnsureProbeType(ctx: IntegrationCheckContext): Promise<ProbeFixture> {
+async function ensureProbeType(ctx: IntegrationCheckContext): Promise<ProbeFixture> {
     const world = await GetOrLoadWorld(ctx);
     const calc = world.Actions['Calculate Expression'];
     const color = world.Actions['Color Converter'];
@@ -82,7 +82,7 @@ async function EnsureProbeType(ctx: IntegrationCheckContext): Promise<ProbeFixtu
 }
 
 /** Creates a probe task in its default (OPEN) stage and returns the loaded entity. */
-async function CreateProbeTask(ctx: IntegrationCheckContext, fixture: ProbeFixture, name: string): Promise<mjBizAppsTasksTaskEntity> {
+async function createProbeTask(ctx: IntegrationCheckContext, fixture: ProbeFixture, name: string): Promise<mjBizAppsTasksTaskEntity> {
     const task = await ctx.Provider.GetEntityObject<mjBizAppsTasksTaskEntity>(TASK_ENTITY, ctx.User);
     task.NewRecord();
     task.Name = name;
@@ -95,7 +95,7 @@ async function CreateProbeTask(ctx: IntegrationCheckContext, fixture: ProbeFixtu
 }
 
 /** Counts execution-log rows for an action started at or after `since`, polling until the count settles. */
-async function CountRuns(ctx: IntegrationCheckContext, actionID: string, since: Date): Promise<number> {
+async function countRuns(ctx: IntegrationCheckContext, actionID: string, since: Date): Promise<number> {
     const sinceISO = since.toISOString();
     let last = -1;
     let stable = 0;
@@ -108,7 +108,7 @@ async function CountRuns(ctx: IntegrationCheckContext, actionID: string, since: 
     return Math.max(last, 0);
 }
 
-async function DeleteRowsForTask(ctx: IntegrationCheckContext, entityName: string, taskID: string): Promise<void> {
+async function deleteRowsForTask(ctx: IntegrationCheckContext, entityName: string, taskID: string): Promise<void> {
     const rows = await FindRows<{ ID: string }>(ctx, entityName, `TaskID = '${taskID}'`, ['ID']);
     for (const row of rows) {
         const rec = await ctx.Provider.GetEntityObject(entityName, ctx.User);
@@ -118,9 +118,9 @@ async function DeleteRowsForTask(ctx: IntegrationCheckContext, entityName: strin
     }
 }
 
-async function CleanupProbeTask(ctx: IntegrationCheckContext, taskID: string): Promise<void> {
-    await DeleteRowsForTask(ctx, TASK_DECISION_ENTITY, taskID);
-    await DeleteRowsForTask(ctx, TASK_ASSIGNMENT_ENTITY, taskID);
+async function cleanupProbeTask(ctx: IntegrationCheckContext, taskID: string): Promise<void> {
+    await deleteRowsForTask(ctx, TASK_DECISION_ENTITY, taskID);
+    await deleteRowsForTask(ctx, TASK_ASSIGNMENT_ENTITY, taskID);
     const task = await ctx.Provider.GetEntityObject<mjBizAppsTasksTaskEntity>(TASK_ENTITY, ctx.User);
     const key = new CompositeKey();
     key.KeyValuePairs.push({ FieldName: 'ID', Value: taskID });
@@ -129,7 +129,7 @@ async function CleanupProbeTask(ctx: IntegrationCheckContext, taskID: string): P
 }
 
 /** Person the harness user is linked to — required for the decision-driven checks. */
-function CallerPersonID(ctx: IntegrationCheckContext): string {
+function callerPersonID(ctx: IntegrationCheckContext): string {
     const raw = ctx.User.LinkedEntityRecordID;
     const id = raw == null ? '' : String(raw).trim();
     Assert(!!id, 'harness user must be linked to a Person (User.LinkedEntityRecordID) for decision-driven checks');
@@ -142,20 +142,20 @@ const checks: NamedCheck[] = [
         Name: 'HR1 — landing on the REJECTED stage (no decision row) fires OnReject once and never OnCancel',
         RequiresMutation: true,
         Fn: async (ctx) => {
-            const fx = await EnsureProbeType(ctx);
-            const task = await CreateProbeTask(ctx, fx, 'HR1 stage-driven rejection');
+            const fx = await ensureProbeType(ctx);
+            const task = await createProbeTask(ctx, fx, 'HR1 stage-driven rejection');
             try {
                 const since = new Date();
                 task.TaskTypeStatusID = fx.Stages.REJECTED;
                 await RequireSave(task, 'HR1 move to REJECTED stage');
                 Assert(task.Status === 'Cancelled', `macro status synced to Cancelled (got ${task.Status})`);
 
-                const rejects = await CountRuns(ctx, fx.RejectActionID, since);
-                const cancels = await CountRuns(ctx, fx.CancelActionID, since);
+                const rejects = await countRuns(ctx, fx.RejectActionID, since);
+                const cancels = await countRuns(ctx, fx.CancelActionID, since);
                 Assert(rejects === 1, `OnReject fired exactly once (got ${rejects})`);
                 Assert(cancels === 0, `OnCancel did not fire (got ${cancels})`);
             } finally {
-                await CleanupProbeTask(ctx, task.ID);
+                await cleanupProbeTask(ctx, task.ID);
             }
         },
     },
@@ -164,20 +164,20 @@ const checks: NamedCheck[] = [
         Name: 'HR2 — landing on a plain CANCELLED stage fires OnCancel once and never OnReject',
         RequiresMutation: true,
         Fn: async (ctx) => {
-            const fx = await EnsureProbeType(ctx);
-            const task = await CreateProbeTask(ctx, fx, 'HR2 plain cancel');
+            const fx = await ensureProbeType(ctx);
+            const task = await createProbeTask(ctx, fx, 'HR2 plain cancel');
             try {
                 const since = new Date();
                 task.TaskTypeStatusID = fx.Stages.CANCELLED;
                 await RequireSave(task, 'HR2 move to CANCELLED stage');
                 Assert(task.Status === 'Cancelled', `macro status synced to Cancelled (got ${task.Status})`);
 
-                const cancels = await CountRuns(ctx, fx.CancelActionID, since);
-                const rejects = await CountRuns(ctx, fx.RejectActionID, since);
+                const cancels = await countRuns(ctx, fx.CancelActionID, since);
+                const rejects = await countRuns(ctx, fx.RejectActionID, since);
                 Assert(cancels === 1, `OnCancel fired exactly once (got ${cancels})`);
                 Assert(rejects === 0, `OnReject did not fire (got ${rejects})`);
             } finally {
-                await CleanupProbeTask(ctx, task.ID);
+                await cleanupProbeTask(ctx, task.ID);
             }
         },
     },
@@ -186,8 +186,8 @@ const checks: NamedCheck[] = [
         Name: 'HR3 — a Rejected decision via RecordDecision fires OnReject exactly once (no double dispatch)',
         RequiresMutation: true,
         Fn: async (ctx) => {
-            const fx = await EnsureProbeType(ctx);
-            const callerPerson = CallerPersonID(ctx);
+            const fx = await ensureProbeType(ctx);
+            const callerPerson = callerPersonID(ctx);
             const personEntity = ctx.Provider.EntityByName(PERSON_ENTITY);
             Assert(!!personEntity, 'People entity');
             const svc = new TaskOrchestrationService();
@@ -202,12 +202,12 @@ const checks: NamedCheck[] = [
                 const result = await svc.RecordDecision({ TaskID: task.ID, OutcomeCode: 'Rejected', Notes: 'HR3' }, ctx.User);
                 Assert(result.NewStatus === 'Cancelled', `Rejected maps to Cancelled (got ${result.NewStatus})`);
 
-                const rejects = await CountRuns(ctx, fx.RejectActionID, since);
-                const cancels = await CountRuns(ctx, fx.CancelActionID, since);
+                const rejects = await countRuns(ctx, fx.RejectActionID, since);
+                const cancels = await countRuns(ctx, fx.CancelActionID, since);
                 Assert(rejects === 1, `OnReject fired exactly once — not twice (got ${rejects})`);
                 Assert(cancels === 0, `OnCancel did not fire alongside OnReject (got ${cancels})`);
             } finally {
-                await CleanupProbeTask(ctx, task.ID);
+                await cleanupProbeTask(ctx, task.ID);
             }
         },
     },
@@ -216,8 +216,8 @@ const checks: NamedCheck[] = [
         Name: 'HR4 — approving via RecordDecision fires OnComplete exactly once, and a later edit does not replay it',
         RequiresMutation: true,
         Fn: async (ctx) => {
-            const fx = await EnsureProbeType(ctx);
-            const callerPerson = CallerPersonID(ctx);
+            const fx = await ensureProbeType(ctx);
+            const callerPerson = callerPersonID(ctx);
             const personEntity = ctx.Provider.EntityByName(PERSON_ENTITY);
             Assert(!!personEntity, 'People entity');
             const svc = new TaskOrchestrationService();
@@ -232,7 +232,7 @@ const checks: NamedCheck[] = [
                 const result = await svc.RecordDecision({ TaskID: task.ID, OutcomeCode: 'Approved', Notes: 'HR4' }, ctx.User);
                 Assert(result.NewStatus === 'Completed', `Approved maps to Completed (got ${result.NewStatus})`);
                 // OnComplete → calc action; nothing routes to the color action on completion.
-                const completes = await CountRuns(ctx, fx.RejectActionID, since);
+                const completes = await countRuns(ctx, fx.RejectActionID, since);
                 Assert(completes === 1, `OnComplete fired exactly once — not twice (got ${completes})`);
 
                 // A later non-status edit of the Completed task must NOT replay OnComplete.
@@ -243,10 +243,10 @@ const checks: NamedCheck[] = [
                 Assert(await reloaded.InnerLoad(key), 'reload completed task');
                 reloaded.Description = 'HR4 typo fix after completion';
                 await RequireSave(reloaded, 'HR4 post-completion edit');
-                const replays = await CountRuns(ctx, fx.RejectActionID, editSince);
+                const replays = await countRuns(ctx, fx.RejectActionID, editSince);
                 Assert(replays === 0, `editing a Completed task did not replay OnComplete (got ${replays})`);
             } finally {
-                await CleanupProbeTask(ctx, task.ID);
+                await cleanupProbeTask(ctx, task.ID);
             }
         },
     },

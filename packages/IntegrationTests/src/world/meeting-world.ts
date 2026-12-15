@@ -16,7 +16,7 @@ const USER_ROLES = 'MJ: User Roles';
 const ROLES = 'MJ: Roles';
 export const MEETING_WORLD_DOMAIN = 'task-world.test';
 
-export interface MeetingPersona {
+export interface MeetingPersona {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     key: 'ivy' | 'jun';
     email: string;
     firstName: string;

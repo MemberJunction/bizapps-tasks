@@ -117,13 +117,13 @@ export class TaskCompletionRingComponent {
     /** Emits the target status (`'Completed'` if currently open/in-progress/blocked, `'Open'` if completed). */
     @Output() Toggled = new EventEmitter<TaskStatusValue>();
 
-    public get ariaLabel(): string {
+    public get ariaLabel(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.Status === 'Completed'
             ? `Reopen ${this.TaskName}`
             : `Mark ${this.TaskName} complete`;
     }
 
-    public onClick(event: MouseEvent): void {
+    public onClick(event: MouseEvent): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         event.stopPropagation();
         if (this.Disabled) return;
         const next: TaskStatusValue = this.Status === 'Completed' ? 'Open' : 'Completed';

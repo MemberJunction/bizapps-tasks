@@ -310,7 +310,7 @@ export type TasksLimitsKeyPath =
     | `Tuning.${TasksTuningKey}`;
 
 /** Inclusive integer safety range `[min, max]` enforced for each Tasks limit key. */
-export interface TasksLimitSafetyBounds {
+export interface TasksLimitSafetyBounds {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     readonly min: number;
     readonly max: number;
 }

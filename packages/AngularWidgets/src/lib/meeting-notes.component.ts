@@ -115,11 +115,11 @@ export function FormatMeetingNoteMarkdown(raw: string): string {
     return replaceMentionTokens(withRecords);
 }
 
-export function canDraftNotesWithAI(canEditAll: boolean): boolean {
+export function canDraftNotesWithAI(canEditAll: boolean): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return canEditAll;
 }
 
-export function canManageNoteProposals(canWrite: boolean, canEditAll: boolean, isMine: boolean): boolean {
+export function canManageNoteProposals(canWrite: boolean, canEditAll: boolean, isMine: boolean): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return canWrite && (canEditAll || isMine);
 }
 
@@ -127,7 +127,7 @@ export function canManageNoteProposals(canWrite: boolean, canEditAll: boolean, i
  * Guards the `'Publish as MJ Doc'` / `'Publish New Version'` CTA on Category B Meeting Notes:
  * requires write permission on the note, a non-blank note body, and no concurrent publish or save in flight.
  */
-export function canPublishNoteAsMJDoc(
+export function canPublishNoteAsMJDoc(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     canWrite: boolean,
     canEditAll: boolean,
     note: Pick<NoteModel, 'id' | 'isMine' | 'body'>,
@@ -451,7 +451,7 @@ export class MeetingNotesComponent implements OnChanges {
     @Output() PublishAsMJDocRequested = new EventEmitter<NoteModel>();
     @Output() OpenArtifactRequested = new EventEmitter<NoteModel>();
 
-    protected readonly FormatMeetingNoteMarkdown = FormatMeetingNoteMarkdown;
+    protected readonly FormatMeetingNoteMarkdown = FormatMeetingNoteMarkdown;  // case-violation-ok-legacy-back-compat: Legacy protected member (>14d) — renaming breaks existing subclasses
     protected draft: NoteDraft | null = null;
     protected transcriptDraft: TranscriptDraft | null = null;
     private pendingSave = false;

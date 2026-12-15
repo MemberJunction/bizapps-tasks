@@ -6,7 +6,7 @@ import type {
 } from './project-risk-types.js';
 
 /** Raw JSON payload shape expected from the Project Risk Analyst agent. */
-export interface ProjectRiskAgentRawPayload {
+export interface ProjectRiskAgentRawPayload {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     healthStatus?: string | null;
     HealthStatus?: string | null;
     forecastCompletionDate?: string | Date | null;
@@ -20,7 +20,7 @@ export interface ProjectRiskAgentRawPayload {
 }
 
 /** Raw risk item shape accepted prior to strict schema validation. */
-export interface ProjectRiskAgentRawRiskItem {
+export interface ProjectRiskAgentRawRiskItem {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     kind?: string;
     severity?: string;
     evidenceLinks?: readonly string[];

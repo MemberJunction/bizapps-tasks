@@ -25,7 +25,7 @@ import {
 } from '@mj-biz-apps/tasks-core';
 import { ResolvePersonIDForUser, ResolveUserIDForPerson } from '@mj-biz-apps/common-entities';
 
-export interface MeetingCalendarSyncOptions extends CalendarCredentialSource {
+export interface MeetingCalendarSyncOptions extends CalendarCredentialSource {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** Overrides `TasksSettings.DefaultCalendarProviderName`. */
     providerName?: string;
     /** Overrides the organizer mailbox target. */
@@ -73,7 +73,7 @@ export class MeetingCalendarSyncService {
      * Serializes after-commit video provisioning and calendar sync tasks per meeting so concurrent
      * meeting and attendee saves never race each other into duplicate `CreateLinkedEvent` calls.
      */
-    static enqueueSync<T>(meetingId: string, task: () => Promise<T>): Promise<T> {
+    static enqueueSync<T>(meetingId: string, task: () => Promise<T>): Promise<T> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const key = meetingId.trim().toLowerCase();
         const prior = inFlightByMeeting.get(key) ?? Promise.resolve();
         const next = prior.then(task, task);
@@ -107,7 +107,7 @@ export class MeetingCalendarSyncService {
      * Creates or updates the calendar event linked to a meeting.
      * Returns `null` when no calendar communication provider is configured or the meeting is still a `Draft`.
      */
-    async syncMeeting(
+    async syncMeeting(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         meetingId: string,
         contextUser: UserInfo,
         options: MeetingCalendarSyncOptions = {},
@@ -180,7 +180,7 @@ export class MeetingCalendarSyncService {
     }
 
     /** Cancels the active calendar event linked to a meeting, if one exists. */
-    async cancelMeetingEvent(
+    async cancelMeetingEvent(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         meetingOrId: string | mjBizAppsTasksMeetingEntity,
         contextUser: UserInfo,
         options: MeetingCalendarSyncOptions = {},
@@ -211,7 +211,7 @@ export class MeetingCalendarSyncService {
     }
 
     /** Runs an incremental or full delta sync for a calendar target via `CalendarEventLinks.SyncCalendar`. */
-    async syncCalendar(
+    async syncCalendar(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         target: CalendarTarget,
         contextUser: UserInfo,
         options: MeetingCalendarSyncOptions & { windowStart?: Date; windowEnd?: Date } = {},
@@ -258,7 +258,7 @@ export class MeetingCalendarSyncService {
      *    via `ResolveUserIDForPerson` / `ResolvePersonIDForUser` (`@mj-biz-apps/common-entities`).
      * 2. Fallback to `TasksSettings.SharedCalendarMailbox` when configured.
      */
-    async resolveOrganizerTarget(organizerPersonId: string, contextUser: UserInfo): Promise<CalendarTarget | null> {
+    async resolveOrganizerTarget(organizerPersonId: string, contextUser: UserInfo): Promise<CalendarTarget | null> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const people = await this.loadPeopleEmails([organizerPersonId], contextUser);
         const organizerEmail = people.get(organizerPersonId.toLowerCase())?.Email?.trim();
         if (organizerEmail) {
@@ -293,7 +293,7 @@ export class MeetingCalendarSyncService {
     }
 
     /** Maps a `Meeting` and its `MeetingAttendee` rows to `CalendarEventInput`. */
-    async buildCalendarEventInput(
+    async buildCalendarEventInput(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         meeting: mjBizAppsTasksMeetingEntity,
         contextUser: UserInfo,
     ): Promise<CalendarEventInput> {

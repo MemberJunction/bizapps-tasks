@@ -6,14 +6,14 @@ import { ResponseChipComponent } from './meeting-chips.component';
 import { settleSubmittedDraft } from './meeting-live.component';
 import type { AttendanceStatus, AttendeeModel, PersonOption } from './types';
 
-export interface InviteRequest {
+export interface InviteRequest {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     personId: string | null;
     email: string | null;
     displayName: string | null;
     role: 'Required' | 'Optional';
 }
 
-export interface AttendanceChange {
+export interface AttendanceChange {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     attendee: AttendeeModel;
     attendance: AttendanceStatus;
 }

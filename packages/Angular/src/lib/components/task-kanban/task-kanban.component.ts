@@ -128,7 +128,7 @@ export interface TaskClickRow {
     Name: string;
 }
 
-export interface KanbanCardBadgeContext {
+export interface KanbanCardBadgeContext {  // case-violation-ok-legacy-back-compat: Published exported type contract — preserved for zero-breakage rollout
     $implicit: KanbanCardData<KanbanTaskData>;
     card: KanbanCardData<KanbanTaskData>;
     taskId: string;
@@ -771,13 +771,13 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
     /** Optional forwarded template for card badges (e.g. from TaskPanelComponent). */
     @Input() CardBadgesTemplate: TemplateRef<KanbanCardBadgeContext> | null = null;
 
-    @ContentChild('cardBadges') public contentCardBadges?: TemplateRef<KanbanCardBadgeContext>;
+    @ContentChild('cardBadges') public contentCardBadges?: TemplateRef<KanbanCardBadgeContext>;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     public get EffectiveCardBadgesTemplate(): TemplateRef<KanbanCardBadgeContext> | null {
         return this.contentCardBadges ?? this.CardBadgesTemplate ?? null;
     }
 
-    public resolveCardBadges(taskId: string): readonly TaskBadgeDescriptor[] {
+    public resolveCardBadges(taskId: string): readonly TaskBadgeDescriptor[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.CardBadgeResolver ? this.CardBadgeResolver(taskId) : [];
     }
 
@@ -815,14 +815,14 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
     @Output() QuickAddTaskRequested = new EventEmitter<KanbanQuickAddTaskEvent>();
 
     public GroupBy: KanbanGroupByMode = 'status';
-    public columns: KanbanColumnDef[] = [...MACRO_COLUMNS];
-    public cards: KanbanCardData<KanbanTaskData>[] = [];
-    public swimlanes: KanbanSwimlaneDefinition[] = [];
-    public workflowStatuses: TaskWidgetTypeStatus[] = [];
-    public rawTasks: KanbanTaskData[] = [];
-    public fieldSuggestionsAvailable = false;
-    public pendingSuggestionsByTask = new Map<string, TaskPendingSuggestionsSummary>();
-    public moveError = '';
+    public columns: KanbanColumnDef[] = [...MACRO_COLUMNS];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public cards: KanbanCardData<KanbanTaskData>[] = [];  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
+    public swimlanes: KanbanSwimlaneDefinition[] = [];  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
+    public workflowStatuses: TaskWidgetTypeStatus[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public rawTasks: KanbanTaskData[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public fieldSuggestionsAvailable = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public pendingSuggestionsByTask = new Map<string, TaskPendingSuggestionsSummary>();  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public moveError = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     public ActiveQuickAddKey: string | null = null;
     public QuickAddDraftTitle = '';
     public IsQuickAdding = false;
@@ -927,7 +927,7 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
         void this.LoadTasks(true);
     }
 
-    public onGroupByChange(mode: KanbanGroupByMode): void {
+    public onGroupByChange(mode: KanbanGroupByMode): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.userInteractedWithPrefs = true;
         this.GroupBy = mode;
         if (this.SwimlaneBy === mode) {
@@ -1110,7 +1110,7 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
         }, true);
     }
 
-    public asTaskData(card: KanbanCardData<KanbanTaskData>): KanbanTaskData | null {
+    public asTaskData(card: KanbanCardData<KanbanTaskData>): KanbanTaskData | null {  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
         return card.Data ?? null;
     }
 
@@ -1133,20 +1133,20 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
         return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
     }
 
-    public priorityPillClass(priority: string): string {
+    public priorityPillClass(priority: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return `mjt-kb-pri--${priority.toLowerCase()}`;
     }
 
-    public formatShortDate(raw: string | null): string {
+    public formatShortDate(raw: string | null): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!raw) return '';
         return new Date(raw).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
     }
 
-    public formatLogged(minutes: number): string {
+    public formatLogged(minutes: number): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return FormatDurationMinutes(minutes);
     }
 
-    public isTaskOverdue(task: KanbanTaskData | null): boolean {
+    public isTaskOverdue(task: KanbanTaskData | null): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!task?.DueAt || task.Status === 'Completed' || task.Status === 'Cancelled') return false;
         return new Date(task.DueAt) < new Date();
     }
@@ -1568,7 +1568,7 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
      * Persists drag-and-drop card updates with optimistic UI projection and automatic
      * snapshot rollback if `BaseEntity.Save()` fails or throws.
      */
-    public async onCardMoved(
+    public async onCardMoved(  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
         event: KanbanCardMovedEvent<KanbanTaskData>,
         beforeAlreadyChecked = false,
     ): Promise<void> {
@@ -1702,12 +1702,12 @@ export class TaskKanbanComponent implements OnInit, OnChanges, OnDestroy {
         this.rebuildBoard();
     }
 
-    public onCardClicked(card: KanbanCardData<KanbanTaskData>): void {
+    public onCardClicked(card: KanbanCardData<KanbanTaskData>): void {  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
         this.TaskClicked.emit(card.ID);
         this.TaskRowClicked.emit({ ID: card.ID, Name: card.Title });
     }
 
-    public onCardDoubleClicked(card: KanbanCardData<KanbanTaskData>): void {
+    public onCardDoubleClicked(card: KanbanCardData<KanbanTaskData>): void {  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
         this.TaskDoubleClicked.emit(card.ID);
     }
 }

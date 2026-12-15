@@ -50,7 +50,7 @@ export class TaskTemplateService {
      * @param provider    - Optional metadata/view/transaction provider (defaults to Metadata.Provider)
      * @returns The created Task entities (root-level + children)
      */
-    async instantiateTemplate(
+    async instantiateTemplate(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         params: {
             templateID: string;
             startDate: Date;

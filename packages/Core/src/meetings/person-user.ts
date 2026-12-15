@@ -17,7 +17,7 @@ function uuidOrNull(value: unknown): string | null {
 }
 
 /** The entity ids of People and every entity whose ParentID chain reaches it: the entities a user's link may name. */
-export function peopleEntityIds(provider: IMetadataProvider): string[] {
+export function peopleEntityIds(provider: IMetadataProvider): string[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const people = provider.Entities.find((entity) => entity.Name === PEOPLE_ENTITY);
     if (!people) return [];
     const ids = new Set<string>([people.ID.toUpperCase()]);
@@ -36,7 +36,7 @@ export function peopleEntityIds(provider: IMetadataProvider): string[] {
 }
 
 /** The Person a user's own record links to, when the link names People or a subtype of it; else null. */
-export function personIdFromUserLink(provider: IMetadataProvider, user: UserInfo): string | null {
+export function personIdFromUserLink(provider: IMetadataProvider, user: UserInfo): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const linked = user as unknown as { LinkedEntityID?: unknown; LinkedEntityRecordID?: unknown };
     const entityId = uuidOrNull(linked.LinkedEntityID);
     const recordId = uuidOrNull(linked.LinkedEntityRecordID);
@@ -45,7 +45,7 @@ export function personIdFromUserLink(provider: IMetadataProvider, user: UserInfo
 }
 
 /** The Person of a user: the user's link first, then a Person whose deprecated LinkedUserID names the user. Null when neither does. */
-export async function personIdForUser(provider: IMetadataProvider, user: UserInfo): Promise<string | null> {
+export async function personIdForUser(provider: IMetadataProvider, user: UserInfo): Promise<string | null> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const linked = personIdFromUserLink(provider, user);
     if (linked) return linked;
     const rows = await RunView.FromMetadataProvider(provider).RunView<{ ID: string }>(
@@ -62,7 +62,7 @@ export async function personIdForUser(provider: IMetadataProvider, user: UserInf
 }
 
 /** The MemberJunction user of a person: a user whose link names the person first, then the person's deprecated LinkedUserID. */
-export async function userIdForPerson(provider: IMetadataProvider, personId: string, contextUser: UserInfo): Promise<string | null> {
+export async function userIdForPerson(provider: IMetadataProvider, personId: string, contextUser: UserInfo): Promise<string | null> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const id = uuidOrNull(personId);
     if (!id) return null;
     const singleRowMax = TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow;

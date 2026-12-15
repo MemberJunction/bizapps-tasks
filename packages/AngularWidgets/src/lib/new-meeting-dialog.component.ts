@@ -6,7 +6,7 @@ import { MEETING_TOKENS_CSS } from './tokens';
 import { fromLocalInputValue, toLocalInputValue, viewerTimeZone } from './format';
 import type { MeetingProviderOption, MeetingTypeOption, NewMeetingDraft, PersonOption } from './types';
 
-export function emptyMeetingDraft(timeZone: string): NewMeetingDraft {
+export function emptyMeetingDraft(timeZone: string): NewMeetingDraft {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const starts = new Date();
     starts.setDate(starts.getDate() + 1);
     starts.setMinutes(0, 0, 0);

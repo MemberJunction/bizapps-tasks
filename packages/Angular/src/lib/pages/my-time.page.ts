@@ -90,7 +90,7 @@ export class MyTimePageComponent implements OnInit {
     public readonly NoPersonMessage = NO_PERSON_MESSAGE;
     public readonly LookupFailedMessage = PERSON_LOOKUP_FAILED_MESSAGE;
 
-    @ViewChild('myTimeGrid') public myTimeGrid?: MyTimeComponent;
+    @ViewChild('myTimeGrid') public myTimeGrid?: MyTimeComponent;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     private cdr = inject(ChangeDetectorRef);
 

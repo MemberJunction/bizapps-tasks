@@ -6,33 +6,33 @@ import { formatElapsed, formatMinutes } from './format';
 import { agendaTree } from './meeting-agenda.component';
 import type { AgendaItemModel, AgendaItemStatus, AttendanceStatus, AttendeeModel, MeetingRow } from './types';
 
-export interface LiveItemChange {
+export interface LiveItemChange {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     item: AgendaItemModel;
     status: AgendaItemStatus;
     outcome?: string | null;
 }
 
-export interface LiveAttendanceChange {
+export interface LiveAttendanceChange {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     attendee: AttendeeModel;
     attendance: AttendanceStatus;
 }
 
-export interface LiveQuickNote {
+export interface LiveQuickNote {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     item: AgendaItemModel | null;
     body: string;
 }
 
-export interface LiveFollowUp {
+export interface LiveFollowUp {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     item: AgendaItemModel | null;
     name: string;
 }
 
 /** Seconds since an instant, or since `now` when there is none. */
-export function elapsedSince(startedAt: Date | null, now: Date): number {
+export function elapsedSince(startedAt: Date | null, now: Date): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return startedAt ? Math.max(0, Math.floor((now.getTime() - startedAt.getTime()) / 1000)) : 0;
 }
 
-export interface LiveSelectionState {
+export interface LiveSelectionState {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     index: number;
     currentItemId: string | null;
     runningItemId: string | null;
@@ -47,7 +47,7 @@ const sameId = (a: string | null | undefined, b: string | null | undefined): boo
  * - Moves `index` when the running (`InProgress`) item's ID changes, or on first load, or when the current item was absent/completed.
  * - Resets `outcome` ONLY when the selected item's ID actually changes, so typing an outcome while marking attendance or adding a quick note never wipes the user's text.
  */
-export function resolveLiveSelection(
+export function resolveLiveSelection(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     tree: ReadonlyArray<{ item: AgendaItemModel; depth: number }>,
     state: LiveSelectionState,
 ): LiveSelectionState {
@@ -96,7 +96,7 @@ export function resolveLiveSelection(
  * - `'clear'`: save finished cleanly (`!isBusy && !errorMessage`) — clear the draft and reset `pending = false`.
  * - `'reset-pending'`: save finished with an error (`!isBusy && errorMessage`) — keep the draft open so the user's text is preserved, and reset `pending = false` so a subsequent unrelated action in the same panel does not wipe the kept draft!
  */
-export function settleSubmittedDraft(
+export function settleSubmittedDraft(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     pending: boolean,
     isBusy: boolean,
     errorMessage: string,
@@ -105,7 +105,7 @@ export function settleSubmittedDraft(
     return errorMessage.trim().length > 0 ? 'reset-pending' : 'clear';
 }
 
-export function shouldClearSubmittedDraft(
+export function shouldClearSubmittedDraft(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     pending: boolean,
     isBusy: boolean,
     errorMessage: string,
@@ -271,7 +271,7 @@ export class MeetingLiveComponent implements OnChanges, OnDestroy {
     private pendingFollowUp = false;
     private itemClockFrom = new Date();
     private ticker: ReturnType<typeof setInterval> | null = null;
-    public readonly formatMinutes = formatMinutes;
+    public readonly formatMinutes = formatMinutes;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     public get Tree(): Array<{ item: AgendaItemModel; depth: number }> {
         return agendaTree(this.Items);

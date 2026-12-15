@@ -18,7 +18,7 @@ import { TasksLimitsResolver } from '../config/TasksLimits.js';
  * (those parts read as UTC, which is how rrule works without a zone), and each result is put back together in the zone to
  * give the instant it means there. An UNTIL in the rule is compared in the same floating space.
  */
-export interface SeriesRecurrence {
+export interface SeriesRecurrence {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** The RRULE value, with or without the leading `RRULE:`. */
     rule: string;
     /** The IANA zone the rule is expanded in. */
@@ -29,7 +29,7 @@ export interface SeriesRecurrence {
     durationMinutes: number;
 }
 
-export interface SeriesOccurrence {
+export interface SeriesOccurrence {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** The series' slot for this occurrence, which names it even after it moves (Meeting.OccurrenceStartsAt). */
     occurrenceStartsAt: Date;
     startsAt: Date;
@@ -39,7 +39,7 @@ export interface SeriesOccurrence {
 const RULE_PREFIX = /^\s*RRULE:/i;
 
 /** The rule's value without a `RRULE:` prefix, trimmed. */
-export function normalizeRecurrenceRule(rule: string): string {
+export function normalizeRecurrenceRule(rule: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return rule.replace(RULE_PREFIX, '').trim();
 }
 
@@ -47,7 +47,7 @@ const ALLOWED_FREQS = new Set(['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY']);
 const SUB_DAILY_PARTS = /(^|;)\s*(BYHOUR|BYMINUTE|BYSECOND)\s*=/i;
 
 /** What is wrong with a rule, or null when it parses and names a frequency. */
-export function recurrenceRuleProblem(rule: string | null | undefined): string | null {
+export function recurrenceRuleProblem(rule: string | null | undefined): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!rule || !rule.trim()) return 'A series needs a recurrence rule, such as FREQ=WEEKLY;BYDAY=TU.';
     const value = normalizeRecurrenceRule(rule);
     const freqMatch = /(?:^|;)\s*FREQ=([^;\s]+)/i.exec(value);
@@ -91,7 +91,7 @@ function fromFloating(floating: Date, zone: string): Date {
  * The occurrences of a series whose start falls in the window, inclusive, oldest first, at most `max` of them.
  * Throws when the rule or the zone is wrong; check with recurrenceRuleProblem and isValidTimeZone first.
  */
-export function expandOccurrences(
+export function expandOccurrences(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     series: SeriesRecurrence,
     window: { from: Date; through: Date },
     max: number = TasksLimitsResolver.Instance.GetCurrentLimits().RunawayGuards.MaxSeriesOccurrences,
@@ -117,7 +117,7 @@ export function expandOccurrences(
 }
 
 /** Whether a rule has run out by an instant: an UNTIL or COUNT reached, read in the series' zone. */
-export function seriesHasEnded(series: SeriesRecurrence, at: Date): boolean {
+export function seriesHasEnded(series: SeriesRecurrence, at: Date): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const options = RRule.parseString(normalizeRecurrenceRule(series.rule));
     const rule = new RRule({ ...options, dtstart: toFloating(series.firstStartsAt, series.timeZone) });
     return rule.after(toFloating(at, series.timeZone), false) === null;
