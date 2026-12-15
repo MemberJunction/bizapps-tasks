@@ -54,7 +54,6 @@ import {
 registerMeetingServerAIRuntime();
 
 export { TaskEntityServer, REJECTED_STAGE_CODE, type TaskActionHookType, type TaskLifecycleContext, type TaskActionHookResult } from './TaskEntityServer.js';
-export { TaskActivityEntityServer, TASK_ACTIVITY_ENTITY } from './TaskActivityEntityServer.js';
 export { TaskCheckInEntityServer } from './TaskCheckInEntityServer.js';
 export { TaskCommentEntityServer, TASK_COMMENT_ENTITY } from './TaskCommentEntityServer.js';
 export { TaskDependencyEntityServer, TASK_DEPENDENCY_ENTITY } from './TaskDependencyEntityServer.js';
@@ -62,6 +61,7 @@ export { TaskNotificationLogEntityServer, TASK_NOTIFICATION_LOG_ENTITY } from '.
 export { TaskRiskAssessmentEntityServer } from './TaskRiskAssessmentEntityServer.js';
 export { TaskDecisionEntityServer, TASK_DECISION_ENTITY } from './TaskDecisionEntityServer.js';
 export { TaskAssignmentEntityServer, TASK_ASSIGNMENT_ENTITY } from './TaskAssignmentEntityServer.js';
+export { TaskActivityEntityServer, TASK_ACTIVITY_ENTITY, ACTIVITY_AUTHOR_REFUSAL } from './TaskActivityEntityServer.js';
 export { TaskLinkEntityServer, TASK_LINK_ENTITY, WORKFLOW_STEP_ENTITY, AGENT_REQUEST_ENTITY } from './TaskLinkEntityServer.js';
 export { TaskTagLinkEntityServer, TASK_TAG_LINK_ENTITY } from './TaskTagLinkEntityServer.js';
 export {

@@ -32,6 +32,7 @@ export * from './checks/task-world.checks.js';
 export * from './checks/task-hierarchy.checks.js';
 export * from './checks/task-dependencies.checks.js';
 export * from './checks/task-assignments.checks.js';
+export * from './checks/task-scoped-roles.checks.js';
 export * from './checks/task-decisions.checks.js';
 export * from './checks/task-templates.checks.js';
 export * from './checks/task-statuses.checks.js';

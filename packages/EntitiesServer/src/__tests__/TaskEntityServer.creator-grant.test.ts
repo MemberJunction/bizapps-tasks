@@ -115,9 +115,9 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
                 Load: vi.fn(async () => true),
             };
         },
-        RunView: async (params: { EntityName: string }, user?: UserInfo) => {
+        RunView: async (params: { EntityName: string; ExtraFilter?: string }, user?: UserInfo) => {
             if (params.EntityName === 'MJ_BizApps_Common: People') {
-                if (user?.ID === HUMAN_USER_ID) {
+                if (params.ExtraFilter?.includes(HUMAN_USER_ID) || user?.ID === HUMAN_USER_ID) {
                     return { Success: true, Results: [{ ID: HUMAN_PERSON_ID }] };
                 }
                 return { Success: true, Results: [] };
