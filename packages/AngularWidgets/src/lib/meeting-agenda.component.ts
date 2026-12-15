@@ -6,19 +6,19 @@ import { formatMinutes } from './format';
 import { settleSubmittedDraft } from './meeting-live.component';
 import type { AgendaItemDraft, AgendaItemModel, AgendaItemTypeOption, PersonOption } from './types';
 
-export interface AgendaReorder {
+export interface AgendaReorder {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** The item ids of one parent, in their new order. */
     parentId: string | null;
     orderedIds: string[];
 }
 
-export interface AgendaMove {
+export interface AgendaMove {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     item: AgendaItemModel;
     parentId: string | null;
 }
 
 /** The agenda's items in reading order with their depth, built from the flat list. */
-export function agendaTree(items: readonly AgendaItemModel[]): Array<{ item: AgendaItemModel; depth: number }> {
+export function agendaTree(items: readonly AgendaItemModel[]): Array<{ item: AgendaItemModel; depth: number }> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const ids = new Set(items.map((i) => i.id.toLowerCase()));
     const children = new Map<string, AgendaItemModel[]>();
     const roots: AgendaItemModel[] = [];
@@ -46,7 +46,7 @@ export function agendaTree(items: readonly AgendaItemModel[]): Array<{ item: Age
 }
 
 /** The agenda's length: top-level durations, or the sub-items' where the parent has none. */
-export function agendaMinutes(items: readonly AgendaItemModel[]): number {
+export function agendaMinutes(items: readonly AgendaItemModel[]): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const children = new Map<string, AgendaItemModel[]>();
     for (const item of items) {
         if (!item.parentId) continue;

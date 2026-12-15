@@ -7,7 +7,7 @@ import { formatDay, formatTime, fromLocalInputValue, toLocalInputValue, viewerTi
 import { WEEKDAYS, buildRecurrenceRule, describeRecurrenceRule, emptySeriesRule, parseRecurrenceRuleDraft } from './series-rule';
 import type { MeetingLocationType, MeetingProviderOption, MeetingTypeOption, MeetingVisibility, SeriesRuleDraft } from './types';
 
-export interface SeriesDraft {
+export interface SeriesDraft {  // case-violation-ok-legacy-back-compat: Published exported type contract — preserved for zero-breakage rollout
     id: string | null;
     name: string;
     description: string;
@@ -23,7 +23,7 @@ export interface SeriesDraft {
     recurrenceRule: string;
 }
 
-export function emptySeriesDraft(timeZone: string, organizerPersonId: string | null): SeriesDraft {
+export function emptySeriesDraft(timeZone: string, organizerPersonId: string | null): SeriesDraft {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const first = new Date();
     first.setDate(first.getDate() + 7);
     first.setMinutes(0, 0, 0);

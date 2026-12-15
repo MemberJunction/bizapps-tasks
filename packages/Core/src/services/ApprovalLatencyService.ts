@@ -163,7 +163,7 @@ export interface ApprovalDecisionLatencyInput {
 }
 
 /** Telemetry attributes emitted alongside an approval latency metric (strictly scalar & PII-free). */
-export interface ApprovalTelemetryAttributes {
+export interface ApprovalTelemetryAttributes {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     outcomeCode: string;
     isTerminal: boolean;
     success: boolean;

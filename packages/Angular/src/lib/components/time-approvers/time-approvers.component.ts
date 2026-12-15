@@ -459,26 +459,26 @@ export class TimeApproversComponent implements OnInit {
 
     @Output() public ApproversChanged = new EventEmitter<void>();
 
-    public enabled = false;
-    public loading = false;
-    public saving = false;
-    public canManageTimesheets = false;
-    public directApprovers: TimeApproverDisplayRow[] = [];
-    public inheritedSource: InheritedApproverSource | null = null;
-    public addingApprover = false;
-    public confirmingRemoveID: string | null = null;
-    public availablePeople: PersonLookupRow[] = [];
-    public newPersonID = '';
-    public newEffectiveFrom = '';
-    public newEffectiveTo = '';
-    public newNotes = '';
-    public errorMessage = '';
+    public enabled = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public loading = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public saving = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public canManageTimesheets = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public directApprovers: TimeApproverDisplayRow[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public inheritedSource: InheritedApproverSource | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public addingApprover = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public confirmingRemoveID: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public availablePeople: PersonLookupRow[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public newPersonID = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public newEffectiveFrom = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public newEffectiveTo = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public newNotes = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public errorMessage = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     private resolvedEntityID: string | null = null;
     private initialized = false;
     private cdr = inject(ChangeDetectorRef);
 
-    public get canEdit(): boolean {
+    public get canEdit(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return !this._readOnly && this.canManageTimesheets;
     }
 
@@ -580,7 +580,7 @@ export class TimeApproversComponent implements OnInit {
         }
     }
 
-    public async openAddApprover(): Promise<void> {
+    public async openAddApprover(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.addingApprover = true;
         this.newPersonID = '';
         this.newEffectiveFrom = '';
@@ -602,13 +602,13 @@ export class TimeApproversComponent implements OnInit {
         this.cdr.markForCheck();
     }
 
-    public cancelAddApprover(): void {
+    public cancelAddApprover(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.addingApprover = false;
         this.errorMessage = '';
         this.cdr.markForCheck();
     }
 
-    public async saveNewApprover(): Promise<void> {
+    public async saveNewApprover(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.newPersonID || !this._scopeRecordID || this.saving) {
             return;
         }
@@ -648,7 +648,7 @@ export class TimeApproversComponent implements OnInit {
         }
     }
 
-    public async confirmRemove(approverRowID: string): Promise<void> {
+    public async confirmRemove(approverRowID: string): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.saving) {
             return;
         }

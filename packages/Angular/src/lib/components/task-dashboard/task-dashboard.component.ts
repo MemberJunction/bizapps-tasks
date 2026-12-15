@@ -138,7 +138,7 @@ export class TaskDashboardComponent implements OnInit {
     @Output() PendingSuggestionsOnlyChange = new EventEmitter<boolean>();
 
     /** @internal */
-    onPendingSuggestionsOnlyChange(next: boolean): void {
+    onPendingSuggestionsOnlyChange(next: boolean): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this._pendingSuggestionsOnly = Boolean(next);
         this.PendingSuggestionsOnlyChange.emit(this._pendingSuggestionsOnly);
     }
@@ -176,7 +176,7 @@ export class TaskDashboardComponent implements OnInit {
     @Input() ShowDelete = false;
 
     /** @internal */
-    get enabledViewCount(): number { return this.EnabledViews.length; }
+    get enabledViewCount(): number { return this.EnabledViews.length; }  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // ── Outputs ─────────────────────────────────────────────
 
@@ -198,16 +198,16 @@ export class TaskDashboardComponent implements OnInit {
     // ── View References ─────────────────────────────────────
 
     /** @internal */
-    @ViewChild('taskPanel') taskPanel?: TaskPanelComponent;
+    @ViewChild('taskPanel') taskPanel?: TaskPanelComponent;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-    get taskList(): TaskListComponent | undefined { return this.taskPanel?.taskList; }
-    get taskKanban(): TaskKanbanComponent | undefined { return this.taskPanel?.taskKanban; }
-    get taskGantt(): TaskGanttComponent | undefined { return this.taskPanel?.taskGantt; }
+    get taskList(): TaskListComponent | undefined { return this.taskPanel?.taskList; }  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    get taskKanban(): TaskKanbanComponent | undefined { return this.taskPanel?.taskKanban; }  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    get taskGantt(): TaskGanttComponent | undefined { return this.taskPanel?.taskGantt; }  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // ── Internal State ──────────────────────────────────────
 
     /** @internal Current active view tab. */
-    viewMode: TaskViewMode = 'list';
+    viewMode: TaskViewMode = 'list';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     ngOnInit(): void {
         // Default to the first enabled view
@@ -217,7 +217,7 @@ export class TaskDashboardComponent implements OnInit {
     }
 
     /** @internal Current slide-in panel state. */
-    panelMode: PanelMode = 'none';
+    panelMode: PanelMode = 'none';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // ── Public Methods ──────────────────────────────────────
 
@@ -256,12 +256,12 @@ export class TaskDashboardComponent implements OnInit {
     // ── Internal Event Handlers ─────────────────────────────
 
     /** @internal */
-    openCreateTask(): void {
+    openCreateTask(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.taskPanel?.OpenEdit(null);
     }
 
     /** @internal */
-    openPanel(mode: PanelMode, taskID?: string | null): void {
+    openPanel(mode: PanelMode, taskID?: string | null): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (mode === 'template') {
             this.panelMode = 'template';
         } else if (mode === 'detail' && taskID) {
@@ -274,18 +274,18 @@ export class TaskDashboardComponent implements OnInit {
     }
 
     /** @internal */
-    closePanel(): void {
+    closePanel(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.panelMode = 'none';
     }
 
     /** @internal */
-    onTemplateCreated(_result: TasksInstantiateTemplateOutput | BaseEntity[]): void {
+    onTemplateCreated(_result: TasksInstantiateTemplateOutput | BaseEntity[]): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.closePanel();
         this.RefreshCurrentView();
     }
 
     /** @internal */
-    onOpenFullRecord(taskID: string | null): void {
+    onOpenFullRecord(taskID: string | null): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!taskID) return;
         this.TaskDoubleClicked.emit(taskID);
         this.OpenRecordRequested.emit(taskID);

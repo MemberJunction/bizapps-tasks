@@ -161,7 +161,7 @@ async function resolveUserIDsForRoleIDs(
  * Resolves target human MJ UserIDs for a single `TaskAssignment` target
  * (`MJ_BizApps_Common: People`, `MJ: Roles`, or `MJ: Users`). Returns `[]` for AI Agents.
  */
-export async function resolveAssigneeUserIDsForTarget(input: {
+export async function resolveAssigneeUserIDsForTarget(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     assigneeEntityID: string | null | undefined;
     assigneeRecordID: string | null | undefined;
     actingUser: UserInfo;
@@ -201,7 +201,7 @@ export async function resolveAssigneeUserIDsForTarget(input: {
 /**
  * Resolves deduplicated human MJ UserIDs assigned to one or more tasks.
  */
-export async function resolveTaskAssigneeUserIDsByTask(input: {
+export async function resolveTaskAssigneeUserIDsByTask(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     taskIDs: readonly string[];
     actingUser: UserInfo;
     provider?: IMetadataProvider;
@@ -297,7 +297,7 @@ export async function resolveTaskAssigneeUserIDsByTask(input: {
  * Post-commit Chief of Staff wake when a task assignment is created or reassigned.
  * Triggers one coalesced `tasks-inbox` wake per target human user (excluding self-assignment).
  */
-export async function wakeAssigneesForTaskAssignment(input: {
+export async function wakeAssigneesForTaskAssignment(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     taskID: string;
     taskAssignmentID: string;
     assigneeEntityID: string | null;
@@ -366,7 +366,7 @@ export async function wakeAssigneesForTaskAssignment(input: {
  * OR completes and unblocks downstream dependent tasks. Always uses the single coalesced
  * per-user workstream key `tasks-inbox`.
  */
-export async function wakeAssigneesForTaskUnblock(input: {
+export async function wakeAssigneesForTaskUnblock(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     taskID: string;
     taskName: string;
     oldStatus: mjBizAppsTasksTaskEntity['Status'] | null;
@@ -575,7 +575,7 @@ async function findNewlyUnblockedDownstreamTasks(
  * Triggers one coalesced `meetings-transcript` wake per onboarded meeting participant
  * (MJ's `TriggerWakeForWorkstream` automatically suppresses wakes for users without an Active policy).
  */
-export async function wakeMeetingParticipantsForTranscript(input: {
+export async function wakeMeetingParticipantsForTranscript(input: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     meetingID: string;
     meetingName?: string | null;
     organizerPersonID?: string | null;

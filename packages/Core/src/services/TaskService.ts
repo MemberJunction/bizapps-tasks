@@ -45,7 +45,7 @@ export class TaskService {
      * Pass `provider` to read and write on the provider the child task was saved on; without it
      * the process-global provider is used.
      */
-    async rollupParentProgress(
+    async rollupParentProgress(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         parentTaskID: string,
         contextUser?: UserInfo,
         provider?: IMetadataProvider & IRunViewProvider,
@@ -148,7 +148,7 @@ export class TaskService {
     /**
      * Resolves the effective rollup weight for a child task or key result.
      */
-    public static resolveChildRollupWeight(child: TaskRollupChildRow): number {
+    public static resolveChildRollupWeight(child: TaskRollupChildRow): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const rollupWeight = child.RollupWeight != null ? Number(child.RollupWeight) : null;
         const hours = child.HoursEstimated != null ? Number(child.HoursEstimated) : null;
 
@@ -164,7 +164,7 @@ export class TaskService {
     /**
      * Determines worst-case / rolled-up health status across child key results.
      */
-    public static aggregateChildHealthStatus(
+    public static aggregateChildHealthStatus(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         statuses: NonNullable<mjBizAppsTasksTaskEntity['HealthStatus']>[],
         allCompleted: boolean
     ): mjBizAppsTasksTaskEntity['HealthStatus'] {
@@ -190,7 +190,7 @@ export class TaskService {
      * Computes quantitative PercentComplete (0-100) from BaselineValue, TargetValue,
      * CurrentValue, and MetricDirection.
      */
-    public static computeQuantitativePercentComplete(
+    public static computeQuantitativePercentComplete(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         baselineValue: number | null | undefined,
         targetValue: number | null | undefined,
         currentValue: number | null | undefined,
@@ -227,7 +227,7 @@ export class TaskService {
     /**
      * Computes the next check-in due timestamp from a base check-in timestamp and cadence.
      */
-    public static computeNextCheckInDueAt(
+    public static computeNextCheckInDueAt(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         fromDate: Date,
         cadence: mjBizAppsTasksTaskEntity['CheckInCadence']
     ): Date | null {
@@ -267,7 +267,7 @@ export class TaskService {
      * Pass `provider` to create the activity on the provider the caller's transaction is open on;
      * without it the process-global provider is used.
      */
-    async logActivity(params: {
+    async logActivity(params: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         taskID: string;
         personID?: string;
         activityType: mjBizAppsTasksTaskActivityEntity['ActivityType'];

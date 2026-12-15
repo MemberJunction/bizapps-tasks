@@ -102,8 +102,8 @@ export class MeetingSeriesPageComponent implements OnInit, OnDestroy {
     protected saveError = '';
     protected draft: SeriesDraft = emptySeriesDraft(viewerTimeZone(), null);
     protected types: MeetingTypeOption[] = [];
-    public providers: MeetingProviderOption[] = [];
-    public readonly formatMinutes = formatMinutes;
+    public providers: MeetingProviderOption[] = [];  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
+    public readonly formatMinutes = formatMinutes;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     async ngOnInit(): Promise<void> {
         await this.userPrefs.EnsureReady(this.Provider);

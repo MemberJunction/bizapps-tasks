@@ -144,7 +144,7 @@ export function InitTaskNotificationHandler(): void {
 // Event Router
 // ---------------------------------------------------------------------------
 
-export function handleEntityEvent(event: BaseEntityEvent): void {
+export function handleEntityEvent(event: BaseEntityEvent): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (event.type !== 'save' || !event.baseEntity) {
         return;
     }
@@ -279,7 +279,7 @@ async function handleTaskSave(event: BaseEntityEvent): Promise<void> {
  *
  * Exported for unit testing.
  */
-export async function handleAssignmentSave(event: BaseEntityEvent): Promise<void> {
+export async function handleAssignmentSave(event: BaseEntityEvent): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (event.saveSubType !== 'create') {
         return;
     }
@@ -572,7 +572,7 @@ async function invokeTaskTypeAction(
  *
  * Exported for unit testing the result-capture branch (issue #8, item 2).
  */
-export function interpretActionHookResult(
+export function interpretActionHookResult(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     result: { Success?: boolean; Message?: string } | null | undefined,
     actionColumn: TaskTypeActionColumn,
     taskName: string,

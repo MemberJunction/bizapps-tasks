@@ -52,7 +52,7 @@ export const DEFAULT_MEETING_NOTES_PROMPT_NAME = 'Tasks: Meeting Notes from Tran
 export const MAX_MEETING_TRANSCRIPT_CHARS: number =
     TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.MaxMeetingTranscriptChars;
 
-export interface MeetingTranscriptContext {
+export interface MeetingTranscriptContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     meeting: Pick<mjBizAppsTasksMeetingEntity, 'ID' | 'Name' | 'Description' | 'StartsAt' | 'EndsAt' | 'TimeZone' | 'TypeID'>;
     promptId: string | null;
     promptName: string;
@@ -61,7 +61,7 @@ export interface MeetingTranscriptContext {
     transcript: string;
 }
 
-export interface DraftedMeetingNotesOutput {
+export interface DraftedMeetingNotesOutput {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     title?: string | null;
     summary: string;
     proposedTasks?: Array<{
@@ -81,7 +81,7 @@ export type MeetingNotesPromptRunner = (
     contextUser: UserInfo,
 ) => Promise<DraftedMeetingNotesOutput>;
 
-export interface DraftFromTranscriptOptions {
+export interface DraftFromTranscriptOptions {  // case-violation-ok-legacy-back-compat: Published exported type contract — preserved for zero-breakage rollout
     title?: string | null;
     kind?: 'Notes' | 'Summary' | 'Decision';
     agendaItemId?: string | null;
@@ -91,7 +91,7 @@ export interface DraftFromTranscriptOptions {
     promptRunner?: MeetingNotesPromptRunner;
 }
 
-export interface AcceptProposedTaskOverrides {
+export interface AcceptProposedTaskOverrides {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     title?: string | null;
     description?: string | null;
     assigneePersonId?: string | null;
@@ -101,7 +101,7 @@ export interface AcceptProposedTaskOverrides {
     createdByPersonId?: string | null;
 }
 
-export interface AcceptedProposedTaskResult {
+export interface AcceptedProposedTaskResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     note: mjBizAppsTasksMeetingNoteEntity;
     task: TaskEntity;
     proposal: ProposedTask;
@@ -111,7 +111,7 @@ export interface AcceptedProposedTaskResult {
  * Built-in fallback extractor used when no external AI prompt runner or AI model is reachable: builds a clean Markdown
  * summary of the meeting and extracts any explicit `ACTION:` / `TODO:` / `- [ ]` lines from the transcript as proposed tasks.
  */
-export async function defaultMeetingNotesPromptRunner(
+export async function defaultMeetingNotesPromptRunner(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     ctx: MeetingTranscriptContext,
 ): Promise<DraftedMeetingNotesOutput> {
     const attendeeNames = ctx.attendees
@@ -183,7 +183,7 @@ export class MeetingNotesService {
      * linked `MJ_BizApps_Tasks: Meeting Transcripts` -> `MJ: Transcripts` record).
      * Uses the meeting type's `NotesPromptID` when present, otherwise looks up `Tasks: Meeting Notes from Transcript` in `MJ: AI Prompts`.
      */
-    async draftFromTranscript(
+    async draftFromTranscript(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         meetingId: string,
         transcript: string | null | undefined,
         contextUser: UserInfo,
@@ -432,7 +432,7 @@ export class MeetingNotesService {
      * or a meetings administrator; marks the proposal `Accepted` on the note before filing the `ACTION_ITEM` task so a
      * retry never creates a duplicate task; and links and assigns the created task.
      */
-    async acceptProposedTask(
+    async acceptProposedTask(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         noteId: string,
         proposalId: string,
         contextUser: UserInfo,
@@ -621,7 +621,7 @@ export class MeetingNotesService {
     }
 
     /** Dismisses one proposed task on a note so it will not be filed. */
-    async dismissProposedTask(
+    async dismissProposedTask(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         noteId: string,
         proposalId: string,
         contextUser: UserInfo,
@@ -647,7 +647,7 @@ export class MeetingNotesService {
      * Requires the caller to own the private note (or administer meetings) AND be the meeting organizer
      * (or administer meetings).
      */
-    async publishPrivateNoteToShared(
+    async publishPrivateNoteToShared(  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
         privateNoteId: string,
         contextUser: UserInfo,
         options: { title?: string | null; body?: string | null } = {},

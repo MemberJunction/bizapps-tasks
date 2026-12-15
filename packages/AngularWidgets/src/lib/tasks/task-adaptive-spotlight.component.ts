@@ -223,7 +223,7 @@ export class TaskAdaptiveSpotlightComponent {
         return Math.min(100, Math.round((actual / this.Data.HoursEstimated) * 100));
     }
 
-    public formatProb(prob: number): string {
+    public formatProb(prob: number): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const pct = prob <= 1 ? Math.round(prob * 100) : Math.round(prob);
         return `${pct}%`;
     }

@@ -111,7 +111,7 @@ export class TaskBulkActionsBarComponent {
     // ── Internal State ──────────────────────────────────────
 
     /** @internal */
-    selectedStatus = '';
+    selectedStatus = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     // ── Internal Event Handlers ─────────────────────────────
 

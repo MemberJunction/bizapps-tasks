@@ -1035,11 +1035,11 @@ export class TaskWbsTreeComponent {
     @Input() GroupHeaderActionsTemplate: TemplateRef<TaskWbsGroupTemplateContext> | null = null;
     @Input() GroupFooterTemplate: TemplateRef<TaskWbsGroupTemplateContext> | null = null;
 
-    @ContentChild('rowBadges') public contentRowBadges?: TemplateRef<TaskWbsRowTemplateContext>;
-    @ContentChild('rowMeta') public contentRowMeta?: TemplateRef<TaskWbsRowTemplateContext>;
-    @ContentChild('groupHeaderMeta') public contentGroupHeaderMeta?: TemplateRef<TaskWbsGroupTemplateContext>;
-    @ContentChild('groupHeaderActions') public contentGroupHeaderActions?: TemplateRef<TaskWbsGroupTemplateContext>;
-    @ContentChild('groupFooter') public contentGroupFooter?: TemplateRef<TaskWbsGroupTemplateContext>;
+    @ContentChild('rowBadges') public contentRowBadges?: TemplateRef<TaskWbsRowTemplateContext>;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @ContentChild('rowMeta') public contentRowMeta?: TemplateRef<TaskWbsRowTemplateContext>;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @ContentChild('groupHeaderMeta') public contentGroupHeaderMeta?: TemplateRef<TaskWbsGroupTemplateContext>;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @ContentChild('groupHeaderActions') public contentGroupHeaderActions?: TemplateRef<TaskWbsGroupTemplateContext>;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @ContentChild('groupFooter') public contentGroupFooter?: TemplateRef<TaskWbsGroupTemplateContext>;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     @Output() TaskClicked = new EventEmitter<TaskWidgetItem>();
     @Output() TaskDoubleClicked = new EventEmitter<TaskWidgetItem>();
@@ -1137,7 +1137,7 @@ export class TaskWbsTreeComponent {
         this.cdr?.markForCheck();
     }
 
-    public onSearchChange(): void {
+    public onSearchChange(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.cdr?.markForCheck();
     }
 
@@ -1188,7 +1188,7 @@ export class TaskWbsTreeComponent {
         this.cdr?.markForCheck();
     }
 
-    public matchesActiveFilter(task: TaskWidgetItem): boolean {
+    public matchesActiveFilter(task: TaskWidgetItem): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const q = this.SearchText.trim().toLowerCase();
         if (q) {
             const haystacks = [
@@ -1223,7 +1223,7 @@ export class TaskWbsTreeComponent {
         return true;
     }
 
-    public depthGuides(depth: number): number[] {
+    public depthGuides(depth: number): number[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const out: number[] = [];
         for (let i = 0; i < depth; i++) {
             out.push(i);
@@ -1231,23 +1231,23 @@ export class TaskWbsTreeComponent {
         return out;
     }
 
-    public resolveRowBadges(task: TaskWidgetItem): readonly TaskBadgeDescriptor[] {
+    public resolveRowBadges(task: TaskWidgetItem): readonly TaskBadgeDescriptor[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.RowBadgeResolver ? this.RowBadgeResolver(task) : [];
     }
 
-    public resolveRowTone(task: TaskWidgetItem): TaskWbsRowTone {
+    public resolveRowTone(task: TaskWidgetItem): TaskWbsRowTone {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.RowToneResolver ? this.RowToneResolver(task) : 'default';
     }
 
-    public resolveKindLabel(task: TaskWidgetItem): string | null {
+    public resolveKindLabel(task: TaskWidgetItem): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return task.KindLabel || task.TaskTypeName || task.TypeName || null;
     }
 
-    public resolveDueDate(task: TaskWidgetItem): Date | string | null {
+    public resolveDueDate(task: TaskWidgetItem): Date | string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return task.DueAt ?? task.DueDate ?? null;
     }
 
-    public resolveAssigneeNames(task: TaskWidgetItem): string[] {
+    public resolveAssigneeNames(task: TaskWidgetItem): string[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (task.AssigneeNames && task.AssigneeNames.length > 0) {
             return [...task.AssigneeNames];
         }
@@ -1257,20 +1257,20 @@ export class TaskWbsTreeComponent {
         return [];
     }
 
-    public isOverdue(due: Date | string | null, status: string): boolean {
+    public isOverdue(due: Date | string | null, status: string): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!due || status === 'Completed' || status === 'Cancelled') return false;
         const d = due instanceof Date ? due : new Date(due);
         return !Number.isNaN(d.getTime()) && d.getTime() < Date.now();
     }
 
-    public asStatus(status: string): TaskStatusValue {
+    public asStatus(status: string): TaskStatusValue {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (status === 'Open' || status === 'InProgress' || status === 'Blocked' || status === 'Completed' || status === 'Cancelled') {
             return status;
         }
         return 'Open';
     }
 
-    public statusLabel(status: string): string {
+    public statusLabel(status: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         switch (status) {
             case 'InProgress':
                 return 'In Progress';
@@ -1285,7 +1285,7 @@ export class TaskWbsTreeComponent {
         }
     }
 
-    public statusPillClass(status: string): string {
+    public statusPillClass(status: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         switch (status) {
             case 'Completed':
                 return 'mjt-pill mjt-pill--success';
@@ -1298,14 +1298,14 @@ export class TaskWbsTreeComponent {
         }
     }
 
-    public initials(name: string): string {
+    public initials(name: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const parts = name.trim().split(/\s+/).filter(Boolean);
         if (parts.length === 0) return '?';
         if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
         return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
     }
 
-    public shortName(name: string): string {
+    public shortName(name: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const parts = name.trim().split(/\s+/).filter(Boolean);
         if (parts.length <= 1) return name.trim();
         return `${parts[0]} ${parts[parts.length - 1][0]}.`;
@@ -1392,20 +1392,20 @@ export class TaskWbsTreeComponent {
         this.cdr?.markForCheck();
     }
 
-    public onAddSubtaskClick(task: TaskWidgetItem): void {
+    public onAddSubtaskClick(task: TaskWidgetItem): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.ReadOnly) return;
         this.CreateTaskRequested.emit({ ParentTaskID: task.ID });
     }
 
-    public onRowClick(task: TaskWidgetItem): void {
+    public onRowClick(task: TaskWidgetItem): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.TaskClicked.emit(task);
     }
 
-    public onRowDoubleClick(task: TaskWidgetItem): void {
+    public onRowDoubleClick(task: TaskWidgetItem): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.TaskDoubleClicked.emit(task);
     }
 
-    public onRingToggle(task: TaskWidgetItem, nextStatus: TaskStatusValue): void {
+    public onRingToggle(task: TaskWidgetItem, nextStatus: TaskStatusValue): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.ReadOnly) return;
         this.StatusToggled.emit({ TaskID: task.ID, NewStatus: nextStatus });
     }

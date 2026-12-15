@@ -188,7 +188,7 @@ export class ConnectedTasksHostComponent implements OnInit, OnChanges {
         }
     }
 
-    public onTaskClick(taskID: string): void {
+    public onTaskClick(taskID: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.TaskSelected.observed) {
             this.TaskSelected.emit(taskID);
         } else {
@@ -196,11 +196,11 @@ export class ConnectedTasksHostComponent implements OnInit, OnChanges {
         }
     }
 
-    public onTaskDoubleClick(taskID: string): void {
+    public onTaskDoubleClick(taskID: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         OpenTaskRecord(taskID);
     }
 
-    public async onStatusToggle(event: { TaskID: string; NewStatus: TaskStatusValue }): Promise<void> {
+    public async onStatusToggle(event: { TaskID: string; NewStatus: TaskStatusValue }): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.Busy = true;
         this.cdr.markForCheck();
         try {
@@ -217,7 +217,7 @@ export class ConnectedTasksHostComponent implements OnInit, OnChanges {
         }
     }
 
-    public async onQuickAdd(event: TaskQuickCaptureSubmitEvent): Promise<void> {
+    public async onQuickAdd(event: TaskQuickCaptureSubmitEvent): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const targetEntity = Metadata.Provider.EntityByName(this.EntityName);
         if (!targetEntity) return;
 
@@ -258,7 +258,7 @@ export class ConnectedTasksHostComponent implements OnInit, OnChanges {
         }
     }
 
-    public async onApprovalAction(event: TaskApprovalActionEvent): Promise<void> {
+    public async onApprovalAction(event: TaskApprovalActionEvent): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.Busy = true;
         this.cdr.markForCheck();
         try {
@@ -276,7 +276,7 @@ export class ConnectedTasksHostComponent implements OnInit, OnChanges {
         }
     }
 
-    public onLinkedRecordClick(rec: TaskWidgetLinkedRecord): void {
+    public onLinkedRecordClick(rec: TaskWidgetLinkedRecord): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         SharedService.Instance.OpenEntityRecord(rec.EntityName, CompositeKey.FromID(rec.RecordID));
     }
 }

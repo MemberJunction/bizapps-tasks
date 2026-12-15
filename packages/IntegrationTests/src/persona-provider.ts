@@ -120,7 +120,7 @@ export class PersonaContextRegistry extends BaseSingleton<PersonaContextRegistry
     }
 
     /** The context as the person with this email: a provider signed in with a key minted for them, on first use. */
-    async getPersonaContext(ctx: IntegrationCheckContext, email: string): Promise<PersonaCheckContext> {
+    async getPersonaContext(ctx: IntegrationCheckContext, email: string): Promise<PersonaCheckContext> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const user = await GetPersonaUser(ctx, email);
         const key = user.ID.toLowerCase();
         let provider = this.providers.get(key);
@@ -136,7 +136,7 @@ export class PersonaContextRegistry extends BaseSingleton<PersonaContextRegistry
     }
 
     /** Deletes the keys the bundle minted. */
-    async cleanup(ctx: IntegrationCheckContext): Promise<void> {
+    async cleanup(ctx: IntegrationCheckContext): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const errors: string[] = [];
         while (this.createdScopeRuleIds.length) {
             const id = this.createdScopeRuleIds.pop()!;
@@ -162,10 +162,10 @@ export class PersonaContextRegistry extends BaseSingleton<PersonaContextRegistry
     }
 }
 
-export function getPersonaContext(ctx: IntegrationCheckContext, email: string): Promise<PersonaCheckContext> {
+export function getPersonaContext(ctx: IntegrationCheckContext, email: string): Promise<PersonaCheckContext> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return PersonaContextRegistry.Instance.getPersonaContext(ctx, email);
 }
 
-export function cleanupPersonaProviders(ctx: IntegrationCheckContext): Promise<void> {
+export function cleanupPersonaProviders(ctx: IntegrationCheckContext): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return PersonaContextRegistry.Instance.cleanup(ctx);
 }

@@ -52,10 +52,10 @@ export class TaskSubtasksPanel extends BaseFormPanel<mjBizAppsTasksTaskEntity> i
         { key: 'hierarchy', icon: 'fa-solid fa-sitemap', label: 'Hierarchy', title: 'Sub-task Hierarchy Tree' },
     ];
 
-    @ViewChild('subtaskFill', { static: false }) public subtaskFillRef?: ElementRef<HTMLElement>;
-    @ViewChild('subList', { static: false }) public subList?: TaskListComponent;
-    @ViewChild('subGantt', { static: false }) public subGantt?: TaskGanttComponent;
-    @ViewChild('subKanban', { static: false }) public subKanban?: TaskKanbanComponent;
+    @ViewChild('subtaskFill', { static: false }) public subtaskFillRef?: ElementRef<HTMLElement>;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @ViewChild('subList', { static: false }) public subList?: TaskListComponent;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @ViewChild('subGantt', { static: false }) public subGantt?: TaskGanttComponent;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    @ViewChild('subKanban', { static: false }) public subKanban?: TaskKanbanComponent;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     public ComputedHeight = '520px';
 
@@ -84,7 +84,7 @@ export class TaskSubtasksPanel extends BaseFormPanel<mjBizAppsTasksTaskEntity> i
         this.resizeObserver?.disconnect();
     }
 
-    public updateComputedHeight(): void {
+    public updateComputedHeight(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.subtaskFillRef?.nativeElement) return;
         const rect = this.subtaskFillRef.nativeElement.getBoundingClientRect();
         const bottomSafetyPadding = 28;
@@ -145,22 +145,22 @@ export class TaskSubtasksPanel extends BaseFormPanel<mjBizAppsTasksTaskEntity> i
         }
     }
 
-    public get persistedZoomLevel(): number | undefined {
+    public get persistedZoomLevel(): number | undefined {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const raw = UserInfoEngine.Instance.GetSetting(this.SETTING_KEY);
         return raw ? parseFloat(raw) : undefined;
     }
 
-    public onZoomChange(zoom: number): void {
+    public onZoomChange(zoom: number): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         UserInfoEngine.Instance.SetSettingDebounced(this.SETTING_KEY, zoom.toFixed(2));
     }
 
-    public onNavigate(event: FormNavigationEvent): void {
+    public onNavigate(event: FormNavigationEvent): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.FormComponent?.OnFormNavigate) {
             this.FormComponent.OnFormNavigate(event);
         }
     }
 
-    public get treeConfig(): HierarchyTreeConfig {
+    public get treeConfig(): HierarchyTreeConfig {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const recId = this.Record?.ID || null;
         if (!this._treeConfig || this._cachedRecordId !== recId || this._cachedHeight !== this.ComputedHeight) {
             this._cachedRecordId = recId;

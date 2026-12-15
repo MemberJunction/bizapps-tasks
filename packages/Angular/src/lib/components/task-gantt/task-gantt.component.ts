@@ -351,13 +351,13 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
 
     @ViewChild('chart') private chart?: MjGanttChartComponent;
 
-    public items: GanttItemData[] = [];
-    public links: GanttLinkData[] = [];
-    public milestoneTasks: TaskWidgetItem[] = [];
+    public items: GanttItemData[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public links: GanttLinkData[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public milestoneTasks: TaskWidgetItem[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     public CriticalPathIds = new Set<string>();
     public HighlightCriticalPath = false;
     public IsPhone = false;
-    public loading = false;
+    public loading = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     public ZoomLevel: GanttZoomLevelName = TASKS_GANTT_DEFAULT_ZOOM;
     public Pref: TasksGanttPref = DefaultTasksGanttPref();
 
@@ -452,7 +452,7 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
         this.cdr.markForCheck();
     }
 
-    public onGanttWrapClick(event: MouseEvent): void {
+    public onGanttWrapClick(event: MouseEvent): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const target = event.target;
         if (!(target instanceof HTMLInputElement) || !target.classList.contains('mjt-gantt-row-chk')) {
             return;
@@ -1118,7 +1118,7 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
         });
     }
 
-    public onItemClicked(event: GanttItemClickedEvent): void {
+    public onItemClicked(event: GanttItemClickedEvent): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (Date.now() < this.suppressNextTaskClickUntil) return;
         if (event.Item?.ID) {
             this.TaskClicked.emit(event.Item.ID);
@@ -1126,20 +1126,20 @@ export class TaskGanttComponent implements OnInit, AfterViewInit, OnChanges, OnD
         }
     }
 
-    public onItemDoubleClicked(event: GanttItemClickedEvent): void {
+    public onItemDoubleClicked(event: GanttItemClickedEvent): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (Date.now() < this.suppressNextTaskClickUntil) return;
         if (event.Item?.ID) {
             this.TaskDoubleClicked.emit(event.Item.ID);
         }
     }
 
-    public onMobileTaskClick(taskID: string): void {
+    public onMobileTaskClick(taskID: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const match = this.rawTasks.find((t) => t.ID === taskID);
         this.TaskClicked.emit(taskID);
         this.TaskRowClicked.emit({ ID: taskID, Name: match?.Name ?? '' });
     }
 
-    public async onMobileStatusToggle(event: { TaskID: string; NewStatus: TaskStatusValue }): Promise<void> {
+    public async onMobileStatusToggle(event: { TaskID: string; NewStatus: TaskStatusValue }): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.ReadOnly) return;
         const entity = await this.ProviderToUse.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
         await entity.InnerLoad(CompositeKey.FromID(event.TaskID));

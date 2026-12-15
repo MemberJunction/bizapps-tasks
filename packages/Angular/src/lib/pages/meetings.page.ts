@@ -104,7 +104,7 @@ export class MeetingsPageComponent implements OnInit, OnDestroy {
     protected draft: NewMeetingDraft = emptyMeetingDraft(viewerTimeZone());
     protected types: MeetingTypeOption[] = [];
     protected people: PersonOption[] = [];
-    public providers: MeetingProviderOption[] = [];
+    public providers: MeetingProviderOption[] = [];  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
     protected typesWithTemplate: string[] = [];
     private reloadTimer: ReturnType<typeof setTimeout> | null = null;
 

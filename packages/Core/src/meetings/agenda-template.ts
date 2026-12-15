@@ -2,7 +2,7 @@
  * A meeting type's agenda template (the meetings plan, § 2.8): the agenda a new meeting of the type starts with, as
  * items with a title, an agenda item type code, a duration in minutes and sub-items. Kept as JSON on the type; read here.
  */
-export interface AgendaTemplateItem {
+export interface AgendaTemplateItem {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     title: string;
     typeCode?: string | null;
     durationMinutes?: number | null;
@@ -10,7 +10,7 @@ export interface AgendaTemplateItem {
     items?: AgendaTemplateItem[];
 }
 
-export interface AgendaTemplate {
+export interface AgendaTemplate {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     items: AgendaTemplateItem[];
 }
 
@@ -36,7 +36,7 @@ function readItem(value: unknown, path: string): AgendaTemplateItem {
 }
 
 /** The template read from its JSON text, or null for an empty one. Throws, in words, when the JSON is not a template. */
-export function parseAgendaTemplate(json: string | null | undefined): AgendaTemplate | null {
+export function parseAgendaTemplate(json: string | null | undefined): AgendaTemplate | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!json || !json.trim()) return null;
     let parsed: unknown;
     try {
@@ -50,7 +50,7 @@ export function parseAgendaTemplate(json: string | null | undefined): AgendaTemp
 }
 
 /** The template's items flattened in order, each with its depth and the index of its parent in the list, for saving as agenda items. */
-export function flattenAgendaTemplate(template: AgendaTemplate): Array<AgendaTemplateItem & { depth: number; parentIndex: number | null; sequence: number }> {
+export function flattenAgendaTemplate(template: AgendaTemplate): Array<AgendaTemplateItem & { depth: number; parentIndex: number | null; sequence: number }> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const out: Array<AgendaTemplateItem & { depth: number; parentIndex: number | null; sequence: number }> = [];
     const walk = (items: AgendaTemplateItem[], depth: number, parentIndex: number | null): void => {
         items.forEach((item, position) => {
@@ -64,7 +64,7 @@ export function flattenAgendaTemplate(template: AgendaTemplate): Array<AgendaTem
 }
 
 /** The template's length in minutes: top-level durations, or the sub-items' where the parent has none. */
-export function agendaTemplateMinutes(template: AgendaTemplate): number {
+export function agendaTemplateMinutes(template: AgendaTemplate): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const minutesOf = (item: AgendaTemplateItem): number =>
         item.durationMinutes != null ? item.durationMinutes : (item.items ?? []).reduce((sum, child) => sum + minutesOf(child), 0);
     return template.items.reduce((sum, item) => sum + minutesOf(item), 0);

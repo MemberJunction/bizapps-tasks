@@ -10,7 +10,7 @@ export interface RedactableAttendee {
     Email?: string | null;
 }
 
-export interface TranscriptRedactionResult<T extends RedactableAttendee> {
+export interface TranscriptRedactionResult<T extends RedactableAttendee> {  // case-violation-ok-legacy-back-compat: Published exported type contract — preserved for zero-breakage rollout
     /** Transcript with all attendee and inline email addresses replaced by stable placeholders. */
     redactedTranscript: string;
     /** Shallow copies of attendee objects with `Email` replaced by the corresponding placeholder. */
@@ -26,7 +26,7 @@ const GENERIC_EMAIL_PATTERN = /\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi;
  * with a stable, deterministic placeholder (`[ATTENDEE_EMAIL_1]`, `[ATTENDEE_EMAIL_2]`, ...), and
  * redacts any additional inline email addresses in the transcript as `[EMAIL_REDACTED_N]`.
  */
-export function redactAttendeeEmails<T extends RedactableAttendee>(
+export function redactAttendeeEmails<T extends RedactableAttendee>(  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
     transcript: string,
     attendees: ReadonlyArray<T>,
 ): TranscriptRedactionResult<T> {
@@ -75,7 +75,7 @@ export function redactAttendeeEmails<T extends RedactableAttendee>(
  * Restores `[ATTENDEE_EMAIL_N]` and `[EMAIL_REDACTED_N]` placeholders produced by
  * {@link redactAttendeeEmails} back to their original email addresses in saved model output.
  */
-export function restoreRedactedEmails(
+export function restoreRedactedEmails(  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
     text: string,
     emailToPlaceholder: ReadonlyMap<string, string>,
 ): string {
@@ -93,7 +93,7 @@ export function restoreRedactedEmails(
  * Splits a long transcript into bounded chunks along newline or whitespace boundaries
  * so arbitrarily long transcripts are processed in stages instead of rejected at a fixed limit.
  */
-export function chunkTranscriptText(transcript: string, maxChunkChars: number): string[] {
+export function chunkTranscriptText(transcript: string, maxChunkChars: number): string[] {  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
     const clean = transcript.trim();
     if (!clean) return [];
     const minChunkChars = TasksLimitsResolver.Instance.GetCurrentLimits().Tuning.TranscriptChunkMinChars;

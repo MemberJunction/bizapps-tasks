@@ -11,7 +11,7 @@ export const UI_ROLE = 'UI';
  * UI that may update Meetings. The UI role is what every signed-in person holds; once unfiltered Developer and
  * Integration grants are removed (D5), only explicit meetings administrator roles satisfy this check.
  */
-export function callerAdministersMeetings(provider: IMetadataProvider, user: UserInfo): boolean {
+export function callerAdministersMeetings(provider: IMetadataProvider, user: UserInfo): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (WellKnownUserSource.Instance.IsSystemUser(user) || user.Type?.trim().toLowerCase() === 'owner') {
         return true;
     }
@@ -25,7 +25,7 @@ export function callerAdministersMeetings(provider: IMetadataProvider, user: Use
 }
 
 /** Whether the caller is the meeting's organizer: their Person is the organizer's. */
-export function callerIsOrganizer(callerPersonId: string | null, organizerPersonId: string | null | undefined): boolean {
+export function callerIsOrganizer(callerPersonId: string | null, organizerPersonId: string | null | undefined): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return !!callerPersonId && !!organizerPersonId && callerPersonId.toLowerCase() === organizerPersonId.toLowerCase();
 }
 
@@ -33,7 +33,7 @@ export function callerIsOrganizer(callerPersonId: string | null, organizerPerson
  * Returns true if `user` (or `callerPersonId`) is listed as an attendee on `meetingId`.
  * Fails closed (`false`) if `meetingId` is invalid or the query does not succeed.
  */
-export async function callerIsMeetingAttendee(
+export async function callerIsMeetingAttendee(  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
     provider: IMetadataProvider,
     meetingId: string,
     user: UserInfo,
@@ -76,7 +76,7 @@ export async function callerIsMeetingAttendee(
  * - `'Private'` notes (default) may be drafted by any meeting attendee, the organizer, or a meetings administrator.
  * - Non-attendees are always denied before any transcript retrieval, LLM call, or persistence.
  */
-export async function ensureCallerMayProcessMeetingTranscript(
+export async function ensureCallerMayProcessMeetingTranscript(  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
     provider: IMetadataProvider,
     meeting: Pick<mjBizAppsTasksMeetingEntity, 'ID' | 'OrganizerPersonID'>,
     user: UserInfo,

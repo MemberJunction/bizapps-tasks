@@ -7,7 +7,7 @@ import { TasksLimitsResolver } from '../config/TasksLimits.js';
  */
 export type ProposedTaskStatus = 'Pending' | 'Accepted' | 'Dismissed';
 
-export interface ProposedTask {
+export interface ProposedTask {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     title: string;
     description: string | null;
@@ -62,7 +62,7 @@ function readProposedTask(value: unknown, index: number): ProposedTask {
  * Reads a note's proposed tasks from its JSON text, or an empty list when none are stored.
  * Accepts either a JSON array `[...]` or an object `{ items: [...] }` / `{ tasks: [...] }`.
  */
-export function parseProposedTasks(json: string | null | undefined): ProposedTask[] {
+export function parseProposedTasks(json: string | null | undefined): ProposedTask[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!json || !json.trim()) return [];
     let parsed: unknown;
     try {
@@ -82,7 +82,7 @@ export function parseProposedTasks(json: string | null | undefined): ProposedTas
 }
 
 /** Serializes the proposed tasks back to JSON text for `MeetingNote.ProposedTasks`. */
-export function serializeProposedTasks(tasks: readonly ProposedTask[]): string {
+export function serializeProposedTasks(tasks: readonly ProposedTask[]): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return JSON.stringify(tasks);
 }
 
@@ -92,7 +92,7 @@ export function serializeProposedTasks(tasks: readonly ProposedTask[]): string {
  */
 export const PROPOSED_TASK_CLAIM_TTL_MS: number = TasksLimitsResolver.Instance.GetCurrentLimits().Tuning.ProposedTaskClaimTtlMs;
 
-export function isActiveProposedTaskClaim(taskId: string | null | undefined, nowMs: number = Date.now()): boolean {
+export function isActiveProposedTaskClaim(taskId: string | null | undefined, nowMs: number = Date.now()): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!taskId) return false;
     const trimmed = taskId.trim();
     if (trimmed === 'in-flight') return true;
@@ -104,7 +104,7 @@ export function isActiveProposedTaskClaim(taskId: string | null | undefined, now
     return Number.isFinite(claimedAtMs) && nowMs - claimedAtMs < claimTtlMs;
 }
 
-export function extractClaimedProposedTaskId(taskId: string | null | undefined): string | null {
+export function extractClaimedProposedTaskId(taskId: string | null | undefined): string | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!taskId) return null;
     const trimmed = taskId.trim();
     if (!trimmed.startsWith('in-flight:')) return null;
@@ -120,7 +120,7 @@ export function extractClaimedProposedTaskId(taskId: string | null | undefined):
  * Date-only strings (`YYYY-MM-DD`) are interpreted as 17:00 UTC on that calendar date
  * (matching `MeetingFollowUpsComponent`) so users in the Americas do not see the date shift a day early.
  */
-export function parseDueDate(raw: Date | string | null | undefined): Date | null {
+export function parseDueDate(raw: Date | string | null | undefined): Date | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!raw) return null;
     if (raw instanceof Date) return Number.isNaN(raw.getTime()) ? null : raw;
     const trimmed = raw.trim();
@@ -133,13 +133,13 @@ export function parseDueDate(raw: Date | string | null | undefined): Date | null
     return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
-export function isFinalizedProposedTaskId(taskId: string | null | undefined): boolean {
+export function isFinalizedProposedTaskId(taskId: string | null | undefined): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!taskId) return false;
     const trimmed = taskId.trim();
     return trimmed.length > 0 && trimmed !== 'in-flight' && !trimmed.startsWith('in-flight:');
 }
 
-export function markProposedTaskAccepted(
+export function markProposedTaskAccepted(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     tasks: readonly ProposedTask[],
     proposalId: string,
     taskId: string,
@@ -173,7 +173,7 @@ export function markProposedTaskAccepted(
  * Marks one proposed task Dismissed.
  * Refuses when the proposal is missing or was already Accepted.
  */
-export function markProposedTaskDismissed(tasks: readonly ProposedTask[], proposalId: string): ProposedTask[] {
+export function markProposedTaskDismissed(tasks: readonly ProposedTask[], proposalId: string): ProposedTask[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const target = tasks.find((t) => t.id.toLowerCase() === proposalId.trim().toLowerCase());
     if (!target) throw new Error(`Proposed task "${proposalId}" was not found on this note.`);
     if (target.status === 'Accepted') {

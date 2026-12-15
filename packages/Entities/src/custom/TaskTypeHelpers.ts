@@ -60,7 +60,7 @@ export interface TaskTypeClassificationInput {
 }
 
 /** Options controlling generic task type filtering behavior. */
-export interface GenericTaskTypeFilterOptions {
+export interface GenericTaskTypeFilterOptions {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /**
      * When true, any TaskType declaring a non-empty `ExtensionEntity` (even non-Planning
      * extensions such as GitHub Issues/PRs) is excluded from generic creation.

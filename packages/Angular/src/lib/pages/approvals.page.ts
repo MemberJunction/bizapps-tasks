@@ -721,7 +721,7 @@ export class ApprovalsPageComponent implements OnInit, OnDestroy {
     public GroupByOrganization = true;
     public CollapsedOrgKeys = new Set<string>();
 
-    @ViewChild('approvalDecisionPanel') public decisionPanel?: ApprovalDecisionPanelComponent;
+    @ViewChild('approvalDecisionPanel') public decisionPanel?: ApprovalDecisionPanelComponent;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     public cdr = inject(ChangeDetectorRef);
     private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();

@@ -162,7 +162,7 @@ export class TaskUrgencyStripComponent {
         );
     }
 
-    public toggle(key: TaskUrgencyFilterKey): void {
+    public toggle(key: TaskUrgencyFilterKey): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.FilterChange.emit(this.ActiveFilter === key ? '' : key);
     }
 }

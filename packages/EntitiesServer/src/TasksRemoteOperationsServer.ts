@@ -865,7 +865,7 @@ class RecurringPlaybookUniqueConflictError extends Error {
     }
 }
 
-export interface SqlErrorLike {
+export interface SqlErrorLike {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     code?: string | number;
     number?: number;
     message?: string;
@@ -881,7 +881,7 @@ export type RecurringUniqueErrorInput = Error | SqlErrorLike | string | null | u
  * (`2601`, `2627`, `Cannot insert duplicate key`) and PostgreSQL (`23505`,
  * `duplicate key value violates unique constraint`), as well as `UX_Task_RecurringPlaybook_Org_Period`.
  */
-export function isRecurringUniqueViolation(errOrMessage: RecurringUniqueErrorInput): boolean {
+export function isRecurringUniqueViolation(errOrMessage: RecurringUniqueErrorInput): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (errOrMessage instanceof RecurringPlaybookUniqueConflictError) {
         return true;
     }

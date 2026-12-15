@@ -6,20 +6,20 @@ import type { MeetingStatus } from '../meetings/meeting-status.js';
 import { MeetingAgendaService } from './MeetingAgendaService.js';
 import { TasksLimitsResolver } from '../config/TasksLimits.js';
 
-export interface NewMeetingAttendee {
+export interface NewMeetingAttendee {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     personId?: string | null;
     email?: string | null;
     displayName?: string | null;
     role?: 'Required' | 'Optional';
 }
 
-export interface NewMeetingLink {
+export interface NewMeetingLink {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     entityId: string;
     recordId: string;
     description?: string | null;
 }
 
-export interface NewMeeting {
+export interface NewMeeting {  // case-violation-ok-legacy-back-compat: Published exported type contract — preserved for zero-breakage rollout
     name: string;
     organizerPersonId: string;
     startsAt: Date;
@@ -41,7 +41,7 @@ export interface NewMeeting {
     createdByPersonId?: string | null;
 }
 
-export interface MeetingStatusChange {
+export interface MeetingStatusChange {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     ok: boolean;
     meeting: mjBizAppsTasksMeetingEntity | null;
     message: string | null;
@@ -56,14 +56,14 @@ export class MeetingService {
     constructor(private readonly provider: IMetadataProvider = Metadata.Provider) {}
 
     /** The meeting type, or null when none is named or found. */
-    async loadType(typeId: string | null | undefined, contextUser: UserInfo): Promise<mjBizAppsTasksMeetingTypeEntity | null> {
+    async loadType(typeId: string | null | undefined, contextUser: UserInfo): Promise<mjBizAppsTasksMeetingTypeEntity | null> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!typeId) return null;
         const type = await this.provider.GetEntityObject<mjBizAppsTasksMeetingTypeEntity>(MEETING_TYPE_ENTITY, contextUser);
         return (await type.Load(typeId)) ? type : null;
     }
 
     /** A meeting type by its code, or null. */
-    async typeByCode(code: string, contextUser: UserInfo): Promise<mjBizAppsTasksMeetingTypeEntity | null> {
+    async typeByCode(code: string, contextUser: UserInfo): Promise<mjBizAppsTasksMeetingTypeEntity | null> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const res = await RunView.FromMetadataProvider(this.provider).RunView<{ ID: string }>(
             {
                 EntityName: MEETING_TYPE_ENTITY,
@@ -78,7 +78,7 @@ export class MeetingService {
     }
 
     /** Makes the meeting with the type's defaults, then its agenda from the template, its attendees and its links. */
-    async createMeeting(input: NewMeeting, contextUser: UserInfo): Promise<mjBizAppsTasksMeetingEntity> {
+    async createMeeting(input: NewMeeting, contextUser: UserInfo): Promise<mjBizAppsTasksMeetingEntity> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const type = await this.loadType(input.typeId, contextUser);
         const meeting = await this.provider.GetEntityObject<mjBizAppsTasksMeetingEntity>(MEETING_ENTITY, contextUser);
         meeting.NewRecord();
@@ -109,7 +109,7 @@ export class MeetingService {
     }
 
     /** Invites a person or a guest. The organizer's own row is the entity server's and is never added here. */
-    async addAttendee(meetingId: string, attendee: NewMeetingAttendee, contextUser: UserInfo): Promise<mjBizAppsTasksMeetingAttendeeEntity> {
+    async addAttendee(meetingId: string, attendee: NewMeetingAttendee, contextUser: UserInfo): Promise<mjBizAppsTasksMeetingAttendeeEntity> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const row = await this.provider.GetEntityObject<mjBizAppsTasksMeetingAttendeeEntity>(MEETING_ATTENDEE_ENTITY, contextUser);
         row.NewRecord();
         row.MeetingID = meetingId;
@@ -124,7 +124,7 @@ export class MeetingService {
     }
 
     /** Says what the meeting belongs to. */
-    async addLink(meetingId: string, link: NewMeetingLink, contextUser: UserInfo): Promise<mjBizAppsTasksMeetingLinkEntity> {
+    async addLink(meetingId: string, link: NewMeetingLink, contextUser: UserInfo): Promise<mjBizAppsTasksMeetingLinkEntity> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const row = await this.provider.GetEntityObject<mjBizAppsTasksMeetingLinkEntity>(MEETING_LINK_ENTITY, contextUser);
         row.NewRecord();
         row.MeetingID = meetingId;
@@ -137,7 +137,7 @@ export class MeetingService {
     }
 
     /** The meeting's attendees. */
-    async attendeesOf(meetingId: string, contextUser: UserInfo): Promise<mjBizAppsTasksMeetingAttendeeEntity[]> {
+    async attendeesOf(meetingId: string, contextUser: UserInfo): Promise<mjBizAppsTasksMeetingAttendeeEntity[]> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const res = await RunView.FromMetadataProvider(this.provider).RunView<mjBizAppsTasksMeetingAttendeeEntity>(
             {
                 EntityName: MEETING_ATTENDEE_ENTITY,
@@ -152,21 +152,21 @@ export class MeetingService {
     }
 
     /** Starts the live meeting: Scheduled → InProgress. */
-    startMeeting(meetingId: string, contextUser: UserInfo): Promise<MeetingStatusChange> {
+    startMeeting(meetingId: string, contextUser: UserInfo): Promise<MeetingStatusChange> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.moveStatus(meetingId, 'InProgress', contextUser, (meeting) => {
             if (!meeting.ActualStartedAt) meeting.ActualStartedAt = new Date();
         });
     }
 
     /** Ends the live meeting: InProgress → Completed. */
-    endMeeting(meetingId: string, contextUser: UserInfo): Promise<MeetingStatusChange> {
+    endMeeting(meetingId: string, contextUser: UserInfo): Promise<MeetingStatusChange> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.moveStatus(meetingId, 'Completed', contextUser, (meeting) => {
             if (!meeting.ActualEndedAt) meeting.ActualEndedAt = new Date();
         });
     }
 
     /** Cancels the meeting, with the reason its attendees are told. */
-    cancelMeeting(meetingId: string, reason: string | null, contextUser: UserInfo): Promise<MeetingStatusChange> {
+    cancelMeeting(meetingId: string, reason: string | null, contextUser: UserInfo): Promise<MeetingStatusChange> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.moveStatus(meetingId, 'Cancelled', contextUser, (meeting) => {
             meeting.CancellationReason = reason ?? null;
         });

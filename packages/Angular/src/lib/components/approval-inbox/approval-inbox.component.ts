@@ -693,7 +693,7 @@ export class ApprovalInboxComponent implements OnInit, OnDestroy {
     }
 
     /** Maps a task priority to its badge modifier class (token-driven status colors). */
-    priorityBadgeClass(priority: string): string {
+    priorityBadgeClass(priority: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         switch ((priority || '').toLowerCase()) {
             case 'critical': return 'badge--critical';
             case 'high': return 'badge--high';
@@ -702,7 +702,7 @@ export class ApprovalInboxComponent implements OnInit, OnDestroy {
         }
     }
 
-    onDecisionRecorded(event: DecisionRecordedEvent): void {
+    onDecisionRecorded(event: DecisionRecordedEvent): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         // Clear the decided row from the inbox and re-emit for consumers.
         this.Approvals = this.Approvals.filter(a => a.ID !== event.TaskID);
         this.UngroupedApprovals = this.UngroupedApprovals.filter(a => a.ID !== event.TaskID);

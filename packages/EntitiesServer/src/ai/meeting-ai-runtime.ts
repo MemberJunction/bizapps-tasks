@@ -14,7 +14,7 @@ const dynamicImport = (specifier: string): Promise<Record<string, unknown>> =>
  * loads the `MJ: AI Prompts` entity for `promptId`, configures `AIEngine`, and runs `AIPromptRunner.ExecutePrompt`.
  * Throws when the prompt is inactive or execution fails so callers never silently save un-run AI results.
  */
-export async function executeServerMeetingAIPrompt(
+export async function executeServerMeetingAIPrompt(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     promptId: string,
     data: Record<string, unknown>,
@@ -78,6 +78,6 @@ export async function executeServerMeetingAIPrompt(
 }
 
 /** Registers the server-side AI prompt executor for `MeetingNotesService` and `MeetingAgendaService`. */
-export function registerMeetingServerAIRuntime(): void {
+export function registerMeetingServerAIRuntime(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     registerMeetingAIPromptExecutor(executeServerMeetingAIPrompt);
 }

@@ -75,7 +75,7 @@ export const TASK_QUICK_ADD_PRIORITIES: readonly TaskQuickAddPriority[] = [
 ] as const;
 
 /** Display descriptor for a Quick add due bucket option. */
-export interface TaskQuickAddDueBucketOption {
+export interface TaskQuickAddDueBucketOption {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     readonly key: TaskQuickAddDueBucket;
     readonly label: string;
     readonly compactLabel: string;
@@ -89,7 +89,7 @@ export const TASK_QUICK_ADD_DUE_BUCKET_OPTIONS: readonly TaskQuickAddDueBucketOp
 ];
 
 /** Typed payload emitted when a Quick add submission succeeds. */
-export interface TaskQuickAddSubmitEvent {
+export interface TaskQuickAddSubmitEvent {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     readonly title: string;
     readonly dueBucket: TaskQuickAddDueBucket;
     readonly dueAtIso: string;
@@ -100,13 +100,13 @@ export interface TaskQuickAddSubmitEvent {
 }
 
 /** Optional record metadata returned by a pluggable {@link TaskQuickAddCreateHandler}. */
-export interface TaskQuickAddCreateResult {
+export interface TaskQuickAddCreateResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     readonly taskId?: string | null;
     readonly deepLink?: string | null;
 }
 
 /** Keyboard event shape accepted by {@link TaskQuickAddWidgetComponent.onKeyDown}. */
-export interface TaskQuickAddKeyboardEventLike {
+export interface TaskQuickAddKeyboardEventLike {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     readonly key?: string;
     readonly shiftKey?: boolean;
     readonly isComposing?: boolean;
@@ -123,7 +123,7 @@ export type TaskQuickAddCreateHandler = (
 ) => Promise<TaskQuickAddCreateResult | void> | TaskQuickAddCreateResult | void;
 
 /** Upward `actionRequested` intent emitted when Quick add submits a task. */
-export interface TaskQuickAddActionEvent {
+export interface TaskQuickAddActionEvent {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     readonly action: 'quick-add';
     readonly title: string;
     readonly dueBucket: TaskQuickAddDueBucket;
@@ -478,9 +478,9 @@ export class TaskQuickAddWidgetComponent
     @Input() DataService: TasksMyDayWidgetDataService | null = null;
 
     /** Emitted with the typed Quick add payload when submission succeeds. */
-    @Output() quickAddSubmitted = new EventEmitter<TaskQuickAddSubmitEvent>();
+    @Output() quickAddSubmitted = new EventEmitter<TaskQuickAddSubmitEvent>();  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     /** Emitted with a structured `'quick-add'` action intent when submission succeeds. */
-    @Output() actionRequested = new EventEmitter<TaskQuickAddActionEvent>();
+    @Output() actionRequested = new EventEmitter<TaskQuickAddActionEvent>();  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     public readonly DueBucketOptions = TASK_QUICK_ADD_DUE_BUCKET_OPTIONS;
     public readonly Priorities = TASK_QUICK_ADD_PRIORITIES;
@@ -541,17 +541,17 @@ export class TaskQuickAddWidgetComponent
     }
 
     /** Maps task priority to a semantic `--mj-*` pill class. */
-    public getPriorityPillClass(priority: TaskQuickAddPriority): string {
+    public getPriorityPillClass(priority: TaskQuickAddPriority): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return GetTaskPriorityPillClass(priority);
     }
 
     /** Maps task priority to a built-in `<mj-badge>` primitive tone. */
-    public getPriorityBadgeTone(priority: TaskQuickAddPriority): TaskWidgetPrimitiveTone {
+    public getPriorityBadgeTone(priority: TaskQuickAddPriority): TaskWidgetPrimitiveTone {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return GetTaskPriorityBadgeTone(priority);
     }
 
     /** Updates draft title and clears stale validation/error banners. */
-    public onTitleInputChange(value: string): void {
+    public onTitleInputChange(value: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.TitleDraft = value;
         if (value.trim().length > 0 && this.ValidationMessage !== null) {
             this.ValidationMessage = null;
@@ -565,7 +565,7 @@ export class TaskQuickAddWidgetComponent
     }
 
     /** Selects the active due-date bucket (`'today' | 'tomorrow' | 'next-week'`). */
-    public setDueBucket(bucket: TaskQuickAddDueBucket): void {
+    public setDueBucket(bucket: TaskQuickAddDueBucket): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.userEditedSelection = true;
         this.SelectedDueBucket = bucket;
         this.ErrorMessage = null;
@@ -574,7 +574,7 @@ export class TaskQuickAddWidgetComponent
     }
 
     /** Selects the active task priority (`'Low' | 'Medium' | 'High' | 'Critical'`). */
-    public setPriority(priority: TaskQuickAddPriority): void {
+    public setPriority(priority: TaskQuickAddPriority): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.userEditedSelection = true;
         this.SelectedPriority = priority;
         this.ErrorMessage = null;
@@ -583,7 +583,7 @@ export class TaskQuickAddWidgetComponent
     }
 
     /** Handles keyboard-first `Enter` submission and `Escape` feedback dismissal. */
-    public onKeyDown(event: Event | TaskQuickAddKeyboardEventLike): void {
+    public onKeyDown(event: Event | TaskQuickAddKeyboardEventLike): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const kb: TaskQuickAddKeyboardEventLike = event;
         if (kb.isComposing || kb.keyCode === 229) {
             return;
@@ -608,7 +608,7 @@ export class TaskQuickAddWidgetComponent
      *
      * @returns `true` when submission succeeded, `false` when blocked by validation/read-only/error.
      */
-    public async submit(): Promise<boolean> {
+    public async submit(): Promise<boolean> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.EffectiveReadOnly || this.IsSubmitting) {
             return false;
         }

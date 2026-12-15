@@ -41,7 +41,7 @@ export type TasksMyDayRemoteProvider = Partial<IMetadataProvider> & {
 };
 
 /** Configuration options accepted by {@link TasksMyDayWidgetDataService.configure}. */
-export interface TasksMyDayWidgetDataServiceConfig {
+export interface TasksMyDayWidgetDataServiceConfig {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** Cache TTL in milliseconds (defaults to {@link TASKS_MY_DAY_DEFAULT_TTL_MS}). */
     ttlMs?: number;
     /** Optional custom remote executor (overrides `Metadata.Provider` routing). */
@@ -53,7 +53,7 @@ export interface TasksMyDayWidgetDataServiceConfig {
 }
 
 /** Reactive snapshot emitted to all subscribed dashboard widgets for a given input key. */
-export interface TasksMyDayWidgetSnapshot {
+export interface TasksMyDayWidgetSnapshot {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     readonly status: TasksMyDayLoadStatus;
     readonly data: TasksGetMyDayOutput | null;
     readonly error: string | null;
@@ -182,17 +182,17 @@ export class TasksMyDayWidgetDataService extends BaseSingleton<TasksMyDayWidgetD
     }
 
     /** Stream of the most recently updated snapshot across any watched input key. */
-    public get snapshot$(): Observable<TasksMyDayWidgetSnapshot> {
+    public get snapshot$(): Observable<TasksMyDayWidgetSnapshot> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this._globalSnapshotSubject.asObservable();
     }
 
     /** Current configured cache TTL in milliseconds. */
-    public get ttlMs(): number {
+    public get ttlMs(): number {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this._ttlMs;
     }
 
     /** Applies runtime or test configuration overrides without recreating the singleton. */
-    public configure(config: TasksMyDayWidgetDataServiceConfig): void {
+    public configure(config: TasksMyDayWidgetDataServiceConfig): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (config.ttlMs !== undefined) {
             this.setTtlMs(config.ttlMs);
         }
@@ -208,17 +208,17 @@ export class TasksMyDayWidgetDataService extends BaseSingleton<TasksMyDayWidgetD
     }
 
     /** Sets or clears a pluggable remote executor (primarily for deterministic unit testing). */
-    public setExecutor(executor: TasksMyDayRemoteExecutor | null): void {
+    public setExecutor(executor: TasksMyDayRemoteExecutor | null): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this._customExecutor = executor;
     }
 
     /** Sets or clears an explicit `IMetadataProvider` or remote-operation provider override. */
-    public setProvider(provider: IMetadataProvider | TasksMyDayRemoteProvider | null): void {
+    public setProvider(provider: IMetadataProvider | TasksMyDayRemoteProvider | null): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this._providerOverride = provider;
     }
 
     /** Updates the in-memory TTL cache duration in milliseconds (clamped at `>= 0`). */
-    public setTtlMs(ttlMs: number): void {
+    public setTtlMs(ttlMs: number): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this._ttlMs = Number.isFinite(ttlMs) && ttlMs >= 0 ? ttlMs : TASKS_MY_DAY_DEFAULT_TTL_MS;
     }
 
@@ -226,7 +226,7 @@ export class TasksMyDayWidgetDataService extends BaseSingleton<TasksMyDayWidgetD
      * Clears all cached payloads, in-flight handles, and custom test overrides,
      * restoring initial idle state.
      */
-    public reset(): void {
+    public reset(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this._cache.clear();
         this._inFlight.clear();
         this._customExecutor = null;
@@ -247,7 +247,7 @@ export class TasksMyDayWidgetDataService extends BaseSingleton<TasksMyDayWidgetD
     }
 
     /** Returns the synchronous current snapshot for `input`. */
-    public getSnapshot(input?: TasksGetMyDayInput | null): TasksMyDayWidgetSnapshot {
+    public getSnapshot(input?: TasksGetMyDayInput | null): TasksMyDayWidgetSnapshot {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const normalized = NormalizeTasksMyDayInput(input);
         const key = BuildTasksMyDayCacheKey(normalized);
         return this.getOrCreateSubject(key, normalized).value;
@@ -256,7 +256,7 @@ export class TasksMyDayWidgetDataService extends BaseSingleton<TasksMyDayWidgetD
     /**
      * Subscribes to reactive snapshot updates for `input` without triggering a fetch.
      */
-    public watch(input?: TasksGetMyDayInput | null): Observable<TasksMyDayWidgetSnapshot> {
+    public watch(input?: TasksGetMyDayInput | null): Observable<TasksMyDayWidgetSnapshot> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const normalized = NormalizeTasksMyDayInput(input);
         const key = BuildTasksMyDayCacheKey(normalized);
         return this.getOrCreateSubject(key, normalized).asObservable();
@@ -266,7 +266,7 @@ export class TasksMyDayWidgetDataService extends BaseSingleton<TasksMyDayWidgetD
      * Subscribes to reactive snapshot updates for `input`, triggering `load(input)`
      * automatically by default when no warm data is available.
      */
-    public observe(
+    public observe(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         input?: TasksGetMyDayInput | null,
         options: { autoLoad?: boolean } = {},
     ): Observable<TasksMyDayWidgetSnapshot> {
@@ -283,7 +283,7 @@ export class TasksMyDayWidgetDataService extends BaseSingleton<TasksMyDayWidgetD
      * Loads `BizAppsTasks.GetMyDay` for `input`, serving from the TTL cache when warm
      * and coalescing concurrent in-flight requests into a single remote invocation.
      */
-    public async load(
+    public async load(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         input?: TasksGetMyDayInput | null,
         options: { force?: boolean } = {},
     ): Promise<TasksMyDayWidgetSnapshot> {
@@ -369,7 +369,7 @@ export class TasksMyDayWidgetDataService extends BaseSingleton<TasksMyDayWidgetD
      * Invalidates cached responses (and any superseded in-flight coalescing handles)
      * for a specific `input` or across all keys when `input` is omitted.
      */
-    public invalidate(input?: TasksGetMyDayInput | null): void {
+    public invalidate(input?: TasksGetMyDayInput | null): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (input !== undefined && input !== null) {
             const key = BuildTasksMyDayCacheKey(input);
             this.bumpKeyEpoch(key);

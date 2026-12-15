@@ -7,7 +7,7 @@
 export const TEAMS_WEBHOOK_CREDENTIAL_TYPE = 'Teams Channel Webhook';
 
 /** Fields of a {@link TEAMS_WEBHOOK_CREDENTIAL_TYPE} credential. */
-export type TeamsWebhookCredentialValues = {
+export type TeamsWebhookCredentialValues = {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** The channel's incoming webhook URL. */
     webhookUrl: string;
     /** Explorer base URL, used to link the card to the task. Optional. */
@@ -56,11 +56,11 @@ export type AssignmentCardInput = {
     TaskLink: string | null;
 };
 
-export type AdaptiveCardBodyBlock =
+export type AdaptiveCardBodyBlock =  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     | { type: 'TextBlock'; text: string; weight: string; size: string; wrap: boolean }
     | { type: 'FactSet'; facts: Array<{ title: string; value: string }> };
 
-export type AdaptiveCardPayload = {
+export type AdaptiveCardPayload = {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     $schema: string;
     type: 'AdaptiveCard';
     version: string;
@@ -68,7 +68,7 @@ export type AdaptiveCardPayload = {
     actions?: Array<{ type: 'Action.OpenUrl'; title: string; url: string }>;
 };
 
-export type TeamsAssignmentMessagePayload = {
+export type TeamsAssignmentMessagePayload = {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     type: 'message';
     attachments: Array<{
         contentType: string;

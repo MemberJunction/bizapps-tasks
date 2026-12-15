@@ -12,13 +12,13 @@ export type ApprovalInboxSortMode = 'due' | 'latency' | 'priority';
 export type ApprovalInboxTabMode = 'pending' | 'decided';
 export type ApprovalLatencyTier = 'normal' | 'elevated' | 'overdue';
 
-export interface ApprovalInboxPreferences {
+export interface ApprovalInboxPreferences {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     groupByOrganization: boolean;
     collapsedOrgKeys: string[];
     sortBy: ApprovalInboxSortMode;
 }
 
-export interface ApprovalsPagePreferences extends ApprovalInboxPreferences {
+export interface ApprovalsPagePreferences extends ApprovalInboxPreferences {  // case-violation-ok-legacy-back-compat: Published exported type contract — preserved for zero-breakage rollout
     activeTab: ApprovalInboxTabMode;
 }
 

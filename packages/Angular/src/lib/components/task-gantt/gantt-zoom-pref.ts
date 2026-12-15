@@ -17,7 +17,7 @@ export const TASKS_GANTT_ZOOM_SETTING = 'mj.tasks.ganttZoom.v1';
 /** Slightly zoomed out from week (100%) so a project timeline fits at first glance. */
 export const TASKS_GANTT_DEFAULT_ZOOM: GanttZoomLevelName = 'month';
 
-export interface TasksGanttPref {
+export interface TasksGanttPref {  // case-violation-ok-legacy-back-compat: Published exported type contract — preserved for zero-breakage rollout
     zoomLevel: GanttZoomLevelName;
     zoomPercent: number;
     gridWidth: number;

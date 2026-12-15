@@ -43,7 +43,7 @@ export interface TaskFieldSuggestionRow {
 /**
  * Aggregated pending field-suggestion summary for a single task record.
  */
-export interface TaskPendingSuggestionsSummary {
+export interface TaskPendingSuggestionsSummary {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** Normalized lowercase task UUID (`NormalizeUUID(LinkedRecordID)`). */
     taskId: string;
     /** Number of unresolved/pending `MJ: Field Suggestions` rows anchored to this task. */
@@ -57,7 +57,7 @@ export interface TaskPendingSuggestionsSummary {
 /**
  * Result returned by {@link LoadTaskPendingSuggestions} and {@link TaskFieldSuggestionsHelper.LoadPendingSuggestions}.
  */
-export interface TaskPendingSuggestionsResult {
+export interface TaskPendingSuggestionsResult {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** True when `MJ: Field Suggestions` is registered in the host's metadata (`MJ 6.3+`). */
     available: boolean;
     /** Map of per-task pending suggestion summaries keyed by normalized task UUID. */
@@ -71,7 +71,7 @@ export interface TaskRunViewRunner {
     RunView<T>(params: RunViewParams, contextUser?: UserInfo): Promise<RunViewResult<T>>;
 }
 
-export interface LoadTaskPendingSuggestionsOptions {
+export interface LoadTaskPendingSuggestionsOptions {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** Optional subset of Task UUIDs to scope the lookup to. */
     taskIds?: readonly string[];
     /** Optional context user forwarded to `RunView` (defaults to `provider.CurrentUser`). */

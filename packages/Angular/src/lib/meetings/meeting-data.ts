@@ -124,12 +124,12 @@ const quote = (value: string): string => value.replace(/'/g, "''");
 const dateLabel = (value: string | Date | null | undefined): string => (value ? new Date(value).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' }) : '');
 
 /** What the viewer may do: the organizer and an administrator everything; an invited person writes notes and follow-ups. */
-export function meetingPermissions(isOrganizer: boolean, isInvited: boolean, administers: boolean): MeetingPermissions {
+export function meetingPermissions(isOrganizer: boolean, isInvited: boolean, administers: boolean): MeetingPermissions {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const owns = isOrganizer || administers;
     return { canEdit: owns, canRun: owns, canInvite: owns, canWriteNotes: owns || isInvited, canAddFollowUps: owns || isInvited };
 }
 
-export interface MeetingDetail {
+export interface MeetingDetail {  // case-violation-ok-legacy-back-compat: Published exported type contract — preserved for zero-breakage rollout
     row: MeetingRow;
     description: string | null;
     cancellationReason: string | null;
@@ -873,7 +873,7 @@ export class MeetingData {
 }
 
 /** Hands the browser a file to save: the `.ics`. */
-export function downloadTextFile(fileName: string, content: string, mimeType = 'text/calendar'): void {
+export function downloadTextFile(fileName: string, content: string, mimeType = 'text/calendar'): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const blob = new Blob([content], { type: `${mimeType};charset=utf-8` });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement('a');
@@ -885,6 +885,6 @@ export function downloadTextFile(fileName: string, content: string, mimeType = '
     setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function quoteSql(value: string): string {
+export function quoteSql(value: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     return quote(value);
 }

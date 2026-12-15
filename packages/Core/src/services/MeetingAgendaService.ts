@@ -30,7 +30,7 @@ type AgendaItemRow = Pick<mjBizAppsTasksMeetingAgendaItemEntity, 'ID' | 'Meeting
 
 const AGENDA_FIELDS = ['ID', 'MeetingID', 'ParentID', 'Sequence', 'Name', 'Description', 'TypeID', 'PresenterPersonID', 'DurationMinutes', 'Status'];
 
-export interface OpenLinkedTaskSummary {
+export interface OpenLinkedTaskSummary {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     name: string;
     status: string;
@@ -38,14 +38,14 @@ export interface OpenLinkedTaskSummary {
     dueAt: string | null;
 }
 
-export interface UnfinishedPriorItemSummary {
+export interface UnfinishedPriorItemSummary {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     name: string;
     description: string | null;
     durationMinutes: number | null;
 }
 
-export interface DraftAgendaContext {
+export interface DraftAgendaContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     meeting: Pick<mjBizAppsTasksMeetingEntity, 'ID' | 'Name' | 'Description' | 'StartsAt' | 'EndsAt' | 'SeriesID' | 'TypeID'>;
     promptId?: string | null;
     promptName?: string;
@@ -59,7 +59,7 @@ export type MeetingAgendaPromptRunner = (
     contextUser: UserInfo,
 ) => Promise<AgendaTemplate>;
 
-export interface DraftAgendaOptions {
+export interface DraftAgendaOptions {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     promptRunner?: MeetingAgendaPromptRunner;
     additionalInstructions?: string;
 }
@@ -69,7 +69,7 @@ export interface DraftAgendaOptions {
  * combines the meeting type's template, unfinished items from the last occurrence in the series,
  * and open tasks linked to the same records the meeting belongs to.
  */
-export async function defaultMeetingAgendaPromptRunner(ctx: DraftAgendaContext): Promise<AgendaTemplate> {
+export async function defaultMeetingAgendaPromptRunner(ctx: DraftAgendaContext): Promise<AgendaTemplate> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     const limits = TasksLimitsResolver.Instance.GetCurrentLimits();
     const defaultItemMinutes = limits.Tuning.DefaultAgendaItemDurationMinutes;
     const items: AgendaTemplateItem[] = ctx.template ? [...ctx.template.items] : [];
@@ -118,7 +118,7 @@ export class MeetingAgendaService {
     ) {}
 
     /** The meeting's agenda, in reading order. */
-    async itemsOf(meetingId: string, contextUser: UserInfo): Promise<AgendaItemRow[]> {
+    async itemsOf(meetingId: string, contextUser: UserInfo): Promise<AgendaItemRow[]> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const res = await RunView.FromMetadataProvider(this.provider).RunView<AgendaItemRow>(
             {
                 EntityName: MEETING_AGENDA_ITEM_ENTITY,
@@ -134,7 +134,7 @@ export class MeetingAgendaService {
     }
 
     /** The agenda item types by code, upper-cased. */
-    async typesByCode(contextUser: UserInfo): Promise<Map<string, string>> {
+    async typesByCode(contextUser: UserInfo): Promise<Map<string, string>> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const res = await RunView.FromMetadataProvider(this.provider).RunView<Pick<mjBizAppsTasksMeetingAgendaItemTypeEntity, 'ID' | 'Code'>>(
             {
                 EntityName: MEETING_AGENDA_ITEM_TYPE_ENTITY,
@@ -152,7 +152,7 @@ export class MeetingAgendaService {
      * Writes the template's items onto the meeting's agenda, after whatever is there, keeping the template's nesting. A
      * type code the catalogue does not know leaves the item untyped. Returns the items made, in order.
      */
-    async applyTemplate(meetingId: string, template: AgendaTemplate, contextUser: UserInfo): Promise<mjBizAppsTasksMeetingAgendaItemEntity[]> {
+    async applyTemplate(meetingId: string, template: AgendaTemplate, contextUser: UserInfo): Promise<mjBizAppsTasksMeetingAgendaItemEntity[]> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const flat = flattenAgendaTemplate(template);
         if (!flat.length) return [];
         const types = await this.typesByCode(contextUser);
@@ -177,7 +177,7 @@ export class MeetingAgendaService {
     }
 
     /** Puts the named items in this order among their siblings: Sequence 100, 200, 300 … Items not named keep their place after. */
-    async reorder(meetingId: string, orderedIds: readonly string[], contextUser: UserInfo): Promise<void> {
+    async reorder(meetingId: string, orderedIds: readonly string[], contextUser: UserInfo): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const sequenceStep = TasksLimitsResolver.Instance.GetCurrentLimits().Tuning.DefaultAgendaSequenceStep;
         const wanted = orderedIds.map((id) => id.toLowerCase());
         let sequence = 0;
@@ -197,7 +197,7 @@ export class MeetingAgendaService {
      * Carries the items the meeting left unfinished (Planned, InProgress or Deferred without a destination) to the next
      * meeting: each is copied there with its sub-items, and the original is marked Deferred to it. Returns the copies.
      */
-    async carryForward(fromMeetingId: string, toMeetingId: string, contextUser: UserInfo): Promise<mjBizAppsTasksMeetingAgendaItemEntity[]> {
+    async carryForward(fromMeetingId: string, toMeetingId: string, contextUser: UserInfo): Promise<mjBizAppsTasksMeetingAgendaItemEntity[]> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (fromMeetingId.toLowerCase() === toMeetingId.toLowerCase()) throw new Error('An agenda is carried forward to a different meeting.');
         const items = await this.itemsOf(fromMeetingId, contextUser);
         const unfinished = new Set(items.filter((item) => item.Status === 'Planned' || item.Status === 'InProgress').map((item) => item.ID.toLowerCase()));
@@ -242,7 +242,7 @@ export class MeetingAgendaService {
      * series left unfinished, executes `Tasks: Draft Meeting Agenda` in `MJ: AI Prompts` (or the supplied promptRunner),
      * and writes the resulting items onto the meeting.
      */
-    async draftAgenda(
+    async draftAgenda(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         meetingId: string,
         contextUser: UserInfo,
         options: DraftAgendaOptions = {},

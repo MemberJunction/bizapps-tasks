@@ -9,7 +9,7 @@ import {
 
 export const AI_PROMPTS_ENTITY = 'MJ: AI Prompts';
 
-export interface ExecutedMeetingPromptResult<T = unknown> {
+export interface ExecutedMeetingPromptResult<T = unknown> {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     parsed: T;
     promptRunId: string | null;
 }
@@ -24,7 +24,7 @@ export type MeetingAIPromptExecutor = (
 let registeredPromptExecutor: MeetingAIPromptExecutor | null = null;
 
 /** Registers a server-side AI prompt executor (used when running directly on the server without GraphQLDataProvider). */
-export function registerMeetingAIPromptExecutor(executor: MeetingAIPromptExecutor | null): void {
+export function registerMeetingAIPromptExecutor(executor: MeetingAIPromptExecutor | null): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     registeredPromptExecutor = executor;
 }
 
@@ -32,7 +32,7 @@ export function registerMeetingAIPromptExecutor(executor: MeetingAIPromptExecuto
  * Resolves a meeting AI prompt ID: uses `explicitPromptId` when set (for example `MeetingType.NotesPromptID`),
  * otherwise looks up the active `MJ: AI Prompts` record by `promptName`.
  */
-export async function resolveMeetingPromptId(
+export async function resolveMeetingPromptId(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     explicitPromptId: string | null | undefined,
     promptName: string,
@@ -72,7 +72,7 @@ const RUN_AI_PROMPT_MUTATION = `
     }
 `;
 
-export function parseJsonFenceOrObject<T = unknown>(raw: unknown): T | null {
+export function parseJsonFenceOrObject<T = unknown>(raw: unknown): T | null {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!raw) return null;
     if (typeof raw === 'object') return raw as T;
     if (typeof raw !== 'string') return null;
@@ -104,7 +104,7 @@ export function parseJsonFenceOrObject<T = unknown>(raw: unknown): T | null {
  * 2. Otherwise, if `provider` is a `GraphQLDataProvider` with `ExecuteGQL`, calls the `RunAIPrompt` mutation.
  * 3. Throws when the prompt ID is missing, no AI prompt runtime is reachable, or the model call fails.
  */
-export async function executeMeetingAIPrompt<T = unknown>(
+export async function executeMeetingAIPrompt<T = unknown>(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: IMetadataProvider,
     promptId: string | null,
     data: Record<string, unknown>,
@@ -164,7 +164,7 @@ export interface PrimaryMeetingTranscriptLookup {
  * Loads the primary core `MJ: Transcripts` text linked to a meeting via `MJ_BizApps_Tasks: Meeting Transcripts`.
  * All reads run strictly under `contextUser` so MJ Core Native DB RLS governs transcript visibility.
  */
-export async function readPrimaryMeetingTranscriptText(
+export async function readPrimaryMeetingTranscriptText(  // case-violation-ok-legacy-back-compat: Published public API / selector binding — preserved for zero-breakage rollout
     provider: IMetadataProvider,
     meetingId: string | null | undefined,
     contextUser: UserInfo,

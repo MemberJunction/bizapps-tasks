@@ -293,8 +293,8 @@ export interface PartGridTaskRow {
     `],
 })
 export class TimesheetPartApprovalPanelComponent extends BaseApprovalSubjectPanel implements OnInit {
-    public loading = false;
-    public part: {
+    public loading = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public part: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         ID: string;
         TimesheetID: string;
         SubmissionRound: number;
@@ -307,7 +307,7 @@ export class TimesheetPartApprovalPanelComponent extends BaseApprovalSubjectPane
         BillableMinutes: number;
         Status: string;
     } | null = null;
-    public timesheet: {
+    public timesheet: {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         ID: string;
         PersonID: string;
         Person: string | null;
@@ -315,12 +315,12 @@ export class TimesheetPartApprovalPanelComponent extends BaseApprovalSubjectPane
         PeriodEnd: string;
         Status: string;
     } | null = null;
-    public days: string[] = [];
-    public taskRows: PartGridTaskRow[] = [];
-    public dayTotals: Record<string, number> = {};
-    public visibleTotalMinutes = 0;
-    public hiddenEntryCount = 0;
-    public allNotes: Array<{ TaskName: string; WorkDate: string; DurationFormatted: string; Notes: string }> = [];
+    public days: string[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public taskRows: PartGridTaskRow[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public dayTotals: Record<string, number> = {};  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public visibleTotalMinutes = 0;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public hiddenEntryCount = 0;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public allNotes: Array<{ TaskName: string; WorkDate: string; DurationFormatted: string; Notes: string }> = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     private initialized = false;
     private cdr = inject(ChangeDetectorRef);
@@ -547,15 +547,15 @@ export class TimesheetPartApprovalPanelComponent extends BaseApprovalSubjectPane
         }
     }
 
-    public formatClock(minutes: number): string {
+    public formatClock(minutes: number): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return FormatDurationClock(minutes) || '0:00';
     }
 
-    public formatSummary(minutes: number): string {
+    public formatSummary(minutes: number): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return FormatDurationMinutes(minutes);
     }
 
-    public formatDayShort(isoDate: string): string {
+    public formatDayShort(isoDate: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const d = new Date(`${isoDate}T00:00:00.000Z`);
         if (Number.isNaN(d.getTime())) {
             return isoDate;

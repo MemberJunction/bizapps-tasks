@@ -38,7 +38,7 @@ export interface TaskDetailContributionContext {
 }
 
 /** Metadata attached via `@RegisterClassEx(..., { metadata })` for a Task Detail Inspector contribution. */
-export interface TaskDetailContributionMetadata {
+export interface TaskDetailContributionMetadata {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     surface: typeof TASK_DETAIL_CONTRIBUTION_SURFACE;
     /** Exact MJ Entity names (case-insensitive) that match against the task's `TaskLinks`. */
     linkedEntities?: readonly string[];

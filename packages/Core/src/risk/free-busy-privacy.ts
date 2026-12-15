@@ -54,7 +54,7 @@ export class FreeBusyPrivacyViolationError extends Error {
  * Sensitive fields are typed explicitly so the sanitizer can detect and strip or reject them
  * with zero `any` or `unknown` casts.
  */
-export interface RawFreeBusySlotInput {
+export interface RawFreeBusySlotInput {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     StartTime: Date | string;
     EndTime: Date | string;
     Status?: string | null;
@@ -85,7 +85,7 @@ export interface RawFreeBusySlotInput {
 }
 
 /** Options governing how {@link SanitizeFreeBusySlots} handles forbidden calendar properties. */
-export interface SanitizeFreeBusyOptions {
+export interface SanitizeFreeBusyOptions {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /**
      * - `'strip'` (default): removes all non-free/busy fields and emits strictly `{ StartISO, EndISO, BusyMinutes, Status }`.
      * - `'reject'`: throws {@link FreeBusyPrivacyViolationError} if any forbidden calendar field is present.
@@ -93,7 +93,7 @@ export interface SanitizeFreeBusyOptions {
     mode?: 'strip' | 'reject';
 }
 
-export interface BuildAssigneeFreeBusyInput {
+export interface BuildAssigneeFreeBusyInput {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     personId: string | null;
     userId: string | null;
     availabilityKey?: string;

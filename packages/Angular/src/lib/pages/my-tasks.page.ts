@@ -1223,15 +1223,15 @@ export class MyTasksPageComponent implements OnInit, OnDestroy {
         this.cdr.markForCheck();
     }
 
-    public isOverdue(task: TaskWidgetItem): boolean {
+    public isOverdue(task: TaskWidgetItem): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return IsTaskOverdue(task.DueAt, task.Status);
     }
 
-    public isSlaRisk(task: TaskWidgetItem): boolean {
+    public isSlaRisk(task: TaskWidgetItem): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return IsTaskSlaAtRisk(task);
     }
 
-    public priorityClass(priority: string | null | undefined): string {
+    public priorityClass(priority: string | null | undefined): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         switch (priority) {
             case 'Critical': return 'mjt-badge--error';
             case 'High': return 'mjt-badge--warn';

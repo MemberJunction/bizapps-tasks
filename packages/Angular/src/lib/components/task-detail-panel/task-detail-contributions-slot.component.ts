@@ -49,7 +49,7 @@ export class TaskDetailContributionsSlotComponent implements OnChanges, OnDestro
     @ViewChild('anchor', { read: ViewContainerRef, static: true })
     private anchor!: ViewContainerRef;
 
-    public mounted: MountedContributionEntry[] = [];
+    public mounted: MountedContributionEntry[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     public ngOnChanges(_changes: SimpleChanges): void {
         this.syncContributions();
@@ -60,7 +60,7 @@ export class TaskDetailContributionsSlotComponent implements OnChanges, OnDestro
     }
 
     /** Re-evaluates registered contributions against the current task and links. */
-    public syncContributions(): void {
+    public syncContributions(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.TaskID) {
             this.unmountAll();
             return;

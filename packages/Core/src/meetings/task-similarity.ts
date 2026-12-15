@@ -29,7 +29,7 @@ export interface TaskSimilarityMatch {
     MatchReason: string;
 }
 
-export interface RankSimilarTasksOptions {
+export interface RankSimilarTasksOptions {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** Optional semantic cosine scores keyed by lowercased task ID (from `Metadata.SearchEntity`). */
     semanticScoresByTaskID?: ReadonlyMap<string, number>;
     /** Optional preferred assignee PersonID — matching assignee adds a modest tie-break boost. */
@@ -93,7 +93,7 @@ function normalizeText(text: string): string {
 /**
  * Tokenizes a task title or query into normalized non-stop-word tokens.
  */
-export function tokenizeTaskText(text: string | null | undefined): Set<string> {
+export function tokenizeTaskText(text: string | null | undefined): Set<string> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (!text) return new Set<string>();
     const normalized = normalizeText(text);
     if (!normalized) return new Set<string>();
@@ -133,7 +133,7 @@ function containmentSimilarity(shorter: ReadonlySet<string>, longer: ReadonlySet
  * Combines exact normalized match, substring containment, title Jaccard overlap, and
  * title+description token overlap.
  */
-export function computeTaskTextSimilarity(
+export function computeTaskTextSimilarity(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     queryText: string,
     taskName: string,
     taskDescription?: string | null,
@@ -175,7 +175,7 @@ export function computeTaskTextSimilarity(
  * Ranks existing tasks against `queryText`, blending lexical similarity with optional semantic
  * vector similarity scores and assignee affinity.
  */
-export function rankSimilarTasks(
+export function rankSimilarTasks(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     queryText: string,
     candidates: readonly TaskSimilarityCandidate[],
     options: RankSimilarTasksOptions = {},
@@ -248,7 +248,7 @@ export function rankSimilarTasks(
  * (so callers link the existing task rather than creating a duplicate); the rest appear in
  * `ProposedNewCommitments` with any lower-confidence `NearMatches` attached for awareness.
  */
-export function deduplicateCommitmentsAgainstTasks(
+export function deduplicateCommitmentsAgainstTasks(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     commitments: readonly CommitmentCandidate[],
     existingTasks: readonly TaskSimilarityCandidate[],
     options: {

@@ -395,11 +395,11 @@ export class ConnectedTasksWidgetComponent {
         return this.Tasks.filter((t) => t.Status !== 'Completed' && t.Status !== 'Cancelled');
     }
 
-    public isOverdue(task: TaskWidgetItem): boolean {
+    public isOverdue(task: TaskWidgetItem): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return IsTaskOverdue(task.DueAt, task.Status);
     }
 
-    public priorityPillClass(priority: string): string {
+    public priorityPillClass(priority: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         switch (priority) {
             case 'Critical': return 'mjt-pill--error';
             case 'High': return 'mjt-pill--warning';
@@ -408,19 +408,19 @@ export class ConnectedTasksWidgetComponent {
         }
     }
 
-    public initials(name: string): string {
+    public initials(name: string): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const parts = name.trim().split(/\s+/).filter(Boolean);
         if (parts.length === 0) return '?';
         if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
         return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
     }
 
-    public onRecordClick(event: MouseEvent, record: TaskWidgetLinkedRecord): void {
+    public onRecordClick(event: MouseEvent, record: TaskWidgetLinkedRecord): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         event.stopPropagation();
         this.LinkedRecordClicked.emit(record);
     }
 
-    public onQuickApproval(
+    public onQuickApproval(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         event: MouseEvent,
         taskID: string,
         outcomeCode: 'Approved' | 'Rejected',

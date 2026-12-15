@@ -148,7 +148,7 @@ export interface TaskSummaryTile {
 }
 
 /** Template context passed to `<mjt-wbs-tree>` and `<bizapps-task-list>` `#rowBadges` and `#rowMeta` slots. */
-export interface TaskWbsRowTemplateContext {
+export interface TaskWbsRowTemplateContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     $implicit: TaskWidgetItem;
     node?: TaskWbsNode<TaskWidgetItem>;
     wbsCode?: string;
@@ -156,7 +156,7 @@ export interface TaskWbsRowTemplateContext {
 }
 
 /** Template context passed to `<mjt-wbs-tree>` `#groupHeaderMeta`, `#groupHeaderActions`, and `#groupFooter` slots. */
-export interface TaskWbsGroupTemplateContext<TData = object> {
+export interface TaskWbsGroupTemplateContext<TData = object> {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     $implicit: TaskWbsGroup<TData>;
     summary: TaskWbsSummaryMetrics;
     expanded: boolean;

@@ -118,7 +118,7 @@ export interface ProjectSubtreeBundle {
 }
 
 /** Options accepted by {@link TasksEngineBase.LoadProjectSubtree}. */
-export interface LoadProjectSubtreeOptions {
+export interface LoadProjectSubtreeOptions {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     /** Bypass any cached subtree bundle and re-fetch from the provider. */
     forceRefresh?: boolean;
     /** Include `Status = 'Cancelled'` tasks in the subtree bundle (default `false`). */

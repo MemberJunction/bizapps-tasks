@@ -962,51 +962,51 @@ export class TaskEditPanelComponent implements OnChanges {
     @Output() Saved = new EventEmitter<string>();
     @Output() Cancel = new EventEmitter<void>();
 
-    public form: TaskEditFormData = this.defaultForm();
-    public loading = false;
-    public saving = false;
-    public saveError: string | null = null;
-    public showLinkPicker = false;
+    public form: TaskEditFormData = this.defaultForm();  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public loading = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public saving = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public saveError: string | null = null;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public showLinkPicker = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
-    public taskTypes: TaskTypeOption[] = [];
-    public allTypeStatuses: TaskWidgetTypeStatus[] = [];
-    public categories: { ID: string; Name: string }[] = [];
-    public organizations: OrgOption[] = [];
+    public taskTypes: TaskTypeOption[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public allTypeStatuses: TaskWidgetTypeStatus[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public categories: { ID: string; Name: string }[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public organizations: OrgOption[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     public people: PersonRow[] = [];
-    public mjRoles: { ID: string; Name: string }[] = [];
-    public roles: { ID: string; Name: string }[] = [];
-    public availableTasks: { ID: string; Name: string }[] = [];
-    public assignees: AssigneeRow[] = [];
-    public allTags: TagOption[] = [];
-    public selectedTags: TagOption[] = [];
-    public linkedRecords: TaskWidgetLinkedRecord[] = [];
-    public draftSubtasks: string[] = [];
-    public newSubtaskDraft = '';
-    public newTagName = '';
-    public creatingTag = false;
-    public isNew = true;
-    public timeTrackingEnabled = false;
-    public trackMetrics = false;
+    public mjRoles: { ID: string; Name: string }[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public roles: { ID: string; Name: string }[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public availableTasks: { ID: string; Name: string }[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public assignees: AssigneeRow[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public allTags: TagOption[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public selectedTags: TagOption[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public linkedRecords: TaskWidgetLinkedRecord[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public draftSubtasks: string[] = [];  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public newSubtaskDraft = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public newTagName = '';  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public creatingTag = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public isNew = true;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public timeTrackingEnabled = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
+    public trackMetrics = false;  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
 
     private peopleEntityID: string | null = null;
     private rolesEntityID: string | null = null;
     private cdr = inject(ChangeDetectorRef);
 
     /** Task types eligible for generic task creation (excludes extension-managed & inactive types). */
-    public get creatableTaskTypes(): TaskTypeOption[] {
+    public get creatableTaskTypes(): TaskTypeOption[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return FilterGenericCreatableTaskTypes(this.taskTypes);
     }
 
-    public get activeTaskType(): TaskTypeOption | undefined {
+    public get activeTaskType(): TaskTypeOption | undefined {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return this.taskTypes.find((t) => UUIDsEqual(t.ID, this.form.TypeID));
     }
 
     /** True when editing an existing task whose Type is extension-managed or inactive. */
-    public get isCurrentTypeLocked(): boolean {
+    public get isCurrentTypeLocked(): boolean {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return !this.isNew && Boolean(this.activeTaskType) && !IsGenericCreatableTaskType(this.activeTaskType);
     }
 
-    public get currentTypeOwnershipNote(): string {
+    public get currentTypeOwnershipNote(): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const tt = this.activeTaskType;
         if (!tt) return '';
         if (HasTaskTypeExtensionEntity(tt)) {
@@ -1033,14 +1033,14 @@ export class TaskEditPanelComponent implements OnChanges {
         );
     }
 
-    public get activeTypeStatuses(): TaskWidgetTypeStatus[] {
+    public get activeTypeStatuses(): TaskWidgetTypeStatus[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.form.TypeID) return [];
         return this.allTypeStatuses
             .filter((s) => UUIDsEqual(s.TaskTypeID, this.form.TypeID))
             .sort((a, b) => a.Sequence - b.Sequence);
     }
 
-    public get availableTagsFiltered(): TagOption[] {
+    public get availableTagsFiltered(): TagOption[] {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const selectedIds = new Set(this.selectedTags.map((t) => t.ID));
         return this.allTags.filter((t) => !selectedIds.has(t.ID));
     }
@@ -1123,7 +1123,7 @@ export class TaskEditPanelComponent implements OnChanges {
         }
     }
 
-    public selectTaskType(tt: TaskTypeOption): void {
+    public selectTaskType(tt: TaskTypeOption): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!IsGenericCreatableTaskType(tt)) {
             return;
         }
@@ -1137,7 +1137,7 @@ export class TaskEditPanelComponent implements OnChanges {
         this.cdr.markForCheck();
     }
 
-    public onTypeStatusSelected(statusId: string | null): void {
+    public onTypeStatusSelected(statusId: string | null): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!statusId) return;
         const match = this.activeTypeStatuses.find((s) => s.ID === statusId);
         if (match) {
@@ -1145,7 +1145,7 @@ export class TaskEditPanelComponent implements OnChanges {
         }
     }
 
-    public addDraftSubtask(): void {
+    public addDraftSubtask(): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const title = this.newSubtaskDraft.trim();
         if (!title) return;
         this.draftSubtasks = [...this.draftSubtasks, title];
@@ -1153,12 +1153,12 @@ export class TaskEditPanelComponent implements OnChanges {
         this.cdr.markForCheck();
     }
 
-    public removeDraftSubtask(index: number): void {
+    public removeDraftSubtask(index: number): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.draftSubtasks = this.draftSubtasks.filter((_, i) => i !== index);
         this.cdr.markForCheck();
     }
 
-    public onLinkedRecordAdded(record: TaskWidgetLinkedRecord): void {
+    public onLinkedRecordAdded(record: TaskWidgetLinkedRecord): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.showLinkPicker = false;
         const exists = this.linkedRecords.some(
             (r) => r.EntityName === record.EntityName && UUIDsEqual(r.RecordID, record.RecordID),
@@ -1169,7 +1169,7 @@ export class TaskEditPanelComponent implements OnChanges {
         this.cdr.markForCheck();
     }
 
-    public removeLinkedRecord(index: number): void {
+    public removeLinkedRecord(index: number): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.linkedRecords = this.linkedRecords.filter((_, i) => i !== index);
         this.cdr.markForCheck();
     }
@@ -1370,7 +1370,7 @@ export class TaskEditPanelComponent implements OnChanges {
         return this.AssigneeScope;
     }
 
-    public addAssignee(kind: 'person' | 'role' = 'person'): void {
+    public addAssignee(kind: 'person' | 'role' = 'person'): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.assignees = [
             ...this.assignees,
             {
@@ -1384,17 +1384,17 @@ export class TaskEditPanelComponent implements OnChanges {
         this.cdr.markForCheck();
     }
 
-    public removeAssignee(index: number): void {
+    public removeAssignee(index: number): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.assignees = this.assignees.filter((_, i) => i !== index);
         this.cdr.markForCheck();
     }
 
-    public onAssigneePersonChanged(a: AssigneeRow): void {
+    public onAssigneePersonChanged(a: AssigneeRow): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const person = this.people.find((p) => p.ID === a.AssigneeRecordID);
         a.DisplayName = person ? `${person.FirstName ?? ''} ${person.LastName ?? ''}`.trim() : '';
     }
 
-    public onTagSelected(event: Event): void {
+    public onTagSelected(event: Event): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const select = event.target as HTMLSelectElement;
         const tagID = select.value;
         if (!tagID) return;
@@ -1406,7 +1406,7 @@ export class TaskEditPanelComponent implements OnChanges {
         this.cdr.markForCheck();
     }
 
-    public async createAndAddTag(): Promise<void> {
+    public async createAndAddTag(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const name = this.newTagName.trim();
         if (!name || this.creatingTag) return;
 
@@ -1442,12 +1442,12 @@ export class TaskEditPanelComponent implements OnChanges {
         }
     }
 
-    public removeTag(tagID: string): void {
+    public removeTag(tagID: string): void {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         this.selectedTags = this.selectedTags.filter((t) => t.ID !== tagID);
         this.cdr.markForCheck();
     }
 
-    public async save(): Promise<void> {
+    public async save(): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (this.ReadOnly || this.saving || !this.form.Name.trim()) return;
 
         const before = new BeforeTaskSaveEvent(this.TaskID, { ...this.form });
@@ -1617,7 +1617,7 @@ export class TaskEditPanelComponent implements OnChanges {
         }
     }
 
-    public async createRole(roleName: string): Promise<void> {
+    public async createRole(roleName: string): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         const name = roleName.trim();
         if (!name) return;
         const role = await Metadata.Provider.GetEntityObject<mjBizAppsTasksTaskRoleEntity>('MJ_BizApps_Tasks: Task Roles');

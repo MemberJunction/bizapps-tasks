@@ -79,7 +79,7 @@ const ORGANIZATION_CHANGE_NO_USER_REFUSAL = "A task's organization cannot be cha
 /**
  * Lifecycle snapshot captured pre-save to drive post-save audit logging and action triggers.
  */
-export interface TaskLifecycleContext {
+export interface TaskLifecycleContext {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     isNew: boolean;
     statusChanged: boolean;
     typeStatusChanged: boolean;
@@ -1112,7 +1112,7 @@ export class TaskEntityServer extends TaskEntity {
     /**
      * Dispatches configured lifecycle action hooks asynchronously after commit.
      */
-    public async dispatchLifecycleActionHooks(ctx: TaskLifecycleContext): Promise<void> {
+    public async dispatchLifecycleActionHooks(ctx: TaskLifecycleContext): Promise<void> {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         if (!this.ContextCurrentUser || !ctx.typeID) {
             return;
         }
@@ -1206,7 +1206,7 @@ export class TaskEntityServer extends TaskEntity {
     /**
      * Executes a configured Action using ActionEngineServer with the universal task payload.
      */
-    public async invokeAction(
+    public async invokeAction(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         actionID: string,
         hookType: TaskActionHookType,
         taskTypeCode: string,

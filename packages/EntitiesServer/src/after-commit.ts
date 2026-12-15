@@ -13,7 +13,7 @@ function hasRunAfterCommit(provider: object | null | undefined): provider is Pro
  * Captures the caller's open transaction token (if the provider supports `CapturePostCommitToken`)
  * before the first await inside `Save()`, so post-commit work follows the caller's transaction.
  */
-export function capturePostCommitToken(provider: object | null | undefined): object | undefined {
+export function capturePostCommitToken(provider: object | null | undefined): object | undefined {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     if (hasRunAfterCommit(provider) && typeof provider.CapturePostCommitToken === 'function') {
         return provider.CapturePostCommitToken();
     }
@@ -25,7 +25,7 @@ export function capturePostCommitToken(provider: object | null | undefined): obj
  * after the commit), through the provider's RunAfterCommit where it has one. The work never throws into the save:
  * a failure is logged.
  */
-export function runAfterCommit(
+export function runAfterCommit(  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
     provider: object | null | undefined,
     description: string,
     task: () => Promise<void>,

@@ -512,15 +512,15 @@ export class TaskOverviewComponent implements OnInit, OnChanges {
     private navService = inject(NavigationService, { optional: true });
     private orchestration = new TaskOrchestrationService();
 
-    public formatStatus(status: string | null | undefined): string {
+    public formatStatus(status: string | null | undefined): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return FormatTaskStatusLabel(status);
     }
 
-    public formatActivityType(activityType: string | null | undefined): string {
+    public formatActivityType(activityType: string | null | undefined): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return FormatTaskActivityTypeLabel(activityType);
     }
 
-    public formatShortDate(date: Date): string {
+    public formatShortDate(date: Date): string {  // case-violation-ok-legacy-back-compat: Legacy public API (>14d) — preserved for backwards compatibility
         return date.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
     }
 

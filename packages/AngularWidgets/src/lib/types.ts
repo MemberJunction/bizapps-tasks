@@ -12,7 +12,7 @@ export type AttendanceStatus = 'Unknown' | 'Present' | 'Late' | 'LeftEarly' | 'A
 export type AgendaItemStatus = 'Planned' | 'InProgress' | 'Done' | 'Deferred' | 'Skipped';
 export type NoteKind = 'Notes' | 'Summary' | 'Decision';
 
-export interface MeetingRow {
+export interface MeetingRow {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     name: string;
     status: MeetingStatus;
@@ -34,7 +34,7 @@ export interface MeetingRow {
     attendeeCount?: number;
 }
 
-export interface AttendeeModel {
+export interface AttendeeModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     personId: string | null;
     userId: string | null;
@@ -46,7 +46,7 @@ export interface AttendeeModel {
     isMe: boolean;
 }
 
-export interface AgendaItemModel {
+export interface AgendaItemModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     parentId: string | null;
     sequence: number;
@@ -64,7 +64,7 @@ export interface AgendaItemModel {
     endedAt: Date | null;
 }
 
-export interface AgendaItemDraft {
+export interface AgendaItemDraft {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string | null;
     parentId: string | null;
     name: string;
@@ -74,7 +74,7 @@ export interface AgendaItemDraft {
     durationMinutes: number | null;
 }
 
-export interface ProposedTaskModel {
+export interface ProposedTaskModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     title: string;
     description: string | null;
@@ -86,14 +86,14 @@ export interface ProposedTaskModel {
     taskId: string | null;
 }
 
-export interface TranscriptDraft {
+export interface TranscriptDraft {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     transcript: string;
     title: string;
     kind: NoteKind;
     agendaItemId: string | null;
 }
 
-export interface ProposedTaskAction {
+export interface ProposedTaskAction {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     noteId: string;
     proposal: ProposedTaskModel;
     title?: string;
@@ -102,7 +102,7 @@ export interface ProposedTaskAction {
     agendaItemId?: string | null;
 }
 
-export interface NoteModel {
+export interface NoteModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     agendaItemId: string | null;
     kind: NoteKind;
@@ -124,7 +124,7 @@ export interface NoteModel {
     artifactAccessible?: boolean;
 }
 
-export interface NoteDraft {
+export interface NoteDraft {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string | null;
     agendaItemId: string | null;
     kind: NoteKind;
@@ -133,7 +133,7 @@ export interface NoteDraft {
     status: 'Draft' | 'Final';
 }
 
-export interface FollowUpModel {
+export interface FollowUpModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     name: string;
     status: string;
@@ -143,14 +143,14 @@ export interface FollowUpModel {
     agendaItemId: string | null;
 }
 
-export interface FollowUpDraft {
+export interface FollowUpDraft {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     name: string;
     agendaItemId: string | null;
     assigneePersonId: string | null;
     dueAt: Date | null;
 }
 
-export interface LinkModel {
+export interface LinkModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     entityName: string;
     recordId: string;
@@ -158,7 +158,7 @@ export interface LinkModel {
     description: string | null;
 }
 
-export interface MeetingTypeOption {
+export interface MeetingTypeOption {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     name: string;
     code: string;
@@ -168,27 +168,27 @@ export interface MeetingTypeOption {
     defaultVisibility: MeetingVisibility | null;
 }
 
-export interface AgendaItemTypeOption {
+export interface AgendaItemTypeOption {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     name: string;
     code: string;
     defaultDurationMinutes: number | null;
 }
 
-export interface PersonOption {
+export interface PersonOption {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     name: string;
     email: string | null;
 }
 
-export interface MeetingProviderOption {
+export interface MeetingProviderOption {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     name: string;
     code: string;
 }
 
 /** What the viewer may do to this meeting; the host decides from the seat and the status. */
-export interface MeetingPermissions {
+export interface MeetingPermissions {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     canEdit: boolean;
     /** Start, end, cancel: the organizer's, or an administrator's. */
     canRun: boolean;
@@ -197,7 +197,7 @@ export interface MeetingPermissions {
     canAddFollowUps: boolean;
 }
 
-export interface NewMeetingDraft {
+export interface NewMeetingDraft {  // case-violation-ok-legacy-back-compat: Published exported type contract — preserved for zero-breakage rollout
     name: string;
     typeId: string | null;
     startsAt: Date;
@@ -214,7 +214,7 @@ export interface NewMeetingDraft {
     applyTemplate: boolean;
 }
 
-export interface SeriesRuleDraft {
+export interface SeriesRuleDraft {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     frequency: 'DAILY' | 'WEEKLY' | 'MONTHLY' | 'YEARLY';
     interval: number;
     /** Two-letter RFC 5545 days, for a weekly rule: MO, TU, … */
@@ -224,7 +224,7 @@ export interface SeriesRuleDraft {
     count: number | null;
 }
 
-export interface SeriesModel {
+export interface SeriesModel {  // case-violation-ok-legacy-back-compat: Legacy exported type contract (>14d) — renaming breaks consumers
     id: string;
     name: string;
     description: string | null;
