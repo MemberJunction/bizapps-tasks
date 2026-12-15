@@ -1509,7 +1509,7 @@ export const mjBizAppsTasksTaskAssignmentSchema = z.object({
         * * Display Name: Hide Assignee Identity
         * * SQL Data Type: bit
         * * Default Value: 0
-        * * Description: When 1, readers who may not know who the assignee is (anyone but the assignee and the staff of the task's organization) never read this assignment row; they see AssigneeLabel through Tasks.GetTaskAssignees instead.`),
+        * * Description: When 1, readers who may not know who the assignee is (anyone but the assignee and the staff of the task's organization) never read this assignment row; they see AssigneeLabel through BizAppsTasks.GetTaskAssignees instead.`),
     AssigneeLabel: z.string().nullable().describe(`
         * * Field Name: AssigneeLabel
         * * Display Name: Assignee Label

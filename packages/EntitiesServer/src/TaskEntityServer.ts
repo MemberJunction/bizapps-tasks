@@ -457,9 +457,10 @@ export class TaskEntityServer extends TaskEntity {
     /**
      * Why this task's organization change must not be saved, or null (it is not changing, or may).
      *
-     * Refuses moving a saved task to another organization (or out of one) unless the caller holds an
-     * organization-wide update: an unfiltered update grant on Tasks, or Tasks Organization Manager over
-     * both the old and the new organization. Tasks Assignee's update filter is the caller's assignment,
+     * Refuses a holder of a scoped Tasks role moving a saved task to another organization (or out of
+     * one) unless they hold an organization-wide update: an unfiltered update grant on Tasks, or Tasks
+     * Organization Manager over both the old and the new organization. A caller who holds no scoped role
+     * is not refused here; their own roles' row filters decide the update. Tasks Assignee's update filter is the caller's assignment,
      * which says nothing about the organization, so without this an assignee could move their task
      * into any organization. Fails closed when the check cannot be completed.
      */

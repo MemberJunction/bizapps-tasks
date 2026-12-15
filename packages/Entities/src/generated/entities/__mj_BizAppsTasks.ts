@@ -3923,7 +3923,7 @@ export class mjBizAppsTasksTaskAssignmentEntity extends BaseEntity<mjBizAppsTask
     * * Display Name: Hide Assignee Identity
     * * SQL Data Type: bit
     * * Default Value: 0
-    * * Description: When 1, readers who may not know who the assignee is (anyone but the assignee and the staff of the task's organization) never read this assignment row; they see AssigneeLabel through Tasks.GetTaskAssignees instead.
+    * * Description: When 1, readers who may not know who the assignee is (anyone but the assignee and the staff of the task's organization) never read this assignment row; they see AssigneeLabel through BizAppsTasks.GetTaskAssignees instead.
     */
     get HideAssigneeIdentity(): boolean {
         return this.Get('HideAssigneeIdentity');

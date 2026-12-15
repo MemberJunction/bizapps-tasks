@@ -1,4 +1,4 @@
--- @mj-pg-provenance: split-bake v1 source=V202612180200__v7.1.x__TaskAssignment_Assignee_Privacy.sql source-sha256=be679c2fe167494eef09228550a7359ebfd067cc27e85b0edcee43c6097d7e1c mode=needs-hand-rebaked
+-- @mj-pg-provenance: split-bake v1 source=V202612180200__v7.1.x__TaskAssignment_Assignee_Privacy.sql source-sha256=f0c8e08599dc279ec5def4bddc4665f17a534f70abfb6be61cd47554b39fbf3b mode=needs-hand-rebaked
 -- ============================================================================
 -- MemberJunction PostgreSQL Migration
 -- Converted from SQL Server using TypeScript conversion pipeline
@@ -45,7 +45,7 @@ SET standard_conforming_strings = on;
 -- HideAssigneeIdentity marks such an assignment; AssigneeLabel is what those
 -- readers see instead of the person ("Reviewer 2"). Who may see the identity is
 -- decided by the Tasks Organization roles' row filters and by the
--- Tasks.GetTaskAssignees operation; the columns only record the intent.
+-- BizAppsTasks.GetTaskAssignees operation; the columns only record the intent.
 -- The PostgreSQL counterpart is under migrations-pg/.
 -- =============================================================================
 
@@ -56,6 +56,6 @@ ALTER TABLE __mj_BizAppsTasks."TaskAssignment"
 
 -- ===================== Comments =====================
 
-COMMENT ON COLUMN __mj_BizAppsTasks."TaskAssignment"."HideAssigneeIdentity" IS 'When 1, readers who may not know who the assignee is (anyone but the assignee and the staff of the task''s organization) never read this assignment row; they see AssigneeLabel through Tasks.GetTaskAssignees instead.';
+COMMENT ON COLUMN __mj_BizAppsTasks."TaskAssignment"."HideAssigneeIdentity" IS 'When 1, readers who may not know who the assignee is (anyone but the assignee and the staff of the task''s organization) never read this assignment row; they see AssigneeLabel through BizAppsTasks.GetTaskAssignees instead.';
 
 COMMENT ON COLUMN __mj_BizAppsTasks."TaskAssignment"."AssigneeLabel" IS 'What a reader who may not know the assignee sees in place of the person, for example Reviewer 2. When empty, Tasks shows the role and the assignment''s position (Reviewer 2, Assignee 1).';

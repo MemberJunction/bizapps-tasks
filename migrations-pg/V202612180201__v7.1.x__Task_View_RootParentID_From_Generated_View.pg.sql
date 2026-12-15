@@ -1,4 +1,4 @@
--- @mj-pg-provenance: split-bake v1 source=V202612180201__v7.1.x__Task_View_RootParentID_From_Generated_View.sql source-sha256=24507666667bebb755919e3b3adde04630f4200d71361982d4fa77203547a2c3 mode=needs-hand-rebaked
+-- @mj-pg-provenance: split-bake v1 source=V202612180201__v7.1.x__Task_View_RootParentID_From_Generated_View.sql source-sha256=2f65e96eb34dcb2fb4fd3d6697672941c1fa23b4782db0770ff6ade1b96a8bef mode=needs-hand-rebaked
 -- ============================================================================
 -- MemberJunction PostgreSQL Migration
 -- Converted from SQL Server using TypeScript conversion pipeline
@@ -5165,7 +5165,7 @@ BEGIN
         (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'DF98E700-1992-442B-B93E-E47379F2CA52'),
         'HideAssigneeIdentity',
         'Hide Assignee Identity',
-        'When 1, readers who may not know who the assignee is (anyone but the assignee and the staff of the task''s organization) never read this assignment row; they see AssigneeLabel through Tasks.GetTaskAssignees instead.',
+        'When 1, readers who may not know who the assignee is (anyone but the assignee and the staff of the task''s organization) never read this assignment row; they see AssigneeLabel through BizAppsTasks.GetTaskAssignees instead.',
         'BOOLEAN',
         1,
         1,

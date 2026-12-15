@@ -37,9 +37,11 @@ A user's filters for one operation are OR'd together, so a user holding two of t
 whichever filter is wider. The assignee filters say nothing about a task's organization or the task an assignment is
 on, so three rules are enforced by the server subclasses in `@mj-biz-apps/tasks-entities-server` instead:
 
-- **A task's organization** (`TaskEntityServer`): changing `Task.OrganizationID` of a saved task needs an
-  organization-wide update: an unfiltered update grant on Tasks, or `Tasks Organization Manager` over both the old
-  and the new organization. A `Tasks Assignee` cannot move their task anywhere.
+- **A task's organization** (`TaskEntityServer`): for a caller who holds one of the scoped roles, changing
+  `Task.OrganizationID` of a saved task needs an organization-wide update: an unfiltered update grant on Tasks, or
+  `Tasks Organization Manager` over both the old and the new organization. A `Tasks Assignee` cannot move their
+  task anywhere. A caller who holds none of the scoped roles is not checked here: their own roles' row filters
+  decide the update, as they did before these roles existed.
 - **The task of an assignment** (`TaskAssignmentEntityServer`): moving an assignment onto another task needs the
   same, over both tasks' organizations. The tasks are read as the system user, so row-level security cannot hide
   the target (the approval-reassignment rule reads them the same way).
@@ -93,7 +95,7 @@ IDs.
 The standalone component `<bizapps-task-assignees [TaskID] [Provider]>` (`@mj-biz-apps/tasks-ng`) shows that list.
 It reads nothing but the operation, so it works for users who hold only these roles.
 
-The integration bundle `task-scoped-roles` (SR1–SR5) proves the reads, the refused writes and the operation against
+The integration bundle `task-scoped-roles` (SR1–SR6) proves the reads, the refused writes and the operation against
 the database, as users who hold only the role under test.
 
 ## Not covered yet

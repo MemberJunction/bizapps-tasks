@@ -27,6 +27,8 @@ const db = vi.hoisted(() => ({
     personOfUser: {} as Record<string, string>,
     /** Each view read, as `entity: user ID`. */
     readsAs: [] as string[],
+    /** False when the host has no system user to read as. */
+    hasSystemUser: true,
 }));
 
 vi.mock('@memberjunction/global', async (importOriginal) => ({
@@ -60,7 +62,7 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
                 return { RunView: runView };
             }
         },
-        WellKnownUserSource: { Instance: { GetSystemUser: async () => ({ ID: SYSTEM_USER_ID }) } },
+        WellKnownUserSource: { Instance: { GetSystemUser: async () => (db.hasSystemUser ? { ID: SYSTEM_USER_ID } : null) } },
         CompositeKey: { FromURLSegment: (_entity: unknown, recordID: string) => ({ RecordID: recordID }) },
     };
 });
@@ -95,6 +97,13 @@ describe('GetTaskAssigneesOperationServer', () => {
         db.assignmentReaders = [STAFF_USER_ID];
         db.personOfUser = { [HIDDEN_USER_ID]: HIDDEN_PERSON };
         db.readsAs = [];
+        db.hasSystemUser = true;
+    });
+
+    it('refuses, and reads no assignment, when there is no system user to read every row as', async () => {
+        db.hasSystemUser = false;
+        await expect(run(STAFF_USER_ID)).rejects.toMatchObject({ ResultCode: 'SYSTEM_USER_UNAVAILABLE' });
+        expect(db.readsAs.filter((r) => r.startsWith('MJ_BizApps_Tasks: Task Assignments'))).toEqual([]);
     });
 
     it('answers NOT_FOUND for a task the caller cannot read, before reading any assignment', async () => {

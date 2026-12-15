@@ -5,7 +5,7 @@
 -- HideAssigneeIdentity marks such an assignment; AssigneeLabel is what those
 -- readers see instead of the person ("Reviewer 2"). Who may see the identity is
 -- decided by the Tasks Organization roles' row filters and by the
--- Tasks.GetTaskAssignees operation; the columns only record the intent.
+-- BizAppsTasks.GetTaskAssignees operation; the columns only record the intent.
 -- The PostgreSQL counterpart is under migrations-pg/.
 -- =============================================================================
 
@@ -16,7 +16,7 @@ GO
 
 EXEC sp_addextendedproperty
     @name = N'MS_Description',
-    @value = N'When 1, readers who may not know who the assignee is (anyone but the assignee and the staff of the task''s organization) never read this assignment row; they see AssigneeLabel through Tasks.GetTaskAssignees instead.',
+    @value = N'When 1, readers who may not know who the assignee is (anyone but the assignee and the staff of the task''s organization) never read this assignment row; they see AssigneeLabel through BizAppsTasks.GetTaskAssignees instead.',
     @level0type = N'SCHEMA', @level0name = N'${flyway:defaultSchema}',
     @level1type = N'TABLE', @level1name = N'TaskAssignment',
     @level2type = N'COLUMN', @level2name = N'HideAssigneeIdentity';

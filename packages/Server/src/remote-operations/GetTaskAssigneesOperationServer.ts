@@ -56,7 +56,7 @@ export class GetTaskAssigneesOperationServer extends BizAppsTasksGetTaskAssignee
         }
         const view = RunView.FromMetadataProvider(provider);
         await this.requireReadableTask(view, input.TaskID, user);
-        const system = await WellKnownUserSource.Instance.GetSystemUser(provider);
+        const system = await this.requireSystemUser(provider);
         const [rows, readable] = await Promise.all([
             this.readAssignments(view, input.TaskID, system),
             this.readableAssignmentIDs(view, input.TaskID, user),
@@ -64,6 +64,19 @@ export class GetTaskAssigneesOperationServer extends BizAppsTasksGetTaskAssignee
         const callerPersonID = await ResolvePersonIDForUser(user, provider, system);
         const assignees = await this.project(rows, readable, callerPersonID, user, provider, system);
         return { TaskID: input.TaskID, Assignees: assignees };
+    }
+
+    /**
+     * The system user, whose read returns every assignment of the task. Refuses when there is none: read
+     * as anyone else, the "every row" read would be the caller's own filtered rows, and a hidden assignee
+     * would be missing from the answer instead of labelled.
+     */
+    private async requireSystemUser(provider: IMetadataProvider): Promise<UserInfo> {
+        const system = await WellKnownUserSource.Instance.GetSystemUser(provider);
+        if (!system) {
+            throw new RemoteOperationError('SYSTEM_USER_UNAVAILABLE', 'The assignees of this task cannot be read right now.');
+        }
+        return system;
     }
 
     private async requireReadableTask(view: RunView, taskID: string, user: UserInfo): Promise<void> {

@@ -19,9 +19,10 @@
  * the system user needs no vouching. Any other change is accepted as before, and a non-approval task
  * is never refused.
  *
- * Moving an assignment onto another task, on any task, needs an organization-wide update: an unfiltered
- * update grant on Task Assignments, or Tasks Organization Manager over both tasks' organizations
- * (OrganizationScope). The row filter of Tasks Assignee checks only the assignee, so without this an
+ * Moving an assignment onto another task, on any task, needs an organization-wide update from a holder
+ * of a scoped Tasks role: an unfiltered update grant on Task Assignments, or Tasks Organization Manager
+ * over both tasks' organizations (OrganizationScope). A caller who holds no scoped role is not refused
+ * by this rule; their own roles' row filters decide the update. The row filter of Tasks Assignee checks only the assignee, so without this an
  * assignee could move their own assignment onto any task. For a change or removal the tasks are read as
  * the system user, so row-level security cannot hide the task being moved to from this rule or the
  * approval rules; a NEW assignment reads its task as the caller and refuses when it does not come back.

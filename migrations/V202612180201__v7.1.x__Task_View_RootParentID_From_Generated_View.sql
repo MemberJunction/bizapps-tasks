@@ -13,6 +13,9 @@
 -- validators for the meetings and risk-assessment CHECK constraints that had
 -- none, field categories for Task Assignments, Tasks and Task Decisions, and the
 -- icons of Task Assignments and Task Decisions.
+-- CodeGen also makes AssigneeLabel the name field of Task Assignments, so
+-- vwTaskDecisions gains a TaskAssignment column that carries it (NULL for an
+-- assignment with no label).
 -- The PostgreSQL counterpart is under migrations-pg/.
 -- =============================================================================
 
@@ -170,7 +173,7 @@ EXEC [${mjSchema}].[spUpdateExistingEntitiesFromSchema] @ExcludedSchemaNames='',
             (SELECT COALESCE(MAX([Sequence]), 0) + 1 FROM [${mjSchema}].[EntityField] WHERE [EntityID] = 'DF98E700-1992-442B-B93E-E47379F2CA52'),
             'HideAssigneeIdentity',
             'Hide Assignee Identity',
-            'When 1, readers who may not know who the assignee is (anyone but the assignee and the staff of the task''s organization) never read this assignment row; they see AssigneeLabel through Tasks.GetTaskAssignees instead.',
+            'When 1, readers who may not know who the assignee is (anyone but the assignee and the staff of the task''s organization) never read this assignment row; they see AssigneeLabel through BizAppsTasks.GetTaskAssignees instead.',
             'bit',
             1,
             1,
