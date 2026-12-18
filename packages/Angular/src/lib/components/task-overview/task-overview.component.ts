@@ -13,10 +13,7 @@ import { EscapeSQLString } from '@memberjunction/global';
 import { BaseFormComponent, BaseFormsModule } from '@memberjunction/ng-base-forms';
 import { NavigationService, SharedService } from '@memberjunction/ng-shared';
 import {
-    MJCardComponent,
-    MJCardFooterDirective,
     MJCardGridComponent,
-    MJCardToolsDirective,
     MJProgressBarComponent,
 } from '@memberjunction/ng-ui-components';
 import {
@@ -83,9 +80,6 @@ interface CheckInTrendRow {
     imports: [
         BaseFormsModule,
         MJCardGridComponent,
-        MJCardComponent,
-        MJCardToolsDirective,
-        MJCardFooterDirective,
         MJProgressBarComponent,
         TaskAdaptiveSpotlightComponent,
     ],
@@ -102,38 +96,47 @@ interface CheckInTrendRow {
             <mj-card-grid>
                 <!-- Card 1: Recent Check-In Trend on Key Results (avoids duplicating top OKR progress) OR Execution Velocity -->
                 @if (SpotlightData?.Archetype === 'key-result') {
-                    <mj-card Title="Recent Check-In Trend" Subtitle="Metric Trajectory & Confidence" Icon="fa-solid fa-chart-line">
-                        <ng-template mjCardTools>
+                    <article class="mjt-grid-card">
+                        <header class="mjt-grid-card__header">
+                            <div class="mjt-grid-card__heading">
+                                <i class="fa-solid fa-chart-line mjt-grid-card__icon" aria-hidden="true"></i>
+                                <div class="mjt-grid-card__titles">
+                                    <h3 class="mjt-grid-card__title">Recent Check-In Trend</h3>
+                                    <p class="mjt-grid-card__subtitle">Metric Trajectory &amp; Confidence</p>
+                                </div>
+                            </div>
                             <span class="mjt-code">{{ CheckIns.length }} Check-Ins</span>
-                        </ng-template>
+                        </header>
 
-                        <div class="mjt-deck">
-                            @if (CheckIns.length > 0) {
-                                @for (ci of CheckIns; track ci.ID) {
-                                    <div class="mjt-checkin-row">
-                                        <div class="mjt-checkin-top">
-                                            <span class="mjt-code">
-                                                {{ ci.NewValue != null ? (ci.NewValue + (Record?.UnitOfMeasure ? ' ' + Record?.UnitOfMeasure : '')) : '—' }}
-                                            </span>
-                                            <span class="mjt-checkin-health" [class]="'mjt-health--' + (ci.HealthStatus || 'ontrack').toLowerCase()">
-                                                {{ formatStatus(ci.HealthStatus || 'OnTrack') }}
-                                            </span>
-                                            @if (ci.ConfidenceScore != null) {
-                                                <span class="mjt-checkin-conf">{{ ci.ConfidenceScore }}% conf</span>
+                        <div class="mjt-grid-card__body">
+                            <div class="mjt-deck">
+                                @if (CheckIns.length > 0) {
+                                    @for (ci of CheckIns; track ci.ID) {
+                                        <div class="mjt-checkin-row">
+                                            <div class="mjt-checkin-top">
+                                                <span class="mjt-code">
+                                                    {{ ci.NewValue != null ? (ci.NewValue + (Record?.UnitOfMeasure ? ' ' + Record?.UnitOfMeasure : '')) : '—' }}
+                                                </span>
+                                                <span class="mjt-checkin-health" [class]="'mjt-health--' + (ci.HealthStatus || 'ontrack').toLowerCase()">
+                                                    {{ formatStatus(ci.HealthStatus || 'OnTrack') }}
+                                                </span>
+                                                @if (ci.ConfidenceScore != null) {
+                                                    <span class="mjt-checkin-conf">{{ ci.ConfidenceScore }}% conf</span>
+                                                }
+                                                <span class="mjt-checkin-date">{{ formatShortDate(ci.CheckInAt) }}</span>
+                                            </div>
+                                            @if (ci.Summary) {
+                                                <p class="mjt-checkin-summary">{{ ci.Summary }}</p>
                                             }
-                                            <span class="mjt-checkin-date">{{ formatShortDate(ci.CheckInAt) }}</span>
                                         </div>
-                                        @if (ci.Summary) {
-                                            <p class="mjt-checkin-summary">{{ ci.Summary }}</p>
-                                        }
-                                    </div>
+                                    }
+                                } @else {
+                                    <div class="mjt-empty-state">No check-ins recorded yet. Log your first update above.</div>
                                 }
-                            } @else {
-                                <div class="mjt-empty-state">No check-ins recorded yet. Log your first update above.</div>
-                            }
+                            </div>
                         </div>
 
-                        <ng-template mjCardFooter>
+                        <footer class="mjt-grid-card__footer">
                             <div class="mjt-foot-metrics">
                                 <div class="card-metric">
                                     <span class="card-metric__label">Status</span>
@@ -148,35 +151,44 @@ interface CheckInTrendRow {
                                     <span class="card-metric__val">{{ Record?.Priority || 'Medium' }}</span>
                                 </div>
                             </div>
-                        </ng-template>
-                    </mj-card>
+                        </footer>
+                    </article>
                 } @else {
-                    <mj-card Title="Execution Velocity" Subtitle="Progress & Work Breakdown" Icon="fa-solid fa-bars-progress">
-                        <ng-template mjCardTools>
-                            <span class="mjt-code">{{ PercentComplete }}% Complete</span>
-                        </ng-template>
-
-                        <div class="mjt-progress-section">
-                            <div class="mjt-progress-row">
-                                <div class="mjt-progress-header">
-                                    <span>Task Completion</span>
-                                    <span class="mjt-code">{{ PercentComplete }}%</span>
+                    <article class="mjt-grid-card">
+                        <header class="mjt-grid-card__header">
+                            <div class="mjt-grid-card__heading">
+                                <i class="fa-solid fa-bars-progress mjt-grid-card__icon" aria-hidden="true"></i>
+                                <div class="mjt-grid-card__titles">
+                                    <h3 class="mjt-grid-card__title">Execution Velocity</h3>
+                                    <p class="mjt-grid-card__subtitle">Progress &amp; Work Breakdown</p>
                                 </div>
-                                <mj-progress-bar [Value]="PercentComplete"></mj-progress-bar>
                             </div>
+                            <span class="mjt-code">{{ PercentComplete }}% Complete</span>
+                        </header>
 
-                            @if (TotalSubtasksCount > 0) {
+                        <div class="mjt-grid-card__body">
+                            <div class="mjt-progress-section">
                                 <div class="mjt-progress-row">
                                     <div class="mjt-progress-header">
-                                        <span>Sub-tasks Completed</span>
-                                        <span class="mjt-code">{{ CompletedSubtasksCount }} of {{ TotalSubtasksCount }}</span>
+                                        <span>Task Completion</span>
+                                        <span class="mjt-code">{{ PercentComplete }}%</span>
                                     </div>
-                                    <mj-progress-bar [Value]="SubtaskPercent"></mj-progress-bar>
+                                    <mj-progress-bar [Value]="PercentComplete"></mj-progress-bar>
                                 </div>
-                            }
+
+                                @if (TotalSubtasksCount > 0) {
+                                    <div class="mjt-progress-row">
+                                        <div class="mjt-progress-header">
+                                            <span>Sub-tasks Completed</span>
+                                            <span class="mjt-code">{{ CompletedSubtasksCount }} of {{ TotalSubtasksCount }}</span>
+                                        </div>
+                                        <mj-progress-bar [Value]="SubtaskPercent"></mj-progress-bar>
+                                    </div>
+                                }
+                            </div>
                         </div>
 
-                        <ng-template mjCardFooter>
+                        <footer class="mjt-grid-card__footer">
                             <div class="mjt-foot-metrics">
                                 <div class="card-metric">
                                     <span class="card-metric__label">Sub-tasks</span>
@@ -191,45 +203,54 @@ interface CheckInTrendRow {
                                     <span class="card-metric__val">{{ Record?.Priority || 'Medium' }}</span>
                                 </div>
                             </div>
-                        </ng-template>
-                    </mj-card>
+                        </footer>
+                    </article>
                 }
 
                 <!-- Card 2: Dependencies & Blockers -->
-                <mj-card Title="Dependencies & Blockers" Subtitle="Upstream Tasks & Path Health" Icon="fa-solid fa-link">
-                    <ng-template mjCardTools>
+                <article class="mjt-grid-card">
+                    <header class="mjt-grid-card__header">
+                        <div class="mjt-grid-card__heading">
+                            <i class="fa-solid fa-link mjt-grid-card__icon" aria-hidden="true"></i>
+                            <div class="mjt-grid-card__titles">
+                                <h3 class="mjt-grid-card__title">Dependencies &amp; Blockers</h3>
+                                <p class="mjt-grid-card__subtitle">Upstream Tasks &amp; Path Health</p>
+                            </div>
+                        </div>
                         <span class="mjt-code">{{ Dependencies.length }} Linked</span>
-                    </ng-template>
+                    </header>
 
-                    <div class="mjt-deck">
-                        @if (Dependencies.length > 0) {
-                            @for (dep of Dependencies; track dep.ID) {
-                                <div
-                                    class="mjt-deck-item"
-                                    mjRecordLink
-                                    [EntityName]="'MJ_BizApps_Tasks: Tasks'"
-                                    [RecordID]="dep.DependsOnTaskID"
-                                    [DisplayName]="dep.DependsOnTaskName"
-                                    [HandleClick]="false"
-                                    (click)="OnDependencyClick(dep)">
-                                    <div class="mjt-deck-item__left">
-                                        <div class="mjt-deck-item__icon" [class.mjt-deck-item__icon--warn]="dep.IsBlocking">
-                                            <i class="fa-solid" [class.fa-triangle-exclamation]="dep.IsBlocking" [class.fa-link]="!dep.IsBlocking" aria-hidden="true"></i>
+                    <div class="mjt-grid-card__body">
+                        <div class="mjt-deck">
+                            @if (Dependencies.length > 0) {
+                                @for (dep of Dependencies; track dep.ID) {
+                                    <div
+                                        class="mjt-deck-item"
+                                        mjRecordLink
+                                        [EntityName]="'MJ_BizApps_Tasks: Tasks'"
+                                        [RecordID]="dep.DependsOnTaskID"
+                                        [DisplayName]="dep.DependsOnTaskName"
+                                        [HandleClick]="false"
+                                        (click)="OnDependencyClick(dep)">
+                                        <div class="mjt-deck-item__left">
+                                            <div class="mjt-deck-item__icon" [class.mjt-deck-item__icon--warn]="dep.IsBlocking">
+                                                <i class="fa-solid" [class.fa-triangle-exclamation]="dep.IsBlocking" [class.fa-link]="!dep.IsBlocking" aria-hidden="true"></i>
+                                            </div>
+                                            <div class="mjt-deck-item__text">
+                                                <h4>{{ dep.DependsOnTaskName }}</h4>
+                                                <p>{{ formatActivityType(dep.DependencyType) }} &bull; {{ formatStatus(dep.DependsOnTaskStatus) }}</p>
+                                            </div>
                                         </div>
-                                        <div class="mjt-deck-item__text">
-                                            <h4>{{ dep.DependsOnTaskName }}</h4>
-                                            <p>{{ formatActivityType(dep.DependencyType) }} &bull; {{ formatStatus(dep.DependsOnTaskStatus) }}</p>
-                                        </div>
+                                        <span class="mjt-code">{{ dep.IsBlocking ? 'Blocking' : 'Linked' }}</span>
                                     </div>
-                                    <span class="mjt-code">{{ dep.IsBlocking ? 'Blocking' : 'Linked' }}</span>
-                                </div>
+                                }
+                            } @else {
+                                <div class="mjt-empty-state">No upstream dependencies linked to this task.</div>
                             }
-                        } @else {
-                            <div class="mjt-empty-state">No upstream dependencies linked to this task.</div>
-                        }
+                        </div>
                     </div>
 
-                    <ng-template mjCardFooter>
+                    <footer class="mjt-grid-card__footer">
                         <div class="mjt-foot-metrics">
                             <div class="card-metric">
                                 <span class="card-metric__label">Dependencies</span>
@@ -248,34 +269,43 @@ interface CheckInTrendRow {
                                 </span>
                             </div>
                         </div>
-                    </ng-template>
-                </mj-card>
+                    </footer>
+                </article>
 
                 <!-- Card 3: Recent Activity -->
-                <mj-card Title="Recent Activity" Subtitle="Changes & Audit Trail" Icon="fa-solid fa-clock-rotate-left">
-                    <ng-template mjCardTools>
+                <article class="mjt-grid-card">
+                    <header class="mjt-grid-card__header">
+                        <div class="mjt-grid-card__heading">
+                            <i class="fa-solid fa-clock-rotate-left mjt-grid-card__icon" aria-hidden="true"></i>
+                            <div class="mjt-grid-card__titles">
+                                <h3 class="mjt-grid-card__title">Recent Activity</h3>
+                                <p class="mjt-grid-card__subtitle">Changes &amp; Audit Trail</p>
+                            </div>
+                        </div>
                         <span class="mjt-code">{{ Activities.length }} Events</span>
-                    </ng-template>
+                    </header>
 
-                    <div class="mjt-timeline">
-                        @if (Activities.length > 0) {
-                            @for (act of Activities; track act.ID) {
-                                <div class="mjt-timeline-item" (click)="OnActivityClick(act)">
-                                    <div class="mjt-timeline-item__icon">
-                                        <i class="fa-solid fa-bolt" aria-hidden="true"></i>
+                    <div class="mjt-grid-card__body">
+                        <div class="mjt-timeline">
+                            @if (Activities.length > 0) {
+                                @for (act of Activities; track act.ID) {
+                                    <div class="mjt-timeline-item" (click)="OnActivityClick(act)">
+                                        <div class="mjt-timeline-item__icon">
+                                            <i class="fa-solid fa-bolt" aria-hidden="true"></i>
+                                        </div>
+                                        <div class="mjt-timeline-item__content">
+                                            <h5>{{ formatActivityType(act.ActivityType) }}</h5>
+                                            <p>{{ act.Description }} &bull; {{ act.User }}</p>
+                                        </div>
                                     </div>
-                                    <div class="mjt-timeline-item__content">
-                                        <h5>{{ formatActivityType(act.ActivityType) }}</h5>
-                                        <p>{{ act.Description }} &bull; {{ act.User }}</p>
-                                    </div>
-                                </div>
+                                }
+                            } @else {
+                                <div class="mjt-empty-state">No recent activity logged for this task yet.</div>
                             }
-                        } @else {
-                            <div class="mjt-empty-state">No recent activity logged for this task yet.</div>
-                        }
+                        </div>
                     </div>
 
-                    <ng-template mjCardFooter>
+                    <footer class="mjt-grid-card__footer">
                         <div class="mjt-foot-metrics">
                             <div class="card-metric">
                                 <span class="card-metric__label">Total Updates</span>
@@ -286,8 +316,8 @@ interface CheckInTrendRow {
                                 <span class="card-metric__val">{{ CreatedDateLabel }}</span>
                             </div>
                         </div>
-                    </ng-template>
-                </mj-card>
+                    </footer>
+                </article>
             </mj-card-grid>
         </div>
     `,
@@ -297,6 +327,33 @@ interface CheckInTrendRow {
             flex-direction: column;
             gap: 14px;
             width: 100%;
+        }
+        .mjt-grid-card {
+            display: flex;
+            flex-direction: column;
+            background: var(--mj-bg-surface);
+            border: 1px solid var(--mj-border-default);
+            border-radius: var(--mj-radius-lg, 12px);
+            overflow: hidden;
+        }
+        .mjt-grid-card__header {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: var(--mj-space-3, 12px);
+            padding: var(--mj-space-4, 16px);
+            border-bottom: 1px solid var(--mj-border-subtle, var(--mj-border-default));
+        }
+        .mjt-grid-card__heading { display: flex; align-items: flex-start; gap: var(--mj-space-3, 12px); min-width: 0; }
+        .mjt-grid-card__icon { color: var(--mj-brand-primary); font-size: 16px; margin-top: 2px; flex-shrink: 0; }
+        .mjt-grid-card__titles { min-width: 0; }
+        .mjt-grid-card__title { margin: 0; font-size: 14px; font-weight: var(--mj-font-semibold, 600); color: var(--mj-text-primary); }
+        .mjt-grid-card__subtitle { margin: 2px 0 0; font-size: 12px; color: var(--mj-text-muted); }
+        .mjt-grid-card__body { flex: 1; padding: var(--mj-space-4, 16px); }
+        .mjt-grid-card__footer {
+            padding: var(--mj-space-3, 12px) var(--mj-space-4, 16px);
+            border-top: 1px solid var(--mj-border-subtle, var(--mj-border-default));
+            background: var(--mj-bg-surface-sunken, var(--mj-bg-surface));
         }
         .mjt-progress-section {
             display: flex;
