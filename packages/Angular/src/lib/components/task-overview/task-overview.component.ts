@@ -102,7 +102,7 @@ interface CheckInTrendRow {
             <mj-card-grid>
                 <!-- Card 1: Recent Check-In Trend on Key Results (avoids duplicating top OKR progress) OR Execution Velocity -->
                 @if (SpotlightData?.Archetype === 'key-result') {
-                    <mj-card Title="Recent Check-In Trend" Subtitle="Metric Trajectory & Confidence" Icon="fa-solid fa-chart-line">
+                    <mj-grid-card Title="Recent Check-In Trend" Subtitle="Metric Trajectory & Confidence" Icon="fa-solid fa-chart-line">
                         <ng-template mjCardTools>
                             <span class="mjt-code">{{ CheckIns.length }} Check-Ins</span>
                         </ng-template>
@@ -149,9 +149,9 @@ interface CheckInTrendRow {
                                 </div>
                             </div>
                         </ng-template>
-                    </mj-card>
+                    </mj-grid-card>
                 } @else {
-                    <mj-card Title="Execution Velocity" Subtitle="Progress & Work Breakdown" Icon="fa-solid fa-bars-progress">
+                    <mj-grid-card Title="Execution Velocity" Subtitle="Progress & Work Breakdown" Icon="fa-solid fa-bars-progress">
                         <ng-template mjCardTools>
                             <span class="mjt-code">{{ PercentComplete }}% Complete</span>
                         </ng-template>
@@ -192,11 +192,11 @@ interface CheckInTrendRow {
                                 </div>
                             </div>
                         </ng-template>
-                    </mj-card>
+                    </mj-grid-card>
                 }
 
                 <!-- Card 2: Dependencies & Blockers -->
-                <mj-card Title="Dependencies & Blockers" Subtitle="Upstream Tasks & Path Health" Icon="fa-solid fa-link">
+                <mj-grid-card Title="Dependencies & Blockers" Subtitle="Upstream Tasks & Path Health" Icon="fa-solid fa-link">
                     <ng-template mjCardTools>
                         <span class="mjt-code">{{ Dependencies.length }} Linked</span>
                     </ng-template>
@@ -249,10 +249,10 @@ interface CheckInTrendRow {
                             </div>
                         </div>
                     </ng-template>
-                </mj-card>
+                </mj-grid-card>
 
                 <!-- Card 3: Recent Activity -->
-                <mj-card Title="Recent Activity" Subtitle="Changes & Audit Trail" Icon="fa-solid fa-clock-rotate-left">
+                <mj-grid-card Title="Recent Activity" Subtitle="Changes & Audit Trail" Icon="fa-solid fa-clock-rotate-left">
                     <ng-template mjCardTools>
                         <span class="mjt-code">{{ Activities.length }} Events</span>
                     </ng-template>
@@ -287,7 +287,7 @@ interface CheckInTrendRow {
                             </div>
                         </div>
                     </ng-template>
-                </mj-card>
+                </mj-grid-card>
             </mj-card-grid>
         </div>
     `,
