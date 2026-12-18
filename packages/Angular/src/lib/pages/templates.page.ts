@@ -102,7 +102,7 @@ interface TemplateCard {
                 } @else {
                     <mj-card-grid>
                         @for (tmpl of FilteredTemplates; track tmpl.ID) {
-                            <mj-card
+                            <mj-grid-card
                                 [Title]="tmpl.Name"
                                 [Subtitle]="tmpl.Category || 'General Playbook'"
                                 Icon="fa-solid fa-diagram-project">
@@ -125,7 +125,7 @@ interface TemplateCard {
                                         </button>
                                     </div>
                                 </ng-template>
-                            </mj-card>
+                            </mj-grid-card>
                         }
                     </mj-card-grid>
                 }
