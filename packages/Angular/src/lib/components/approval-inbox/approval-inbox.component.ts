@@ -133,7 +133,7 @@ export interface ApprovalProjectGroup {
                                     @for (a of group.Approvals; track a.ID) {
                                         <li class="inbox-row"
                                             [class.selected]="a.ID === SelectedApprovalID"
-                                            (click)="Select(a.ID)" tabindex="0">
+                                            (click)="Select(a.ID)" (keydown.enter)="Select(a.ID)" tabindex="0">
                                             <div class="row-main">
                                                 <span class="row-name">{{ a.Name }}</span>
                                                 @if (ExcerptFor(a.Description)) { <span class="row-desc">{{ ExcerptFor(a.Description) }}</span> }
@@ -187,7 +187,7 @@ export interface ApprovalProjectGroup {
                                         @for (a of orgGroup.Items; track a.ID) {
                                             <li class="inbox-row"
                                                 [class.selected]="a.ID === SelectedApprovalID"
-                                                (click)="Select(a.ID)" tabindex="0">
+                                                (click)="Select(a.ID)" (keydown.enter)="Select(a.ID)" tabindex="0">
                                                 <div class="row-main">
                                                     <span class="row-name">{{ a.Name }}</span>
                                                     @if (ExcerptFor(a.Description)) { <span class="row-desc">{{ ExcerptFor(a.Description) }}</span> }
@@ -216,7 +216,7 @@ export interface ApprovalProjectGroup {
                             @for (a of FlatUngroupedApprovals; track a.ID) {
                                 <li class="inbox-row"
                                     [class.selected]="a.ID === SelectedApprovalID"
-                                    (click)="Select(a.ID)" tabindex="0">
+                                    (click)="Select(a.ID)" (keydown.enter)="Select(a.ID)" tabindex="0">
                                     <div class="row-main">
                                         <span class="row-name">{{ a.Name }}</span>
                                         @if (ExcerptFor(a.Description)) { <span class="row-desc">{{ ExcerptFor(a.Description) }}</span> }
@@ -430,6 +430,16 @@ export class ApprovalInboxComponent implements OnInit, OnDestroy {
 
     // ── Inputs ──────────────────────────────────────────────
 
+    /** Controlled queue for dashboard hosts that handle record navigation and decisions. */
+    @Input()
+    public set Queue(rows: ApprovalRow[]) {
+        this.Approvals = rows;
+        this.UngroupedApprovals = rows;
+        this.rebuildGroups();
+    }
+    public get Queue(): ApprovalRow[] { return this.Approvals; }
+    @Output() public TaskRequested = new EventEmitter<string>();
+
     /** The approver's Person ID. Required — scopes the inbox to that person. */
     @Input()
     set ApproverPersonID(value: string) {
@@ -491,6 +501,7 @@ export class ApprovalInboxComponent implements OnInit, OnDestroy {
 
     ngOnInit(): void {
         this.ensurePrefsLoaded();
+        if (this.Approvals.length) this.rebuildGroups();
         if (!this.userPrefs.IsLoaded(this.Provider)) {
             void this.userPrefs.EnsureReady(this.Provider).then((ready) => {
                 if (!ready || this.destroyed || this.userInteractedWithPrefs) return;
@@ -688,6 +699,10 @@ export class ApprovalInboxComponent implements OnInit, OnDestroy {
     }
 
     Select(approvalID: string): void {
+        if (this.TaskRequested.observed) {
+            this.TaskRequested.emit(approvalID);
+            return;
+        }
         this.SelectedApprovalID = approvalID;
         this.cdr.markForCheck();
     }

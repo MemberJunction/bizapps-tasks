@@ -1,5 +1,5 @@
 import '@angular/compiler';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -27,6 +27,7 @@ import {
     TaskUrgencyStripWidgetComponent,
     TasksMyDayWidgetDataService,
 } from '@mj-biz-apps/tasks-ng-widgets';
+import * as Client from '../../public-api';
 import { LoadBizAppsTasksClient } from '../tasks.module';
 import {
     LoadTasksDashboardWidgetParts,
@@ -42,7 +43,11 @@ const ANGULAR_LIB_DIR = join(__dirname, '..');
 const REPO_ROOT = resolve(__dirname, '../../../../..');
 
 interface MetadataComponentEntry {
+    primaryKey: { ID: string };
     fields: {
+        Namespace: string;
+        Version: string;
+        Description: string;
         Name: string;
         Title: string;
         ExecutionMode: string;
@@ -126,7 +131,7 @@ function makePanel(id: string, title: string, props: Record<string, string | num
     };
 }
 
-describe('Compiled Tasks Dashboard Widgets (BaseDashboardPart Registration & Host Wrappers)', () => {
+describe('Compiled Tasks and Meetings Dashboard Widgets (BaseDashboardPart Registration & Host Wrappers)', () => {
     beforeEach(() => {
         LoadBizAppsTasksClient();
         TasksMyDayWidgetDataService.Instance.reset();
@@ -137,54 +142,52 @@ describe('Compiled Tasks Dashboard Widgets (BaseDashboardPart Registration & Hos
         vi.restoreAllMocks();
     });
 
-    it('registers all 4 compiled DriverClass keys under BaseDashboardPart and matches metadata/applications/.tasks-application.json', async () => {
-        const raw = readFileSync(
-            join(REPO_ROOT, 'metadata/applications/.tasks-application.json'),
-            'utf8',
-        );
-        const parsed = JSON.parse(raw) as TasksApplicationMetadataEntry[];
-        const components = parsed[0]?.relatedEntities?.['MJ: Components'] ?? [];
-        const compiledComponents = components.filter((c) => c.fields.ExecutionMode === 'Compiled');
-
-        expect(compiledComponents).toHaveLength(4);
-
-        const expectedClassesByDriver: Record<string, unknown> = {
-            [TASK_APPROVALS_WAITING_WIDGET_KEY]: TaskApprovalsWaitingWidgetPartComponent,
-            [TASK_MY_DAY_WIDGET_KEY]: TaskMyDayWidgetPartComponent,
-            [TASK_URGENCY_STRIP_WIDGET_KEY]: TaskUrgencyStripWidgetPartComponent,
-            [TASK_QUICK_ADD_WIDGET_KEY]: TaskQuickAddWidgetPartComponent,
-        };
-
-        const discovered = DiscoverCompiledWidgets(BaseDashboardPart);
-
-        for (const entry of compiledComponents) {
-            const driverClass = entry.fields.DriverClass;
-            expect(entry.fields.Specification?.driverClass).toBe(driverClass);
-
-            // Synchronous ClassFactory lookup
-            const syncReg = MJGlobal.Instance.ClassFactory.GetRegistration(BaseDashboardPart, driverClass);
-            expect(syncReg, `Missing BaseDashboardPart registration for ${driverClass}`).toBeDefined();
-            expect(syncReg?.SubClass).toBe(expectedClassesByDriver[driverClass]);
-
-            // Async ClassFactory lookup (exact call ComponentPartComponent makes at runtime)
-            const asyncReg = await MJGlobal.Instance.ClassFactory.GetRegistrationAsync(
-                BaseDashboardPart,
-                driverClass,
-            );
-            expect(asyncReg, `Missing async BaseDashboardPart registration for ${driverClass}`).toBeDefined();
-            expect(asyncReg?.SubClass).toBe(expectedClassesByDriver[driverClass]);
-
-            // WidgetDiscoveryMetadata parity with metadata JSON
-            const meta = discovered.find((d) => d.CompiledWidgetClassName === driverClass);
-            expect(meta, `DiscoverCompiledWidgets missing ${driverClass}`).toBeDefined();
-            expect(meta?.Kind).toBe('compiled-angular');
-            expect(meta?.Name).toBe(entry.fields.Name);
-            expect(meta?.Title).toBe(entry.fields.Title);
-            expect(meta?.Icon).toBe(entry.fields.Icon);
-            expect(meta?.Category).toBe(entry.fields.Category);
-            expect(meta?.SelfHeaded).toBe(true);
-            expect(meta?.DefaultColSpan).toBe(entry.fields.Specification?.defaultColSpan);
-            expect(meta?.SupportedSurfaces).toEqual(entry.fields.Specification?.supportedSurfaces);
+    it('matches both application catalogs, public exports, module wiring and bootstrap retention exactly', async () => {
+        const rows = ['Tasks', 'Meetings'].flatMap(application => {
+            const file = join(REPO_ROOT, 'metadata/applications/.' + application.toLowerCase() + '-application.json');
+            const parsed = JSON.parse(readFileSync(file, 'utf8')) as TasksApplicationMetadataEntry[];
+            const entries = parsed.flatMap(app => app.relatedEntities?.['MJ: Components'] ?? []);
+            expect(entries.length).toBe(application === 'Tasks' ? 17 : 3);
+            for (const { fields } of entries) {
+                expect(fields).toMatchObject({
+                    ApplicationID: '@parent:ID', Category: application, Namespace: application + '/Widgets',
+                    Version: '1.0.0', Type: 'Widget', ExecutionMode: 'Compiled', ApprovalStatus: 'Approved', Status: 'Published',
+                });
+            }
+            return entries;
+        });
+        const keys = rows.map(row => row.fields.DriverClass).sort();
+        const expected = [
+            TASK_APPROVALS_WAITING_WIDGET_KEY, TASK_MY_DAY_WIDGET_KEY, TASK_URGENCY_STRIP_WIDGET_KEY, TASK_QUICK_ADD_WIDGET_KEY,
+            ...['MyTasks', 'TaskList', 'TaskKanban', 'TaskGantt', 'WbsTree', 'TaskOverview', 'Milestones', 'MyTime',
+                'RunningTimer', 'ApprovalInbox', 'AdaptiveSpotlight', 'OkrCheckIn', 'ConnectedTasks']
+                .map(name => 'BizAppsTasks.' + name + 'Widget'),
+            ...['UpcomingMeetings', 'NextMeeting', 'MeetingFollowUps'].map(name => 'BizAppsMeetings.' + name + 'Widget'),
+        ];
+        expect(keys).toEqual(expected.sort());
+        expect(new Set(keys).size).toBe(rows.length);
+        expect(new Set(rows.map(row => row.primaryKey.ID.toLowerCase())).size).toBe(rows.length);
+        const discovered = DiscoverCompiledWidgets(BaseDashboardPart)
+            .filter(meta => meta.CompiledWidgetClassName?.startsWith('BizApps'));
+        expect(discovered.map(meta => meta.CompiledWidgetClassName).sort()).toEqual(keys);
+        const factory = MJGlobal.Instance.ClassFactory;
+        const registered = factory.GetAllRegistrations(BaseDashboardPart).filter(reg => reg.Key?.startsWith('BizApps'));
+        expect(registered.map(reg => reg.Key).sort()).toEqual(keys);
+        const module = readFileSync(join(ANGULAR_LIB_DIR, 'tasks.module.ts'), 'utf8');
+        const retention = readFileSync(join(ANGULAR_LIB_DIR, 'widgets/index.ts'), 'utf8');
+        expect(module.split('function LoadBizAppsTasksClient()')[1]).toContain('LoadTasksDashboardWidgetParts();');
+        for (const row of rows) {
+            expect(row.primaryKey.ID).toMatch(/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i);
+            const key = row.fields.DriverClass;
+            const part = factory.GetRegistration(BaseDashboardPart, key)?.SubClass;
+            expect(part).toBeDefined();
+            expect((await factory.GetRegistrationAsync(BaseDashboardPart, key))?.SubClass).toBe(part);
+            const name = Object.entries(Client).find(([, value]) => value === part)?.[0];
+            expect(name).toBeTruthy();
+            expect(retention.split('function LoadTasksDashboardWidgetParts()')[1]).toContain('void ' + name + ';');
+            expect(module.split('imports: [')[1].split('exports: [')[0]).toContain(name + ',');
+            expect(module.split('exports: [')[1]).toContain(name + ',');
+            checkMetadata(row, discovered);
         }
     });
 
@@ -472,14 +475,8 @@ describe('Compiled Tasks Dashboard Widgets (BaseDashboardPart Registration & Hos
     });
 
     it('enforces OnPush, zero any, zero lazy unknown, zero Get/Set, zero localStorage, and token-only CSS across all widget part files', () => {
-        const widgetPartFiles = [
-            'widgets/task-dashboard-widget-part-base.ts',
-            'widgets/task-approvals-waiting-widget-part.component.ts',
-            'widgets/task-my-day-widget-part.component.ts',
-            'widgets/task-urgency-strip-widget-part.component.ts',
-            'widgets/task-quick-add-widget-part.component.ts',
-            'widgets/index.ts',
-        ];
+        const widgetPartFiles = readdirSync(join(ANGULAR_LIB_DIR, 'widgets'))
+            .filter(file => file.endsWith('.ts')).map(file => 'widgets/' + file);
 
         for (const relPath of widgetPartFiles) {
             const src = readFileSync(join(ANGULAR_LIB_DIR, relPath), 'utf8');
@@ -497,3 +494,31 @@ describe('Compiled Tasks Dashboard Widgets (BaseDashboardPart Registration & Hos
         }
     });
 });
+
+function checkMetadata({ fields }: MetadataComponentEntry, discovered: ReturnType<typeof DiscoverCompiledWidgets>): void {
+    const meta = discovered.find(item => item.CompiledWidgetClassName === fields.DriverClass);
+    const wide = ['MyTasks', 'TaskList', 'TaskKanban', 'TaskGantt', 'WbsTree', 'MyTime', 'ApprovalInbox'].includes(fields.Name);
+    const surfaces = wide ? ['home', 'dashboard'] : ['home', 'dashboard', 'tray', 'desktop-widget', 'companion'];
+    expect(fields.SupportedSurfaces.split(',')).toEqual(surfaces);
+    expect(fields.Specification).toMatchObject({
+        name: fields.Name, title: fields.Title, namespace: fields.Namespace, description: fields.Description,
+        version: fields.Version, type: 'widget', driverClass: fields.DriverClass, supportedSurfaces: surfaces,
+        defaultColSpan: wide || fields.Name === 'UrgencyStrip' ? 12 : 6,
+    });
+    expect(meta).toMatchObject({
+        WidgetId: fields.DriverClass, Kind: 'compiled-angular', Name: fields.Name, Title: fields.Title,
+        Description: fields.Description, Icon: fields.Icon, Category: fields.Category, ApplicationName: fields.Category,
+        SelfHeaded: true, DefaultColSpan: fields.Specification?.defaultColSpan, SupportedSurfaces: surfaces,
+    });
+    if (['WbsTree', 'TaskList', 'TaskKanban', 'TaskGantt', 'Milestones', 'TaskOverview'].includes(fields.Name)) {
+        expect(meta?.Properties).toContainEqual(expect.objectContaining({ name: 'rootTaskId', required: false }));
+        expect(meta?.SettingsSchema?.properties).toHaveProperty('rootTaskId');
+    }
+    expect(meta?.Title).toBeTruthy();
+    expect(meta?.Description).toBeTruthy();
+    expect(meta?.ApplicationIcon).toBeTruthy();
+    expect(meta?.DefaultSizeClass).toBeTruthy();
+    expect(meta?.DefaultRowSpan).toBeGreaterThan(0);
+    expect(meta?.Icon).toMatch(/^fa-solid fa-/);
+    expect(meta?.Events?.length).toBeGreaterThan(0);
+}

@@ -139,8 +139,8 @@ packages/Angular/src/lib/components/my-time/my-time.component.ts,1478,MaxRows,1,
 packages/Angular/src/lib/components/my-time/my-time.component.ts,1766,MaxRows,200,MyTimeComponent.openAddTaskPicker,UX,deferred-ux:ResourceGuards
 packages/Angular/src/lib/components/my-time/my-time.component.ts,2173,String(val).slice_Cap,10,MyTimeComponent.toIsoDate,UX,retained-ux-local
 packages/Angular/src/lib/components/record-link-picker/record-link-picker-dialog.component.ts,335,MaxRows,25,RecordLinkPickerDialogComponent.SearchRecords,UX,deferred-ux:ResourceGuards
-packages/Angular/src/lib/components/running-timer-chip/running-timer-chip.component.ts,354,MaxRows,1,RunningTimerChipComponent.Refresh,UX,deferred-ux:ResourceGuards
-packages/Angular/src/lib/components/running-timer-chip/running-timer-chip.component.ts,446,setInterval,1000,RunningTimerChipComponent.startTickInterval,UX,retained-ux-local
+packages/Angular/src/lib/components/running-timer-chip/running-timer-chip.component.ts,373,MaxRows,1,RunningTimerChipComponent.Refresh,UX,deferred-ux:ResourceGuards
+packages/Angular/src/lib/components/running-timer-chip/running-timer-chip.component.ts,465,setInterval,1000,RunningTimerChipComponent.startTickInterval,UX,retained-ux-local
 packages/Angular/src/lib/components/task-drawer-shell/task-drawer-shell.component.ts,65,WidthPx,560,TaskDrawerShellComponent,UX,retained-ux-local
 packages/Angular/src/lib/components/task-edit-panel/task-edit-panel.component.ts,1187,MaxRows,250,TaskEditPanelComponent.loadLookups,UX,deferred-ux:ResourceGuards
 packages/Angular/src/lib/components/task-gantt/task-gantt.component.ts,862,MaxRows,500,TaskGanttComponent.LoadData,UX,deferred-ux:ResourceGuards
@@ -163,9 +163,9 @@ packages/Angular/src/lib/current-person.ts,26,setTimeout,150,ResolveCurrentPerso
 packages/Angular/src/lib/form-panels/task-subtasks.panel.ts,90,bottomSafetyPadding,28,TaskSubtasksPanel.updateComputedHeight,UX,retained-ux-local
 packages/Angular/src/lib/form-panels/task-subtasks.panel.ts,92,Math.max_Bound,360,TaskSubtasksPanel.updateComputedHeight,UX,retained-ux-local
 packages/Angular/src/lib/form-panels/task-subtasks.panel.ts,118,setTimeout,0,TaskSubtasksPanel.SetView,UX,retained-ux-local
-packages/Angular/src/lib/meetings/meeting-data.ts,121,DETAIL_SHARE_MS,3000,<module>,UX,retained-ux-local
-packages/Angular/src/lib/meetings/meeting-data.ts,180,maxRows,500,MeetingData.rows,UX,deferred-ux:ResourceGuards
-packages/Angular/src/lib/meetings/meeting-data.ts,885,setTimeout,1000,downloadTextFile,UX,retained-ux-local
+packages/Angular/src/lib/meetings/meeting-data.ts,140,DETAIL_SHARE_MS,3000,<module>,UX,retained-ux-local
+packages/Angular/src/lib/meetings/meeting-data.ts,199,maxRows,500,MeetingData.rows,UX,deferred-ux:ResourceGuards
+packages/Angular/src/lib/meetings/meeting-data.ts,915,setTimeout,1000,downloadTextFile,UX,retained-ux-local
 packages/Angular/src/lib/pages/meetings.page.ts,192,setTimeout,250,MeetingsPageComponent.scheduleReload,UX,retained-ux-local
 packages/Angular/src/lib/pages/my-tasks.page.ts,790,this.AllTasks.slice_Cap,20,MyTasksPageComponent.CommandItems,UX,retained-ux-local
 packages/Angular/src/lib/pages/my-tasks.page.ts,1110,MaxRows,1,MyTasksPageComponent.OnQuickCapture,UX,deferred-ux:ResourceGuards
@@ -173,6 +173,7 @@ packages/Angular/src/lib/pages/tasks-dashboard.page.ts,2396,MaxRows,1000,TasksDa
 packages/Angular/src/lib/role-assignees.ts,17,DEFAULT_TASK_ID_BATCH,400,<module>,UX,retained-ux-local
 packages/Angular/src/lib/task-field-suggestions.helper.ts,83,MAX_INLINE_SQL_TASK_IDS,200,<module>,UX,deferred-ux:ResourceGuards
 packages/Angular/src/lib/task-field-suggestions.helper.ts,84,MAX_PREVIEW_VALUE_LENGTH,36,<module>,UX,retained-ux-local
+packages/Angular/src/lib/widgets/widget-reader.ts,9,ResourceGuards.SqlInClauseChunkSize,TasksLimitsResolver,IdFilters,ResourceGuard,routed:TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.SqlInClauseChunkSize
 packages/AngularWidgets/src/lib/meeting-live.component.ts,330,setInterval,1000,MeetingLiveComponent.ngOnChanges,UX,retained-ux-local
 packages/AngularWidgets/src/lib/meeting-series-editor.component.ts,30,durationMinutes,60,emptySeriesDraft,UX,retained-ux-local
 packages/AngularWidgets/src/lib/new-meeting-dialog.component.ts,13,durationMinutes,60,emptyMeetingDraft,UX,retained-ux-local
