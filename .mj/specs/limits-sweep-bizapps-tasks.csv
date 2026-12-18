@@ -150,9 +150,9 @@ packages/Angular/src/lib/components/task-gantt/task-gantt.component.ts,1084,setT
 packages/Angular/src/lib/components/task-gantt/task-gantt.component.ts,1106,bar.offsetWidth_Bound,136,TaskGanttComponent.decorateGanttBars.<anon>,UX,retained-ux-local
 packages/Angular/src/lib/components/task-kanban/task-kanban.component.ts,1155,Math.min_Bound,100,TaskKanbanComponent.ClampPercent,UX,retained-ux-local
 packages/Angular/src/lib/components/task-list/task-list.component.ts,984,setTimeout,150,TaskListComponent.onSearchChange,UX,retained-ux-local
-packages/Angular/src/lib/components/task-overview/task-overview.component.ts,586,MaxRows,10,TaskOverviewComponent.LoadData,UX,deferred-ux:ResourceGuards
-packages/Angular/src/lib/components/task-overview/task-overview.component.ts,601,MaxRows,1,TaskOverviewComponent.LoadData,UX,deferred-ux:ResourceGuards
-packages/Angular/src/lib/components/task-overview/task-overview.component.ts,617,MaxRows,5,TaskOverviewComponent.LoadData,UX,deferred-ux:ResourceGuards
+packages/Angular/src/lib/components/task-overview/task-overview.component.ts,632,MaxRows,10,TaskOverviewComponent.LoadData,UX,deferred-ux:ResourceGuards
+packages/Angular/src/lib/components/task-overview/task-overview.component.ts,647,MaxRows,1,TaskOverviewComponent.LoadData,UX,deferred-ux:ResourceGuards
+packages/Angular/src/lib/components/task-overview/task-overview.component.ts,663,MaxRows,5,TaskOverviewComponent.LoadData,UX,deferred-ux:ResourceGuards
 packages/Angular/src/lib/components/task-time-effort/task-time-effort.component.ts,1057,MaxRows,1,TaskTimeEffortComponent.Refresh,UX,deferred-ux:ResourceGuards
 packages/Angular/src/lib/components/task-time-effort/task-time-effort.component.ts,1309,MaxRows,50,TaskTimeEffortComponent.openLinkRunDialog,UX,deferred-ux:ResourceGuards
 packages/Angular/src/lib/components/task-time-effort/task-time-effort.component.ts,1485,MaxRows,1,TaskTimeEffortComponent.loadEffortSafe,UX,deferred-ux:ResourceGuards
