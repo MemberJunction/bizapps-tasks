@@ -2,10 +2,7 @@ import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, In
 import { RunView, type IMetadataProvider } from '@memberjunction/core';
 import {
     MJButtonDirective,
-    MJCardComponent,
-    MJCardFooterDirective,
     MJCardGridComponent,
-    MJCardToolsDirective,
     MJEmptyStateComponent,
     MJPageBodyComponent,
     MJPageHeaderComponent,
@@ -46,9 +43,6 @@ interface TemplateCard {
         MJRefreshButtonComponent,
         MJStatBadgeComponent,
         MJCardGridComponent,
-        MJCardComponent,
-        MJCardToolsDirective,
-        MJCardFooterDirective,
         MJEmptyStateComponent,
         MJButtonDirective,
         RunningTimerChipComponent,
@@ -102,19 +96,25 @@ interface TemplateCard {
                 } @else {
                     <mj-card-grid>
                         @for (tmpl of FilteredTemplates; track tmpl.ID) {
-                            <mj-card
-                                [Title]="tmpl.Name"
-                                [Subtitle]="tmpl.Category || 'General Playbook'"
-                                Icon="fa-solid fa-diagram-project">
-                                <ng-template mjCardTools>
+                            <article class="mjt-grid-card">
+                                <header class="mjt-grid-card__header">
+                                    <div class="mjt-grid-card__heading">
+                                        <i class="fa-solid fa-diagram-project mjt-grid-card__icon" aria-hidden="true"></i>
+                                        <div class="mjt-grid-card__titles">
+                                            <h3 class="mjt-grid-card__title">{{ tmpl.Name }}</h3>
+                                            <p class="mjt-grid-card__subtitle">{{ tmpl.Category || 'General Playbook' }}</p>
+                                        </div>
+                                    </div>
                                     <span class="mjt-step-pill">{{ tmpl.StepCount }} steps</span>
-                                </ng-template>
+                                </header>
 
-                                <p class="mjt-tpl-desc">
-                                    {{ tmpl.Description || 'Standardized task checklist with relative due dates and dependencies.' }}
-                                </p>
+                                <div class="mjt-grid-card__body">
+                                    <p class="mjt-tpl-desc">
+                                        {{ tmpl.Description || 'Standardized task checklist with relative due dates and dependencies.' }}
+                                    </p>
+                                </div>
 
-                                <ng-template mjCardFooter>
+                                <footer class="mjt-grid-card__footer">
                                     <div class="mjt-tpl-foot-row">
                                         <span class="mjt-tpl-hours">
                                             {{ tmpl.TotalHours > 0 ? tmpl.TotalHours + 'h est.' : 'Flexible effort' }}
@@ -124,8 +124,8 @@ interface TemplateCard {
                                             <span>Use Template</span>
                                         </button>
                                     </div>
-                                </ng-template>
-                            </mj-card>
+                                </footer>
+                            </article>
                         }
                     </mj-card-grid>
                 }
@@ -146,6 +146,33 @@ interface TemplateCard {
     styles: [`
         :host { display: block; width: 100%; height: 100%; }
         mj-card-grid { display: block; padding-bottom: 80px; }
+        .mjt-grid-card {
+            display: flex;
+            flex-direction: column;
+            background: var(--mj-bg-surface);
+            border: 1px solid var(--mj-border-default);
+            border-radius: var(--mj-radius-lg, 12px);
+            overflow: hidden;
+        }
+        .mjt-grid-card__header {
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: var(--mj-space-3, 12px);
+            padding: var(--mj-space-4, 16px);
+            border-bottom: 1px solid var(--mj-border-subtle, var(--mj-border-default));
+        }
+        .mjt-grid-card__heading { display: flex; align-items: flex-start; gap: var(--mj-space-3, 12px); min-width: 0; }
+        .mjt-grid-card__icon { color: var(--mj-brand-primary); font-size: 16px; margin-top: 2px; flex-shrink: 0; }
+        .mjt-grid-card__titles { min-width: 0; }
+        .mjt-grid-card__title { margin: 0; font-size: 14px; font-weight: var(--mj-font-semibold, 600); color: var(--mj-text-primary); }
+        .mjt-grid-card__subtitle { margin: 2px 0 0; font-size: 12px; color: var(--mj-text-muted); }
+        .mjt-grid-card__body { flex: 1; padding: var(--mj-space-4, 16px); }
+        .mjt-grid-card__footer {
+            padding: var(--mj-space-3, 12px) var(--mj-space-4, 16px);
+            border-top: 1px solid var(--mj-border-subtle, var(--mj-border-default));
+            background: var(--mj-bg-surface-sunken, var(--mj-bg-surface));
+        }
         .mjt-tpl-loading { padding: 36px; text-align: center; color: var(--mj-text-muted); }
         .mjt-step-pill {
             font-family: var(--mj-font-family-mono, monospace);

@@ -11,6 +11,7 @@ vi.mock('@memberjunction/ng-base-forms', () => ({
 }));
 
 vi.mock('@memberjunction/core-entities', () => ({
+    DefineTypedQuery: (q: unknown) => q,
     UserInfoEngine: {
         Instance: {
             GetSetting: vi.fn(() => null),
