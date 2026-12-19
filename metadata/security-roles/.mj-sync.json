@@ -1,0 +1,13 @@
+{
+  "entity": "MJ: Roles",
+  "filePattern": "**/.*.json",
+  "pull": {
+    "createNewFileIfNotFound": true,
+    "newFileName": ".security-roles.json",
+    "appendRecordsToExistingFile": true,
+    "updateExistingRecords": true,
+    "filter": "Name LIKE 'Tasks %'",
+    "ignoreNullFields": true,
+    "ignoreVirtualFields": true
+  }
+}

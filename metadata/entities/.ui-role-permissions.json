@@ -263,6 +263,18 @@
             "CanUpdate": 0,
             "CanDelete": 0
           }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meetings&RoleID=@lookup:MJ: Roles.Name=System?create"
+          },
+          "fields": {
+            "RoleID": "@lookup:MJ: Roles.Name=System",
+            "CanRead": 1,
+            "CanCreate": 1,
+            "CanUpdate": 1,
+            "CanDelete": 1
+          }
         }
       ]
     },
@@ -312,6 +324,18 @@
             "CanUpdate": 0,
             "CanDelete": 0
           }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Series&RoleID=@lookup:MJ: Roles.Name=System?create"
+          },
+          "fields": {
+            "RoleID": "@lookup:MJ: Roles.Name=System",
+            "CanRead": 1,
+            "CanCreate": 1,
+            "CanUpdate": 1,
+            "CanDelete": 1
+          }
         }
       ]
     }
@@ -357,6 +381,18 @@
             "CanCreate": 0,
             "CanUpdate": 0,
             "CanDelete": 0
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Series Attendees&RoleID=@lookup:MJ: Roles.Name=System?create"
+          },
+          "fields": {
+            "RoleID": "@lookup:MJ: Roles.Name=System",
+            "CanRead": 1,
+            "CanCreate": 1,
+            "CanUpdate": 1,
+            "CanDelete": 1
           }
         }
       ]
@@ -404,6 +440,18 @@
             "CanUpdate": 0,
             "CanDelete": 0
           }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Attendees&RoleID=@lookup:MJ: Roles.Name=System?create"
+          },
+          "fields": {
+            "RoleID": "@lookup:MJ: Roles.Name=System",
+            "CanRead": 1,
+            "CanCreate": 1,
+            "CanUpdate": 1,
+            "CanDelete": 1
+          }
         }
       ]
     }
@@ -449,6 +497,18 @@
             "CanCreate": 0,
             "CanUpdate": 0,
             "CanDelete": 0
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Agenda Items&RoleID=@lookup:MJ: Roles.Name=System?create"
+          },
+          "fields": {
+            "RoleID": "@lookup:MJ: Roles.Name=System",
+            "CanRead": 1,
+            "CanCreate": 1,
+            "CanUpdate": 1,
+            "CanDelete": 1
           }
         }
       ]
@@ -496,6 +556,18 @@
             "CanUpdate": 0,
             "CanDelete": 0
           }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Notes&RoleID=@lookup:MJ: Roles.Name=System?create"
+          },
+          "fields": {
+            "RoleID": "@lookup:MJ: Roles.Name=System",
+            "CanRead": 1,
+            "CanCreate": 1,
+            "CanUpdate": 1,
+            "CanDelete": 1
+          }
         }
       ]
     }
@@ -541,6 +613,18 @@
             "CanCreate": 0,
             "CanUpdate": 0,
             "CanDelete": 0
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Links&RoleID=@lookup:MJ: Roles.Name=System?create"
+          },
+          "fields": {
+            "RoleID": "@lookup:MJ: Roles.Name=System",
+            "CanRead": 1,
+            "CanCreate": 1,
+            "CanUpdate": 1,
+            "CanDelete": 1
           }
         }
       ]
@@ -1066,6 +1150,18 @@
             "CanUpdate": 0,
             "CanDelete": 0
           }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Transcripts&RoleID=@lookup:MJ: Roles.Name=System?create"
+          },
+          "fields": {
+            "RoleID": "@lookup:MJ: Roles.Name=System",
+            "CanRead": 1,
+            "CanCreate": 1,
+            "CanUpdate": 1,
+            "CanDelete": 1
+          }
         }
       ]
     }
@@ -1111,6 +1207,18 @@
             "CanCreate": 0,
             "CanUpdate": 0,
             "CanDelete": 0
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Permissions.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Decisions&RoleID=@lookup:MJ: Roles.Name=System?create"
+          },
+          "fields": {
+            "RoleID": "@lookup:MJ: Roles.Name=System",
+            "CanRead": 1,
+            "CanCreate": 1,
+            "CanUpdate": 1,
+            "CanDelete": 1
           }
         }
       ]

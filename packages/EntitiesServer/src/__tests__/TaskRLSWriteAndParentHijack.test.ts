@@ -207,7 +207,10 @@ function runFakeView(
                 Results: [{ ID: AGENT_RUN_B_ID, UserID: USER_B_ID, ParentRunID: null, ParentRunIDPath: null }],
             };
         case 'MJ_BizApps_Common: People': {
-            const pid = personForUserId(user?.ID);
+            // The filter names the user whose People are wanted (`LinkedUserID = '<user>'`); the reader may be
+            // the system user, reading for a caller who cannot read People themselves.
+            const wanted = [USER_A_ID, USER_B_ID, USER_C_ID].find((id) => matchesFilter(id, filter)) ?? user?.ID;
+            const pid = personForUserId(wanted);
             return { Success: true, Results: pid ? [{ ID: pid }] : [] };
         }
         case 'MJ: User Roles':
@@ -348,6 +351,8 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
         WellKnownUserSource: {
             Instance: {
                 IsSystemUser: (u: UserInfo | null | undefined) => u?.ID === SYSTEM_ID,
+                // The approval, creator and author rules read past row-level security as the system user.
+                GetSystemUser: async () => SYSTEM_USER,
             },
         },
     };
@@ -364,6 +369,11 @@ vi.mock('@mj-biz-apps/tasks-entities', async () => {
         public ProviderToUse = core.Metadata.Provider;
         public RunViewProviderToUse = core.Metadata.Provider;
         public TransactionGroup: unknown = null;
+        /** As in the product's roles: only an Administrator's grant carries no row filter. */
+        public EntityInfo = {
+            UserExemptFromRowLevelSecurity: (user: UserInfo | null | undefined): boolean =>
+                (user?.UserRoles ?? []).some((r) => r.Role === 'Administrator'),
+        };
         public Fields: Array<{ CodeName: string; Name: string; Dirty: boolean; OldValue: unknown; Value: unknown }> = [];
         public ResultHistory: Array<InstanceType<typeof core.BaseEntityResult>> = [];
         public SavedCount = 0;
@@ -464,6 +474,11 @@ vi.mock('@mj-biz-apps/tasks-entities', async () => {
         public WorkReportID = WORK_REPORT_B_ID;
     }
 
+    /** An activity arrives with no author: TaskActivityEntityServer records the caller's own Person. */
+    class FakeTaskActivity extends FakeTaskChild {
+        public override PersonID: string | null = null;
+    }
+
     return {
         TASK_RISK_ASSESSMENT_ENTITY: 'MJ_BizApps_Tasks: Task Risk Assessments',
         TaskEntity: FakeTask,
@@ -472,7 +487,7 @@ vi.mock('@mj-biz-apps/tasks-entities', async () => {
         mjBizAppsTasksTaskEntity: FakeTask,
         mjBizAppsTasksTaskCommentEntity: FakeTaskChild,
         mjBizAppsTasksTaskAssignmentEntity: FakeTaskChild,
-        mjBizAppsTasksTaskActivityEntity: FakeTaskChild,
+        mjBizAppsTasksTaskActivityEntity: FakeTaskActivity,
         mjBizAppsTasksTaskTagLinkEntity: FakeTaskChild,
         mjBizAppsTasksTaskCheckInEntity: FakeTaskChild,
         mjBizAppsTasksTaskLinkEntity: FakeTaskChild,

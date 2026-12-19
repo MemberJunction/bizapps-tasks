@@ -218,6 +218,43 @@ export interface WithdrawTimesheetOutput {
     Status?: 'Draft' | 'Submitted' | 'Approved' | 'Rejected';
 }
 
+/**
+ * Input for `BizAppsTasks.GetTaskAssignees`.
+ *
+ * NO import statements — definitions are emitted verbatim.
+ */
+export interface GetTaskAssigneesInput {
+    /** The task. The caller must be able to read it. */
+    TaskID: string;
+}
+
+/**
+ * Output for `BizAppsTasks.GetTaskAssignees`.
+ *
+ * NO import statements — definitions are emitted verbatim.
+ */
+export interface TaskAssigneeView {
+    /** The assignment. */
+    AssignmentID: string;
+    /** The assignment's task role name (for example Reviewer), or null. */
+    RoleName: string | null;
+    Status: string;
+    /** What to show for the assignee: the person's name, or the label when the caller may not know who it is. */
+    DisplayName: string;
+    /** True when DisplayName is a label standing in for a hidden assignee. */
+    IsIdentityHidden: boolean;
+    /** True when this is the caller's own assignment. */
+    IsCaller: boolean;
+    /** The assignee's entity and record; null when the identity is hidden from the caller. */
+    AssigneeEntityID: string | null;
+    AssigneeRecordID: string | null;
+}
+
+export interface GetTaskAssigneesOutput {
+    TaskID: string;
+    Assignees: TaskAssigneeView[];
+}
+
 // ============================================================
 // Tasks.GetTaskEffort — Get Task Effort
 // ============================================================
@@ -314,3 +351,18 @@ export class TasksWithdrawTimesheetOperation extends BaseRemotableOperation<With
     public readonly ContractFingerprint = "ro_fp_d52bf8e19767669f";
 }
 
+// ============================================================
+// BizAppsTasks.GetTaskAssignees — Get Task Assignees
+// ============================================================
+/**
+ * Get Task Assignees
+ * Returns a task's assignees as the caller may see them. The caller must be able to read the task (their own row filters decide). An assignment whose HideAssigneeIdentity is set shows its AssigneeLabel (else the role and position, for example Reviewer 2) to anyone but the assignee themselves and the staff of the task's organization (Tasks Organization Manager, or a role with unfiltered read on Task Assignments); every other assignment shows the assignee's name.
+ * GenerationType=Manual — the server body is supplied by a hand-authored subclass registered
+ * under 'BizAppsTasks.GetTaskAssignees'. This generated base provides the typed contract only (client-safe).
+ */
+export class BizAppsTasksGetTaskAssigneesOperation extends BaseRemotableOperation<GetTaskAssigneesInput, GetTaskAssigneesOutput> {
+    public readonly OperationKey = "BizAppsTasks.GetTaskAssignees";
+    public readonly ExecutionMode = 'Sync' as const;
+    public readonly RequiresSystemUser = false;
+    public readonly ContractFingerprint = "ro_fp_6468621b610af55d";
+}

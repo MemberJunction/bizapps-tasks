@@ -47,8 +47,10 @@ export interface EntityFieldSnapshot {
 export interface GuardableEntityShape {
     ID?: string | null;
     IsSaved: boolean;
+    EntityInfo?: { ID?: string; Name?: string } | null;
     ContextCurrentUser?: UserInfo | null;
     RunViewProviderToUse?: IRunViewProvider;
+    TransactionGroup?: unknown;
     Fields?: ReadonlyArray<EntityFieldSnapshot>;
     GetFieldByName?: (name: string) => EntityFieldSnapshot | undefined;
     ResultHistory?: BaseEntityResult[];
@@ -60,7 +62,20 @@ export interface VerifyTasksReadableParams {
     User: UserInfo | null | undefined;
     RunViewProvider: IRunViewProvider | undefined;
     ChildEntity?: object;
+    TransactionGroup?: unknown;
     OperationLabel?: string;
+}
+
+interface PendingTransactionItemShape {
+    OperationType?: string;
+    BaseEntity?: GuardableEntityShape | null;
+    ExtraData?: { entityName?: string } | null;
+}
+
+interface TransactionGroupLike {
+    Status?: string;
+    PendingTransactions?: ReadonlyArray<PendingTransactionItemShape>;
+    _pendingTransactions?: ReadonlyArray<PendingTransactionItemShape>;
 }
 
 export interface TaskChildAccessParams {
@@ -132,11 +147,23 @@ export async function VerifyTasksReadable(
         }
     }
 
-    // Filter out any TaskID whose brand-new parent Task is currently executing a composite
-    // graph save that directly owns `ChildEntity` by exact object identity.
-    const idsToQuery = ChildEntity
-        ? dedupedIds.filter((id) => !IsChildInInFlightParentTaskGraph(id, ChildEntity))
-        : dedupedIds;
+    const txGroup =
+        OperationLabel === 'delete'
+            ? null
+            : (params.TransactionGroup ?? readEntityTransactionGroup(ChildEntity));
+
+    // Filter out any TaskID whose brand-new parent Task is either executing an in-flight
+    // composite graph save owning `ChildEntity` or already queued as an unsaved Create in the
+    // exact same TransactionGroup for the exact same user.
+    const idsToQuery = dedupedIds.filter((id) => {
+        if (ChildEntity && IsChildInInFlightParentTaskGraph(id, ChildEntity)) {
+            return false;
+        }
+        if (txGroup && isPendingNewTaskInTransactionGroup(id, txGroup, User, ChildEntity)) {
+            return false;
+        }
+        return true;
+    });
 
     if (idsToQuery.length === 0) {
         return null;
@@ -228,6 +255,7 @@ export async function CheckTaskChildAccess(
             User: user,
             RunViewProvider: Entity.RunViewProviderToUse,
             ChildEntity: Operation === 'create' ? Entity : undefined,
+            TransactionGroup: Operation === 'create' ? Entity.TransactionGroup : undefined,
             OperationLabel: Operation,
         });
     } catch (err) {
@@ -332,6 +360,73 @@ function readEntityTaskIdField(
         return prop.trim();
     }
     return null;
+}
+
+function readEntityTransactionGroup(entity: object | undefined): unknown {
+    if (!entity || typeof entity !== 'object') {
+        return null;
+    }
+    return (entity as GuardableEntityShape).TransactionGroup ?? null;
+}
+
+/**
+ * Returns true when `taskId` matches an unsaved `MJ_BizApps_Tasks: Tasks` entity already queued
+ * as a `Create` item in the exact same active `TransactionGroup` for the exact same user.
+ */
+function isPendingNewTaskInTransactionGroup(
+    taskId: string,
+    txGroup: unknown,
+    user: UserInfo,
+    childEntity: object | undefined,
+): boolean {
+    if (!txGroup || typeof txGroup !== 'object') {
+        return false;
+    }
+    const userId = user.ID?.trim();
+    if (!userId) {
+        return false;
+    }
+    const group = txGroup as TransactionGroupLike;
+    if (typeof group.Status === 'string' && group.Status !== 'Pending' && group.Status !== 'In Progress') {
+        return false;
+    }
+    const pendingItems = Array.isArray(group.PendingTransactions)
+        ? group.PendingTransactions
+        : Array.isArray(group._pendingTransactions)
+          ? group._pendingTransactions
+          : null;
+    if (!pendingItems || pendingItems.length === 0) {
+        return false;
+    }
+
+    for (const item of pendingItems) {
+        if (!item || item.OperationType !== 'Create') {
+            continue;
+        }
+        const pendingEntity = item.BaseEntity;
+        if (!pendingEntity || typeof pendingEntity !== 'object' || pendingEntity === childEntity) {
+            continue;
+        }
+        if (pendingEntity.IsSaved !== false) {
+            continue;
+        }
+        if (pendingEntity.TransactionGroup !== txGroup) {
+            continue;
+        }
+        const entityName = pendingEntity.EntityInfo?.Name ?? item.ExtraData?.entityName;
+        if (entityName !== TASK_ENTITY_NAME) {
+            continue;
+        }
+        const pendingUserId = pendingEntity.ContextCurrentUser?.ID?.trim();
+        if (!pendingUserId || !UUIDsEqual(pendingUserId, userId)) {
+            continue;
+        }
+        const pendingTaskId = readEntityTaskIdField(pendingEntity, 'ID');
+        if (pendingTaskId && UUIDsEqual(pendingTaskId, taskId)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 function collectDistinctIds(ids: ReadonlyArray<string | null | undefined>): string[] {

@@ -70,7 +70,7 @@ const TASK_TYPES_ENTITY = 'MJ_BizApps_Tasks: Task Types';
 const TASK_ASSIGNMENTS_ENTITY = 'MJ_BizApps_Tasks: Task Assignments';
 const ACTION_ITEM_CODE = 'ACTION_ITEM';
 
-interface MeetingRecordRow {
+export interface MeetingRecordRow {
     ID: string;
     Name: string;
     Description: string | null;
@@ -89,6 +89,25 @@ interface MeetingRecordRow {
     SeriesID: string | null;
     CancellationReason: string | null;
     ActualStartedAt: string | null;
+}
+
+export const AGENDA_FIELDS = ['ID', 'ParentID', 'Sequence', 'Name', 'Description', 'TypeID', 'Type', 'PresenterPersonID', 'PresenterPerson', 'DurationMinutes', 'Status', 'Outcome', 'StartedAt', 'EndedAt'];
+
+export interface AgendaRecordRow {
+    ID: string;
+    ParentID: string | null;
+    Sequence: number;
+    Name: string;
+    Description: string | null;
+    TypeID: string | null;
+    Type: string | null;
+    PresenterPersonID: string | null;
+    PresenterPerson: string | null;
+    DurationMinutes: number | null;
+    Status: AgendaItemModel['status'];
+    Outcome: string | null;
+    StartedAt: string | null;
+    EndedAt: string | null;
 }
 
 interface AttendeeRecordRow {
@@ -112,7 +131,7 @@ interface PersonRow {
     Email: string | null;
 }
 
-const MEETING_FIELDS = ['ID', 'Name', 'Description', 'Status', 'Visibility', 'Type', 'TypeID', 'StartsAt', 'EndsAt', 'TimeZone', 'LocationType', 'Location', 'VideoJoinURL', 'OrganizerPersonID', 'OrganizerPerson', 'SeriesID', 'CancellationReason', 'ActualStartedAt'];
+export const MEETING_FIELDS = ['ID', 'Name', 'Description', 'Status', 'Visibility', 'Type', 'TypeID', 'StartsAt', 'EndsAt', 'TimeZone', 'LocationType', 'Location', 'VideoJoinURL', 'OrganizerPersonID', 'OrganizerPerson', 'SeriesID', 'CancellationReason', 'ActualStartedAt'];
 const ATTENDEE_FIELDS = ['ID', 'MeetingID', 'PersonID', 'UserID', 'Email', 'DisplayName', 'Person', 'Role', 'ResponseStatus', 'AttendanceStatus'];
 
 const same = (a: string | null | undefined, b: string | null | undefined): boolean => !!a && !!b && a.toLowerCase() === b.toLowerCase();
@@ -260,6 +279,12 @@ export class MeetingData {
     }
 
     private toRow(m: MeetingRecordRow, personId: string | null, myRow: AttendeeRecordRow | null, attendeeCount?: number): MeetingRow {
+        return MeetingData.ListRow(m, personId, myRow?.ResponseStatus, attendeeCount, this.typeIcons);
+    }
+
+    /** Shared list projection for the Meetings application and provider-bound dashboard reads. */
+    public static ListRow(m: MeetingRecordRow, personId: string | null, response?: ResponseStatus,
+        attendeeCount?: number, typeIcons?: ReadonlyMap<string, string | null>): MeetingRow {
         const isMine = !!personId && same(m.OrganizerPersonID, personId);
         return {
             id: m.ID,
@@ -267,7 +292,7 @@ export class MeetingData {
             status: m.Status,
             visibility: m.Visibility,
             typeName: m.Type,
-            typeIcon: m.TypeID ? (this.typeIcons.get(m.TypeID.toLowerCase()) ?? null) : null,
+            typeIcon: m.TypeID ? (typeIcons?.get(m.TypeID.toLowerCase()) ?? null) : null,
             startsAt: new Date(m.StartsAt),
             endsAt: new Date(m.EndsAt),
             timeZone: m.TimeZone,
@@ -276,7 +301,7 @@ export class MeetingData {
             joinUrl: m.VideoJoinURL,
             organizerName: m.OrganizerPerson,
             seriesId: m.SeriesID,
-            myResponse: myRow ? myRow.ResponseStatus : isMine ? 'Accepted' : null,
+            myResponse: response ?? (isMine ? 'Accepted' : null),
             isMine,
             attendeeCount,
         };
@@ -356,9 +381,14 @@ export class MeetingData {
     }
 
     async LoadAgenda(meetingId: string): Promise<AgendaItemModel[]> {
-        const rows = await this.rows<{ ID: string; ParentID: string | null; Sequence: number; Name: string; Description: string | null; TypeID: string | null; Type: string | null; PresenterPersonID: string | null; PresenterPerson: string | null; DurationMinutes: number | null; Status: AgendaItemModel['status']; Outcome: string | null; StartedAt: string | null; EndedAt: string | null }>(
-            MEETING_AGENDA_ITEM_ENTITY, `MeetingID = '${meetingId}'`, ['ID', 'ParentID', 'Sequence', 'Name', 'Description', 'TypeID', 'Type', 'PresenterPersonID', 'PresenterPerson', 'DurationMinutes', 'Status', 'Outcome', 'StartedAt', 'EndedAt'], 'Sequence ASC', 1000,
+        const rows = await this.rows<AgendaRecordRow>(
+            MEETING_AGENDA_ITEM_ENTITY, `MeetingID = '${meetingId}'`, AGENDA_FIELDS, 'Sequence ASC', 1000,
         );
+        return MeetingData.AgendaRows(rows);
+    }
+
+    /** Shared model for the live meeting and the next meeting preview. */
+    public static AgendaRows(rows: AgendaRecordRow[]): AgendaItemModel[] {
         return rows.map((r) => ({ id: r.ID, parentId: r.ParentID, sequence: r.Sequence, name: r.Name, description: r.Description, typeId: r.TypeID, typeName: r.Type, typeCode: null, presenterPersonId: r.PresenterPersonID, presenterName: r.PresenterPerson, durationMinutes: r.DurationMinutes, status: r.Status, outcome: r.Outcome, startedAt: r.StartedAt ? new Date(r.StartedAt) : null, endedAt: r.EndedAt ? new Date(r.EndedAt) : null }));
     }
 
