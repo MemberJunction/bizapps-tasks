@@ -331,7 +331,11 @@ export abstract class TaskDashboardWidgetPartBase
             this.navigationService.OpenEntityRecord(entityName, CompositeKey.FromID(recordId));
             return;
         }
-        OpenTaskRecord(recordId);
+        if (entityName === TASKS_ENTITY_NAME) {
+            OpenTaskRecord(recordId);
+        } else {
+            SharedService.Instance.OpenEntityRecord(entityName, CompositeKey.FromID(recordId));
+        }
     }
 }
 

@@ -1263,10 +1263,11 @@ export class TaskListComponent implements OnInit, OnChanges {
 
         try {
             const targetIds = [...this.selectedIDs];
-            const res = await new TasksBulkUpdateOperation().Execute({
-                TaskIDs: targetIds,
-                ...patch,
-            });
+            const operation = new TasksBulkUpdateOperation();
+            const input = { TaskIDs: targetIds, ...patch };
+            const res = this.Provider
+                ? await operation.Execute(input, { provider: this.Provider, user: this.Provider.CurrentUser })
+                : await operation.Execute(input);
             if (!res.Success || !res.Output) {
                 this.bulkError = res.ErrorMessage || 'Bulk update failed on the server.';
                 return;

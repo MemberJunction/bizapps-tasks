@@ -210,6 +210,479 @@
           "primaryKey": {
             "ID": "9825661E-EC86-475A-AAF0-08C8EE4B630D"
           }
+        },
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "MyTasks",
+            "Namespace": "Tasks/Widgets",
+            "Version": "1.0.0",
+            "Title": "My tasks",
+            "Description": "Search and filter personal and role assignments and unassigned tasks you created.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "BizAppsTasks.MyTasksWidget",
+            "Icon": "fa-solid fa-user-check",
+            "Category": "Tasks",
+            "SupportedSurfaces": "home,dashboard",
+            "Specification": {
+              "name": "MyTasks",
+              "namespace": "Tasks/Widgets",
+              "version": "1.0.0",
+              "title": "My tasks",
+              "description": "Search and filter personal and role assignments and unassigned tasks you created.",
+              "type": "widget",
+              "driverClass": "BizAppsTasks.MyTasksWidget",
+              "defaultColSpan": 12,
+              "supportedSurfaces": [
+                "home",
+                "dashboard"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "E0FF0D55-F58E-415F-A478-E240C4E14C25"
+          }
+        },
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "TaskList",
+            "Namespace": "Tasks/Widgets",
+            "Version": "1.0.0",
+            "Title": "Task list",
+            "Description": "Search visible tasks by status, priority and due date, optionally within a project.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "BizAppsTasks.TaskListWidget",
+            "Icon": "fa-solid fa-list-check",
+            "Category": "Tasks",
+            "SupportedSurfaces": "home,dashboard",
+            "Specification": {
+              "name": "TaskList",
+              "namespace": "Tasks/Widgets",
+              "version": "1.0.0",
+              "title": "Task list",
+              "description": "Search visible tasks by status, priority and due date, optionally within a project.",
+              "type": "widget",
+              "driverClass": "BizAppsTasks.TaskListWidget",
+              "defaultColSpan": 12,
+              "supportedSurfaces": [
+                "home",
+                "dashboard"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "FCA1D1F2-BF1D-4DE2-829A-466ED835C9BB"
+          }
+        },
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "TaskKanban",
+            "Namespace": "Tasks/Widgets",
+            "Version": "1.0.0",
+            "Title": "Task board",
+            "Description": "Move task cards between statuses and group work by priority, organization or assignee.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "BizAppsTasks.TaskKanbanWidget",
+            "Icon": "fa-solid fa-table-columns",
+            "Category": "Tasks",
+            "SupportedSurfaces": "home,dashboard",
+            "Specification": {
+              "name": "TaskKanban",
+              "namespace": "Tasks/Widgets",
+              "version": "1.0.0",
+              "title": "Task board",
+              "description": "Move task cards between statuses and group work by priority, organization or assignee.",
+              "type": "widget",
+              "driverClass": "BizAppsTasks.TaskKanbanWidget",
+              "defaultColSpan": 12,
+              "supportedSurfaces": [
+                "home",
+                "dashboard"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "54935724-2FC0-4910-A26A-6713DE682D8B"
+          }
+        },
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "TaskGantt",
+            "Namespace": "Tasks/Widgets",
+            "Version": "1.0.0",
+            "Title": "Task timeline",
+            "Description": "Explore task schedules, progress and dependencies on a zoomable timeline.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "BizAppsTasks.TaskGanttWidget",
+            "Icon": "fa-solid fa-chart-gantt",
+            "Category": "Tasks",
+            "SupportedSurfaces": "home,dashboard",
+            "Specification": {
+              "name": "TaskGantt",
+              "namespace": "Tasks/Widgets",
+              "version": "1.0.0",
+              "title": "Task timeline",
+              "description": "Explore task schedules, progress and dependencies on a zoomable timeline.",
+              "type": "widget",
+              "driverClass": "BizAppsTasks.TaskGanttWidget",
+              "defaultColSpan": 12,
+              "supportedSurfaces": [
+                "home",
+                "dashboard"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "C7F7D745-FAFC-45EC-B7FB-B9A951BB8DF4"
+          }
+        },
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "WbsTree",
+            "Namespace": "Tasks/Widgets",
+            "Version": "1.0.0",
+            "Title": "Work breakdown",
+            "Description": "Browse the task hierarchy of your active work or a selected project.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "BizAppsTasks.WbsTreeWidget",
+            "Icon": "fa-solid fa-sitemap",
+            "Category": "Tasks",
+            "SupportedSurfaces": "home,dashboard",
+            "Specification": {
+              "name": "WbsTree",
+              "namespace": "Tasks/Widgets",
+              "version": "1.0.0",
+              "title": "Work breakdown",
+              "description": "Browse the task hierarchy of your active work or a selected project.",
+              "type": "widget",
+              "driverClass": "BizAppsTasks.WbsTreeWidget",
+              "defaultColSpan": 12,
+              "supportedSurfaces": [
+                "home",
+                "dashboard"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "F4FA6060-CD4F-4356-8334-9402D07E87DF"
+          }
+        },
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "TaskOverview",
+            "Namespace": "Tasks/Widgets",
+            "Version": "1.0.0",
+            "Title": "Task overview",
+            "Description": "Review completion, in-progress and blocked counts and inspect the tasks behind each total.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "BizAppsTasks.TaskOverviewWidget",
+            "Icon": "fa-solid fa-chart-pie",
+            "Category": "Tasks",
+            "SupportedSurfaces": "home,dashboard,tray,desktop-widget,companion",
+            "Specification": {
+              "name": "TaskOverview",
+              "namespace": "Tasks/Widgets",
+              "version": "1.0.0",
+              "title": "Task overview",
+              "description": "Review completion, in-progress and blocked counts and inspect the tasks behind each total.",
+              "type": "widget",
+              "driverClass": "BizAppsTasks.TaskOverviewWidget",
+              "defaultColSpan": 6,
+              "supportedSurfaces": [
+                "home",
+                "dashboard",
+                "tray",
+                "desktop-widget",
+                "companion"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "5E685698-F363-4CD3-B4E5-7B933634934C"
+          }
+        },
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "Milestones",
+            "Namespace": "Tasks/Widgets",
+            "Version": "1.0.0",
+            "Title": "Milestones",
+            "Description": "Scan your work or a selected project by due period with progress for each task.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "BizAppsTasks.MilestonesWidget",
+            "Icon": "fa-solid fa-flag-checkered",
+            "Category": "Tasks",
+            "SupportedSurfaces": "home,dashboard,tray,desktop-widget,companion",
+            "Specification": {
+              "name": "Milestones",
+              "namespace": "Tasks/Widgets",
+              "version": "1.0.0",
+              "title": "Milestones",
+              "description": "Scan your work or a selected project by due period with progress for each task.",
+              "type": "widget",
+              "driverClass": "BizAppsTasks.MilestonesWidget",
+              "defaultColSpan": 6,
+              "supportedSurfaces": [
+                "home",
+                "dashboard",
+                "tray",
+                "desktop-widget",
+                "companion"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "0B85119C-412B-40F5-A1FE-0754564F0F7B"
+          }
+        },
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "ConnectedTasks",
+            "Namespace": "Tasks/Widgets",
+            "Version": "1.0.0",
+            "Title": "Connected tasks",
+            "Description": "See your work linked to other records or enter an entity name and record ID to follow one record.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "BizAppsTasks.ConnectedTasksWidget",
+            "Icon": "fa-solid fa-link",
+            "Category": "Tasks",
+            "SupportedSurfaces": "home,dashboard,tray,desktop-widget,companion",
+            "Specification": {
+              "name": "ConnectedTasks",
+              "namespace": "Tasks/Widgets",
+              "version": "1.0.0",
+              "title": "Connected tasks",
+              "description": "See your work linked to other records or enter an entity name and record ID to follow one record.",
+              "type": "widget",
+              "driverClass": "BizAppsTasks.ConnectedTasksWidget",
+              "defaultColSpan": 6,
+              "supportedSurfaces": [
+                "home",
+                "dashboard",
+                "tray",
+                "desktop-widget",
+                "companion"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "2471A564-EE4F-409E-B7BD-2C66A7B73174"
+          }
+        },
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "ApprovalInbox",
+            "Namespace": "Tasks/Widgets",
+            "Version": "1.0.0",
+            "Title": "Approval inbox",
+            "Description": "Search and sort outstanding approvals by organization, priority and waiting time. Open a task to decide.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "BizAppsTasks.ApprovalInboxWidget",
+            "Icon": "fa-solid fa-inbox",
+            "Category": "Tasks",
+            "SupportedSurfaces": "home,dashboard",
+            "Specification": {
+              "name": "ApprovalInbox",
+              "namespace": "Tasks/Widgets",
+              "version": "1.0.0",
+              "title": "Approval inbox",
+              "description": "Search and sort outstanding approvals by organization, priority and waiting time. Open a task to decide.",
+              "type": "widget",
+              "driverClass": "BizAppsTasks.ApprovalInboxWidget",
+              "defaultColSpan": 12,
+              "supportedSurfaces": [
+                "home",
+                "dashboard"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "20E70855-8587-4D89-8735-83084988AEF5"
+          }
+        },
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "AdaptiveSpotlight",
+            "Namespace": "Tasks/Widgets",
+            "Version": "1.0.0",
+            "Title": "Task spotlight",
+            "Description": "Focus on a blocked, at-risk or overdue task from your work queue.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "BizAppsTasks.AdaptiveSpotlightWidget",
+            "Icon": "fa-solid fa-bullseye",
+            "Category": "Tasks",
+            "SupportedSurfaces": "home,dashboard,tray,desktop-widget,companion",
+            "Specification": {
+              "name": "AdaptiveSpotlight",
+              "namespace": "Tasks/Widgets",
+              "version": "1.0.0",
+              "title": "Task spotlight",
+              "description": "Focus on a blocked, at-risk or overdue task from your work queue.",
+              "type": "widget",
+              "driverClass": "BizAppsTasks.AdaptiveSpotlightWidget",
+              "defaultColSpan": 6,
+              "supportedSurfaces": [
+                "home",
+                "dashboard",
+                "tray",
+                "desktop-widget",
+                "companion"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "2428127D-2662-4FF3-AA58-42667544DA45"
+          }
+        },
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "OkrCheckIn",
+            "Namespace": "Tasks/Widgets",
+            "Version": "1.0.0",
+            "Title": "OKR check-in",
+            "Description": "Review active key results and record progress, confidence and blockers.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "BizAppsTasks.OkrCheckInWidget",
+            "Icon": "fa-solid fa-crosshairs",
+            "Category": "Tasks",
+            "SupportedSurfaces": "home,dashboard,tray,desktop-widget,companion",
+            "Specification": {
+              "name": "OkrCheckIn",
+              "namespace": "Tasks/Widgets",
+              "version": "1.0.0",
+              "title": "OKR check-in",
+              "description": "Review active key results and record progress, confidence and blockers.",
+              "type": "widget",
+              "driverClass": "BizAppsTasks.OkrCheckInWidget",
+              "defaultColSpan": 6,
+              "supportedSurfaces": [
+                "home",
+                "dashboard",
+                "tray",
+                "desktop-widget",
+                "companion"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "5FF02C2A-0A97-4FAD-AD02-F88000190656"
+          }
+        },
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "MyTime",
+            "Namespace": "Tasks/Widgets",
+            "Version": "1.0.0",
+            "Title": "My time",
+            "Description": "Review the last seven days of logged time by task and manage your active timer.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "BizAppsTasks.MyTimeWidget",
+            "Icon": "fa-solid fa-clock",
+            "Category": "Tasks",
+            "SupportedSurfaces": "home,dashboard",
+            "Specification": {
+              "name": "MyTime",
+              "namespace": "Tasks/Widgets",
+              "version": "1.0.0",
+              "title": "My time",
+              "description": "Review the last seven days of logged time by task and manage your active timer.",
+              "type": "widget",
+              "driverClass": "BizAppsTasks.MyTimeWidget",
+              "defaultColSpan": 12,
+              "supportedSurfaces": [
+                "home",
+                "dashboard"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "F0D3A96B-CE8F-46EE-B07A-7390690AF663"
+          }
+        },
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "RunningTimer",
+            "Namespace": "Tasks/Widgets",
+            "Version": "1.0.0",
+            "Title": "Running timer",
+            "Description": "See elapsed time, open the timed task, stop and log time or discard the running timer.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "BizAppsTasks.RunningTimerWidget",
+            "Icon": "fa-solid fa-stopwatch",
+            "Category": "Tasks",
+            "SupportedSurfaces": "home,dashboard,tray,desktop-widget,companion",
+            "Specification": {
+              "name": "RunningTimer",
+              "namespace": "Tasks/Widgets",
+              "version": "1.0.0",
+              "title": "Running timer",
+              "description": "See elapsed time, open the timed task, stop and log time or discard the running timer.",
+              "type": "widget",
+              "driverClass": "BizAppsTasks.RunningTimerWidget",
+              "defaultColSpan": 6,
+              "supportedSurfaces": [
+                "home",
+                "dashboard",
+                "tray",
+                "desktop-widget",
+                "companion"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "27E1EDB4-D3A6-4840-8634-D1C9BD28088F"
+          }
         }
       ]
     },

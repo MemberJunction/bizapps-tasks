@@ -74,7 +74,7 @@
     "@memberjunction/ng-link-directives": "6.3.0-edge.4",
     "@memberjunction/ng-artifacts": "6.3.0-edge.4",
     "@memberjunction/ng-markdown": "6.3.0-edge.4",
-    "@memberjunction/ng-kanban": "6.3.0-edge.4",
+    "@memberjunction/ng-kanban": "6.3.0-edge.5",
     "@memberjunction/ng-gantt": "6.3.0-edge.4",
     "@memberjunction/ng-hierarchy-tree": "6.3.0-edge.4",
     "@memberjunction/ui-primitives-core": "6.3.0-edge.4",

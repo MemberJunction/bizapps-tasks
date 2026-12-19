@@ -2,10 +2,7 @@ import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, In
 import { RunView, type IMetadataProvider } from '@memberjunction/core';
 import {
     MJButtonDirective,
-    MJCardComponent,
-    MJCardFooterDirective,
     MJCardGridComponent,
-    MJCardToolsDirective,
     MJEmptyStateComponent,
     MJPageBodyComponent,
     MJPageHeaderComponent,
@@ -14,6 +11,12 @@ import {
     MJRefreshButtonComponent,
     MJStatBadgeComponent,
 } from '@memberjunction/ng-ui-components';
+import {
+    MJCardBodyDirective,
+    MJCardComponent,
+    MJCardFooterDirective,
+    MJCardHeaderDirective,
+} from '@memberjunction/ui-primitives-core/angular';
 import { RunningTimerChipComponent } from '../components/running-timer-chip/running-timer-chip.component';
 import { TaskDrawerShellComponent } from '../components/task-drawer-shell/task-drawer-shell.component';
 import { TaskTemplateWizardComponent } from '../components/task-template-wizard/task-template-wizard.component';
@@ -47,7 +50,8 @@ interface TemplateCard {
         MJStatBadgeComponent,
         MJCardGridComponent,
         MJCardComponent,
-        MJCardToolsDirective,
+        MJCardHeaderDirective,
+        MJCardBodyDirective,
         MJCardFooterDirective,
         MJEmptyStateComponent,
         MJButtonDirective,
@@ -102,29 +106,28 @@ interface TemplateCard {
                 } @else {
                     <mj-card-grid>
                         @for (tmpl of FilteredTemplates; track tmpl.ID) {
-                            <mj-card
-                                [Title]="tmpl.Name"
-                                [Subtitle]="tmpl.Category || 'General Playbook'"
-                                Icon="fa-solid fa-diagram-project">
-                                <ng-template mjCardTools>
+                            <mj-card class="mjt-tpl-card" Level="elevated" Elevation="sm" Padding="md" Gap="sm">
+                                <header mjCardHeader class="mjt-tpl-head">
+                                    <div class="mjt-tpl-titles">
+                                        <h3 class="mjt-tpl-title"><i class="fa-solid fa-diagram-project" aria-hidden="true"></i>{{ tmpl.Name }}</h3>
+                                        <p class="mjt-tpl-sub">{{ tmpl.Category || 'General Playbook' }}</p>
+                                    </div>
                                     <span class="mjt-step-pill">{{ tmpl.StepCount }} steps</span>
-                                </ng-template>
+                                </header>
 
-                                <p class="mjt-tpl-desc">
+                                <p mjCardBody class="mjt-tpl-desc">
                                     {{ tmpl.Description || 'Standardized task checklist with relative due dates and dependencies.' }}
                                 </p>
 
-                                <ng-template mjCardFooter>
-                                    <div class="mjt-tpl-foot-row">
-                                        <span class="mjt-tpl-hours">
-                                            {{ tmpl.TotalHours > 0 ? tmpl.TotalHours + 'h est.' : 'Flexible effort' }}
-                                        </span>
-                                        <button type="button" mjButton variant="primary" size="sm" (click)="OpenLauncher(tmpl.ID)">
-                                            <i class="fa-solid fa-play" aria-hidden="true"></i>
-                                            <span>Use Template</span>
-                                        </button>
-                                    </div>
-                                </ng-template>
+                                <div mjCardFooter class="mjt-tpl-foot-row">
+                                    <span class="mjt-tpl-hours">
+                                        {{ tmpl.TotalHours > 0 ? tmpl.TotalHours + 'h est.' : 'Flexible effort' }}
+                                    </span>
+                                    <button type="button" mjButton variant="primary" size="sm" (click)="OpenLauncher(tmpl.ID)">
+                                        <i class="fa-solid fa-play" aria-hidden="true"></i>
+                                        <span>Use Template</span>
+                                    </button>
+                                </div>
                             </mj-card>
                         }
                     </mj-card-grid>
@@ -146,6 +149,12 @@ interface TemplateCard {
     styles: [`
         :host { display: block; width: 100%; height: 100%; }
         mj-card-grid { display: block; padding-bottom: 80px; }
+        .mjt-tpl-card { display: flex; flex-direction: column; height: 100%; }
+        .mjt-tpl-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--mj-space-3, 12px); width: 100%; }
+        .mjt-tpl-titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+        .mjt-tpl-title { margin: 0; display: flex; align-items: center; gap: var(--mj-space-2, 8px); font-size: var(--mj-text-sm, 14px); font-weight: var(--mj-font-semibold, 600); color: var(--mj-text-primary); }
+        .mjt-tpl-title i { color: var(--mj-brand-primary); }
+        .mjt-tpl-sub { margin: 0; font-size: var(--mj-text-xs, 12px); color: var(--mj-text-muted); }
         .mjt-tpl-loading { padding: 36px; text-align: center; color: var(--mj-text-muted); }
         .mjt-step-pill {
             font-family: var(--mj-font-family-mono, monospace);
