@@ -1169,3 +1169,1276 @@ export interface GetTaskAssigneesOutput {
     WHERE [ID] = 'AF1C5AFB-6D60-44F6-99F6-2C6ABF782D7F' OR LOWER([OperationKey]) = LOWER(N'BizAppsTasks.GetTaskAssignees');
 END;
 GO
+
+-- -----------------------------------------------------------------------------
+-- MJ: Row Level Security Filters — PostgreSQL PlatformVariants (PR #301, 14 rows)
+-- -----------------------------------------------------------------------------
+UPDATE [${mjSchema}].[RowLevelSecurityFilter]
+SET [PlatformVariants] = N'{"FilterText":{"postgresql":"(\"ID\" IN (SELECT ma.\"TaskID\" FROM \"__mj_bizappstasks\".\"vwTaskAssignments\" ma WHERE ((ma.\"AssigneeEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND ((CASE WHEN (ma.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ma.\"AssigneeRecordID\")::uuid ELSE NULL END) IN (SELECT (CASE WHEN (mu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (mu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) FROM \"__mj\".\"vwUsers\" mu WHERE mu.\"ID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END) AND mu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People''))) OR (CASE WHEN (ma.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ma.\"AssigneeRecordID\")::uuid ELSE NULL END) IN (SELECT mp.\"ID\" FROM \"__mj_bizappscommon\".\"vwPeople\" mp WHERE mp.\"LinkedUserID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END)))) OR (ma.\"AssigneeEntityID\" IN (SELECT ue.\"ID\" FROM \"__mj\".\"vwEntities\" ue WHERE ue.\"Name\" = ''MJ: Users'') AND (CASE WHEN (ma.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ma.\"AssigneeRecordID\")::uuid ELSE NULL END) = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END)))))"},"_meta":{"translatedBy":"manual","sourceDialect":"sqlserver","verified":true}}'
+WHERE [ID] = '488B3401-E108-488A-A01C-8D1159CA2903';
+UPDATE [${mjSchema}].[RowLevelSecurityFilter]
+SET [PlatformVariants] = N'{"FilterText":{"postgresql":"(((\"AssigneeEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND ((CASE WHEN (\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (\"AssigneeRecordID\")::uuid ELSE NULL END) IN (SELECT (CASE WHEN (mu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (mu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) FROM \"__mj\".\"vwUsers\" mu WHERE mu.\"ID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END) AND mu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People''))) OR (CASE WHEN (\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (\"AssigneeRecordID\")::uuid ELSE NULL END) IN (SELECT mp.\"ID\" FROM \"__mj_bizappscommon\".\"vwPeople\" mp WHERE mp.\"LinkedUserID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END)))) OR (\"AssigneeEntityID\" IN (SELECT ue.\"ID\" FROM \"__mj\".\"vwEntities\" ue WHERE ue.\"Name\" = ''MJ: Users'') AND (CASE WHEN (\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (\"AssigneeRecordID\")::uuid ELSE NULL END) = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END))))"},"_meta":{"translatedBy":"manual","sourceDialect":"sqlserver","verified":true}}'
+WHERE [ID] = 'CF4687B9-7C52-464F-99DB-0B681AF7BE8B';
+UPDATE [${mjSchema}].[RowLevelSecurityFilter]
+SET [PlatformVariants] = N'{"FilterText":{"postgresql":"(\"TaskID\" IN (SELECT ma.\"TaskID\" FROM \"__mj_bizappstasks\".\"vwTaskAssignments\" ma WHERE ((ma.\"AssigneeEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND ((CASE WHEN (ma.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ma.\"AssigneeRecordID\")::uuid ELSE NULL END) IN (SELECT (CASE WHEN (mu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (mu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) FROM \"__mj\".\"vwUsers\" mu WHERE mu.\"ID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END) AND mu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People''))) OR (CASE WHEN (ma.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ma.\"AssigneeRecordID\")::uuid ELSE NULL END) IN (SELECT mp.\"ID\" FROM \"__mj_bizappscommon\".\"vwPeople\" mp WHERE mp.\"LinkedUserID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END)))) OR (ma.\"AssigneeEntityID\" IN (SELECT ue.\"ID\" FROM \"__mj\".\"vwEntities\" ue WHERE ue.\"Name\" = ''MJ: Users'') AND (CASE WHEN (ma.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ma.\"AssigneeRecordID\")::uuid ELSE NULL END) = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END)))))"},"_meta":{"translatedBy":"manual","sourceDialect":"sqlserver","verified":true}}'
+WHERE [ID] = 'A2A81DC8-8D52-499A-AD24-F666E2464F30';
+UPDATE [${mjSchema}].[RowLevelSecurityFilter]
+SET [PlatformVariants] = N'{"FilterText":{"postgresql":"(\"TaskID\" IN (SELECT ma.\"TaskID\" FROM \"__mj_bizappstasks\".\"vwTaskAssignments\" ma WHERE ((ma.\"AssigneeEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND ((CASE WHEN (ma.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ma.\"AssigneeRecordID\")::uuid ELSE NULL END) IN (SELECT (CASE WHEN (mu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (mu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) FROM \"__mj\".\"vwUsers\" mu WHERE mu.\"ID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END) AND mu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People''))) OR (CASE WHEN (ma.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ma.\"AssigneeRecordID\")::uuid ELSE NULL END) IN (SELECT mp.\"ID\" FROM \"__mj_bizappscommon\".\"vwPeople\" mp WHERE mp.\"LinkedUserID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END)))) OR (ma.\"AssigneeEntityID\" IN (SELECT ue.\"ID\" FROM \"__mj\".\"vwEntities\" ue WHERE ue.\"Name\" = ''MJ: Users'') AND (CASE WHEN (ma.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ma.\"AssigneeRecordID\")::uuid ELSE NULL END) = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END)))) AND \"ID\" NOT IN (SELECT hx.\"ID\" FROM \"__mj_bizappstasks\".\"vwTaskComments\" hx INNER JOIN \"__mj_bizappstasks\".\"vwTaskAssignments\" ha ON ha.\"TaskID\" = hx.\"TaskID\" WHERE ha.\"HideAssigneeIdentity\" = TRUE AND ((ha.\"AssigneeEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND (hx.\"PersonID\" = (CASE WHEN (ha.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ha.\"AssigneeRecordID\")::uuid ELSE NULL END))) OR (ha.\"AssigneeEntityID\" IN (SELECT ue.\"ID\" FROM \"__mj\".\"vwEntities\" ue WHERE ue.\"Name\" = ''MJ: Users'') AND ((SELECT COUNT(*) FROM \"__mj\".\"vwUsers\" hu WHERE hu.\"ID\" = (CASE WHEN (ha.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ha.\"AssigneeRecordID\")::uuid ELSE NULL END) AND hu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND (CASE WHEN (hu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (hu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) = hx.\"PersonID\") > 0 OR (SELECT COUNT(*) FROM \"__mj_bizappscommon\".\"vwPeople\" hp WHERE hp.\"ID\" = hx.\"PersonID\" AND hp.\"LinkedUserID\" = (CASE WHEN (ha.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ha.\"AssigneeRecordID\")::uuid ELSE NULL END)) > 0))) AND (SELECT COUNT(*) FROM \"__mj\".\"vwUsers\" mu WHERE mu.\"ID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END) AND mu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND (CASE WHEN (mu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (mu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) = hx.\"PersonID\") = 0 AND (SELECT COUNT(*) FROM \"__mj_bizappscommon\".\"vwPeople\" mp WHERE mp.\"ID\" = hx.\"PersonID\" AND mp.\"LinkedUserID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END)) = 0))"},"_meta":{"translatedBy":"manual","sourceDialect":"sqlserver","verified":true}}'
+WHERE [ID] = '3C9324D0-0990-40D6-9CE7-DF37AF44C9C2';
+UPDATE [${mjSchema}].[RowLevelSecurityFilter]
+SET [PlatformVariants] = N'{"FilterText":{"postgresql":"(\"TaskID\" IN (SELECT ot.\"ID\" FROM \"__mj_bizappstasks\".\"vwTasks\" ot WHERE ot.\"OrganizationID\" IN (SELECT r.\"ToOrganizationID\" FROM \"__mj_bizappscommon\".\"vwRelationships\" r WHERE r.\"ToOrganizationID\" IS NOT NULL AND r.\"Status\" = ''Active'' AND (r.\"EndDate\" IS NULL OR r.\"EndDate\" >= (NOW() AT TIME ZONE ''UTC'')::date) AND r.\"RelationshipType\" IN (''Member'', ''Employee'', ''Board Member'', ''Volunteer'') AND (r.\"FromPersonID\" IN (SELECT (CASE WHEN (mu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (mu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) FROM \"__mj\".\"vwUsers\" mu WHERE mu.\"ID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END) AND mu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People''))) OR r.\"FromPersonID\" IN (SELECT mp.\"ID\" FROM \"__mj_bizappscommon\".\"vwPeople\" mp WHERE mp.\"LinkedUserID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END))))) AND \"ID\" NOT IN (SELECT hx.\"ID\" FROM \"__mj_bizappstasks\".\"vwTaskComments\" hx INNER JOIN \"__mj_bizappstasks\".\"vwTaskAssignments\" ha ON ha.\"TaskID\" = hx.\"TaskID\" WHERE ha.\"HideAssigneeIdentity\" = TRUE AND ((ha.\"AssigneeEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND (hx.\"PersonID\" = (CASE WHEN (ha.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ha.\"AssigneeRecordID\")::uuid ELSE NULL END))) OR (ha.\"AssigneeEntityID\" IN (SELECT ue.\"ID\" FROM \"__mj\".\"vwEntities\" ue WHERE ue.\"Name\" = ''MJ: Users'') AND ((SELECT COUNT(*) FROM \"__mj\".\"vwUsers\" hu WHERE hu.\"ID\" = (CASE WHEN (ha.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ha.\"AssigneeRecordID\")::uuid ELSE NULL END) AND hu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND (CASE WHEN (hu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (hu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) = hx.\"PersonID\") > 0 OR (SELECT COUNT(*) FROM \"__mj_bizappscommon\".\"vwPeople\" hp WHERE hp.\"ID\" = hx.\"PersonID\" AND hp.\"LinkedUserID\" = (CASE WHEN (ha.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ha.\"AssigneeRecordID\")::uuid ELSE NULL END)) > 0))) AND (SELECT COUNT(*) FROM \"__mj\".\"vwUsers\" mu WHERE mu.\"ID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END) AND mu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND (CASE WHEN (mu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (mu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) = hx.\"PersonID\") = 0 AND (SELECT COUNT(*) FROM \"__mj_bizappscommon\".\"vwPeople\" mp WHERE mp.\"ID\" = hx.\"PersonID\" AND mp.\"LinkedUserID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END)) = 0))"},"_meta":{"translatedBy":"manual","sourceDialect":"sqlserver","verified":true}}'
+WHERE [ID] = '3FB5BF3E-9F7F-4912-9BCE-F843A80B839F';
+UPDATE [${mjSchema}].[RowLevelSecurityFilter]
+SET [PlatformVariants] = N'{"FilterText":{"postgresql":"(\"TaskID\" IN (SELECT ma.\"TaskID\" FROM \"__mj_bizappstasks\".\"vwTaskAssignments\" ma WHERE ((ma.\"AssigneeEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND ((CASE WHEN (ma.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ma.\"AssigneeRecordID\")::uuid ELSE NULL END) IN (SELECT (CASE WHEN (mu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (mu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) FROM \"__mj\".\"vwUsers\" mu WHERE mu.\"ID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END) AND mu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People''))) OR (CASE WHEN (ma.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ma.\"AssigneeRecordID\")::uuid ELSE NULL END) IN (SELECT mp.\"ID\" FROM \"__mj_bizappscommon\".\"vwPeople\" mp WHERE mp.\"LinkedUserID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END)))) OR (ma.\"AssigneeEntityID\" IN (SELECT ue.\"ID\" FROM \"__mj\".\"vwEntities\" ue WHERE ue.\"Name\" = ''MJ: Users'') AND (CASE WHEN (ma.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ma.\"AssigneeRecordID\")::uuid ELSE NULL END) = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END)))) AND \"ID\" NOT IN (SELECT hx.\"ID\" FROM \"__mj_bizappstasks\".\"vwTaskActivities\" hx INNER JOIN \"__mj_bizappstasks\".\"vwTaskAssignments\" ha ON ha.\"TaskID\" = hx.\"TaskID\" WHERE ha.\"HideAssigneeIdentity\" = TRUE AND ((ha.\"AssigneeEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND (hx.\"PersonID\" = (CASE WHEN (ha.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ha.\"AssigneeRecordID\")::uuid ELSE NULL END))) OR (ha.\"AssigneeEntityID\" IN (SELECT ue.\"ID\" FROM \"__mj\".\"vwEntities\" ue WHERE ue.\"Name\" = ''MJ: Users'') AND ((SELECT COUNT(*) FROM \"__mj\".\"vwUsers\" hu WHERE hu.\"ID\" = (CASE WHEN (ha.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ha.\"AssigneeRecordID\")::uuid ELSE NULL END) AND hu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND (CASE WHEN (hu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (hu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) = hx.\"PersonID\") > 0 OR (SELECT COUNT(*) FROM \"__mj_bizappscommon\".\"vwPeople\" hp WHERE hp.\"ID\" = hx.\"PersonID\" AND hp.\"LinkedUserID\" = (CASE WHEN (ha.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ha.\"AssigneeRecordID\")::uuid ELSE NULL END)) > 0))) AND (SELECT COUNT(*) FROM \"__mj\".\"vwUsers\" mu WHERE mu.\"ID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END) AND mu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND (CASE WHEN (mu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (mu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) = hx.\"PersonID\") = 0 AND (SELECT COUNT(*) FROM \"__mj_bizappscommon\".\"vwPeople\" mp WHERE mp.\"ID\" = hx.\"PersonID\" AND mp.\"LinkedUserID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END)) = 0))"},"_meta":{"translatedBy":"manual","sourceDialect":"sqlserver","verified":true}}'
+WHERE [ID] = '25E4A5A7-6BC0-41F0-8D81-81108A120869';
+UPDATE [${mjSchema}].[RowLevelSecurityFilter]
+SET [PlatformVariants] = N'{"FilterText":{"postgresql":"(\"TaskID\" IN (SELECT ot.\"ID\" FROM \"__mj_bizappstasks\".\"vwTasks\" ot WHERE ot.\"OrganizationID\" IN (SELECT r.\"ToOrganizationID\" FROM \"__mj_bizappscommon\".\"vwRelationships\" r WHERE r.\"ToOrganizationID\" IS NOT NULL AND r.\"Status\" = ''Active'' AND (r.\"EndDate\" IS NULL OR r.\"EndDate\" >= (NOW() AT TIME ZONE ''UTC'')::date) AND r.\"RelationshipType\" IN (''Member'', ''Employee'', ''Board Member'', ''Volunteer'') AND (r.\"FromPersonID\" IN (SELECT (CASE WHEN (mu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (mu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) FROM \"__mj\".\"vwUsers\" mu WHERE mu.\"ID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END) AND mu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People''))) OR r.\"FromPersonID\" IN (SELECT mp.\"ID\" FROM \"__mj_bizappscommon\".\"vwPeople\" mp WHERE mp.\"LinkedUserID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END))))) AND \"ID\" NOT IN (SELECT hx.\"ID\" FROM \"__mj_bizappstasks\".\"vwTaskActivities\" hx INNER JOIN \"__mj_bizappstasks\".\"vwTaskAssignments\" ha ON ha.\"TaskID\" = hx.\"TaskID\" WHERE ha.\"HideAssigneeIdentity\" = TRUE AND ((ha.\"AssigneeEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND (hx.\"PersonID\" = (CASE WHEN (ha.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ha.\"AssigneeRecordID\")::uuid ELSE NULL END))) OR (ha.\"AssigneeEntityID\" IN (SELECT ue.\"ID\" FROM \"__mj\".\"vwEntities\" ue WHERE ue.\"Name\" = ''MJ: Users'') AND ((SELECT COUNT(*) FROM \"__mj\".\"vwUsers\" hu WHERE hu.\"ID\" = (CASE WHEN (ha.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ha.\"AssigneeRecordID\")::uuid ELSE NULL END) AND hu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND (CASE WHEN (hu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (hu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) = hx.\"PersonID\") > 0 OR (SELECT COUNT(*) FROM \"__mj_bizappscommon\".\"vwPeople\" hp WHERE hp.\"ID\" = hx.\"PersonID\" AND hp.\"LinkedUserID\" = (CASE WHEN (ha.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ha.\"AssigneeRecordID\")::uuid ELSE NULL END)) > 0))) AND (SELECT COUNT(*) FROM \"__mj\".\"vwUsers\" mu WHERE mu.\"ID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END) AND mu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND (CASE WHEN (mu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (mu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) = hx.\"PersonID\") = 0 AND (SELECT COUNT(*) FROM \"__mj_bizappscommon\".\"vwPeople\" mp WHERE mp.\"ID\" = hx.\"PersonID\" AND mp.\"LinkedUserID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END)) = 0))"},"_meta":{"translatedBy":"manual","sourceDialect":"sqlserver","verified":true}}'
+WHERE [ID] = '74978B37-B786-4279-9602-290B556DC0EC';
+UPDATE [${mjSchema}].[RowLevelSecurityFilter]
+SET [PlatformVariants] = N'{"FilterText":{"postgresql":"(\"TaskID\" IN (SELECT ma.\"TaskID\" FROM \"__mj_bizappstasks\".\"vwTaskAssignments\" ma WHERE ((ma.\"AssigneeEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND ((CASE WHEN (ma.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ma.\"AssigneeRecordID\")::uuid ELSE NULL END) IN (SELECT (CASE WHEN (mu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (mu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) FROM \"__mj\".\"vwUsers\" mu WHERE mu.\"ID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END) AND mu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People''))) OR (CASE WHEN (ma.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ma.\"AssigneeRecordID\")::uuid ELSE NULL END) IN (SELECT mp.\"ID\" FROM \"__mj_bizappscommon\".\"vwPeople\" mp WHERE mp.\"LinkedUserID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END)))) OR (ma.\"AssigneeEntityID\" IN (SELECT ue.\"ID\" FROM \"__mj\".\"vwEntities\" ue WHERE ue.\"Name\" = ''MJ: Users'') AND (CASE WHEN (ma.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ma.\"AssigneeRecordID\")::uuid ELSE NULL END) = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END)))) AND \"ID\" NOT IN (SELECT hx.\"ID\" FROM \"__mj_bizappstasks\".\"vwTaskCheckIns\" hx INNER JOIN \"__mj_bizappstasks\".\"vwTaskAssignments\" ha ON ha.\"TaskID\" = hx.\"TaskID\" WHERE ha.\"HideAssigneeIdentity\" = TRUE AND ((ha.\"AssigneeEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND (hx.\"AuthorPersonID\" = (CASE WHEN (ha.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ha.\"AssigneeRecordID\")::uuid ELSE NULL END) OR (SELECT COUNT(*) FROM \"__mj\".\"vwUsers\" hbu WHERE hbu.\"ID\" = hx.\"AuthorUserID\" AND hbu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND (CASE WHEN (hbu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (hbu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) = (CASE WHEN (ha.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ha.\"AssigneeRecordID\")::uuid ELSE NULL END)) > 0 OR (SELECT COUNT(*) FROM \"__mj_bizappscommon\".\"vwPeople\" hbp WHERE hbp.\"ID\" = (CASE WHEN (ha.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ha.\"AssigneeRecordID\")::uuid ELSE NULL END) AND hbp.\"LinkedUserID\" = hx.\"AuthorUserID\") > 0)) OR (ha.\"AssigneeEntityID\" IN (SELECT ue.\"ID\" FROM \"__mj\".\"vwEntities\" ue WHERE ue.\"Name\" = ''MJ: Users'') AND ((SELECT COUNT(*) FROM \"__mj\".\"vwUsers\" hu WHERE hu.\"ID\" = (CASE WHEN (ha.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ha.\"AssigneeRecordID\")::uuid ELSE NULL END) AND hu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND (CASE WHEN (hu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (hu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) = hx.\"AuthorPersonID\") > 0 OR (SELECT COUNT(*) FROM \"__mj_bizappscommon\".\"vwPeople\" hp WHERE hp.\"ID\" = hx.\"AuthorPersonID\" AND hp.\"LinkedUserID\" = (CASE WHEN (ha.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ha.\"AssigneeRecordID\")::uuid ELSE NULL END)) > 0 OR hx.\"AuthorUserID\" = (CASE WHEN (ha.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ha.\"AssigneeRecordID\")::uuid ELSE NULL END)))) AND (SELECT COUNT(*) FROM \"__mj\".\"vwUsers\" mu WHERE mu.\"ID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END) AND mu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND (CASE WHEN (mu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (mu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) = hx.\"AuthorPersonID\") = 0 AND (SELECT COUNT(*) FROM \"__mj_bizappscommon\".\"vwPeople\" mp WHERE mp.\"ID\" = hx.\"AuthorPersonID\" AND mp.\"LinkedUserID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END)) = 0 AND (hx.\"AuthorUserID\" IS NULL OR hx.\"AuthorUserID\" <> (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END))))"},"_meta":{"translatedBy":"manual","sourceDialect":"sqlserver","verified":true}}'
+WHERE [ID] = 'A81E1758-C67A-4FC3-A8EE-53134FA7F8EF';
+UPDATE [${mjSchema}].[RowLevelSecurityFilter]
+SET [PlatformVariants] = N'{"FilterText":{"postgresql":"(\"TaskID\" IN (SELECT ot.\"ID\" FROM \"__mj_bizappstasks\".\"vwTasks\" ot WHERE ot.\"OrganizationID\" IN (SELECT r.\"ToOrganizationID\" FROM \"__mj_bizappscommon\".\"vwRelationships\" r WHERE r.\"ToOrganizationID\" IS NOT NULL AND r.\"Status\" = ''Active'' AND (r.\"EndDate\" IS NULL OR r.\"EndDate\" >= (NOW() AT TIME ZONE ''UTC'')::date) AND r.\"RelationshipType\" IN (''Member'', ''Employee'', ''Board Member'', ''Volunteer'') AND (r.\"FromPersonID\" IN (SELECT (CASE WHEN (mu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (mu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) FROM \"__mj\".\"vwUsers\" mu WHERE mu.\"ID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END) AND mu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People''))) OR r.\"FromPersonID\" IN (SELECT mp.\"ID\" FROM \"__mj_bizappscommon\".\"vwPeople\" mp WHERE mp.\"LinkedUserID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END))))) AND \"ID\" NOT IN (SELECT hx.\"ID\" FROM \"__mj_bizappstasks\".\"vwTaskCheckIns\" hx INNER JOIN \"__mj_bizappstasks\".\"vwTaskAssignments\" ha ON ha.\"TaskID\" = hx.\"TaskID\" WHERE ha.\"HideAssigneeIdentity\" = TRUE AND ((ha.\"AssigneeEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND (hx.\"AuthorPersonID\" = (CASE WHEN (ha.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ha.\"AssigneeRecordID\")::uuid ELSE NULL END) OR (SELECT COUNT(*) FROM \"__mj\".\"vwUsers\" hbu WHERE hbu.\"ID\" = hx.\"AuthorUserID\" AND hbu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND (CASE WHEN (hbu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (hbu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) = (CASE WHEN (ha.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ha.\"AssigneeRecordID\")::uuid ELSE NULL END)) > 0 OR (SELECT COUNT(*) FROM \"__mj_bizappscommon\".\"vwPeople\" hbp WHERE hbp.\"ID\" = (CASE WHEN (ha.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ha.\"AssigneeRecordID\")::uuid ELSE NULL END) AND hbp.\"LinkedUserID\" = hx.\"AuthorUserID\") > 0)) OR (ha.\"AssigneeEntityID\" IN (SELECT ue.\"ID\" FROM \"__mj\".\"vwEntities\" ue WHERE ue.\"Name\" = ''MJ: Users'') AND ((SELECT COUNT(*) FROM \"__mj\".\"vwUsers\" hu WHERE hu.\"ID\" = (CASE WHEN (ha.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ha.\"AssigneeRecordID\")::uuid ELSE NULL END) AND hu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND (CASE WHEN (hu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (hu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) = hx.\"AuthorPersonID\") > 0 OR (SELECT COUNT(*) FROM \"__mj_bizappscommon\".\"vwPeople\" hp WHERE hp.\"ID\" = hx.\"AuthorPersonID\" AND hp.\"LinkedUserID\" = (CASE WHEN (ha.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ha.\"AssigneeRecordID\")::uuid ELSE NULL END)) > 0 OR hx.\"AuthorUserID\" = (CASE WHEN (ha.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ha.\"AssigneeRecordID\")::uuid ELSE NULL END)))) AND (SELECT COUNT(*) FROM \"__mj\".\"vwUsers\" mu WHERE mu.\"ID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END) AND mu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND (CASE WHEN (mu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (mu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) = hx.\"AuthorPersonID\") = 0 AND (SELECT COUNT(*) FROM \"__mj_bizappscommon\".\"vwPeople\" mp WHERE mp.\"ID\" = hx.\"AuthorPersonID\" AND mp.\"LinkedUserID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END)) = 0 AND (hx.\"AuthorUserID\" IS NULL OR hx.\"AuthorUserID\" <> (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END))))"},"_meta":{"translatedBy":"manual","sourceDialect":"sqlserver","verified":true}}'
+WHERE [ID] = '157F7D07-960D-4C0B-8449-FF38AB02F1BD';
+UPDATE [${mjSchema}].[RowLevelSecurityFilter]
+SET [PlatformVariants] = N'{"FilterText":{"postgresql":"(\"TaskID\" IN (SELECT ma.\"TaskID\" FROM \"__mj_bizappstasks\".\"vwTaskAssignments\" ma WHERE ((ma.\"AssigneeEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND ((CASE WHEN (ma.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ma.\"AssigneeRecordID\")::uuid ELSE NULL END) IN (SELECT (CASE WHEN (mu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (mu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) FROM \"__mj\".\"vwUsers\" mu WHERE mu.\"ID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END) AND mu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People''))) OR (CASE WHEN (ma.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ma.\"AssigneeRecordID\")::uuid ELSE NULL END) IN (SELECT mp.\"ID\" FROM \"__mj_bizappscommon\".\"vwPeople\" mp WHERE mp.\"LinkedUserID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END)))) OR (ma.\"AssigneeEntityID\" IN (SELECT ue.\"ID\" FROM \"__mj\".\"vwEntities\" ue WHERE ue.\"Name\" = ''MJ: Users'') AND (CASE WHEN (ma.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ma.\"AssigneeRecordID\")::uuid ELSE NULL END) = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END)))) AND (\"PersonID\" IN (SELECT (CASE WHEN (mu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (mu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) FROM \"__mj\".\"vwUsers\" mu WHERE mu.\"ID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END) AND mu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People''))) OR \"PersonID\" IN (SELECT mp.\"ID\" FROM \"__mj_bizappscommon\".\"vwPeople\" mp WHERE mp.\"LinkedUserID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END))))"},"_meta":{"translatedBy":"manual","sourceDialect":"sqlserver","verified":true}}'
+WHERE [ID] = '39301699-CF3D-4C8B-BA16-AA2684DD493D';
+UPDATE [${mjSchema}].[RowLevelSecurityFilter]
+SET [PlatformVariants] = N'{"FilterText":{"postgresql":"(\"TaskID\" IN (SELECT ma.\"TaskID\" FROM \"__mj_bizappstasks\".\"vwTaskAssignments\" ma WHERE ((ma.\"AssigneeEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND ((CASE WHEN (ma.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ma.\"AssigneeRecordID\")::uuid ELSE NULL END) IN (SELECT (CASE WHEN (mu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (mu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) FROM \"__mj\".\"vwUsers\" mu WHERE mu.\"ID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END) AND mu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People''))) OR (CASE WHEN (ma.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ma.\"AssigneeRecordID\")::uuid ELSE NULL END) IN (SELECT mp.\"ID\" FROM \"__mj_bizappscommon\".\"vwPeople\" mp WHERE mp.\"LinkedUserID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END)))) OR (ma.\"AssigneeEntityID\" IN (SELECT ue.\"ID\" FROM \"__mj\".\"vwEntities\" ue WHERE ue.\"Name\" = ''MJ: Users'') AND (CASE WHEN (ma.\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (ma.\"AssigneeRecordID\")::uuid ELSE NULL END) = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END)))) AND (\"AuthorPersonID\" IN (SELECT (CASE WHEN (mu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (mu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) FROM \"__mj\".\"vwUsers\" mu WHERE mu.\"ID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END) AND mu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People''))) OR \"AuthorPersonID\" IN (SELECT mp.\"ID\" FROM \"__mj_bizappscommon\".\"vwPeople\" mp WHERE mp.\"LinkedUserID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END))))"},"_meta":{"translatedBy":"manual","sourceDialect":"sqlserver","verified":true}}'
+WHERE [ID] = '06DF7E41-0F1B-4E37-92E5-549B9038E77C';
+UPDATE [${mjSchema}].[RowLevelSecurityFilter]
+SET [PlatformVariants] = N'{"FilterText":{"postgresql":"(\"OrganizationID\" IN (SELECT r.\"ToOrganizationID\" FROM \"__mj_bizappscommon\".\"vwRelationships\" r WHERE r.\"ToOrganizationID\" IS NOT NULL AND r.\"Status\" = ''Active'' AND (r.\"EndDate\" IS NULL OR r.\"EndDate\" >= (NOW() AT TIME ZONE ''UTC'')::date) AND r.\"RelationshipType\" IN (''Member'', ''Employee'', ''Board Member'', ''Volunteer'') AND (r.\"FromPersonID\" IN (SELECT (CASE WHEN (mu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (mu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) FROM \"__mj\".\"vwUsers\" mu WHERE mu.\"ID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END) AND mu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People''))) OR r.\"FromPersonID\" IN (SELECT mp.\"ID\" FROM \"__mj_bizappscommon\".\"vwPeople\" mp WHERE mp.\"LinkedUserID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END)))))"},"_meta":{"translatedBy":"manual","sourceDialect":"sqlserver","verified":true}}'
+WHERE [ID] = 'C7012239-1AF6-4BA2-8508-F15439E516F6';
+UPDATE [${mjSchema}].[RowLevelSecurityFilter]
+SET [PlatformVariants] = N'{"FilterText":{"postgresql":"(\"TaskID\" IN (SELECT ot.\"ID\" FROM \"__mj_bizappstasks\".\"vwTasks\" ot WHERE ot.\"OrganizationID\" IN (SELECT r.\"ToOrganizationID\" FROM \"__mj_bizappscommon\".\"vwRelationships\" r WHERE r.\"ToOrganizationID\" IS NOT NULL AND r.\"Status\" = ''Active'' AND (r.\"EndDate\" IS NULL OR r.\"EndDate\" >= (NOW() AT TIME ZONE ''UTC'')::date) AND r.\"RelationshipType\" IN (''Member'', ''Employee'', ''Board Member'', ''Volunteer'') AND (r.\"FromPersonID\" IN (SELECT (CASE WHEN (mu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (mu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) FROM \"__mj\".\"vwUsers\" mu WHERE mu.\"ID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END) AND mu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People''))) OR r.\"FromPersonID\" IN (SELECT mp.\"ID\" FROM \"__mj_bizappscommon\".\"vwPeople\" mp WHERE mp.\"LinkedUserID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END))))))"},"_meta":{"translatedBy":"manual","sourceDialect":"sqlserver","verified":true}}'
+WHERE [ID] = 'EB41F4AD-4579-481C-957A-0DDC4A58ABC0';
+UPDATE [${mjSchema}].[RowLevelSecurityFilter]
+SET [PlatformVariants] = N'{"FilterText":{"postgresql":"(\"TaskID\" IN (SELECT ot.\"ID\" FROM \"__mj_bizappstasks\".\"vwTasks\" ot WHERE ot.\"OrganizationID\" IN (SELECT r.\"ToOrganizationID\" FROM \"__mj_bizappscommon\".\"vwRelationships\" r WHERE r.\"ToOrganizationID\" IS NOT NULL AND r.\"Status\" = ''Active'' AND (r.\"EndDate\" IS NULL OR r.\"EndDate\" >= (NOW() AT TIME ZONE ''UTC'')::date) AND r.\"RelationshipType\" IN (''Member'', ''Employee'', ''Board Member'', ''Volunteer'') AND (r.\"FromPersonID\" IN (SELECT (CASE WHEN (mu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (mu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) FROM \"__mj\".\"vwUsers\" mu WHERE mu.\"ID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END) AND mu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People''))) OR r.\"FromPersonID\" IN (SELECT mp.\"ID\" FROM \"__mj_bizappscommon\".\"vwPeople\" mp WHERE mp.\"LinkedUserID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END))))) AND (\"HideAssigneeIdentity\" = FALSE OR ((\"AssigneeEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People'')) AND ((CASE WHEN (\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (\"AssigneeRecordID\")::uuid ELSE NULL END) IN (SELECT (CASE WHEN (mu.\"LinkedEntityRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (mu.\"LinkedEntityRecordID\")::uuid ELSE NULL END) FROM \"__mj\".\"vwUsers\" mu WHERE mu.\"ID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END) AND mu.\"LinkedEntityID\" IN (SELECT pe0.\"ID\" FROM \"__mj\".\"vwEntities\" pe0 WHERE pe0.\"Name\" = ''MJ_BizApps_Common: People'' OR pe0.\"ParentID\" IN (SELECT pe1.\"ID\" FROM \"__mj\".\"vwEntities\" pe1 WHERE pe1.\"Name\" = ''MJ_BizApps_Common: People''))) OR (CASE WHEN (\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (\"AssigneeRecordID\")::uuid ELSE NULL END) IN (SELECT mp.\"ID\" FROM \"__mj_bizappscommon\".\"vwPeople\" mp WHERE mp.\"LinkedUserID\" = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END)))) OR (\"AssigneeEntityID\" IN (SELECT ue.\"ID\" FROM \"__mj\".\"vwEntities\" ue WHERE ue.\"Name\" = ''MJ: Users'') AND (CASE WHEN (\"AssigneeRecordID\")::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (\"AssigneeRecordID\")::uuid ELSE NULL END) = (CASE WHEN (''{{UserID}}'')::text ~* ''^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$'' THEN (''{{UserID}}'')::uuid ELSE NULL END)))))"},"_meta":{"translatedBy":"manual","sourceDialect":"sqlserver","verified":true}}'
+WHERE [ID] = '732E7EC5-FC17-4CB8-8F15-460F7036256E';
+GO
+
+-- -----------------------------------------------------------------------------
+-- MJ: Query SQLs — PostgreSQL stored query variants (PR #301, 5 rows)
+-- -----------------------------------------------------------------------------
+DECLARE @pgDialectID UNIQUEIDENTIFIER;
+SELECT @pgDialectID = [ID] FROM [${mjSchema}].[SQLDialect] WHERE [PlatformKey] = N'postgresql';
+IF @pgDialectID IS NOT NULL
+BEGIN
+    -- Time Logged by Person and Period
+    IF EXISTS (SELECT 1 FROM [${mjSchema}].[Query] WHERE [ID] = 'A1B2C3D4-7777-4A77-8777-777777777701')
+    BEGIN
+        IF EXISTS (SELECT 1 FROM [${mjSchema}].[QuerySQL] WHERE [ID] = 'C4D487B5-3CE0-4457-B2C9-C789031496BC' OR ([QueryID] = 'A1B2C3D4-7777-4A77-8777-777777777701' AND [SQLDialectID] = @pgDialectID))
+        BEGIN
+            UPDATE [${mjSchema}].[QuerySQL]
+            SET [SQL] = N'-- Time Logged by Person and Period
+-- Daily and total minutes (billable vs non-billable) per person across a date range.
+SELECT
+    te."PersonID",
+    te."Person"                                                             AS "PersonName",
+    te."WorkDate",
+    COUNT(*)                                                                AS "EntryCount",
+    SUM(te."Minutes")                                                       AS "TotalMinutes",
+    SUM(CASE WHEN te."IsBillable" = TRUE  THEN te."Minutes" ELSE 0 END)     AS "BillableMinutes",
+    SUM(CASE WHEN te."IsBillable" = FALSE THEN te."Minutes" ELSE 0 END)     AS "NonBillableMinutes"
+FROM __mj_bizappstasks."vwTaskTimeEntries" te
+WHERE 1 = 1
+{% if StartDate %}
+  AND te."WorkDate" >= {{ StartDate | sqlDate }}
+{% endif %}
+{% if EndDate %}
+  AND te."WorkDate" <= {{ EndDate | sqlDate }}
+{% endif %}
+{% if PersonID %}
+  AND te."PersonID" = {{ PersonID | sqlString }}::uuid
+{% endif %}
+GROUP BY
+    te."PersonID",
+    te."Person",
+    te."WorkDate"
+ORDER BY
+    te."WorkDate" DESC,
+    te."Person" ASC;'
+            WHERE [ID] = 'C4D487B5-3CE0-4457-B2C9-C789031496BC' OR ([QueryID] = 'A1B2C3D4-7777-4A77-8777-777777777701' AND [SQLDialectID] = @pgDialectID);
+        END
+        ELSE
+        BEGIN
+            INSERT INTO [${mjSchema}].[QuerySQL] ([ID], [QueryID], [SQLDialectID], [SQL])
+            VALUES ('C4D487B5-3CE0-4457-B2C9-C789031496BC', 'A1B2C3D4-7777-4A77-8777-777777777701', @pgDialectID, N'-- Time Logged by Person and Period
+-- Daily and total minutes (billable vs non-billable) per person across a date range.
+SELECT
+    te."PersonID",
+    te."Person"                                                             AS "PersonName",
+    te."WorkDate",
+    COUNT(*)                                                                AS "EntryCount",
+    SUM(te."Minutes")                                                       AS "TotalMinutes",
+    SUM(CASE WHEN te."IsBillable" = TRUE  THEN te."Minutes" ELSE 0 END)     AS "BillableMinutes",
+    SUM(CASE WHEN te."IsBillable" = FALSE THEN te."Minutes" ELSE 0 END)     AS "NonBillableMinutes"
+FROM __mj_bizappstasks."vwTaskTimeEntries" te
+WHERE 1 = 1
+{% if StartDate %}
+  AND te."WorkDate" >= {{ StartDate | sqlDate }}
+{% endif %}
+{% if EndDate %}
+  AND te."WorkDate" <= {{ EndDate | sqlDate }}
+{% endif %}
+{% if PersonID %}
+  AND te."PersonID" = {{ PersonID | sqlString }}::uuid
+{% endif %}
+GROUP BY
+    te."PersonID",
+    te."Person",
+    te."WorkDate"
+ORDER BY
+    te."WorkDate" DESC,
+    te."Person" ASC;');
+        END
+    END
+    -- Task Effort vs Estimate Rollup
+    IF EXISTS (SELECT 1 FROM [${mjSchema}].[Query] WHERE [ID] = 'A1B2C3D4-7777-4A77-8777-777777777702')
+    BEGIN
+        IF EXISTS (SELECT 1 FROM [${mjSchema}].[QuerySQL] WHERE [ID] = '2F064195-C23D-402B-939E-11726A058ED6' OR ([QueryID] = 'A1B2C3D4-7777-4A77-8777-777777777702' AND [SQLDialectID] = @pgDialectID))
+        BEGIN
+            UPDATE [${mjSchema}].[QuerySQL]
+            SET [SQL] = N'-- Task Effort vs Estimate Rollup
+-- Root tasks and their sub-trees with HoursEstimated, EstimatedMinutes, RolledUpLoggedMinutes,
+-- VarianceMinutes, % of estimate, and AgentTotalCost.
+WITH RootRollups AS (
+    SELECT
+        t."RootParentID"                                                        AS "RootTaskID",
+        SUM(COALESCE(t."LoggedMinutes", 0))                                     AS "RolledUpLoggedMinutes",
+        SUM(COALESCE(t."AgentRunCount", 0))                                     AS "RolledUpAgentRunCount",
+        SUM(COALESCE(t."AgentCost", CAST(0 AS NUMERIC(19, 8))))                 AS "AgentTotalCost",
+        SUM(COALESCE(t."AgentTokens", 0))                                       AS "AgentTotalTokens",
+        COUNT(*)                                                                AS "TaskCountInTree"
+    FROM __mj_bizappstasks."vwTasks" t
+    GROUP BY t."RootParentID"
+)
+SELECT
+    r."ID"                                                                      AS "RootTaskID",
+    r."Name"                                                                    AS "RootTaskName",
+    r."CategoryID",
+    r."Category"                                                                AS "CategoryName",
+    r."Status",
+    r."HoursEstimated",
+    CASE
+        WHEN r."HoursEstimated" IS NOT NULL
+        THEN CAST(ROUND(r."HoursEstimated" * 60.0, 0) AS INTEGER)
+        ELSE NULL
+    END                                                                         AS "EstimatedMinutes",
+    COALESCE(rr."RolledUpLoggedMinutes", 0)                                     AS "RolledUpLoggedMinutes",
+    CASE
+        WHEN r."HoursEstimated" IS NOT NULL
+        THEN COALESCE(rr."RolledUpLoggedMinutes", 0) - CAST(ROUND(r."HoursEstimated" * 60.0, 0) AS INTEGER)
+        ELSE NULL
+    END                                                                         AS "VarianceMinutes",
+    CASE
+        WHEN r."HoursEstimated" IS NOT NULL AND r."HoursEstimated" > 0
+        THEN CAST(ROUND((COALESCE(rr."RolledUpLoggedMinutes", 0) * 100.0) / (r."HoursEstimated" * 60.0), 2) AS NUMERIC(10, 2))
+        ELSE NULL
+    END                                                                         AS "PercentOfEstimate",
+    COALESCE(rr."RolledUpAgentRunCount", 0)                                     AS "RolledUpAgentRunCount",
+    COALESCE(rr."AgentTotalCost", CAST(0 AS NUMERIC(19, 8)))                    AS "AgentTotalCost",
+    COALESCE(rr."AgentTotalTokens", 0)                                          AS "AgentTotalTokens",
+    COALESCE(rr."TaskCountInTree", 1)                                           AS "TaskCountInTree"
+FROM __mj_bizappstasks."vwTasks" r
+LEFT JOIN RootRollups rr ON rr."RootTaskID" = r."ID"
+WHERE r."ParentID" IS NULL
+{% if RootTaskID %}
+  AND r."ID" = {{ RootTaskID | sqlString }}::uuid
+{% endif %}
+{% if CategoryID %}
+  AND r."CategoryID" = {{ CategoryID | sqlString }}::uuid
+{% endif %}
+{% if OnlyOverEstimate %}
+  AND ({{ OnlyOverEstimate | sqlString }} NOT IN (''1'', ''true'', ''True'', ''TRUE'')
+       OR (r."HoursEstimated" IS NOT NULL AND COALESCE(rr."RolledUpLoggedMinutes", 0) > CAST(ROUND(r."HoursEstimated" * 60.0, 0) AS INTEGER)))
+{% endif %}
+ORDER BY
+    COALESCE(rr."RolledUpLoggedMinutes", 0) DESC,
+    r."Name" ASC;'
+            WHERE [ID] = '2F064195-C23D-402B-939E-11726A058ED6' OR ([QueryID] = 'A1B2C3D4-7777-4A77-8777-777777777702' AND [SQLDialectID] = @pgDialectID);
+        END
+        ELSE
+        BEGIN
+            INSERT INTO [${mjSchema}].[QuerySQL] ([ID], [QueryID], [SQLDialectID], [SQL])
+            VALUES ('2F064195-C23D-402B-939E-11726A058ED6', 'A1B2C3D4-7777-4A77-8777-777777777702', @pgDialectID, N'-- Task Effort vs Estimate Rollup
+-- Root tasks and their sub-trees with HoursEstimated, EstimatedMinutes, RolledUpLoggedMinutes,
+-- VarianceMinutes, % of estimate, and AgentTotalCost.
+WITH RootRollups AS (
+    SELECT
+        t."RootParentID"                                                        AS "RootTaskID",
+        SUM(COALESCE(t."LoggedMinutes", 0))                                     AS "RolledUpLoggedMinutes",
+        SUM(COALESCE(t."AgentRunCount", 0))                                     AS "RolledUpAgentRunCount",
+        SUM(COALESCE(t."AgentCost", CAST(0 AS NUMERIC(19, 8))))                 AS "AgentTotalCost",
+        SUM(COALESCE(t."AgentTokens", 0))                                       AS "AgentTotalTokens",
+        COUNT(*)                                                                AS "TaskCountInTree"
+    FROM __mj_bizappstasks."vwTasks" t
+    GROUP BY t."RootParentID"
+)
+SELECT
+    r."ID"                                                                      AS "RootTaskID",
+    r."Name"                                                                    AS "RootTaskName",
+    r."CategoryID",
+    r."Category"                                                                AS "CategoryName",
+    r."Status",
+    r."HoursEstimated",
+    CASE
+        WHEN r."HoursEstimated" IS NOT NULL
+        THEN CAST(ROUND(r."HoursEstimated" * 60.0, 0) AS INTEGER)
+        ELSE NULL
+    END                                                                         AS "EstimatedMinutes",
+    COALESCE(rr."RolledUpLoggedMinutes", 0)                                     AS "RolledUpLoggedMinutes",
+    CASE
+        WHEN r."HoursEstimated" IS NOT NULL
+        THEN COALESCE(rr."RolledUpLoggedMinutes", 0) - CAST(ROUND(r."HoursEstimated" * 60.0, 0) AS INTEGER)
+        ELSE NULL
+    END                                                                         AS "VarianceMinutes",
+    CASE
+        WHEN r."HoursEstimated" IS NOT NULL AND r."HoursEstimated" > 0
+        THEN CAST(ROUND((COALESCE(rr."RolledUpLoggedMinutes", 0) * 100.0) / (r."HoursEstimated" * 60.0), 2) AS NUMERIC(10, 2))
+        ELSE NULL
+    END                                                                         AS "PercentOfEstimate",
+    COALESCE(rr."RolledUpAgentRunCount", 0)                                     AS "RolledUpAgentRunCount",
+    COALESCE(rr."AgentTotalCost", CAST(0 AS NUMERIC(19, 8)))                    AS "AgentTotalCost",
+    COALESCE(rr."AgentTotalTokens", 0)                                          AS "AgentTotalTokens",
+    COALESCE(rr."TaskCountInTree", 1)                                           AS "TaskCountInTree"
+FROM __mj_bizappstasks."vwTasks" r
+LEFT JOIN RootRollups rr ON rr."RootTaskID" = r."ID"
+WHERE r."ParentID" IS NULL
+{% if RootTaskID %}
+  AND r."ID" = {{ RootTaskID | sqlString }}::uuid
+{% endif %}
+{% if CategoryID %}
+  AND r."CategoryID" = {{ CategoryID | sqlString }}::uuid
+{% endif %}
+{% if OnlyOverEstimate %}
+  AND ({{ OnlyOverEstimate | sqlString }} NOT IN (''1'', ''true'', ''True'', ''TRUE'')
+       OR (r."HoursEstimated" IS NOT NULL AND COALESCE(rr."RolledUpLoggedMinutes", 0) > CAST(ROUND(r."HoursEstimated" * 60.0, 0) AS INTEGER)))
+{% endif %}
+ORDER BY
+    COALESCE(rr."RolledUpLoggedMinutes", 0) DESC,
+    r."Name" ASC;');
+        END
+    END
+    -- Agent Effort and Cost by Task
+    IF EXISTS (SELECT 1 FROM [${mjSchema}].[Query] WHERE [ID] = 'A1B2C3D4-7777-4A77-8777-777777777703')
+    BEGIN
+        IF EXISTS (SELECT 1 FROM [${mjSchema}].[QuerySQL] WHERE [ID] = 'E9D48834-50BB-4D9E-A1D5-DD9AF2ABCE3A' OR ([QueryID] = 'A1B2C3D4-7777-4A77-8777-777777777703' AND [SQLDialectID] = @pgDialectID))
+        BEGIN
+            UPDATE [${mjSchema}].[QuerySQL]
+            SET [SQL] = N'-- Agent Effort and Cost by Task
+-- Tasks with linked AI agent runs (deduplicated against ancestor runs on the same task),
+-- total tokens, total cost, and wall-clock seconds.
+WITH DedupedRuns AS (
+    SELECT
+        tar."ID"                                                                AS "TaskAgentRunID",
+        tar."TaskID",
+        t."Name"                                                                AS "TaskName",
+        t."RootParentID",
+        tar."AIAgentRunID",
+        tar."Role",
+        r."AgentID",
+        r."Agent"                                                               AS "AgentName",
+        r."Status"                                                              AS "RunStatus",
+        r."StartedAt",
+        r."CompletedAt",
+        CASE
+            WHEN r."CompletedAt" IS NOT NULL AND r."CompletedAt" >= r."StartedAt"
+            THEN CAST(EXTRACT(EPOCH FROM (r."CompletedAt" - r."StartedAt")) AS INTEGER)
+            ELSE 0
+        END                                                                     AS "DurationSeconds",
+        COALESCE(r."TotalTokensUsedRollup", r."TotalTokensUsed", 0)             AS "TotalTokensUsed",
+        COALESCE(r."TotalCostRollup", r."TotalCost", CAST(0 AS NUMERIC(19, 8))) AS "TotalCost"
+    FROM __mj_bizappstasks."TaskAgentRun" tar
+    INNER JOIN __mj_bizappstasks."vwTasks" t ON t."ID" = tar."TaskID"
+    INNER JOIN __mj."vwAIAgentRuns" r ON r."ID" = tar."AIAgentRunID"
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM __mj_bizappstasks."TaskAgentRun" tar2
+        WHERE tar2."TaskID"       = tar."TaskID"
+          AND tar2."AIAgentRunID" <> tar."AIAgentRunID"
+          AND r."ParentRunIDPath" ILIKE ''%/'' || tar2."AIAgentRunID"::text || ''/%''
+    )
+    {% if StartDate %}
+      AND CAST(r."StartedAt" AS DATE) >= {{ StartDate | sqlDate }}
+    {% endif %}
+    {% if EndDate %}
+      AND CAST(r."StartedAt" AS DATE) <= {{ EndDate | sqlDate }}
+    {% endif %}
+    {% if AgentID %}
+      AND r."AgentID" = {{ AgentID | sqlString }}::uuid
+    {% endif %}
+    {% if RootTaskID %}
+      AND t."RootParentID" = {{ RootTaskID | sqlString }}::uuid
+    {% endif %}
+)
+SELECT
+    d."TaskID",
+    d."TaskName",
+    d."RootParentID",
+    COUNT(*)                                                                    AS "CountedAgentRunCount",
+    SUM(d."DurationSeconds")                                                    AS "WallClockSeconds",
+    SUM(d."TotalTokensUsed")                                                    AS "TotalTokensUsed",
+    SUM(d."TotalCost")                                                          AS "TotalCost"
+FROM DedupedRuns d
+GROUP BY
+    d."TaskID",
+    d."TaskName",
+    d."RootParentID"
+ORDER BY
+    SUM(d."TotalCost") DESC,
+    d."TaskName" ASC;'
+            WHERE [ID] = 'E9D48834-50BB-4D9E-A1D5-DD9AF2ABCE3A' OR ([QueryID] = 'A1B2C3D4-7777-4A77-8777-777777777703' AND [SQLDialectID] = @pgDialectID);
+        END
+        ELSE
+        BEGIN
+            INSERT INTO [${mjSchema}].[QuerySQL] ([ID], [QueryID], [SQLDialectID], [SQL])
+            VALUES ('E9D48834-50BB-4D9E-A1D5-DD9AF2ABCE3A', 'A1B2C3D4-7777-4A77-8777-777777777703', @pgDialectID, N'-- Agent Effort and Cost by Task
+-- Tasks with linked AI agent runs (deduplicated against ancestor runs on the same task),
+-- total tokens, total cost, and wall-clock seconds.
+WITH DedupedRuns AS (
+    SELECT
+        tar."ID"                                                                AS "TaskAgentRunID",
+        tar."TaskID",
+        t."Name"                                                                AS "TaskName",
+        t."RootParentID",
+        tar."AIAgentRunID",
+        tar."Role",
+        r."AgentID",
+        r."Agent"                                                               AS "AgentName",
+        r."Status"                                                              AS "RunStatus",
+        r."StartedAt",
+        r."CompletedAt",
+        CASE
+            WHEN r."CompletedAt" IS NOT NULL AND r."CompletedAt" >= r."StartedAt"
+            THEN CAST(EXTRACT(EPOCH FROM (r."CompletedAt" - r."StartedAt")) AS INTEGER)
+            ELSE 0
+        END                                                                     AS "DurationSeconds",
+        COALESCE(r."TotalTokensUsedRollup", r."TotalTokensUsed", 0)             AS "TotalTokensUsed",
+        COALESCE(r."TotalCostRollup", r."TotalCost", CAST(0 AS NUMERIC(19, 8))) AS "TotalCost"
+    FROM __mj_bizappstasks."TaskAgentRun" tar
+    INNER JOIN __mj_bizappstasks."vwTasks" t ON t."ID" = tar."TaskID"
+    INNER JOIN __mj."vwAIAgentRuns" r ON r."ID" = tar."AIAgentRunID"
+    WHERE NOT EXISTS (
+        SELECT 1
+        FROM __mj_bizappstasks."TaskAgentRun" tar2
+        WHERE tar2."TaskID"       = tar."TaskID"
+          AND tar2."AIAgentRunID" <> tar."AIAgentRunID"
+          AND r."ParentRunIDPath" ILIKE ''%/'' || tar2."AIAgentRunID"::text || ''/%''
+    )
+    {% if StartDate %}
+      AND CAST(r."StartedAt" AS DATE) >= {{ StartDate | sqlDate }}
+    {% endif %}
+    {% if EndDate %}
+      AND CAST(r."StartedAt" AS DATE) <= {{ EndDate | sqlDate }}
+    {% endif %}
+    {% if AgentID %}
+      AND r."AgentID" = {{ AgentID | sqlString }}::uuid
+    {% endif %}
+    {% if RootTaskID %}
+      AND t."RootParentID" = {{ RootTaskID | sqlString }}::uuid
+    {% endif %}
+)
+SELECT
+    d."TaskID",
+    d."TaskName",
+    d."RootParentID",
+    COUNT(*)                                                                    AS "CountedAgentRunCount",
+    SUM(d."DurationSeconds")                                                    AS "WallClockSeconds",
+    SUM(d."TotalTokensUsed")                                                    AS "TotalTokensUsed",
+    SUM(d."TotalCost")                                                          AS "TotalCost"
+FROM DedupedRuns d
+GROUP BY
+    d."TaskID",
+    d."TaskName",
+    d."RootParentID"
+ORDER BY
+    SUM(d."TotalCost") DESC,
+    d."TaskName" ASC;');
+        END
+    END
+    -- Timesheet Approval Status Summary
+    IF EXISTS (SELECT 1 FROM [${mjSchema}].[Query] WHERE [ID] = 'A1B2C3D4-7777-4A77-8777-777777777704')
+    BEGIN
+        IF EXISTS (SELECT 1 FROM [${mjSchema}].[QuerySQL] WHERE [ID] = '0B061606-37FF-48EF-9F9A-47066BF737C6' OR ([QueryID] = 'A1B2C3D4-7777-4A77-8777-777777777704' AND [SQLDialectID] = @pgDialectID))
+        BEGIN
+            UPDATE [${mjSchema}].[QuerySQL]
+            SET [SQL] = N'-- Timesheet Approval Status Summary
+-- Timesheets and their latest-round approval parts with worker, period, status,
+-- approved/pending/rejected part counts, and assigned approvers.
+WITH LatestRound AS (
+    SELECT
+        ta."TimesheetID",
+        MAX(ta."SubmissionRound") AS "MaxRound"
+    FROM __mj_bizappstasks."TimesheetApproval" ta
+    GROUP BY ta."TimesheetID"
+),
+PartAgg AS (
+    SELECT
+        ta."TimesheetID",
+        ta."SubmissionRound",
+        COUNT(*)                                                                AS "TotalParts",
+        SUM(CASE WHEN ta."Status" = ''Approved'' THEN 1 ELSE 0 END)               AS "ApprovedParts",
+        SUM(CASE WHEN ta."Status" = ''Pending''  THEN 1 ELSE 0 END)               AS "PendingParts",
+        SUM(CASE WHEN ta."Status" = ''Rejected'' THEN 1 ELSE 0 END)               AS "RejectedParts"
+    FROM __mj_bizappstasks."TimesheetApproval" ta
+    INNER JOIN LatestRound lr
+        ON lr."TimesheetID" = ta."TimesheetID"
+       AND lr."MaxRound"    = ta."SubmissionRound"
+    GROUP BY
+        ta."TimesheetID",
+        ta."SubmissionRound"
+)
+SELECT
+    ts."ID"                                                                     AS "TimesheetID",
+    ts."PersonID",
+    ts."Person"                                                                 AS "WorkerName",
+    ts."PeriodStart",
+    ts."PeriodEnd",
+    ts."Status",
+    ts."SubmittedAt",
+    ts."TotalMinutes",
+    ts."BillableMinutes",
+    COALESCE(pa."SubmissionRound", 0)                                           AS "SubmissionRound",
+    COALESCE(pa."TotalParts", 0)                                                AS "TotalParts",
+    COALESCE(pa."ApprovedParts", 0)                                             AS "ApprovedParts",
+    COALESCE(pa."PendingParts", 0)                                              AS "PendingParts",
+    COALESCE(pa."RejectedParts", 0)                                             AS "RejectedParts"
+FROM __mj_bizappstasks."vwTimesheets" ts
+LEFT JOIN PartAgg pa ON pa."TimesheetID" = ts."ID"
+WHERE 1 = 1
+{% if PeriodStart %}
+  AND ts."PeriodEnd" >= {{ PeriodStart | sqlDate }}
+{% endif %}
+{% if PeriodEnd %}
+  AND ts."PeriodStart" <= {{ PeriodEnd | sqlDate }}
+{% endif %}
+{% if Status %}
+  AND ts."Status" = {{ Status | sqlString }}
+{% endif %}
+{% if ApproverPersonID %}
+  AND EXISTS (
+      SELECT 1
+      FROM __mj_bizappstasks."TimesheetApproval" ta2
+      INNER JOIN LatestRound lr2
+          ON lr2."TimesheetID" = ta2."TimesheetID"
+         AND lr2."MaxRound"    = ta2."SubmissionRound"
+      INNER JOIN __mj_bizappstasks."TaskAssignment" asgn
+          ON asgn."TaskID" = ta2."ApprovalTaskID"
+      WHERE ta2."TimesheetID"         = ts."ID"
+        AND asgn."AssigneeRecordID"   = {{ ApproverPersonID | sqlString }}
+  )
+{% endif %}
+ORDER BY
+    ts."PeriodStart" DESC,
+    ts."Person" ASC;'
+            WHERE [ID] = '0B061606-37FF-48EF-9F9A-47066BF737C6' OR ([QueryID] = 'A1B2C3D4-7777-4A77-8777-777777777704' AND [SQLDialectID] = @pgDialectID);
+        END
+        ELSE
+        BEGIN
+            INSERT INTO [${mjSchema}].[QuerySQL] ([ID], [QueryID], [SQLDialectID], [SQL])
+            VALUES ('0B061606-37FF-48EF-9F9A-47066BF737C6', 'A1B2C3D4-7777-4A77-8777-777777777704', @pgDialectID, N'-- Timesheet Approval Status Summary
+-- Timesheets and their latest-round approval parts with worker, period, status,
+-- approved/pending/rejected part counts, and assigned approvers.
+WITH LatestRound AS (
+    SELECT
+        ta."TimesheetID",
+        MAX(ta."SubmissionRound") AS "MaxRound"
+    FROM __mj_bizappstasks."TimesheetApproval" ta
+    GROUP BY ta."TimesheetID"
+),
+PartAgg AS (
+    SELECT
+        ta."TimesheetID",
+        ta."SubmissionRound",
+        COUNT(*)                                                                AS "TotalParts",
+        SUM(CASE WHEN ta."Status" = ''Approved'' THEN 1 ELSE 0 END)               AS "ApprovedParts",
+        SUM(CASE WHEN ta."Status" = ''Pending''  THEN 1 ELSE 0 END)               AS "PendingParts",
+        SUM(CASE WHEN ta."Status" = ''Rejected'' THEN 1 ELSE 0 END)               AS "RejectedParts"
+    FROM __mj_bizappstasks."TimesheetApproval" ta
+    INNER JOIN LatestRound lr
+        ON lr."TimesheetID" = ta."TimesheetID"
+       AND lr."MaxRound"    = ta."SubmissionRound"
+    GROUP BY
+        ta."TimesheetID",
+        ta."SubmissionRound"
+)
+SELECT
+    ts."ID"                                                                     AS "TimesheetID",
+    ts."PersonID",
+    ts."Person"                                                                 AS "WorkerName",
+    ts."PeriodStart",
+    ts."PeriodEnd",
+    ts."Status",
+    ts."SubmittedAt",
+    ts."TotalMinutes",
+    ts."BillableMinutes",
+    COALESCE(pa."SubmissionRound", 0)                                           AS "SubmissionRound",
+    COALESCE(pa."TotalParts", 0)                                                AS "TotalParts",
+    COALESCE(pa."ApprovedParts", 0)                                             AS "ApprovedParts",
+    COALESCE(pa."PendingParts", 0)                                              AS "PendingParts",
+    COALESCE(pa."RejectedParts", 0)                                             AS "RejectedParts"
+FROM __mj_bizappstasks."vwTimesheets" ts
+LEFT JOIN PartAgg pa ON pa."TimesheetID" = ts."ID"
+WHERE 1 = 1
+{% if PeriodStart %}
+  AND ts."PeriodEnd" >= {{ PeriodStart | sqlDate }}
+{% endif %}
+{% if PeriodEnd %}
+  AND ts."PeriodStart" <= {{ PeriodEnd | sqlDate }}
+{% endif %}
+{% if Status %}
+  AND ts."Status" = {{ Status | sqlString }}
+{% endif %}
+{% if ApproverPersonID %}
+  AND EXISTS (
+      SELECT 1
+      FROM __mj_bizappstasks."TimesheetApproval" ta2
+      INNER JOIN LatestRound lr2
+          ON lr2."TimesheetID" = ta2."TimesheetID"
+         AND lr2."MaxRound"    = ta2."SubmissionRound"
+      INNER JOIN __mj_bizappstasks."TaskAssignment" asgn
+          ON asgn."TaskID" = ta2."ApprovalTaskID"
+      WHERE ta2."TimesheetID"         = ts."ID"
+        AND asgn."AssigneeRecordID"   = {{ ApproverPersonID | sqlString }}
+  )
+{% endif %}
+ORDER BY
+    ts."PeriodStart" DESC,
+    ts."Person" ASC;');
+        END
+    END
+    -- Logged Time by Linked Record
+    IF EXISTS (SELECT 1 FROM [${mjSchema}].[Query] WHERE [ID] = 'A1B2C3D4-7777-4A77-8777-777777777705')
+    BEGIN
+        IF EXISTS (SELECT 1 FROM [${mjSchema}].[QuerySQL] WHERE [ID] = 'D0E4A257-0B95-4F17-B001-4DE13D14F13B' OR ([QueryID] = 'A1B2C3D4-7777-4A77-8777-777777777705' AND [SQLDialectID] = @pgDialectID))
+        BEGIN
+            UPDATE [${mjSchema}].[QuerySQL]
+            SET [SQL] = N'-- Logged Time by Linked Record
+-- Total human minutes, billable minutes, and AI agent cost across all tasks
+-- linked to an external entity/record via TaskLink (including descendant sub-tasks).
+WITH LinkedTasks AS (
+    SELECT DISTINCT
+        tl."EntityID",
+        tl."Entity"                                                             AS "EntityName",
+        tl."RecordID",
+        t."ID"                                                                  AS "TaskID",
+        t."Name"                                                                AS "TaskName",
+        t."AgentRunCount",
+        t."AgentCost",
+        t."AgentTokens"
+    FROM __mj_bizappstasks."vwTaskLinks" tl
+    INNER JOIN __mj_bizappstasks."vwTasks" t
+        ON t."ID" = tl."TaskID"
+        OR t."RootParentID" = tl."TaskID"
+    WHERE 1 = 1
+    {% if EntityName %}
+      AND tl."Entity" = {{ EntityName | sqlString }}
+    {% endif %}
+    {% if RecordID %}
+      AND tl."RecordID" = {{ RecordID | sqlString }}
+    {% endif %}
+),
+FilteredEntries AS (
+    SELECT
+        te."TaskID",
+        SUM(te."Minutes")                                                       AS "TotalMinutes",
+        SUM(CASE WHEN te."IsBillable" = TRUE THEN te."Minutes" ELSE 0 END)      AS "BillableMinutes",
+        COUNT(*)                                                                AS "EntryCount"
+    FROM __mj_bizappstasks."TaskTimeEntry" te
+    WHERE 1 = 1
+    {% if StartDate %}
+      AND te."WorkDate" >= {{ StartDate | sqlDate }}
+    {% endif %}
+    {% if EndDate %}
+      AND te."WorkDate" <= {{ EndDate | sqlDate }}
+    {% endif %}
+    GROUP BY te."TaskID"
+)
+SELECT
+    lt."EntityID",
+    lt."EntityName",
+    lt."RecordID",
+    COUNT(DISTINCT lt."TaskID")                                                 AS "TaskCount",
+    SUM(COALESCE(fe."EntryCount", 0))                                           AS "TimeEntryCount",
+    SUM(COALESCE(fe."TotalMinutes", 0))                                         AS "TotalMinutes",
+    SUM(COALESCE(fe."BillableMinutes", 0))                                      AS "BillableMinutes",
+    SUM(COALESCE(lt."AgentRunCount", 0))                                        AS "AgentRunCount",
+    SUM(COALESCE(lt."AgentCost", CAST(0 AS NUMERIC(19, 8))))                    AS "AgentTotalCost",
+    SUM(COALESCE(lt."AgentTokens", 0))                                          AS "AgentTotalTokens"
+FROM LinkedTasks lt
+LEFT JOIN FilteredEntries fe ON fe."TaskID" = lt."TaskID"
+GROUP BY
+    lt."EntityID",
+    lt."EntityName",
+    lt."RecordID"
+ORDER BY
+    SUM(COALESCE(fe."TotalMinutes", 0)) DESC,
+    lt."EntityName" ASC,
+    lt."RecordID" ASC;'
+            WHERE [ID] = 'D0E4A257-0B95-4F17-B001-4DE13D14F13B' OR ([QueryID] = 'A1B2C3D4-7777-4A77-8777-777777777705' AND [SQLDialectID] = @pgDialectID);
+        END
+        ELSE
+        BEGIN
+            INSERT INTO [${mjSchema}].[QuerySQL] ([ID], [QueryID], [SQLDialectID], [SQL])
+            VALUES ('D0E4A257-0B95-4F17-B001-4DE13D14F13B', 'A1B2C3D4-7777-4A77-8777-777777777705', @pgDialectID, N'-- Logged Time by Linked Record
+-- Total human minutes, billable minutes, and AI agent cost across all tasks
+-- linked to an external entity/record via TaskLink (including descendant sub-tasks).
+WITH LinkedTasks AS (
+    SELECT DISTINCT
+        tl."EntityID",
+        tl."Entity"                                                             AS "EntityName",
+        tl."RecordID",
+        t."ID"                                                                  AS "TaskID",
+        t."Name"                                                                AS "TaskName",
+        t."AgentRunCount",
+        t."AgentCost",
+        t."AgentTokens"
+    FROM __mj_bizappstasks."vwTaskLinks" tl
+    INNER JOIN __mj_bizappstasks."vwTasks" t
+        ON t."ID" = tl."TaskID"
+        OR t."RootParentID" = tl."TaskID"
+    WHERE 1 = 1
+    {% if EntityName %}
+      AND tl."Entity" = {{ EntityName | sqlString }}
+    {% endif %}
+    {% if RecordID %}
+      AND tl."RecordID" = {{ RecordID | sqlString }}
+    {% endif %}
+),
+FilteredEntries AS (
+    SELECT
+        te."TaskID",
+        SUM(te."Minutes")                                                       AS "TotalMinutes",
+        SUM(CASE WHEN te."IsBillable" = TRUE THEN te."Minutes" ELSE 0 END)      AS "BillableMinutes",
+        COUNT(*)                                                                AS "EntryCount"
+    FROM __mj_bizappstasks."TaskTimeEntry" te
+    WHERE 1 = 1
+    {% if StartDate %}
+      AND te."WorkDate" >= {{ StartDate | sqlDate }}
+    {% endif %}
+    {% if EndDate %}
+      AND te."WorkDate" <= {{ EndDate | sqlDate }}
+    {% endif %}
+    GROUP BY te."TaskID"
+)
+SELECT
+    lt."EntityID",
+    lt."EntityName",
+    lt."RecordID",
+    COUNT(DISTINCT lt."TaskID")                                                 AS "TaskCount",
+    SUM(COALESCE(fe."EntryCount", 0))                                           AS "TimeEntryCount",
+    SUM(COALESCE(fe."TotalMinutes", 0))                                         AS "TotalMinutes",
+    SUM(COALESCE(fe."BillableMinutes", 0))                                      AS "BillableMinutes",
+    SUM(COALESCE(lt."AgentRunCount", 0))                                        AS "AgentRunCount",
+    SUM(COALESCE(lt."AgentCost", CAST(0 AS NUMERIC(19, 8))))                    AS "AgentTotalCost",
+    SUM(COALESCE(lt."AgentTokens", 0))                                          AS "AgentTotalTokens"
+FROM LinkedTasks lt
+LEFT JOIN FilteredEntries fe ON fe."TaskID" = lt."TaskID"
+GROUP BY
+    lt."EntityID",
+    lt."EntityName",
+    lt."RecordID"
+ORDER BY
+    SUM(COALESCE(fe."TotalMinutes", 0)) DESC,
+    lt."EntityName" ASC,
+    lt."RecordID" ASC;');
+        END
+    END
+END
+GO
+
+-- -----------------------------------------------------------------------------
+-- MJ: Components — Tasks & Meetings compiled dashboard widgets (16 rows)
+-- -----------------------------------------------------------------------------
+IF EXISTS (SELECT 1 FROM [${mjSchema}].[Application] WHERE [ID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B')
+BEGIN
+    IF EXISTS (SELECT 1 FROM [${mjSchema}].[Component] WHERE [ID] = 'E0FF0D55-F58E-415F-A478-E240C4E14C25')
+    BEGIN
+        UPDATE [${mjSchema}].[Component]
+        SET [ApplicationID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B',
+            [Name] = N'MyTasks',
+            [Namespace] = N'Tasks/Widgets',
+            [Version] = N'1.0.0',
+            [Title] = N'My tasks',
+            [Description] = N'Search and filter personal and role assignments and unassigned tasks you created.',
+            [Type] = N'Widget',
+            [Status] = N'Published',
+            [ApprovalStatus] = N'Approved',
+            [ExecutionMode] = N'Compiled',
+            [DriverClass] = N'BizAppsTasks.MyTasksWidget',
+            [Icon] = N'fa-solid fa-user-check',
+            [Category] = N'Tasks',
+            [SupportedSurfaces] = N'home,dashboard',
+            [Specification] = N'{"name":"MyTasks","namespace":"Tasks/Widgets","version":"1.0.0","title":"My tasks","description":"Search and filter personal and role assignments and unassigned tasks you created.","type":"widget","driverClass":"BizAppsTasks.MyTasksWidget","defaultColSpan":12,"supportedSurfaces":["home","dashboard"]}'
+        WHERE [ID] = 'E0FF0D55-F58E-415F-A478-E240C4E14C25';
+    END
+    ELSE
+    BEGIN
+        INSERT INTO [${mjSchema}].[Component] (
+            [ID], [ApplicationID], [Name], [Namespace], [Version], [Title], [Description],
+            [Type], [Status], [ApprovalStatus], [ExecutionMode], [DriverClass], [Icon],
+            [Category], [SupportedSurfaces], [Specification]
+        ) VALUES (
+            'E0FF0D55-F58E-415F-A478-E240C4E14C25', '22541055-8ED4-4850-8ACD-E5EE1887B15B', N'MyTasks', N'Tasks/Widgets', N'1.0.0', N'My tasks', N'Search and filter personal and role assignments and unassigned tasks you created.',
+            N'Widget', N'Published', N'Approved', N'Compiled', N'BizAppsTasks.MyTasksWidget', N'fa-solid fa-user-check',
+            N'Tasks', N'home,dashboard', N'{"name":"MyTasks","namespace":"Tasks/Widgets","version":"1.0.0","title":"My tasks","description":"Search and filter personal and role assignments and unassigned tasks you created.","type":"widget","driverClass":"BizAppsTasks.MyTasksWidget","defaultColSpan":12,"supportedSurfaces":["home","dashboard"]}'
+        );
+    END
+END
+GO
+
+IF EXISTS (SELECT 1 FROM [${mjSchema}].[Application] WHERE [ID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B')
+BEGIN
+    IF EXISTS (SELECT 1 FROM [${mjSchema}].[Component] WHERE [ID] = 'FCA1D1F2-BF1D-4DE2-829A-466ED835C9BB')
+    BEGIN
+        UPDATE [${mjSchema}].[Component]
+        SET [ApplicationID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B',
+            [Name] = N'TaskList',
+            [Namespace] = N'Tasks/Widgets',
+            [Version] = N'1.0.0',
+            [Title] = N'Task list',
+            [Description] = N'Search visible tasks by status, priority and due date, optionally within a project.',
+            [Type] = N'Widget',
+            [Status] = N'Published',
+            [ApprovalStatus] = N'Approved',
+            [ExecutionMode] = N'Compiled',
+            [DriverClass] = N'BizAppsTasks.TaskListWidget',
+            [Icon] = N'fa-solid fa-list-check',
+            [Category] = N'Tasks',
+            [SupportedSurfaces] = N'home,dashboard',
+            [Specification] = N'{"name":"TaskList","namespace":"Tasks/Widgets","version":"1.0.0","title":"Task list","description":"Search visible tasks by status, priority and due date, optionally within a project.","type":"widget","driverClass":"BizAppsTasks.TaskListWidget","defaultColSpan":12,"supportedSurfaces":["home","dashboard"]}'
+        WHERE [ID] = 'FCA1D1F2-BF1D-4DE2-829A-466ED835C9BB';
+    END
+    ELSE
+    BEGIN
+        INSERT INTO [${mjSchema}].[Component] (
+            [ID], [ApplicationID], [Name], [Namespace], [Version], [Title], [Description],
+            [Type], [Status], [ApprovalStatus], [ExecutionMode], [DriverClass], [Icon],
+            [Category], [SupportedSurfaces], [Specification]
+        ) VALUES (
+            'FCA1D1F2-BF1D-4DE2-829A-466ED835C9BB', '22541055-8ED4-4850-8ACD-E5EE1887B15B', N'TaskList', N'Tasks/Widgets', N'1.0.0', N'Task list', N'Search visible tasks by status, priority and due date, optionally within a project.',
+            N'Widget', N'Published', N'Approved', N'Compiled', N'BizAppsTasks.TaskListWidget', N'fa-solid fa-list-check',
+            N'Tasks', N'home,dashboard', N'{"name":"TaskList","namespace":"Tasks/Widgets","version":"1.0.0","title":"Task list","description":"Search visible tasks by status, priority and due date, optionally within a project.","type":"widget","driverClass":"BizAppsTasks.TaskListWidget","defaultColSpan":12,"supportedSurfaces":["home","dashboard"]}'
+        );
+    END
+END
+GO
+
+IF EXISTS (SELECT 1 FROM [${mjSchema}].[Application] WHERE [ID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B')
+BEGIN
+    IF EXISTS (SELECT 1 FROM [${mjSchema}].[Component] WHERE [ID] = '54935724-2FC0-4910-A26A-6713DE682D8B')
+    BEGIN
+        UPDATE [${mjSchema}].[Component]
+        SET [ApplicationID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B',
+            [Name] = N'TaskKanban',
+            [Namespace] = N'Tasks/Widgets',
+            [Version] = N'1.0.0',
+            [Title] = N'Task board',
+            [Description] = N'Move task cards between statuses and group work by priority, organization or assignee.',
+            [Type] = N'Widget',
+            [Status] = N'Published',
+            [ApprovalStatus] = N'Approved',
+            [ExecutionMode] = N'Compiled',
+            [DriverClass] = N'BizAppsTasks.TaskKanbanWidget',
+            [Icon] = N'fa-solid fa-table-columns',
+            [Category] = N'Tasks',
+            [SupportedSurfaces] = N'home,dashboard',
+            [Specification] = N'{"name":"TaskKanban","namespace":"Tasks/Widgets","version":"1.0.0","title":"Task board","description":"Move task cards between statuses and group work by priority, organization or assignee.","type":"widget","driverClass":"BizAppsTasks.TaskKanbanWidget","defaultColSpan":12,"supportedSurfaces":["home","dashboard"]}'
+        WHERE [ID] = '54935724-2FC0-4910-A26A-6713DE682D8B';
+    END
+    ELSE
+    BEGIN
+        INSERT INTO [${mjSchema}].[Component] (
+            [ID], [ApplicationID], [Name], [Namespace], [Version], [Title], [Description],
+            [Type], [Status], [ApprovalStatus], [ExecutionMode], [DriverClass], [Icon],
+            [Category], [SupportedSurfaces], [Specification]
+        ) VALUES (
+            '54935724-2FC0-4910-A26A-6713DE682D8B', '22541055-8ED4-4850-8ACD-E5EE1887B15B', N'TaskKanban', N'Tasks/Widgets', N'1.0.0', N'Task board', N'Move task cards between statuses and group work by priority, organization or assignee.',
+            N'Widget', N'Published', N'Approved', N'Compiled', N'BizAppsTasks.TaskKanbanWidget', N'fa-solid fa-table-columns',
+            N'Tasks', N'home,dashboard', N'{"name":"TaskKanban","namespace":"Tasks/Widgets","version":"1.0.0","title":"Task board","description":"Move task cards between statuses and group work by priority, organization or assignee.","type":"widget","driverClass":"BizAppsTasks.TaskKanbanWidget","defaultColSpan":12,"supportedSurfaces":["home","dashboard"]}'
+        );
+    END
+END
+GO
+
+IF EXISTS (SELECT 1 FROM [${mjSchema}].[Application] WHERE [ID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B')
+BEGIN
+    IF EXISTS (SELECT 1 FROM [${mjSchema}].[Component] WHERE [ID] = 'C7F7D745-FAFC-45EC-B7FB-B9A951BB8DF4')
+    BEGIN
+        UPDATE [${mjSchema}].[Component]
+        SET [ApplicationID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B',
+            [Name] = N'TaskGantt',
+            [Namespace] = N'Tasks/Widgets',
+            [Version] = N'1.0.0',
+            [Title] = N'Task timeline',
+            [Description] = N'Explore task schedules, progress and dependencies on a zoomable timeline.',
+            [Type] = N'Widget',
+            [Status] = N'Published',
+            [ApprovalStatus] = N'Approved',
+            [ExecutionMode] = N'Compiled',
+            [DriverClass] = N'BizAppsTasks.TaskGanttWidget',
+            [Icon] = N'fa-solid fa-chart-gantt',
+            [Category] = N'Tasks',
+            [SupportedSurfaces] = N'home,dashboard',
+            [Specification] = N'{"name":"TaskGantt","namespace":"Tasks/Widgets","version":"1.0.0","title":"Task timeline","description":"Explore task schedules, progress and dependencies on a zoomable timeline.","type":"widget","driverClass":"BizAppsTasks.TaskGanttWidget","defaultColSpan":12,"supportedSurfaces":["home","dashboard"]}'
+        WHERE [ID] = 'C7F7D745-FAFC-45EC-B7FB-B9A951BB8DF4';
+    END
+    ELSE
+    BEGIN
+        INSERT INTO [${mjSchema}].[Component] (
+            [ID], [ApplicationID], [Name], [Namespace], [Version], [Title], [Description],
+            [Type], [Status], [ApprovalStatus], [ExecutionMode], [DriverClass], [Icon],
+            [Category], [SupportedSurfaces], [Specification]
+        ) VALUES (
+            'C7F7D745-FAFC-45EC-B7FB-B9A951BB8DF4', '22541055-8ED4-4850-8ACD-E5EE1887B15B', N'TaskGantt', N'Tasks/Widgets', N'1.0.0', N'Task timeline', N'Explore task schedules, progress and dependencies on a zoomable timeline.',
+            N'Widget', N'Published', N'Approved', N'Compiled', N'BizAppsTasks.TaskGanttWidget', N'fa-solid fa-chart-gantt',
+            N'Tasks', N'home,dashboard', N'{"name":"TaskGantt","namespace":"Tasks/Widgets","version":"1.0.0","title":"Task timeline","description":"Explore task schedules, progress and dependencies on a zoomable timeline.","type":"widget","driverClass":"BizAppsTasks.TaskGanttWidget","defaultColSpan":12,"supportedSurfaces":["home","dashboard"]}'
+        );
+    END
+END
+GO
+
+IF EXISTS (SELECT 1 FROM [${mjSchema}].[Application] WHERE [ID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B')
+BEGIN
+    IF EXISTS (SELECT 1 FROM [${mjSchema}].[Component] WHERE [ID] = 'F4FA6060-CD4F-4356-8334-9402D07E87DF')
+    BEGIN
+        UPDATE [${mjSchema}].[Component]
+        SET [ApplicationID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B',
+            [Name] = N'WbsTree',
+            [Namespace] = N'Tasks/Widgets',
+            [Version] = N'1.0.0',
+            [Title] = N'Work breakdown',
+            [Description] = N'Browse the task hierarchy of your active work or a selected project.',
+            [Type] = N'Widget',
+            [Status] = N'Published',
+            [ApprovalStatus] = N'Approved',
+            [ExecutionMode] = N'Compiled',
+            [DriverClass] = N'BizAppsTasks.WbsTreeWidget',
+            [Icon] = N'fa-solid fa-sitemap',
+            [Category] = N'Tasks',
+            [SupportedSurfaces] = N'home,dashboard',
+            [Specification] = N'{"name":"WbsTree","namespace":"Tasks/Widgets","version":"1.0.0","title":"Work breakdown","description":"Browse the task hierarchy of your active work or a selected project.","type":"widget","driverClass":"BizAppsTasks.WbsTreeWidget","defaultColSpan":12,"supportedSurfaces":["home","dashboard"]}'
+        WHERE [ID] = 'F4FA6060-CD4F-4356-8334-9402D07E87DF';
+    END
+    ELSE
+    BEGIN
+        INSERT INTO [${mjSchema}].[Component] (
+            [ID], [ApplicationID], [Name], [Namespace], [Version], [Title], [Description],
+            [Type], [Status], [ApprovalStatus], [ExecutionMode], [DriverClass], [Icon],
+            [Category], [SupportedSurfaces], [Specification]
+        ) VALUES (
+            'F4FA6060-CD4F-4356-8334-9402D07E87DF', '22541055-8ED4-4850-8ACD-E5EE1887B15B', N'WbsTree', N'Tasks/Widgets', N'1.0.0', N'Work breakdown', N'Browse the task hierarchy of your active work or a selected project.',
+            N'Widget', N'Published', N'Approved', N'Compiled', N'BizAppsTasks.WbsTreeWidget', N'fa-solid fa-sitemap',
+            N'Tasks', N'home,dashboard', N'{"name":"WbsTree","namespace":"Tasks/Widgets","version":"1.0.0","title":"Work breakdown","description":"Browse the task hierarchy of your active work or a selected project.","type":"widget","driverClass":"BizAppsTasks.WbsTreeWidget","defaultColSpan":12,"supportedSurfaces":["home","dashboard"]}'
+        );
+    END
+END
+GO
+
+IF EXISTS (SELECT 1 FROM [${mjSchema}].[Application] WHERE [ID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B')
+BEGIN
+    IF EXISTS (SELECT 1 FROM [${mjSchema}].[Component] WHERE [ID] = '5E685698-F363-4CD3-B4E5-7B933634934C')
+    BEGIN
+        UPDATE [${mjSchema}].[Component]
+        SET [ApplicationID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B',
+            [Name] = N'TaskOverview',
+            [Namespace] = N'Tasks/Widgets',
+            [Version] = N'1.0.0',
+            [Title] = N'Task overview',
+            [Description] = N'Review completion, in-progress and blocked counts and inspect the tasks behind each total.',
+            [Type] = N'Widget',
+            [Status] = N'Published',
+            [ApprovalStatus] = N'Approved',
+            [ExecutionMode] = N'Compiled',
+            [DriverClass] = N'BizAppsTasks.TaskOverviewWidget',
+            [Icon] = N'fa-solid fa-chart-pie',
+            [Category] = N'Tasks',
+            [SupportedSurfaces] = N'home,dashboard,tray,desktop-widget,companion',
+            [Specification] = N'{"name":"TaskOverview","namespace":"Tasks/Widgets","version":"1.0.0","title":"Task overview","description":"Review completion, in-progress and blocked counts and inspect the tasks behind each total.","type":"widget","driverClass":"BizAppsTasks.TaskOverviewWidget","defaultColSpan":6,"supportedSurfaces":["home","dashboard","tray","desktop-widget","companion"]}'
+        WHERE [ID] = '5E685698-F363-4CD3-B4E5-7B933634934C';
+    END
+    ELSE
+    BEGIN
+        INSERT INTO [${mjSchema}].[Component] (
+            [ID], [ApplicationID], [Name], [Namespace], [Version], [Title], [Description],
+            [Type], [Status], [ApprovalStatus], [ExecutionMode], [DriverClass], [Icon],
+            [Category], [SupportedSurfaces], [Specification]
+        ) VALUES (
+            '5E685698-F363-4CD3-B4E5-7B933634934C', '22541055-8ED4-4850-8ACD-E5EE1887B15B', N'TaskOverview', N'Tasks/Widgets', N'1.0.0', N'Task overview', N'Review completion, in-progress and blocked counts and inspect the tasks behind each total.',
+            N'Widget', N'Published', N'Approved', N'Compiled', N'BizAppsTasks.TaskOverviewWidget', N'fa-solid fa-chart-pie',
+            N'Tasks', N'home,dashboard,tray,desktop-widget,companion', N'{"name":"TaskOverview","namespace":"Tasks/Widgets","version":"1.0.0","title":"Task overview","description":"Review completion, in-progress and blocked counts and inspect the tasks behind each total.","type":"widget","driverClass":"BizAppsTasks.TaskOverviewWidget","defaultColSpan":6,"supportedSurfaces":["home","dashboard","tray","desktop-widget","companion"]}'
+        );
+    END
+END
+GO
+
+IF EXISTS (SELECT 1 FROM [${mjSchema}].[Application] WHERE [ID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B')
+BEGIN
+    IF EXISTS (SELECT 1 FROM [${mjSchema}].[Component] WHERE [ID] = '0B85119C-412B-40F5-A1FE-0754564F0F7B')
+    BEGIN
+        UPDATE [${mjSchema}].[Component]
+        SET [ApplicationID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B',
+            [Name] = N'Milestones',
+            [Namespace] = N'Tasks/Widgets',
+            [Version] = N'1.0.0',
+            [Title] = N'Milestones',
+            [Description] = N'Scan your work or a selected project by due period with progress for each task.',
+            [Type] = N'Widget',
+            [Status] = N'Published',
+            [ApprovalStatus] = N'Approved',
+            [ExecutionMode] = N'Compiled',
+            [DriverClass] = N'BizAppsTasks.MilestonesWidget',
+            [Icon] = N'fa-solid fa-flag-checkered',
+            [Category] = N'Tasks',
+            [SupportedSurfaces] = N'home,dashboard,tray,desktop-widget,companion',
+            [Specification] = N'{"name":"Milestones","namespace":"Tasks/Widgets","version":"1.0.0","title":"Milestones","description":"Scan your work or a selected project by due period with progress for each task.","type":"widget","driverClass":"BizAppsTasks.MilestonesWidget","defaultColSpan":6,"supportedSurfaces":["home","dashboard","tray","desktop-widget","companion"]}'
+        WHERE [ID] = '0B85119C-412B-40F5-A1FE-0754564F0F7B';
+    END
+    ELSE
+    BEGIN
+        INSERT INTO [${mjSchema}].[Component] (
+            [ID], [ApplicationID], [Name], [Namespace], [Version], [Title], [Description],
+            [Type], [Status], [ApprovalStatus], [ExecutionMode], [DriverClass], [Icon],
+            [Category], [SupportedSurfaces], [Specification]
+        ) VALUES (
+            '0B85119C-412B-40F5-A1FE-0754564F0F7B', '22541055-8ED4-4850-8ACD-E5EE1887B15B', N'Milestones', N'Tasks/Widgets', N'1.0.0', N'Milestones', N'Scan your work or a selected project by due period with progress for each task.',
+            N'Widget', N'Published', N'Approved', N'Compiled', N'BizAppsTasks.MilestonesWidget', N'fa-solid fa-flag-checkered',
+            N'Tasks', N'home,dashboard,tray,desktop-widget,companion', N'{"name":"Milestones","namespace":"Tasks/Widgets","version":"1.0.0","title":"Milestones","description":"Scan your work or a selected project by due period with progress for each task.","type":"widget","driverClass":"BizAppsTasks.MilestonesWidget","defaultColSpan":6,"supportedSurfaces":["home","dashboard","tray","desktop-widget","companion"]}'
+        );
+    END
+END
+GO
+
+IF EXISTS (SELECT 1 FROM [${mjSchema}].[Application] WHERE [ID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B')
+BEGIN
+    IF EXISTS (SELECT 1 FROM [${mjSchema}].[Component] WHERE [ID] = '2471A564-EE4F-409E-B7BD-2C66A7B73174')
+    BEGIN
+        UPDATE [${mjSchema}].[Component]
+        SET [ApplicationID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B',
+            [Name] = N'ConnectedTasks',
+            [Namespace] = N'Tasks/Widgets',
+            [Version] = N'1.0.0',
+            [Title] = N'Connected tasks',
+            [Description] = N'See your work linked to other records or enter an entity name and record ID to follow one record.',
+            [Type] = N'Widget',
+            [Status] = N'Published',
+            [ApprovalStatus] = N'Approved',
+            [ExecutionMode] = N'Compiled',
+            [DriverClass] = N'BizAppsTasks.ConnectedTasksWidget',
+            [Icon] = N'fa-solid fa-link',
+            [Category] = N'Tasks',
+            [SupportedSurfaces] = N'home,dashboard,tray,desktop-widget,companion',
+            [Specification] = N'{"name":"ConnectedTasks","namespace":"Tasks/Widgets","version":"1.0.0","title":"Connected tasks","description":"See your work linked to other records or enter an entity name and record ID to follow one record.","type":"widget","driverClass":"BizAppsTasks.ConnectedTasksWidget","defaultColSpan":6,"supportedSurfaces":["home","dashboard","tray","desktop-widget","companion"]}'
+        WHERE [ID] = '2471A564-EE4F-409E-B7BD-2C66A7B73174';
+    END
+    ELSE
+    BEGIN
+        INSERT INTO [${mjSchema}].[Component] (
+            [ID], [ApplicationID], [Name], [Namespace], [Version], [Title], [Description],
+            [Type], [Status], [ApprovalStatus], [ExecutionMode], [DriverClass], [Icon],
+            [Category], [SupportedSurfaces], [Specification]
+        ) VALUES (
+            '2471A564-EE4F-409E-B7BD-2C66A7B73174', '22541055-8ED4-4850-8ACD-E5EE1887B15B', N'ConnectedTasks', N'Tasks/Widgets', N'1.0.0', N'Connected tasks', N'See your work linked to other records or enter an entity name and record ID to follow one record.',
+            N'Widget', N'Published', N'Approved', N'Compiled', N'BizAppsTasks.ConnectedTasksWidget', N'fa-solid fa-link',
+            N'Tasks', N'home,dashboard,tray,desktop-widget,companion', N'{"name":"ConnectedTasks","namespace":"Tasks/Widgets","version":"1.0.0","title":"Connected tasks","description":"See your work linked to other records or enter an entity name and record ID to follow one record.","type":"widget","driverClass":"BizAppsTasks.ConnectedTasksWidget","defaultColSpan":6,"supportedSurfaces":["home","dashboard","tray","desktop-widget","companion"]}'
+        );
+    END
+END
+GO
+
+IF EXISTS (SELECT 1 FROM [${mjSchema}].[Application] WHERE [ID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B')
+BEGIN
+    IF EXISTS (SELECT 1 FROM [${mjSchema}].[Component] WHERE [ID] = '20E70855-8587-4D89-8735-83084988AEF5')
+    BEGIN
+        UPDATE [${mjSchema}].[Component]
+        SET [ApplicationID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B',
+            [Name] = N'ApprovalInbox',
+            [Namespace] = N'Tasks/Widgets',
+            [Version] = N'1.0.0',
+            [Title] = N'Approval inbox',
+            [Description] = N'Search and sort outstanding approvals by organization, priority and waiting time. Open a task to decide.',
+            [Type] = N'Widget',
+            [Status] = N'Published',
+            [ApprovalStatus] = N'Approved',
+            [ExecutionMode] = N'Compiled',
+            [DriverClass] = N'BizAppsTasks.ApprovalInboxWidget',
+            [Icon] = N'fa-solid fa-inbox',
+            [Category] = N'Tasks',
+            [SupportedSurfaces] = N'home,dashboard',
+            [Specification] = N'{"name":"ApprovalInbox","namespace":"Tasks/Widgets","version":"1.0.0","title":"Approval inbox","description":"Search and sort outstanding approvals by organization, priority and waiting time. Open a task to decide.","type":"widget","driverClass":"BizAppsTasks.ApprovalInboxWidget","defaultColSpan":12,"supportedSurfaces":["home","dashboard"]}'
+        WHERE [ID] = '20E70855-8587-4D89-8735-83084988AEF5';
+    END
+    ELSE
+    BEGIN
+        INSERT INTO [${mjSchema}].[Component] (
+            [ID], [ApplicationID], [Name], [Namespace], [Version], [Title], [Description],
+            [Type], [Status], [ApprovalStatus], [ExecutionMode], [DriverClass], [Icon],
+            [Category], [SupportedSurfaces], [Specification]
+        ) VALUES (
+            '20E70855-8587-4D89-8735-83084988AEF5', '22541055-8ED4-4850-8ACD-E5EE1887B15B', N'ApprovalInbox', N'Tasks/Widgets', N'1.0.0', N'Approval inbox', N'Search and sort outstanding approvals by organization, priority and waiting time. Open a task to decide.',
+            N'Widget', N'Published', N'Approved', N'Compiled', N'BizAppsTasks.ApprovalInboxWidget', N'fa-solid fa-inbox',
+            N'Tasks', N'home,dashboard', N'{"name":"ApprovalInbox","namespace":"Tasks/Widgets","version":"1.0.0","title":"Approval inbox","description":"Search and sort outstanding approvals by organization, priority and waiting time. Open a task to decide.","type":"widget","driverClass":"BizAppsTasks.ApprovalInboxWidget","defaultColSpan":12,"supportedSurfaces":["home","dashboard"]}'
+        );
+    END
+END
+GO
+
+IF EXISTS (SELECT 1 FROM [${mjSchema}].[Application] WHERE [ID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B')
+BEGIN
+    IF EXISTS (SELECT 1 FROM [${mjSchema}].[Component] WHERE [ID] = '2428127D-2662-4FF3-AA58-42667544DA45')
+    BEGIN
+        UPDATE [${mjSchema}].[Component]
+        SET [ApplicationID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B',
+            [Name] = N'AdaptiveSpotlight',
+            [Namespace] = N'Tasks/Widgets',
+            [Version] = N'1.0.0',
+            [Title] = N'Task spotlight',
+            [Description] = N'Focus on a blocked, at-risk or overdue task from your work queue.',
+            [Type] = N'Widget',
+            [Status] = N'Published',
+            [ApprovalStatus] = N'Approved',
+            [ExecutionMode] = N'Compiled',
+            [DriverClass] = N'BizAppsTasks.AdaptiveSpotlightWidget',
+            [Icon] = N'fa-solid fa-bullseye',
+            [Category] = N'Tasks',
+            [SupportedSurfaces] = N'home,dashboard,tray,desktop-widget,companion',
+            [Specification] = N'{"name":"AdaptiveSpotlight","namespace":"Tasks/Widgets","version":"1.0.0","title":"Task spotlight","description":"Focus on a blocked, at-risk or overdue task from your work queue.","type":"widget","driverClass":"BizAppsTasks.AdaptiveSpotlightWidget","defaultColSpan":6,"supportedSurfaces":["home","dashboard","tray","desktop-widget","companion"]}'
+        WHERE [ID] = '2428127D-2662-4FF3-AA58-42667544DA45';
+    END
+    ELSE
+    BEGIN
+        INSERT INTO [${mjSchema}].[Component] (
+            [ID], [ApplicationID], [Name], [Namespace], [Version], [Title], [Description],
+            [Type], [Status], [ApprovalStatus], [ExecutionMode], [DriverClass], [Icon],
+            [Category], [SupportedSurfaces], [Specification]
+        ) VALUES (
+            '2428127D-2662-4FF3-AA58-42667544DA45', '22541055-8ED4-4850-8ACD-E5EE1887B15B', N'AdaptiveSpotlight', N'Tasks/Widgets', N'1.0.0', N'Task spotlight', N'Focus on a blocked, at-risk or overdue task from your work queue.',
+            N'Widget', N'Published', N'Approved', N'Compiled', N'BizAppsTasks.AdaptiveSpotlightWidget', N'fa-solid fa-bullseye',
+            N'Tasks', N'home,dashboard,tray,desktop-widget,companion', N'{"name":"AdaptiveSpotlight","namespace":"Tasks/Widgets","version":"1.0.0","title":"Task spotlight","description":"Focus on a blocked, at-risk or overdue task from your work queue.","type":"widget","driverClass":"BizAppsTasks.AdaptiveSpotlightWidget","defaultColSpan":6,"supportedSurfaces":["home","dashboard","tray","desktop-widget","companion"]}'
+        );
+    END
+END
+GO
+
+IF EXISTS (SELECT 1 FROM [${mjSchema}].[Application] WHERE [ID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B')
+BEGIN
+    IF EXISTS (SELECT 1 FROM [${mjSchema}].[Component] WHERE [ID] = '5FF02C2A-0A97-4FAD-AD02-F88000190656')
+    BEGIN
+        UPDATE [${mjSchema}].[Component]
+        SET [ApplicationID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B',
+            [Name] = N'OkrCheckIn',
+            [Namespace] = N'Tasks/Widgets',
+            [Version] = N'1.0.0',
+            [Title] = N'OKR check-in',
+            [Description] = N'Review active key results and record progress, confidence and blockers.',
+            [Type] = N'Widget',
+            [Status] = N'Published',
+            [ApprovalStatus] = N'Approved',
+            [ExecutionMode] = N'Compiled',
+            [DriverClass] = N'BizAppsTasks.OkrCheckInWidget',
+            [Icon] = N'fa-solid fa-crosshairs',
+            [Category] = N'Tasks',
+            [SupportedSurfaces] = N'home,dashboard,tray,desktop-widget,companion',
+            [Specification] = N'{"name":"OkrCheckIn","namespace":"Tasks/Widgets","version":"1.0.0","title":"OKR check-in","description":"Review active key results and record progress, confidence and blockers.","type":"widget","driverClass":"BizAppsTasks.OkrCheckInWidget","defaultColSpan":6,"supportedSurfaces":["home","dashboard","tray","desktop-widget","companion"]}'
+        WHERE [ID] = '5FF02C2A-0A97-4FAD-AD02-F88000190656';
+    END
+    ELSE
+    BEGIN
+        INSERT INTO [${mjSchema}].[Component] (
+            [ID], [ApplicationID], [Name], [Namespace], [Version], [Title], [Description],
+            [Type], [Status], [ApprovalStatus], [ExecutionMode], [DriverClass], [Icon],
+            [Category], [SupportedSurfaces], [Specification]
+        ) VALUES (
+            '5FF02C2A-0A97-4FAD-AD02-F88000190656', '22541055-8ED4-4850-8ACD-E5EE1887B15B', N'OkrCheckIn', N'Tasks/Widgets', N'1.0.0', N'OKR check-in', N'Review active key results and record progress, confidence and blockers.',
+            N'Widget', N'Published', N'Approved', N'Compiled', N'BizAppsTasks.OkrCheckInWidget', N'fa-solid fa-crosshairs',
+            N'Tasks', N'home,dashboard,tray,desktop-widget,companion', N'{"name":"OkrCheckIn","namespace":"Tasks/Widgets","version":"1.0.0","title":"OKR check-in","description":"Review active key results and record progress, confidence and blockers.","type":"widget","driverClass":"BizAppsTasks.OkrCheckInWidget","defaultColSpan":6,"supportedSurfaces":["home","dashboard","tray","desktop-widget","companion"]}'
+        );
+    END
+END
+GO
+
+IF EXISTS (SELECT 1 FROM [${mjSchema}].[Application] WHERE [ID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B')
+BEGIN
+    IF EXISTS (SELECT 1 FROM [${mjSchema}].[Component] WHERE [ID] = 'F0D3A96B-CE8F-46EE-B07A-7390690AF663')
+    BEGIN
+        UPDATE [${mjSchema}].[Component]
+        SET [ApplicationID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B',
+            [Name] = N'MyTime',
+            [Namespace] = N'Tasks/Widgets',
+            [Version] = N'1.0.0',
+            [Title] = N'My time',
+            [Description] = N'Review the last seven days of logged time by task and manage your active timer.',
+            [Type] = N'Widget',
+            [Status] = N'Published',
+            [ApprovalStatus] = N'Approved',
+            [ExecutionMode] = N'Compiled',
+            [DriverClass] = N'BizAppsTasks.MyTimeWidget',
+            [Icon] = N'fa-solid fa-clock',
+            [Category] = N'Tasks',
+            [SupportedSurfaces] = N'home,dashboard',
+            [Specification] = N'{"name":"MyTime","namespace":"Tasks/Widgets","version":"1.0.0","title":"My time","description":"Review the last seven days of logged time by task and manage your active timer.","type":"widget","driverClass":"BizAppsTasks.MyTimeWidget","defaultColSpan":12,"supportedSurfaces":["home","dashboard"]}'
+        WHERE [ID] = 'F0D3A96B-CE8F-46EE-B07A-7390690AF663';
+    END
+    ELSE
+    BEGIN
+        INSERT INTO [${mjSchema}].[Component] (
+            [ID], [ApplicationID], [Name], [Namespace], [Version], [Title], [Description],
+            [Type], [Status], [ApprovalStatus], [ExecutionMode], [DriverClass], [Icon],
+            [Category], [SupportedSurfaces], [Specification]
+        ) VALUES (
+            'F0D3A96B-CE8F-46EE-B07A-7390690AF663', '22541055-8ED4-4850-8ACD-E5EE1887B15B', N'MyTime', N'Tasks/Widgets', N'1.0.0', N'My time', N'Review the last seven days of logged time by task and manage your active timer.',
+            N'Widget', N'Published', N'Approved', N'Compiled', N'BizAppsTasks.MyTimeWidget', N'fa-solid fa-clock',
+            N'Tasks', N'home,dashboard', N'{"name":"MyTime","namespace":"Tasks/Widgets","version":"1.0.0","title":"My time","description":"Review the last seven days of logged time by task and manage your active timer.","type":"widget","driverClass":"BizAppsTasks.MyTimeWidget","defaultColSpan":12,"supportedSurfaces":["home","dashboard"]}'
+        );
+    END
+END
+GO
+
+IF EXISTS (SELECT 1 FROM [${mjSchema}].[Application] WHERE [ID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B')
+BEGIN
+    IF EXISTS (SELECT 1 FROM [${mjSchema}].[Component] WHERE [ID] = '27E1EDB4-D3A6-4840-8634-D1C9BD28088F')
+    BEGIN
+        UPDATE [${mjSchema}].[Component]
+        SET [ApplicationID] = '22541055-8ED4-4850-8ACD-E5EE1887B15B',
+            [Name] = N'RunningTimer',
+            [Namespace] = N'Tasks/Widgets',
+            [Version] = N'1.0.0',
+            [Title] = N'Running timer',
+            [Description] = N'See elapsed time, open the timed task, stop and log time or discard the running timer.',
+            [Type] = N'Widget',
+            [Status] = N'Published',
+            [ApprovalStatus] = N'Approved',
+            [ExecutionMode] = N'Compiled',
+            [DriverClass] = N'BizAppsTasks.RunningTimerWidget',
+            [Icon] = N'fa-solid fa-stopwatch',
+            [Category] = N'Tasks',
+            [SupportedSurfaces] = N'home,dashboard,tray,desktop-widget,companion',
+            [Specification] = N'{"name":"RunningTimer","namespace":"Tasks/Widgets","version":"1.0.0","title":"Running timer","description":"See elapsed time, open the timed task, stop and log time or discard the running timer.","type":"widget","driverClass":"BizAppsTasks.RunningTimerWidget","defaultColSpan":6,"supportedSurfaces":["home","dashboard","tray","desktop-widget","companion"]}'
+        WHERE [ID] = '27E1EDB4-D3A6-4840-8634-D1C9BD28088F';
+    END
+    ELSE
+    BEGIN
+        INSERT INTO [${mjSchema}].[Component] (
+            [ID], [ApplicationID], [Name], [Namespace], [Version], [Title], [Description],
+            [Type], [Status], [ApprovalStatus], [ExecutionMode], [DriverClass], [Icon],
+            [Category], [SupportedSurfaces], [Specification]
+        ) VALUES (
+            '27E1EDB4-D3A6-4840-8634-D1C9BD28088F', '22541055-8ED4-4850-8ACD-E5EE1887B15B', N'RunningTimer', N'Tasks/Widgets', N'1.0.0', N'Running timer', N'See elapsed time, open the timed task, stop and log time or discard the running timer.',
+            N'Widget', N'Published', N'Approved', N'Compiled', N'BizAppsTasks.RunningTimerWidget', N'fa-solid fa-stopwatch',
+            N'Tasks', N'home,dashboard,tray,desktop-widget,companion', N'{"name":"RunningTimer","namespace":"Tasks/Widgets","version":"1.0.0","title":"Running timer","description":"See elapsed time, open the timed task, stop and log time or discard the running timer.","type":"widget","driverClass":"BizAppsTasks.RunningTimerWidget","defaultColSpan":6,"supportedSurfaces":["home","dashboard","tray","desktop-widget","companion"]}'
+        );
+    END
+END
+GO
+
+IF EXISTS (SELECT 1 FROM [${mjSchema}].[Application] WHERE [ID] = '14C40AAC-D873-4206-9735-8EC26A72FADF')
+BEGIN
+    IF EXISTS (SELECT 1 FROM [${mjSchema}].[Component] WHERE [ID] = 'F5DA67CB-1161-495C-B34B-20A3732E19FB')
+    BEGIN
+        UPDATE [${mjSchema}].[Component]
+        SET [ApplicationID] = '14C40AAC-D873-4206-9735-8EC26A72FADF',
+            [Name] = N'UpcomingMeetings',
+            [Namespace] = N'Meetings/Widgets',
+            [Version] = N'1.0.0',
+            [Title] = N'Upcoming meetings',
+            [Description] = N'See meetings you organize or attend, grouped by day, with join links and record navigation.',
+            [Type] = N'Widget',
+            [Status] = N'Published',
+            [ApprovalStatus] = N'Approved',
+            [ExecutionMode] = N'Compiled',
+            [DriverClass] = N'BizAppsMeetings.UpcomingMeetingsWidget',
+            [Icon] = N'fa-solid fa-calendar-days',
+            [Category] = N'Meetings',
+            [SupportedSurfaces] = N'home,dashboard,tray,desktop-widget,companion',
+            [Specification] = N'{"name":"UpcomingMeetings","namespace":"Meetings/Widgets","version":"1.0.0","title":"Upcoming meetings","description":"See meetings you organize or attend, grouped by day, with join links and record navigation.","type":"widget","driverClass":"BizAppsMeetings.UpcomingMeetingsWidget","defaultColSpan":6,"supportedSurfaces":["home","dashboard","tray","desktop-widget","companion"]}'
+        WHERE [ID] = 'F5DA67CB-1161-495C-B34B-20A3732E19FB';
+    END
+    ELSE
+    BEGIN
+        INSERT INTO [${mjSchema}].[Component] (
+            [ID], [ApplicationID], [Name], [Namespace], [Version], [Title], [Description],
+            [Type], [Status], [ApprovalStatus], [ExecutionMode], [DriverClass], [Icon],
+            [Category], [SupportedSurfaces], [Specification]
+        ) VALUES (
+            'F5DA67CB-1161-495C-B34B-20A3732E19FB', '14C40AAC-D873-4206-9735-8EC26A72FADF', N'UpcomingMeetings', N'Meetings/Widgets', N'1.0.0', N'Upcoming meetings', N'See meetings you organize or attend, grouped by day, with join links and record navigation.',
+            N'Widget', N'Published', N'Approved', N'Compiled', N'BizAppsMeetings.UpcomingMeetingsWidget', N'fa-solid fa-calendar-days',
+            N'Meetings', N'home,dashboard,tray,desktop-widget,companion', N'{"name":"UpcomingMeetings","namespace":"Meetings/Widgets","version":"1.0.0","title":"Upcoming meetings","description":"See meetings you organize or attend, grouped by day, with join links and record navigation.","type":"widget","driverClass":"BizAppsMeetings.UpcomingMeetingsWidget","defaultColSpan":6,"supportedSurfaces":["home","dashboard","tray","desktop-widget","companion"]}'
+        );
+    END
+END
+GO
+
+IF EXISTS (SELECT 1 FROM [${mjSchema}].[Application] WHERE [ID] = '14C40AAC-D873-4206-9735-8EC26A72FADF')
+BEGIN
+    IF EXISTS (SELECT 1 FROM [${mjSchema}].[Component] WHERE [ID] = '8F173F15-A2EC-4A7B-BFEF-266E710EDF41')
+    BEGIN
+        UPDATE [${mjSchema}].[Component]
+        SET [ApplicationID] = '14C40AAC-D873-4206-9735-8EC26A72FADF',
+            [Name] = N'MeetingFollowUps',
+            [Namespace] = N'Meetings/Widgets',
+            [Version] = N'1.0.0',
+            [Title] = N'Meeting follow-ups',
+            [Description] = N'Open tasks linked to your meetings and agenda items from the last 30 days, ordered by due date.',
+            [Type] = N'Widget',
+            [Status] = N'Published',
+            [ApprovalStatus] = N'Approved',
+            [ExecutionMode] = N'Compiled',
+            [DriverClass] = N'BizAppsMeetings.MeetingFollowUpsWidget',
+            [Icon] = N'fa-solid fa-clipboard-check',
+            [Category] = N'Meetings',
+            [SupportedSurfaces] = N'home,dashboard,tray,desktop-widget,companion',
+            [Specification] = N'{"name":"MeetingFollowUps","namespace":"Meetings/Widgets","version":"1.0.0","title":"Meeting follow-ups","description":"Open tasks linked to your meetings and agenda items from the last 30 days, ordered by due date.","type":"widget","driverClass":"BizAppsMeetings.MeetingFollowUpsWidget","defaultColSpan":6,"supportedSurfaces":["home","dashboard","tray","desktop-widget","companion"]}'
+        WHERE [ID] = '8F173F15-A2EC-4A7B-BFEF-266E710EDF41';
+    END
+    ELSE
+    BEGIN
+        INSERT INTO [${mjSchema}].[Component] (
+            [ID], [ApplicationID], [Name], [Namespace], [Version], [Title], [Description],
+            [Type], [Status], [ApprovalStatus], [ExecutionMode], [DriverClass], [Icon],
+            [Category], [SupportedSurfaces], [Specification]
+        ) VALUES (
+            '8F173F15-A2EC-4A7B-BFEF-266E710EDF41', '14C40AAC-D873-4206-9735-8EC26A72FADF', N'MeetingFollowUps', N'Meetings/Widgets', N'1.0.0', N'Meeting follow-ups', N'Open tasks linked to your meetings and agenda items from the last 30 days, ordered by due date.',
+            N'Widget', N'Published', N'Approved', N'Compiled', N'BizAppsMeetings.MeetingFollowUpsWidget', N'fa-solid fa-clipboard-check',
+            N'Meetings', N'home,dashboard,tray,desktop-widget,companion', N'{"name":"MeetingFollowUps","namespace":"Meetings/Widgets","version":"1.0.0","title":"Meeting follow-ups","description":"Open tasks linked to your meetings and agenda items from the last 30 days, ordered by due date.","type":"widget","driverClass":"BizAppsMeetings.MeetingFollowUpsWidget","defaultColSpan":6,"supportedSurfaces":["home","dashboard","tray","desktop-widget","companion"]}'
+        );
+    END
+END
+GO
+
+IF EXISTS (SELECT 1 FROM [${mjSchema}].[Application] WHERE [ID] = '14C40AAC-D873-4206-9735-8EC26A72FADF')
+BEGIN
+    IF EXISTS (SELECT 1 FROM [${mjSchema}].[Component] WHERE [ID] = '3284C360-471F-4ED4-ABD3-F2D266D59118')
+    BEGIN
+        UPDATE [${mjSchema}].[Component]
+        SET [ApplicationID] = '14C40AAC-D873-4206-9735-8EC26A72FADF',
+            [Name] = N'NextMeeting',
+            [Namespace] = N'Meetings/Widgets',
+            [Version] = N'1.0.0',
+            [Title] = N'Next meeting',
+            [Description] = N'Preview your next meeting, its agenda, presenters and planned duration.',
+            [Type] = N'Widget',
+            [Status] = N'Published',
+            [ApprovalStatus] = N'Approved',
+            [ExecutionMode] = N'Compiled',
+            [DriverClass] = N'BizAppsMeetings.NextMeetingWidget',
+            [Icon] = N'fa-solid fa-calendar-day',
+            [Category] = N'Meetings',
+            [SupportedSurfaces] = N'home,dashboard,tray,desktop-widget,companion',
+            [Specification] = N'{"name":"NextMeeting","namespace":"Meetings/Widgets","version":"1.0.0","title":"Next meeting","description":"Preview your next meeting, its agenda, presenters and planned duration.","type":"widget","driverClass":"BizAppsMeetings.NextMeetingWidget","defaultColSpan":6,"supportedSurfaces":["home","dashboard","tray","desktop-widget","companion"]}'
+        WHERE [ID] = '3284C360-471F-4ED4-ABD3-F2D266D59118';
+    END
+    ELSE
+    BEGIN
+        INSERT INTO [${mjSchema}].[Component] (
+            [ID], [ApplicationID], [Name], [Namespace], [Version], [Title], [Description],
+            [Type], [Status], [ApprovalStatus], [ExecutionMode], [DriverClass], [Icon],
+            [Category], [SupportedSurfaces], [Specification]
+        ) VALUES (
+            '3284C360-471F-4ED4-ABD3-F2D266D59118', '14C40AAC-D873-4206-9735-8EC26A72FADF', N'NextMeeting', N'Meetings/Widgets', N'1.0.0', N'Next meeting', N'Preview your next meeting, its agenda, presenters and planned duration.',
+            N'Widget', N'Published', N'Approved', N'Compiled', N'BizAppsMeetings.NextMeetingWidget', N'fa-solid fa-calendar-day',
+            N'Meetings', N'home,dashboard,tray,desktop-widget,companion', N'{"name":"NextMeeting","namespace":"Meetings/Widgets","version":"1.0.0","title":"Next meeting","description":"Preview your next meeting, its agenda, presenters and planned duration.","type":"widget","driverClass":"BizAppsMeetings.NextMeetingWidget","defaultColSpan":6,"supportedSurfaces":["home","dashboard","tray","desktop-widget","companion"]}'
+        );
+    END
+END
+GO
