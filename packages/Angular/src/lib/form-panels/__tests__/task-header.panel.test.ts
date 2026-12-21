@@ -10,18 +10,15 @@ vi.mock('@memberjunction/ng-base-forms', () => ({
     },
 }));
 
-vi.mock('@memberjunction/core-entities', async (importOriginal) => {
-    const actual = await importOriginal<typeof import('@memberjunction/core-entities')>();
-    return {
-        ...actual,
-        UserInfoEngine: {
-            Instance: {
-                GetSetting: vi.fn(() => null),
-                SetSettingDebounced: vi.fn(),
-            },
+vi.mock('@memberjunction/core-entities', () => ({
+    DefineTypedQuery: <T>(definition: T): T => definition,
+    UserInfoEngine: {
+        Instance: {
+            GetSetting: vi.fn(() => null),
+            SetSettingDebounced: vi.fn(),
         },
-    };
-});
+    },
+}));
 
 describe('TaskHeaderPanel', () => {
     function createHeaderPanel(record?: Partial<mjBizAppsTasksTaskEntity>): TaskHeaderPanel {
