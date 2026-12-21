@@ -300,7 +300,7 @@ $$ LANGUAGE sql;
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTaskAssignments';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTaskAssignments"
 AS SELECT
@@ -384,7 +384,7 @@ $do$;
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTasksGenerated';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTasksGenerated"
 AS SELECT
@@ -490,7 +490,7 @@ $do$;
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTaskDecisions';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTaskDecisions"
 AS SELECT
@@ -574,7 +574,7 @@ $do$;
 
 DO $do$
 DECLARE
-  v_target_schema CONSTANT TEXT := '__mj_BizAppsTasks';
+  v_target_schema CONSTANT TEXT := '__mj_bizappstasks';
   v_target_name CONSTANT TEXT := 'vwTasks';
   vsql CONSTANT TEXT := $vsql$CREATE OR REPLACE VIEW __mj_BizAppsTasks."vwTasks"
 AS SELECT
@@ -699,7 +699,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateMeetingAgendaItemType"(
 RETURNS SETOF __mj_BizAppsTasks."vwMeetingAgendaItemTypes" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -724,7 +724,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_DefaultDurationMinutes_Clear = TRUE THEN NULL ELSE COALESCE(p_DefaultDurationMinutes, NULL) END,
                 COALESCE(p_IsActive, TRUE),
                 COALESCE(p_Sequence, 100)
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."MeetingAgendaItemType"
@@ -746,7 +746,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_DefaultDurationMinutes_Clear = TRUE THEN NULL ELSE COALESCE(p_DefaultDurationMinutes, NULL) END,
                 COALESCE(p_IsActive, TRUE),
                 COALESCE(p_Sequence, 100)
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -790,7 +790,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateMeetingAgendaItem"(
 RETURNS SETOF __mj_BizAppsTasks."vwMeetingAgendaItems" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -827,7 +827,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_EndedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_EndedAt, NULL) END,
                 CASE WHEN p_Outcome_Clear = TRUE THEN NULL ELSE COALESCE(p_Outcome, NULL) END,
                 CASE WHEN p_DeferredToMeetingID_Clear = TRUE THEN NULL ELSE COALESCE(p_DeferredToMeetingID, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."MeetingAgendaItem"
@@ -861,7 +861,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_EndedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_EndedAt, NULL) END,
                 CASE WHEN p_Outcome_Clear = TRUE THEN NULL ELSE COALESCE(p_Outcome, NULL) END,
                 CASE WHEN p_DeferredToMeetingID_Clear = TRUE THEN NULL ELSE COALESCE(p_DeferredToMeetingID, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -903,7 +903,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateMeetingAttendee"(
 RETURNS SETOF __mj_BizAppsTasks."vwMeetingAttendees" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -938,7 +938,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_JoinedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_JoinedAt, NULL) END,
                 CASE WHEN p_LeftAt_Clear = TRUE THEN NULL ELSE COALESCE(p_LeftAt, NULL) END,
                 CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE COALESCE(p_Notes, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."MeetingAttendee"
@@ -970,7 +970,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_JoinedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_JoinedAt, NULL) END,
                 CASE WHEN p_LeftAt_Clear = TRUE THEN NULL ELSE COALESCE(p_LeftAt, NULL) END,
                 CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE COALESCE(p_Notes, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -1013,7 +1013,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateMeetingDecision"(
 RETURNS SETOF __mj_BizAppsTasks."vwMeetingDecisions" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -1050,7 +1050,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_Status, 'Confirmed'),
                 CASE WHEN p_DecidedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_DecidedAt, NULL) END,
                 CASE WHEN p_PassageRef_Clear = TRUE THEN NULL ELSE COALESCE(p_PassageRef, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."MeetingDecision"
@@ -1084,7 +1084,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_Status, 'Confirmed'),
                 CASE WHEN p_DecidedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_DecidedAt, NULL) END,
                 CASE WHEN p_PassageRef_Clear = TRUE THEN NULL ELSE COALESCE(p_PassageRef, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -1114,7 +1114,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateMeetingLink"(
 RETURNS SETOF __mj_BizAppsTasks."vwMeetingLinks" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -1135,7 +1135,7 @@ IF p_ID IS NOT NULL THEN
                 p_EntityID,
                 p_RecordID,
                 CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."MeetingLink"
@@ -1153,7 +1153,7 @@ IF p_ID IS NOT NULL THEN
                 p_EntityID,
                 p_RecordID,
                 CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -1201,7 +1201,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateMeetingNote"(
 RETURNS SETOF __mj_BizAppsTasks."vwMeetingNotes" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -1244,7 +1244,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_TranscriptID_Clear = TRUE THEN NULL ELSE COALESCE(p_TranscriptID, NULL) END,
                 CASE WHEN p_PublishedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_PublishedAt, NULL) END,
                 CASE WHEN p_PublishedByUserID_Clear = TRUE THEN NULL ELSE COALESCE(p_PublishedByUserID, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."MeetingNote"
@@ -1284,7 +1284,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_TranscriptID_Clear = TRUE THEN NULL ELSE COALESCE(p_TranscriptID, NULL) END,
                 CASE WHEN p_PublishedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_PublishedAt, NULL) END,
                 CASE WHEN p_PublishedByUserID_Clear = TRUE THEN NULL ELSE COALESCE(p_PublishedByUserID, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -1327,7 +1327,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateMeetingSeries"(
 RETURNS SETOF __mj_BizAppsTasks."vwMeetingSeries" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -1368,7 +1368,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_MaterializedThrough_Clear = TRUE THEN NULL ELSE COALESCE(p_MaterializedThrough, NULL) END,
                 CASE WHEN p_CreatedByPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_CreatedByPersonID, NULL) END,
                 CASE WHEN p_MeetingProviderID_Clear = TRUE THEN NULL ELSE COALESCE(p_MeetingProviderID, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."MeetingSeries"
@@ -1406,7 +1406,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_MaterializedThrough_Clear = TRUE THEN NULL ELSE COALESCE(p_MaterializedThrough, NULL) END,
                 CASE WHEN p_CreatedByPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_CreatedByPersonID, NULL) END,
                 CASE WHEN p_MeetingProviderID_Clear = TRUE THEN NULL ELSE COALESCE(p_MeetingProviderID, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -1438,7 +1438,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateMeetingSeriesAttendee"(
 RETURNS SETOF __mj_BizAppsTasks."vwMeetingSeriesAttendees" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -1461,7 +1461,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_Email_Clear = TRUE THEN NULL ELSE COALESCE(p_Email, NULL) END,
                 CASE WHEN p_DisplayName_Clear = TRUE THEN NULL ELSE COALESCE(p_DisplayName, NULL) END,
                 COALESCE(p_Role, 'Required')
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."MeetingSeriesAttendee"
@@ -1481,7 +1481,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_Email_Clear = TRUE THEN NULL ELSE COALESCE(p_Email, NULL) END,
                 CASE WHEN p_DisplayName_Clear = TRUE THEN NULL ELSE COALESCE(p_DisplayName, NULL) END,
                 COALESCE(p_Role, 'Required')
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -1511,7 +1511,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateMeetingTranscript"(
 RETURNS SETOF __mj_BizAppsTasks."vwMeetingTranscripts" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -1534,7 +1534,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_IsPrimary, FALSE),
                 CASE WHEN p_LinkedByUserID_Clear = TRUE THEN NULL ELSE COALESCE(p_LinkedByUserID, NULL) END,
                 COALESCE(p_LinkedAt, NOW())
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."MeetingTranscript"
@@ -1554,7 +1554,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_IsPrimary, FALSE),
                 CASE WHEN p_LinkedByUserID_Clear = TRUE THEN NULL ELSE COALESCE(p_LinkedByUserID, NULL) END,
                 COALESCE(p_LinkedAt, NOW())
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -1596,7 +1596,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateMeetingType"(
 RETURNS SETOF __mj_BizAppsTasks."vwMeetingTypes" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -1631,7 +1631,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_IsActive, TRUE),
                 COALESCE(p_Sequence, 100),
                 CASE WHEN p_DefaultMeetingProviderID_Clear = TRUE THEN NULL ELSE COALESCE(p_DefaultMeetingProviderID, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."MeetingType"
@@ -1663,7 +1663,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_IsActive, TRUE),
                 COALESCE(p_Sequence, 100),
                 CASE WHEN p_DefaultMeetingProviderID_Clear = TRUE THEN NULL ELSE COALESCE(p_DefaultMeetingProviderID, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -1733,7 +1733,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateMeeting"(
 RETURNS SETOF __mj_BizAppsTasks."vwMeetings" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -1802,7 +1802,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_TranscriptLastError_Clear = TRUE THEN NULL ELSE COALESCE(p_TranscriptLastError, NULL) END,
                 CASE WHEN p_NotetakerSessionID_Clear = TRUE THEN NULL ELSE COALESCE(p_NotetakerSessionID, NULL) END,
                 CASE WHEN p_MeetingProviderID_Clear = TRUE THEN NULL ELSE COALESCE(p_MeetingProviderID, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."Meeting"
@@ -1868,7 +1868,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_TranscriptLastError_Clear = TRUE THEN NULL ELSE COALESCE(p_TranscriptLastError, NULL) END,
                 CASE WHEN p_NotetakerSessionID_Clear = TRUE THEN NULL ELSE COALESCE(p_NotetakerSessionID, NULL) END,
                 CASE WHEN p_MeetingProviderID_Clear = TRUE THEN NULL ELSE COALESCE(p_MeetingProviderID, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -1900,7 +1900,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskActivity"(
 RETURNS SETOF RECORD AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -1923,7 +1923,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_PreviousValue_Clear = TRUE THEN NULL ELSE COALESCE(p_PreviousValue, NULL) END,
                 CASE WHEN p_NewValue_Clear = TRUE THEN NULL ELSE COALESCE(p_NewValue, NULL) END,
                 CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskActivity"
@@ -1943,7 +1943,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_PreviousValue_Clear = TRUE THEN NULL ELSE COALESCE(p_PreviousValue, NULL) END,
                 CASE WHEN p_NewValue_Clear = TRUE THEN NULL ELSE COALESCE(p_NewValue, NULL) END,
                 CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -1970,7 +1970,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskAgentRun"(
 RETURNS SETOF __mj_BizAppsTasks."vwTaskAgentRuns" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -1989,7 +1989,7 @@ IF p_ID IS NOT NULL THEN
                 p_AIAgentRunID,
                 COALESCE(p_Role, 'Executed'),
                 CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE COALESCE(p_Notes, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskAgentRun"
@@ -2005,7 +2005,7 @@ IF p_ID IS NOT NULL THEN
                 p_AIAgentRunID,
                 COALESCE(p_Role, 'Executed'),
                 CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE COALESCE(p_Notes, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -2041,7 +2041,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskAssignment"(
 RETURNS SETOF __mj_BizAppsTasks."vwTaskAssignments" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -2072,7 +2072,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_AssignedAt, NOW()),
                 COALESCE(p_HideAssigneeIdentity, FALSE),
                 CASE WHEN p_AssigneeLabel_Clear = TRUE THEN NULL ELSE COALESCE(p_AssigneeLabel, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskAssignment"
@@ -2100,7 +2100,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_AssignedAt, NOW()),
                 COALESCE(p_HideAssigneeIdentity, FALSE),
                 CASE WHEN p_AssigneeLabel_Clear = TRUE THEN NULL ELSE COALESCE(p_AssigneeLabel, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -2221,7 +2221,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskCategory"(
 RETURNS SETOF __mj_BizAppsTasks."vwTaskCategories" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -2246,7 +2246,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_Sequence, 100),
                 COALESCE(p_IsActive, TRUE),
                 CASE WHEN p_OrganizationID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrganizationID, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskCategory"
@@ -2268,7 +2268,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_Sequence, 100),
                 COALESCE(p_IsActive, TRUE),
                 CASE WHEN p_OrganizationID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrganizationID, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -2312,7 +2312,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskCheckIn"(
 RETURNS SETOF __mj_BizAppsTasks."vwTaskCheckIns" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -2349,7 +2349,7 @@ IF p_ID IS NOT NULL THEN
                 p_Summary,
                 CASE WHEN p_Blockers_Clear = TRUE THEN NULL ELSE COALESCE(p_Blockers, NULL) END,
                 CASE WHEN p_NextSteps_Clear = TRUE THEN NULL ELSE COALESCE(p_NextSteps, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskCheckIn"
@@ -2383,7 +2383,7 @@ IF p_ID IS NOT NULL THEN
                 p_Summary,
                 CASE WHEN p_Blockers_Clear = TRUE THEN NULL ELSE COALESCE(p_Blockers, NULL) END,
                 CASE WHEN p_NextSteps_Clear = TRUE THEN NULL ELSE COALESCE(p_NextSteps, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -2411,7 +2411,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskComment"(
 RETURNS SETOF __mj_BizAppsTasks."vwTaskComments" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -2432,7 +2432,7 @@ IF p_ID IS NOT NULL THEN
                 p_PersonID,
                 p_Content,
                 COALESCE(p_IsEdited, FALSE)
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskComment"
@@ -2450,7 +2450,7 @@ IF p_ID IS NOT NULL THEN
                 p_PersonID,
                 p_Content,
                 COALESCE(p_IsEdited, FALSE)
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -2479,7 +2479,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskDecisionOutcome"(
 RETURNS SETOF __mj_BizAppsTasks."vwTaskDecisionOutcomes" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -2502,7 +2502,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_Sequence, 100),
                 COALESCE(p_IsTerminal, TRUE),
                 COALESCE(p_IsActive, TRUE)
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskDecisionOutcome"
@@ -2522,7 +2522,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_Sequence, 100),
                 COALESCE(p_IsTerminal, TRUE),
                 COALESCE(p_IsActive, TRUE)
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -2553,7 +2553,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskDecision"(
 RETURNS SETOF __mj_BizAppsTasks."vwTaskDecisions" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -2576,7 +2576,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_DecidedAt, NOW()),
                 CASE WHEN p_DecisionNotes_Clear = TRUE THEN NULL ELSE COALESCE(p_DecisionNotes, NULL) END,
                 CASE WHEN p_TaskAssignmentID_Clear = TRUE THEN NULL ELSE COALESCE(p_TaskAssignmentID, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskDecision"
@@ -2596,7 +2596,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_DecidedAt, NOW()),
                 CASE WHEN p_DecisionNotes_Clear = TRUE THEN NULL ELSE COALESCE(p_DecisionNotes, NULL) END,
                 CASE WHEN p_TaskAssignmentID_Clear = TRUE THEN NULL ELSE COALESCE(p_TaskAssignmentID, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -2621,7 +2621,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskDependency"(
 RETURNS SETOF __mj_BizAppsTasks."vwTaskDependencies" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -2638,7 +2638,7 @@ IF p_ID IS NOT NULL THEN
                 p_TaskID,
                 p_DependsOnTaskID,
                 COALESCE(p_DependencyType, 'FinishToStart')
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskDependency"
@@ -2652,7 +2652,7 @@ IF p_ID IS NOT NULL THEN
                 p_TaskID,
                 p_DependsOnTaskID,
                 COALESCE(p_DependencyType, 'FinishToStart')
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -2679,7 +2679,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskLink"(
 RETURNS SETOF __mj_BizAppsTasks."vwTaskLinks" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -2698,7 +2698,7 @@ IF p_ID IS NOT NULL THEN
                 p_EntityID,
                 p_RecordID,
                 CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskLink"
@@ -2714,7 +2714,7 @@ IF p_ID IS NOT NULL THEN
                 p_EntityID,
                 p_RecordID,
                 CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -2746,7 +2746,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskNotificationConfig"(
 RETURNS SETOF __mj_BizAppsTasks."vwTaskNotificationConfigs" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -2771,7 +2771,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_NotifyAssignees, TRUE),
                 COALESCE(p_NotifyCreator, TRUE),
                 CASE WHEN p_OverdueActionID_Clear = TRUE THEN NULL ELSE COALESCE(p_OverdueActionID, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskNotificationConfig"
@@ -2793,7 +2793,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_NotifyAssignees, TRUE),
                 COALESCE(p_NotifyCreator, TRUE),
                 CASE WHEN p_OverdueActionID_Clear = TRUE THEN NULL ELSE COALESCE(p_OverdueActionID, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -2819,7 +2819,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskNotificationLog"(
 RETURNS SETOF RECORD AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -2838,7 +2838,7 @@ IF p_ID IS NOT NULL THEN
                 p_NotificationType,
                 p_NotifiedUserID,
                 COALESCE(p_NotifiedAt, NOW())
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskNotificationLog"
@@ -2854,7 +2854,7 @@ IF p_ID IS NOT NULL THEN
                 p_NotificationType,
                 p_NotifiedUserID,
                 COALESCE(p_NotifiedAt, NOW())
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -2894,7 +2894,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskRiskAssessment"(
 RETURNS SETOF __mj_BizAppsTasks."vwTaskRiskAssessments" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -2927,7 +2927,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_PromptTokens_Clear = TRUE THEN NULL ELSE COALESCE(p_PromptTokens, NULL) END,
                 CASE WHEN p_CompletionTokens_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletionTokens, NULL) END,
                 CASE WHEN p_TotalCostUSD_Clear = TRUE THEN NULL ELSE COALESCE(p_TotalCostUSD, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskRiskAssessment"
@@ -2957,7 +2957,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_PromptTokens_Clear = TRUE THEN NULL ELSE COALESCE(p_PromptTokens, NULL) END,
                 CASE WHEN p_CompletionTokens_Clear = TRUE THEN NULL ELSE COALESCE(p_CompletionTokens, NULL) END,
                 CASE WHEN p_TotalCostUSD_Clear = TRUE THEN NULL ELSE COALESCE(p_TotalCostUSD, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -2983,7 +2983,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskRole"(
 RETURNS SETOF __mj_BizAppsTasks."vwTaskRoles" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -3000,7 +3000,7 @@ IF p_ID IS NOT NULL THEN
                 p_Name,
                 CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END,
                 COALESCE(p_Sequence, 100)
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskRole"
@@ -3014,7 +3014,7 @@ IF p_ID IS NOT NULL THEN
                 p_Name,
                 CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END,
                 COALESCE(p_Sequence, 100)
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -3038,7 +3038,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskTagLink"(
 RETURNS SETOF __mj_BizAppsTasks."vwTaskTagLinks" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -3053,7 +3053,7 @@ IF p_ID IS NOT NULL THEN
                 p_ID,
                 p_TaskID,
                 p_TagID
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskTagLink"
@@ -3065,7 +3065,7 @@ IF p_ID IS NOT NULL THEN
             (
                 p_TaskID,
                 p_TagID
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -3092,7 +3092,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskTag"(
 RETURNS SETOF __mj_BizAppsTasks."vwTaskTags" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -3109,7 +3109,7 @@ IF p_ID IS NOT NULL THEN
                 p_Name,
                 CASE WHEN p_ColorCode_Clear = TRUE THEN NULL ELSE COALESCE(p_ColorCode, NULL) END,
                 CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskTag"
@@ -3123,7 +3123,7 @@ IF p_ID IS NOT NULL THEN
                 p_Name,
                 CASE WHEN p_ColorCode_Clear = TRUE THEN NULL ELSE COALESCE(p_ColorCode, NULL) END,
                 CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -3148,7 +3148,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskTemplateItemDependency
 RETURNS SETOF __mj_BizAppsTasks."vwTaskTemplateItemDependencies" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -3165,7 +3165,7 @@ IF p_ID IS NOT NULL THEN
                 p_ItemID,
                 p_DependsOnItemID,
                 COALESCE(p_DependencyType, 'FinishToStart')
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskTemplateItemDependency"
@@ -3179,7 +3179,7 @@ IF p_ID IS NOT NULL THEN
                 p_ItemID,
                 p_DependsOnItemID,
                 COALESCE(p_DependencyType, 'FinishToStart')
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -3203,7 +3203,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskTemplateItemRole"(
 RETURNS SETOF __mj_BizAppsTasks."vwTaskTemplateItemRoles" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -3218,7 +3218,7 @@ IF p_ID IS NOT NULL THEN
                 p_ID,
                 p_ItemID,
                 p_RoleID
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskTemplateItemRole"
@@ -3230,7 +3230,7 @@ IF p_ID IS NOT NULL THEN
             (
                 p_ItemID,
                 p_RoleID
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -3264,7 +3264,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskTemplateItem"(
 RETURNS SETOF __mj_BizAppsTasks."vwTaskTemplateItems" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -3291,7 +3291,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_DaysFromStart_Clear = TRUE THEN NULL ELSE COALESCE(p_DaysFromStart, NULL) END,
                 CASE WHEN p_HoursEstimated_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursEstimated, NULL) END,
                 COALESCE(p_Sequence, 100)
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskTemplateItem"
@@ -3315,7 +3315,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_DaysFromStart_Clear = TRUE THEN NULL ELSE COALESCE(p_DaysFromStart, NULL) END,
                 CASE WHEN p_HoursEstimated_Clear = TRUE THEN NULL ELSE COALESCE(p_HoursEstimated, NULL) END,
                 COALESCE(p_Sequence, 100)
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -3347,7 +3347,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskTemplate"(
 RETURNS SETOF __mj_BizAppsTasks."vwTaskTemplates" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -3370,7 +3370,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_TypeID_Clear = TRUE THEN NULL ELSE COALESCE(p_TypeID, NULL) END,
                 COALESCE(p_IsActive, TRUE),
                 CASE WHEN p_OrganizationID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrganizationID, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskTemplate"
@@ -3390,7 +3390,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_TypeID_Clear = TRUE THEN NULL ELSE COALESCE(p_TypeID, NULL) END,
                 COALESCE(p_IsActive, TRUE),
                 CASE WHEN p_OrganizationID_Clear = TRUE THEN NULL ELSE COALESCE(p_OrganizationID, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -3426,7 +3426,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskTimeEntry"(
 RETURNS SETOF __mj_BizAppsTasks."vwTaskTimeEntries" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -3457,7 +3457,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_Source, 'Manual'),
                 COALESCE(p_IsBillable, FALSE),
                 CASE WHEN p_TimesheetID_Clear = TRUE THEN NULL ELSE COALESCE(p_TimesheetID, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskTimeEntry"
@@ -3485,7 +3485,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_Source, 'Manual'),
                 COALESCE(p_IsBillable, FALSE),
                 CASE WHEN p_TimesheetID_Clear = TRUE THEN NULL ELSE COALESCE(p_TimesheetID, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -3511,7 +3511,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskTimeEntryLink"(
 RETURNS SETOF __mj_BizAppsTasks."vwTaskTimeEntryLinks" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -3530,7 +3530,7 @@ IF p_ID IS NOT NULL THEN
                 p_EntityID,
                 p_RecordID,
                 COALESCE(p_Relationship, 'Related')
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskTimeEntryLink"
@@ -3546,7 +3546,7 @@ IF p_ID IS NOT NULL THEN
                 p_EntityID,
                 p_RecordID,
                 COALESCE(p_Relationship, 'Related')
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -3574,7 +3574,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskTimer"(
 RETURNS SETOF __mj_BizAppsTasks."vwTaskTimers" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -3595,7 +3595,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_StartedAt, NOW()),
                 CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE COALESCE(p_Notes, NULL) END,
                 COALESCE(p_IsBillable, FALSE)
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskTimer"
@@ -3613,7 +3613,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_StartedAt, NOW()),
                 CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE COALESCE(p_Notes, NULL) END,
                 COALESCE(p_IsBillable, FALSE)
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -3653,7 +3653,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskTypeStatus"(
 RETURNS SETOF __mj_BizAppsTasks."vwTaskTypeStatus" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -3690,7 +3690,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_OnEnterActionID_Clear = TRUE THEN NULL ELSE COALESCE(p_OnEnterActionID, NULL) END,
                 CASE WHEN p_OnExitActionID_Clear = TRUE THEN NULL ELSE COALESCE(p_OnExitActionID, NULL) END,
                 COALESCE(p_IsActive, TRUE)
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskTypeStatus"
@@ -3724,7 +3724,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_OnEnterActionID_Clear = TRUE THEN NULL ELSE COALESCE(p_OnEnterActionID, NULL) END,
                 CASE WHEN p_OnExitActionID_Clear = TRUE THEN NULL ELSE COALESCE(p_OnExitActionID, NULL) END,
                 COALESCE(p_IsActive, TRUE)
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -3774,7 +3774,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskType"(
 RETURNS SETOF __mj_BizAppsTasks."vwTaskTypes" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -3819,7 +3819,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_IsApproval, FALSE),
                 CASE WHEN p_ExtensionEntity_Clear = TRUE THEN NULL ELSE COALESCE(p_ExtensionEntity, NULL) END,
                 COALESCE(p_RequiresAssigneeDecision, FALSE)
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskType"
@@ -3861,7 +3861,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_IsApproval, FALSE),
                 CASE WHEN p_ExtensionEntity_Clear = TRUE THEN NULL ELSE COALESCE(p_ExtensionEntity, NULL) END,
                 COALESCE(p_RequiresAssigneeDecision, FALSE)
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -3953,7 +3953,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTask"(
 RETURNS SETOF __mj_BizAppsTasks."vwTasks" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -4042,7 +4042,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_ForecastCompletionDate_Clear = TRUE THEN NULL ELSE COALESCE(p_ForecastCompletionDate, NULL) END,
                 CASE WHEN p_RecurrenceTemplateID_Clear = TRUE THEN NULL ELSE COALESCE(p_RecurrenceTemplateID, NULL) END,
                 CASE WHEN p_RecurrencePeriodKey_Clear = TRUE THEN NULL ELSE COALESCE(p_RecurrencePeriodKey, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."Task"
@@ -4128,7 +4128,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_ForecastCompletionDate_Clear = TRUE THEN NULL ELSE COALESCE(p_ForecastCompletionDate, NULL) END,
                 CASE WHEN p_RecurrenceTemplateID_Clear = TRUE THEN NULL ELSE COALESCE(p_RecurrenceTemplateID, NULL) END,
                 CASE WHEN p_RecurrencePeriodKey_Clear = TRUE THEN NULL ELSE COALESCE(p_RecurrencePeriodKey, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -4340,7 +4340,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTimeApprover"(
 RETURNS SETOF __mj_BizAppsTasks."vwTimeApprovers" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -4371,7 +4371,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_EffectiveTo_Clear = TRUE THEN NULL ELSE COALESCE(p_EffectiveTo, NULL) END,
                 COALESCE(p_IsActive, TRUE),
                 CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE COALESCE(p_Notes, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TimeApprover"
@@ -4399,7 +4399,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_EffectiveTo_Clear = TRUE THEN NULL ELSE COALESCE(p_EffectiveTo, NULL) END,
                 COALESCE(p_IsActive, TRUE),
                 CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE COALESCE(p_Notes, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -4437,7 +4437,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTimesheetApproval"(
 RETURNS SETOF __mj_BizAppsTasks."vwTimesheetApprovals" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -4472,7 +4472,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_DecidedByPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_DecidedByPersonID, NULL) END,
                 CASE WHEN p_DecidedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_DecidedAt, NULL) END,
                 CASE WHEN p_DecisionNotes_Clear = TRUE THEN NULL ELSE COALESCE(p_DecisionNotes, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TimesheetApproval"
@@ -4504,7 +4504,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_DecidedByPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_DecidedByPersonID, NULL) END,
                 CASE WHEN p_DecidedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_DecidedAt, NULL) END,
                 CASE WHEN p_DecisionNotes_Clear = TRUE THEN NULL ELSE COALESCE(p_DecisionNotes, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -4530,7 +4530,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTimesheetLink"(
 RETURNS SETOF __mj_BizAppsTasks."vwTimesheetLinks" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -4549,7 +4549,7 @@ IF p_ID IS NOT NULL THEN
                 p_EntityID,
                 p_RecordID,
                 COALESCE(p_Relationship, 'Related')
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TimesheetLink"
@@ -4565,7 +4565,7 @@ IF p_ID IS NOT NULL THEN
                 p_EntityID,
                 p_RecordID,
                 COALESCE(p_Relationship, 'Related')
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -4601,7 +4601,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTimesheetSchedule"(
 RETURNS SETOF __mj_BizAppsTasks."vwTimesheetSchedules" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -4630,7 +4630,7 @@ IF p_ID IS NOT NULL THEN
                 p_EffectiveFrom,
                 CASE WHEN p_EffectiveTo_Clear = TRUE THEN NULL ELSE COALESCE(p_EffectiveTo, NULL) END,
                 CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE COALESCE(p_Notes, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TimesheetSchedule"
@@ -4656,7 +4656,7 @@ IF p_ID IS NOT NULL THEN
                 p_EffectiveFrom,
                 CASE WHEN p_EffectiveTo_Clear = TRUE THEN NULL ELSE COALESCE(p_EffectiveTo, NULL) END,
                 CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE COALESCE(p_Notes, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -4690,7 +4690,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTimesheet"(
 RETURNS SETOF __mj_BizAppsTasks."vwTimesheets" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -4719,7 +4719,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_TotalMinutes, 0),
                 COALESCE(p_BillableMinutes, 0),
                 CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE COALESCE(p_Notes, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."Timesheet"
@@ -4745,7 +4745,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_TotalMinutes, 0),
                 COALESCE(p_BillableMinutes, 0),
                 CASE WHEN p_Notes_Clear = TRUE THEN NULL ELSE COALESCE(p_Notes, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -4773,7 +4773,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateWorkReportItem"(
 RETURNS SETOF __mj_BizAppsTasks."vwWorkReportItems" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -4794,7 +4794,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_Section, 'Completed'),
                 p_Summary,
                 COALESCE(p_Sequence, 0)
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."WorkReportItem"
@@ -4812,7 +4812,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_Section, 'Completed'),
                 p_Summary,
                 COALESCE(p_Sequence, 0)
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -4851,7 +4851,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateWorkReport"(
 RETURNS SETOF __mj_BizAppsTasks."vwWorkReports" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -4884,7 +4884,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_ReviewedByPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_ReviewedByPersonID, NULL) END,
                 CASE WHEN p_ReviewedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_ReviewedAt, NULL) END,
                 CASE WHEN p_ArtifactID_Clear = TRUE THEN NULL ELSE COALESCE(p_ArtifactID, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."WorkReport"
@@ -4914,7 +4914,7 @@ IF p_ID IS NOT NULL THEN
                 CASE WHEN p_ReviewedByPersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_ReviewedByPersonID, NULL) END,
                 CASE WHEN p_ReviewedAt_Clear = TRUE THEN NULL ELSE COALESCE(p_ReviewedAt, NULL) END,
                 CASE WHEN p_ArtifactID_Clear = TRUE THEN NULL ELSE COALESCE(p_ArtifactID, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -4945,7 +4945,7 @@ CREATE OR REPLACE FUNCTION __mj_BizAppsTasks."spCreateTaskDecision"(
 RETURNS SETOF __mj_BizAppsTasks."vwTaskDecisions" AS
 $$
 DECLARE
-    p___mj_InsertedID UUID := SELECT TOP (1) "ID" FROM p_InsertedRow;
+    p___mj_InsertedID UUID;
 BEGIN
 IF p_ID IS NOT NULL THEN
         -- User provided a value, use it
@@ -4968,7 +4968,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_DecidedAt, NOW()),
                 CASE WHEN p_DecisionNotes_Clear = TRUE THEN NULL ELSE COALESCE(p_DecisionNotes, NULL) END,
                 CASE WHEN p_TaskAssignmentID_Clear = TRUE THEN NULL ELSE COALESCE(p_TaskAssignmentID, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     ELSE
         -- No value provided, let database use its default (e.g., gen_random_uuid())
         INSERT INTO __mj_BizAppsTasks."TaskDecision"
@@ -4988,7 +4988,7 @@ IF p_ID IS NOT NULL THEN
                 COALESCE(p_DecidedAt, NOW()),
                 CASE WHEN p_DecisionNotes_Clear = TRUE THEN NULL ELSE COALESCE(p_DecisionNotes, NULL) END,
                 CASE WHEN p_TaskAssignmentID_Clear = TRUE THEN NULL ELSE COALESCE(p_TaskAssignmentID, NULL) END
-            );
+            ) RETURNING "ID" INTO p___mj_InsertedID;
     END IF;
     -- return the new record from the base view, which might have some calculated fields
     
@@ -7469,25 +7469,15 @@ DO $$ BEGIN GRANT EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateTaskType" TO "c
 ----- HIERARCHY METADATA FUNCTION FOR: [Task].[ParentID]
 ------------------------------------------------------------;
 
-DO $$
-BEGIN
-    IF to_regclass('__mj_BizAppsTasks."vwTasks"') IS NOT NULL THEN
-        REVOKE SELECT ON __mj_BizAppsTasks."vwTasks" FROM "cdp_Developer"
+DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwTasks" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
 DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwTasks" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
 DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwTasks" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END $$;
 DO $$ BEGIN GRANT SELECT ON __mj_BizAppsTasks."vwTasks" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
-    END IF;
-END $$;
 
-DO $$
-BEGIN
-    IF to_regclass('__mj_BizAppsTasks."vwTasks"') IS NOT NULL THEN
-        REVOKE SELECT ON __mj_BizAppsTasks."vwTasks" FROM "cdp_Developer"
+DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwTasks" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
 DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwTasks" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
 DO $$ BEGIN REVOKE SELECT ON __mj_BizAppsTasks."vwTasks" FROM "cdp_UI"; EXCEPTION WHEN others THEN NULL; END $$;
 DO $$ BEGIN GRANT SELECT ON __mj_BizAppsTasks."vwTasks" TO "cdp_UI", "cdp_Developer", "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
-    END IF;
-END $$;
 
 DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateTask" FROM "cdp_Developer"; EXCEPTION WHEN others THEN NULL; END $$;
 DO $$ BEGIN REVOKE EXECUTE ON FUNCTION __mj_BizAppsTasks."spCreateTask" FROM "cdp_Integration"; EXCEPTION WHEN others THEN NULL; END $$;
