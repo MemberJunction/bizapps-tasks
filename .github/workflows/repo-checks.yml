@@ -73,6 +73,11 @@ jobs:
             node ./.github/scripts/check-pg-provenance.mjs "$MB" HEAD
           fi
 
+      - name: Check PostgreSQL stored query & SQL filter parity
+        run: |
+          node ./.github/scripts/check-pg-query-parity.mjs --self-test
+          node ./.github/scripts/check-pg-query-parity.mjs
+
   standards-guard:
     name: 'repo: standards & limits'
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false

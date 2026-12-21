@@ -115,5 +115,5 @@ export * from './lib/form-panels/meeting-hero.panel.js';
 export * from './lib/form-panels/meeting-sections.panels.js';
 export * from './lib/form-panels/meeting-forms.module.js';
 
-// Compiled Dashboard Widget Parts (BaseDashboardPart host wrappers)
+// Compiled Tasks and Meetings dashboard parts, discovery keys and bootstrap loader.
 export * from './lib/widgets/index.js';

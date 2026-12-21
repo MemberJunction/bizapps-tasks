@@ -28,12 +28,10 @@ import {
     FormatTaskStatusLabel,
     ResolveTaskUiArchetype,
     TaskOrchestrationService,
-    TaskService,
     TasksEngineBase,
 } from '@mj-biz-apps/tasks-core';
 import type {
     mjBizAppsTasksTaskAssignmentEntity,
-    mjBizAppsTasksTaskCheckInEntity,
     mjBizAppsTasksTaskCommentEntity,
     mjBizAppsTasksTaskDependencyEntity,
     mjBizAppsTasksTaskEntity,
@@ -52,6 +50,7 @@ import {
     type TaskWidgetLinkedRecord,
     type TaskWidgetTypeStatus,
 } from '@mj-biz-apps/tasks-ng-widgets';
+import { SaveTaskCheckIn } from '../../save-task-check-in';
 import { OpenTaskRecord } from '../../open-task-record';
 import { RoleAssigneeName } from '../../role-assignees';
 import { LoadTaskRecordLinks, ResolveTaskRecordLinksFromRows, type TaskLinkRow, type TaskRecordLink } from '../../task-record-links';
@@ -1621,27 +1620,7 @@ export class TaskDetailPanelComponent implements OnChanges {
         this.busy = true;
         this.cdr.markForCheck();
         try {
-            const ci = await this.ProviderToUse.GetEntityObject<mjBizAppsTasksTaskCheckInEntity>('MJ_BizApps_Tasks: Task Check Ins');
-            ci.NewRecord();
-            ci.TaskID = event.TaskID;
-            ci.AuthorPersonID = this.PersonID;
-            ci.AuthorUserID = this.ProviderToUse.CurrentUser?.ID ?? null;
-            ci.CheckInAt = new Date();
-            ci.HealthStatus = event.HealthStatus;
-            ci.ConfidenceScore = event.ConfidenceScore;
-            ci.PreviousValue = this.taskEntity.CurrentValue;
-            ci.NewValue = event.NewValue;
-            const computedPct = TaskService.computeQuantitativePercentComplete(
-                this.taskEntity.BaselineValue,
-                this.taskEntity.TargetValue,
-                event.NewValue,
-                this.taskEntity.MetricDirection,
-            );
-            ci.PercentComplete = computedPct ?? this.taskEntity.PercentComplete;
-            ci.Summary = event.Summary;
-            ci.Blockers = event.Blockers;
-            ci.NextSteps = event.NextSteps;
-            const saved = await ci.Save();
+            const saved = await SaveTaskCheckIn(this.ProviderToUse, this.PersonID, this.taskEntity, event);
             if (saved) {
                 // Server-side TaskCheckIn save updates the parent Task metrics & check-in timestamps.
                 // Reload fresh state rather than double-saving a stale entity instance.

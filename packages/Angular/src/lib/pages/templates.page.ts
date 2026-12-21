@@ -11,6 +11,12 @@ import {
     MJRefreshButtonComponent,
     MJStatBadgeComponent,
 } from '@memberjunction/ng-ui-components';
+import {
+    MJCardBodyDirective,
+    MJCardComponent,
+    MJCardFooterDirective,
+    MJCardHeaderDirective,
+} from '@memberjunction/ui-primitives-core/angular';
 import { RunningTimerChipComponent } from '../components/running-timer-chip/running-timer-chip.component';
 import { TaskDrawerShellComponent } from '../components/task-drawer-shell/task-drawer-shell.component';
 import { TaskTemplateWizardComponent } from '../components/task-template-wizard/task-template-wizard.component';
@@ -43,6 +49,10 @@ interface TemplateCard {
         MJRefreshButtonComponent,
         MJStatBadgeComponent,
         MJCardGridComponent,
+        MJCardComponent,
+        MJCardHeaderDirective,
+        MJCardBodyDirective,
+        MJCardFooterDirective,
         MJEmptyStateComponent,
         MJButtonDirective,
         RunningTimerChipComponent,
@@ -96,36 +106,29 @@ interface TemplateCard {
                 } @else {
                     <mj-card-grid>
                         @for (tmpl of FilteredTemplates; track tmpl.ID) {
-                            <article class="mjt-grid-card">
-                                <header class="mjt-grid-card__header">
-                                    <div class="mjt-grid-card__heading">
-                                        <i class="fa-solid fa-diagram-project mjt-grid-card__icon" aria-hidden="true"></i>
-                                        <div class="mjt-grid-card__titles">
-                                            <h3 class="mjt-grid-card__title">{{ tmpl.Name }}</h3>
-                                            <p class="mjt-grid-card__subtitle">{{ tmpl.Category || 'General Playbook' }}</p>
-                                        </div>
+                            <mj-card class="mjt-tpl-card" Level="elevated" Elevation="sm" Padding="md" Gap="sm">
+                                <header mjCardHeader class="mjt-tpl-head">
+                                    <div class="mjt-tpl-titles">
+                                        <h3 class="mjt-tpl-title"><i class="fa-solid fa-diagram-project" aria-hidden="true"></i>{{ tmpl.Name }}</h3>
+                                        <p class="mjt-tpl-sub">{{ tmpl.Category || 'General Playbook' }}</p>
                                     </div>
                                     <span class="mjt-step-pill">{{ tmpl.StepCount }} steps</span>
                                 </header>
 
-                                <div class="mjt-grid-card__body">
-                                    <p class="mjt-tpl-desc">
-                                        {{ tmpl.Description || 'Standardized task checklist with relative due dates and dependencies.' }}
-                                    </p>
-                                </div>
+                                <p mjCardBody class="mjt-tpl-desc">
+                                    {{ tmpl.Description || 'Standardized task checklist with relative due dates and dependencies.' }}
+                                </p>
 
-                                <footer class="mjt-grid-card__footer">
-                                    <div class="mjt-tpl-foot-row">
-                                        <span class="mjt-tpl-hours">
-                                            {{ tmpl.TotalHours > 0 ? tmpl.TotalHours + 'h est.' : 'Flexible effort' }}
-                                        </span>
-                                        <button type="button" mjButton variant="primary" size="sm" (click)="OpenLauncher(tmpl.ID)">
-                                            <i class="fa-solid fa-play" aria-hidden="true"></i>
-                                            <span>Use Template</span>
-                                        </button>
-                                    </div>
-                                </footer>
-                            </article>
+                                <div mjCardFooter class="mjt-tpl-foot-row">
+                                    <span class="mjt-tpl-hours">
+                                        {{ tmpl.TotalHours > 0 ? tmpl.TotalHours + 'h est.' : 'Flexible effort' }}
+                                    </span>
+                                    <button type="button" mjButton variant="primary" size="sm" (click)="OpenLauncher(tmpl.ID)">
+                                        <i class="fa-solid fa-play" aria-hidden="true"></i>
+                                        <span>Use Template</span>
+                                    </button>
+                                </div>
+                            </mj-card>
                         }
                     </mj-card-grid>
                 }
@@ -146,33 +149,12 @@ interface TemplateCard {
     styles: [`
         :host { display: block; width: 100%; height: 100%; }
         mj-card-grid { display: block; padding-bottom: 80px; }
-        .mjt-grid-card {
-            display: flex;
-            flex-direction: column;
-            background: var(--mj-bg-surface);
-            border: 1px solid var(--mj-border-default);
-            border-radius: var(--mj-radius-lg, 12px);
-            overflow: hidden;
-        }
-        .mjt-grid-card__header {
-            display: flex;
-            align-items: flex-start;
-            justify-content: space-between;
-            gap: var(--mj-space-3, 12px);
-            padding: var(--mj-space-4, 16px);
-            border-bottom: 1px solid var(--mj-border-subtle, var(--mj-border-default));
-        }
-        .mjt-grid-card__heading { display: flex; align-items: flex-start; gap: var(--mj-space-3, 12px); min-width: 0; }
-        .mjt-grid-card__icon { color: var(--mj-brand-primary); font-size: 16px; margin-top: 2px; flex-shrink: 0; }
-        .mjt-grid-card__titles { min-width: 0; }
-        .mjt-grid-card__title { margin: 0; font-size: 14px; font-weight: var(--mj-font-semibold, 600); color: var(--mj-text-primary); }
-        .mjt-grid-card__subtitle { margin: 2px 0 0; font-size: 12px; color: var(--mj-text-muted); }
-        .mjt-grid-card__body { flex: 1; padding: var(--mj-space-4, 16px); }
-        .mjt-grid-card__footer {
-            padding: var(--mj-space-3, 12px) var(--mj-space-4, 16px);
-            border-top: 1px solid var(--mj-border-subtle, var(--mj-border-default));
-            background: var(--mj-bg-surface-sunken, var(--mj-bg-surface));
-        }
+        .mjt-tpl-card { display: flex; flex-direction: column; height: 100%; }
+        .mjt-tpl-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--mj-space-3, 12px); width: 100%; }
+        .mjt-tpl-titles { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+        .mjt-tpl-title { margin: 0; display: flex; align-items: center; gap: var(--mj-space-2, 8px); font-size: var(--mj-text-sm, 14px); font-weight: var(--mj-font-semibold, 600); color: var(--mj-text-primary); }
+        .mjt-tpl-title i { color: var(--mj-brand-primary); }
+        .mjt-tpl-sub { margin: 0; font-size: var(--mj-text-xs, 12px); color: var(--mj-text-muted); }
         .mjt-tpl-loading { padding: 36px; text-align: center; color: var(--mj-text-muted); }
         .mjt-step-pill {
             font-family: var(--mj-font-family-mono, monospace);
