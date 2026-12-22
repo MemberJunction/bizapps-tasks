@@ -62,4 +62,18 @@ for (const [label, dir, ext, identWrap] of [
       `V2 teardown (${label}) must include WorkstreamKey 'daily-work-report'`
     );
   });
+
+  test(`${label} V2 teardown clears bizapps-tasks Action FKs before deleting Action`, () => {
+    const v2 = readFileSync(join(dir, `V2__Remove_Chief_of_Staff_Tasks_Skills${ext}`), 'utf8');
+    const deleteActionToken = `DELETE FROM ${identWrap('${mjSchema}')}.${identWrap('Action')}`;
+    const deleteIdx = v2.indexOf(deleteActionToken);
+    assert.ok(deleteIdx !== -1, `Expected ${deleteActionToken} in V2 teardown (${label})`);
+    const beforeDelete = v2.slice(0, deleteIdx);
+    for (const table of ['TaskType', 'TaskTypeStatus', 'TaskNotificationConfig']) {
+      assert.ok(
+        beforeDelete.includes(identWrap(table)),
+        `V2 teardown (${label}) must clear Action FKs on ${table} before deleting Action`
+      );
+    }
+  });
 }

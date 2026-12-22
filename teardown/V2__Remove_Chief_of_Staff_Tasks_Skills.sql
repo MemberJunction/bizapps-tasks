@@ -507,6 +507,36 @@ WHERE [ActionID] IN (
     '7436F4C6-1556-4D25-9487-4EAC3D6E8CB0'
 );
 
+-- Clear Action FK references on BizApps Tasks tables before dropping Action rows
+-- (mj app remove runs teardown scripts before dropping the app schema)
+IF OBJECT_ID(N'[__mj_BizAppsTasks].[TaskType]', N'U') IS NOT NULL
+BEGIN
+    UPDATE [__mj_BizAppsTasks].[TaskType]
+    SET
+        [OnCreateActionID] = NULL,
+        [OnPercentChangeActionID] = NULL,
+        [OnOverdueActionID] = NULL,
+        [OnCompleteActionID] = NULL,
+        [OnAssignActionID] = NULL,
+        [OnRejectActionID] = NULL,
+        [OnCancelActionID] = NULL,
+        [OnStatusChangeActionID] = NULL;
+END;
+
+IF OBJECT_ID(N'[__mj_BizAppsTasks].[TaskTypeStatus]', N'U') IS NOT NULL
+BEGIN
+    UPDATE [__mj_BizAppsTasks].[TaskTypeStatus]
+    SET
+        [OnEnterActionID] = NULL,
+        [OnExitActionID] = NULL;
+END;
+
+IF OBJECT_ID(N'[__mj_BizAppsTasks].[TaskNotificationConfig]', N'U') IS NOT NULL
+BEGIN
+    UPDATE [__mj_BizAppsTasks].[TaskNotificationConfig]
+    SET [OverdueActionID] = NULL;
+END;
+
 DELETE FROM [${mjSchema}].[Action]
 WHERE [ID] IN (
     '3D41B873-AECD-452B-95D2-1C9DEA1FF205',
