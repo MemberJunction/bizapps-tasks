@@ -7,6 +7,7 @@ UPDATE [${mjSchema}].[UserRoutine]
 SET [Status] = 'Disabled'
 WHERE [WakeConfiguration] LIKE '%"tasks-daily-triage"%'
    OR [WakeConfiguration] LIKE '%"tasks-weekly-review"%'
+   OR [WakeConfiguration] LIKE '%"daily-work-report"%'
    OR [WakeConfiguration] LIKE '%"daily-15five"%';
 
 -- 2. Remove offered Rhythm Templates contributed by BizApps Tasks
@@ -16,9 +17,27 @@ WHERE [ID] IN (
     '83390C68-83D7-4A35-8042-3974F7EA6548',
     '55653494-EE4F-4069-962B-439E62362E1B'
 )
-   OR [WorkstreamKey] IN ('tasks-daily-triage', 'tasks-weekly-review', 'daily-15five');
+   OR [WorkstreamKey] IN ('tasks-daily-triage', 'tasks-weekly-review', 'daily-work-report', 'daily-15five')
+   OR [SkillID] IN (
+    '16334576-42C0-4A19-9A15-0C7392752A6C',
+    '7838EB28-0D2F-45BB-AEBC-C1B9527EBA27'
+   );
 
 -- 3. Remove Chief of Staff Tasks & To-dos and Meetings & Transcripts skills + dependent rows
+UPDATE [${mjSchema}].[AIAgentContextItem]
+SET [SkillID] = NULL
+WHERE [SkillID] IN (
+    '16334576-42C0-4A19-9A15-0C7392752A6C',
+    '7838EB28-0D2F-45BB-AEBC-C1B9527EBA27'
+);
+
+UPDATE [${mjSchema}].[AIAgentLearningCycleProposal]
+SET [AppliedSkillID] = NULL
+WHERE [AppliedSkillID] IN (
+    '16334576-42C0-4A19-9A15-0C7392752A6C',
+    '7838EB28-0D2F-45BB-AEBC-C1B9527EBA27'
+);
+
 UPDATE [${mjSchema}].[SearchExecutionLog]
 SET [AISkillID] = NULL
 WHERE [AISkillID] IN (
@@ -487,6 +506,36 @@ WHERE [ActionID] IN (
     'A5C566B3-0F01-49ED-B18D-3811EB3CD2BA',
     '7436F4C6-1556-4D25-9487-4EAC3D6E8CB0'
 );
+
+-- Clear Action FK references on BizApps Tasks tables before dropping Action rows
+-- (mj app remove runs teardown scripts before dropping the app schema)
+IF OBJECT_ID(N'[__mj_BizAppsTasks].[TaskType]', N'U') IS NOT NULL
+BEGIN
+    UPDATE [__mj_BizAppsTasks].[TaskType]
+    SET
+        [OnCreateActionID] = NULL,
+        [OnPercentChangeActionID] = NULL,
+        [OnOverdueActionID] = NULL,
+        [OnCompleteActionID] = NULL,
+        [OnAssignActionID] = NULL,
+        [OnRejectActionID] = NULL,
+        [OnCancelActionID] = NULL,
+        [OnStatusChangeActionID] = NULL;
+END;
+
+IF OBJECT_ID(N'[__mj_BizAppsTasks].[TaskTypeStatus]', N'U') IS NOT NULL
+BEGIN
+    UPDATE [__mj_BizAppsTasks].[TaskTypeStatus]
+    SET
+        [OnEnterActionID] = NULL,
+        [OnExitActionID] = NULL;
+END;
+
+IF OBJECT_ID(N'[__mj_BizAppsTasks].[TaskNotificationConfig]', N'U') IS NOT NULL
+BEGIN
+    UPDATE [__mj_BizAppsTasks].[TaskNotificationConfig]
+    SET [OverdueActionID] = NULL;
+END;
 
 DELETE FROM [${mjSchema}].[Action]
 WHERE [ID] IN (
