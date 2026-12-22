@@ -1,5 +1,34 @@
 # @mj-biz-apps/tasks-entities-server
 
+## 7.1.0
+
+### Minor Changes
+
+- 07af238: Close the write holes the scoped Tasks roles' row filters left open, and fix the hidden-assignee read filters:
+
+  - `TaskAssignmentEntityServer` refuses moving an assignment onto another task when the caller holds a scoped Tasks role, unless they also hold an organization-wide update (an unfiltered update grant, or `Tasks Organization Manager` over both tasks' organizations); a `Tasks Assignee` could move their own assignment onto any task. A caller who holds no scoped role is not affected: their own roles' row filters decide the update, as before. The tasks it checks, for this rule and the approval rule, are read as the system user, so row-level security no longer hides the target task and skips the check. UUIDs are compared with `UUIDsEqual`, and the provider is the entity's own.
+  - `TaskEntityServer` refuses changing a saved task's `OrganizationID` under the same rule.
+  - New `TaskActivityEntityServer`: for a row-filtered caller, a new activity's `PersonID` is the caller's person, and any other person is refused.
+  - Row filters (`metadata/row-level-security-filters/.scoped-roles-rls-filters.json`): the six hidden-assignee exclusions on comments, activities and check-ins now cover assignees that are users (`MJ: Users`) as well as people, and test the caller with `(SELECT COUNT(*) …) = 0` instead of a `NOT IN` that one NULL emptied. All fourteen scoped filters now pass MJ's save-time row-filter screen, which refuses `UNION` (and refused `EXISTS` when these filters were written; MJ `next` now allows it): the caller's-person match is an OR of two `IN` subqueries, and existence tests compare a `COUNT(*)`. The filters are SQL Server text; no PostgreSQL variant is authored yet. They are metadata, so they reach a host with the release's metadata migration.
+
+  See `docs/scoped-roles-and-private-assignees.md`.
+
+- b0a0c24: A new test runs MJ's save-time row-filter screen on every row filter this app ships.
+
+### Patch Changes
+
+- e4a5672: Allow `TaskAccessGuard` (`VerifyTasksReadable` / `CheckTaskChildAccess`) to recognize unsaved `MJ_BizApps_Tasks: Tasks` records already queued as `Create` operations in the exact same active `TransactionGroup` for the exact same user, unblocking multi-level task hierarchy, dependency, and link creation in a single atomic transaction while preserving all RLS security invariants.
+
+  Also ensure `TaskEntityServer` creates a direct `User` `MJ: Access Control Rules` row (projected by MJ Core into `RecordAccessGrant`) when a non-System user or service principal with no linked `Person` (`CreatedByPersonID = null`) creates a task, resolving MemberJunction/bizapps-tasks#296.
+
+- Updated dependencies [49e5498]
+- Updated dependencies [2c5bfad]
+- Updated dependencies [fd3e1f0]
+- Updated dependencies [afa7ce7]
+- Updated dependencies [18ece3a]
+  - @mj-biz-apps/tasks-core@7.1.0
+  - @mj-biz-apps/tasks-entities@7.1.0
+
 ## 7.0.0
 
 ### Major Changes
@@ -32,7 +61,7 @@
   - Enforce `AgentUserPolicyEngine` and `TypedActionPolicyGuard` on all 3 Tasks Remotable Operations (`BizAppsTasks.BulkUpdateTasks`, `BizAppsTasks.InstantiateTemplate`, `BizAppsTasks.RunRecurringPlaybooks`) and `RunRecurringPlaybooksAction`, preserving zero-overhead pass-through for direct human UI calls while enforcing `ReadOnly`, `EntityAccessRules`, and `RequireApprovalForDestructiveActions` inside executing agent contexts.
   - Add canonical `OrganizationID` and case-insensitive `OrganizationName` scoping (covering both external organizations and mirrored `LinkedCompanyID` internal companies) to `Find Tasks`, `Create Task`, and `Get My Tasks Briefing`, and rename `Complete Task` to `Mark Task Complete` (preserving UUID and `CompleteTaskAction` driver class) to prevent tool-name collision with MJ's reserved native control tool `complete_task`.
   - Fix ref-counted re-entrancy in `composite-graph-scope.ts` (`WorkReportEntityServer.Save()` -> `ValidateAsync()`), set `RequestedAt` on supervisor review `AI Agent Requests` in `WorkReportService`, and add missing `UI` role permissions for `Task Check Ins` and `Task Links`.
-  - Enrich `TSK-00` Task World with persistent CoS sample data (Organizations, Monthly Financial Close playbook template, submitted 15Five Weekly Work Report, and completed meeting with WebVTT transcript) and add deterministic `TSK-09` (`task-cos-typed-skills`) and live-LLM `TSK-10` (`task-cos-live`) integration suites.
+  - Enrich `TSK-00` Task World with persistent CoS sample data (Organizations, Monthly Financial Close playbook template, submitted Weekly Work Report, and completed meeting with WebVTT transcript) and add deterministic `TSK-09` (`task-cos-typed-skills`) and live-LLM `TSK-10` (`task-cos-live`) integration suites.
   - Polish `ChiefOfStaffWorkReportsComponent` Calm-UX styling (remove decorative callout stripe and ensure 80px bottom scroll clearance).
 
 - 485f834: Implement Chief of Staff Tasks Plan Phases T1–T3 (Wave 6):

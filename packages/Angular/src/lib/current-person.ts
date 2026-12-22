@@ -1,4 +1,4 @@
-import { Metadata, UserInfo } from '@memberjunction/core';
+import { Metadata, UserInfo, type IMetadataProvider } from '@memberjunction/core';
 import { ResolvePersonIDForUser } from '@mj-biz-apps/common-entities';
 
 export const PEOPLE_ENTITY = 'MJ_BizApps_Common: People';
@@ -15,16 +15,16 @@ export const PEOPLE_ENTITY = 'MJ_BizApps_Common: People';
  * @returns the Person ID, or null when the user has no active linked Person record.
  * @throws when the lookup itself fails, so a caller can tell an error from a missing link.
  */
-export async function ResolveCurrentPersonID(user: UserInfo | undefined = new Metadata().CurrentUser): Promise<string | null> {
+export async function ResolveCurrentPersonID(user: UserInfo | undefined = new Metadata().CurrentUser, provider: IMetadataProvider = Metadata.Provider): Promise<string | null> {
     try {
-        return await ResolvePersonIDForUser(user, Metadata.Provider, undefined, { ActiveOnly: true });
+        return await ResolvePersonIDForUser(user, provider, undefined, { ActiveOnly: true });
     } catch (error) {
         // The GraphQL provider sends the views asked in one tick as one batch and rejects them all when any one of them
         // names an entity the host lacks (a shell component's, on a host behind its code). The People read was not the
         // problem then: ask once more, in a batch of its own.
         if (error instanceof Error && /not found in metadata/i.test(error.message) && !error.message.includes(PEOPLE_ENTITY)) {
             await new Promise((resolve) => setTimeout(resolve, 150));
-            return await ResolvePersonIDForUser(user, Metadata.Provider, undefined, { ActiveOnly: true });
+            return await ResolvePersonIDForUser(user, provider, undefined, { ActiveOnly: true });
         }
         throw error;
     }

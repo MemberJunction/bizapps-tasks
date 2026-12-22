@@ -35,6 +35,124 @@
         }
       ]
     },
+    "relatedEntities": {
+      "MJ: Components": [
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "UpcomingMeetings",
+            "Namespace": "Meetings/Widgets",
+            "Version": "1.0.0",
+            "Title": "Upcoming meetings",
+            "Description": "See meetings you organize or attend, grouped by day, with join links and record navigation.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "BizAppsMeetings.UpcomingMeetingsWidget",
+            "Icon": "fa-solid fa-calendar-days",
+            "Category": "Meetings",
+            "SupportedSurfaces": "home,dashboard,tray,desktop-widget,companion",
+            "Specification": {
+              "name": "UpcomingMeetings",
+              "namespace": "Meetings/Widgets",
+              "version": "1.0.0",
+              "title": "Upcoming meetings",
+              "description": "See meetings you organize or attend, grouped by day, with join links and record navigation.",
+              "type": "widget",
+              "driverClass": "BizAppsMeetings.UpcomingMeetingsWidget",
+              "defaultColSpan": 6,
+              "supportedSurfaces": [
+                "home",
+                "dashboard",
+                "tray",
+                "desktop-widget",
+                "companion"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "F5DA67CB-1161-495C-B34B-20A3732E19FB"
+          }
+        },
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "MeetingFollowUps",
+            "Namespace": "Meetings/Widgets",
+            "Version": "1.0.0",
+            "Title": "Meeting follow-ups",
+            "Description": "Open tasks linked to your meetings and agenda items from the last 30 days, ordered by due date.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "BizAppsMeetings.MeetingFollowUpsWidget",
+            "Icon": "fa-solid fa-clipboard-check",
+            "Category": "Meetings",
+            "SupportedSurfaces": "home,dashboard,tray,desktop-widget,companion",
+            "Specification": {
+              "name": "MeetingFollowUps",
+              "namespace": "Meetings/Widgets",
+              "version": "1.0.0",
+              "title": "Meeting follow-ups",
+              "description": "Open tasks linked to your meetings and agenda items from the last 30 days, ordered by due date.",
+              "type": "widget",
+              "driverClass": "BizAppsMeetings.MeetingFollowUpsWidget",
+              "defaultColSpan": 6,
+              "supportedSurfaces": [
+                "home",
+                "dashboard",
+                "tray",
+                "desktop-widget",
+                "companion"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "8F173F15-A2EC-4A7B-BFEF-266E710EDF41"
+          }
+        },
+        {
+          "fields": {
+            "ApplicationID": "@parent:ID",
+            "Name": "NextMeeting",
+            "Namespace": "Meetings/Widgets",
+            "Version": "1.0.0",
+            "Title": "Next meeting",
+            "Description": "Preview your next meeting, its agenda, presenters and planned duration.",
+            "Type": "Widget",
+            "Status": "Published",
+            "ApprovalStatus": "Approved",
+            "ExecutionMode": "Compiled",
+            "DriverClass": "BizAppsMeetings.NextMeetingWidget",
+            "Icon": "fa-solid fa-calendar-day",
+            "Category": "Meetings",
+            "SupportedSurfaces": "home,dashboard,tray,desktop-widget,companion",
+            "Specification": {
+              "name": "NextMeeting",
+              "namespace": "Meetings/Widgets",
+              "version": "1.0.0",
+              "title": "Next meeting",
+              "description": "Preview your next meeting, its agenda, presenters and planned duration.",
+              "type": "widget",
+              "driverClass": "BizAppsMeetings.NextMeetingWidget",
+              "defaultColSpan": 6,
+              "supportedSurfaces": [
+                "home",
+                "dashboard",
+                "tray",
+                "desktop-widget",
+                "companion"
+              ]
+            }
+          },
+          "primaryKey": {
+            "ID": "3284C360-471F-4ED4-ABD3-F2D266D59118"
+          }
+        }
+      ]
+    },
     "primaryKey": {
       "ID": "14C40AAC-D873-4206-9735-8EC26A72FADF"
     }

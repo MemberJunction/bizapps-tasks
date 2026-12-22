@@ -1,5 +1,35 @@
 # @mj-biz-apps/tasks-ng
 
+## 7.1.0
+
+### Minor Changes
+
+- 49e5498: Assignee- and organization-scoped access for apps that do not give their users `UI`, and private assignees:
+
+  - Roles `Tasks Assignee` (the tasks assigned to the user, as their BizApps Common person or as their user; only their own assignment row), `Tasks Organization Manager` and `Tasks Organization Viewer` (tasks whose `OrganizationID` is a BizApps Common organization the user belongs to through an Active Member/Employee/Board Member/Volunteer relationship), with fourteen `Tasks: …` row filters on Tasks, Task Assignments, Task Comments, Task Activities, Task Links and Task Check Ins (create and update filtered the same way) and unfiltered read of the Task Types, Task Roles and Task Type Status catalogs. Metadata only (`metadata/security-roles`, `row-level-security-filters/.scoped-roles-rls-filters.json`, `entities/.scoped-role-permissions.json`).
+  - Migration `V202612180200__v7.1.x__TaskAssignment_Assignee_Privacy.sql`: `TaskAssignment.HideAssigneeIdentity` (default 0) and `TaskAssignment.AssigneeLabel`. A hidden assignment row is read only by its assignee and by readers allowed every assignment of the task; comments, activities and check-ins a hidden assignee wrote are withheld from the Assignee and Viewer roles.
+  - Remote Operation `BizAppsTasks.GetTaskAssignees` (`BizAppsTasksGetTaskAssigneesOperation`): a task's assignees as the caller may see them, with a hidden assignee's label (`AssigneeLabel`, else `Reviewer 2`) and no IDs for anyone but the assignee and the organization's staff. Labels and the reveal rule are `TaskAssigneePrivacy` in `@mj-biz-apps/tasks-core`.
+  - Standalone component `<bizapps-task-assignees [TaskID] [Provider]>` that shows that list and reads nothing else.
+  - Integration bundle `task-scoped-roles` (SR1–SR6); `test-harnesses/integration.mjs` now refreshes the user cache through the provider.
+
+  See `docs/scoped-roles-and-private-assignees.md`. The PostgreSQL counterparts are under `migrations-pg/`, stamped `needs-hand-rebaked` and not yet applied to PostgreSQL.
+
+- 67ee27d: Expose task views, project progress, approvals, time tracking, key results and meetings as compiled Home and dashboard widgets (16 new widgets across Tasks and Meetings, metadata entries added).
+
+### Patch Changes
+
+- 97969f8: Improve mobile responsive layouts at narrow viewports (`<= 640px`) across `TaskDashboardComponent`, `TaskTimeEffortComponent`, `MyTimeComponent`, `MyTimePageComponent`, and `ApprovalInboxComponent` (full-width mobile template drawer, horizontal scroll wrapper and stacked form/entry rows for Time & Effort, responsive My Time banners/breakdowns/grid column sizing, and stacked mobile rows in Approval Inbox), and switch `KanbanTaskData` from an `interface` to a `type` alias for `Record<string, unknown>` compatibility with `@memberjunction/ng-kanban`.
+- e7d3be3: Migrate `TaskKanbanComponent` to the unified L1 `<mj-kanban-board>` widget from `@memberjunction/ng-kanban`, removing bespoke drag-and-drop board/column boilerplate while unlocking horizontal swimlanes, WIP limits, column hours summaries, 44px collapsed column rails, inline quick-add, optimistic move rollback, and `ProviderToUse.CurrentUser` propagation.
+- 18ece3a: Add `V202612180300__v7.1.x__Metadata_Sync.sql` (and `.pg.sql` counterpart) shipping all `metadata/` changes since `v7.0.0` (scoped roles, RLS filters, entity permissions, Meetings System-role permissions, and `BizAppsTasks.GetTaskAssignees` remote operation), and bump the MJ 6.3 peer dependency floor to `>=6.3.0-edge.5 <6.4.0` for unified `<mj-kanban-board>` compatibility.
+- Updated dependencies [49e5498]
+- Updated dependencies [2c5bfad]
+- Updated dependencies [fd3e1f0]
+- Updated dependencies [afa7ce7]
+- Updated dependencies [18ece3a]
+  - @mj-biz-apps/tasks-core@7.1.0
+  - @mj-biz-apps/tasks-entities@7.1.0
+  - @mj-biz-apps/tasks-ng-widgets@7.1.0
+
 ## 7.0.0
 
 ### Major Changes
@@ -33,7 +63,7 @@
   - Enforce `AgentUserPolicyEngine` and `TypedActionPolicyGuard` on all 3 Tasks Remotable Operations (`BizAppsTasks.BulkUpdateTasks`, `BizAppsTasks.InstantiateTemplate`, `BizAppsTasks.RunRecurringPlaybooks`) and `RunRecurringPlaybooksAction`, preserving zero-overhead pass-through for direct human UI calls while enforcing `ReadOnly`, `EntityAccessRules`, and `RequireApprovalForDestructiveActions` inside executing agent contexts.
   - Add canonical `OrganizationID` and case-insensitive `OrganizationName` scoping (covering both external organizations and mirrored `LinkedCompanyID` internal companies) to `Find Tasks`, `Create Task`, and `Get My Tasks Briefing`, and rename `Complete Task` to `Mark Task Complete` (preserving UUID and `CompleteTaskAction` driver class) to prevent tool-name collision with MJ's reserved native control tool `complete_task`.
   - Fix ref-counted re-entrancy in `composite-graph-scope.ts` (`WorkReportEntityServer.Save()` -> `ValidateAsync()`), set `RequestedAt` on supervisor review `AI Agent Requests` in `WorkReportService`, and add missing `UI` role permissions for `Task Check Ins` and `Task Links`.
-  - Enrich `TSK-00` Task World with persistent CoS sample data (Organizations, Monthly Financial Close playbook template, submitted 15Five Weekly Work Report, and completed meeting with WebVTT transcript) and add deterministic `TSK-09` (`task-cos-typed-skills`) and live-LLM `TSK-10` (`task-cos-live`) integration suites.
+  - Enrich `TSK-00` Task World with persistent CoS sample data (Organizations, Monthly Financial Close playbook template, submitted Weekly Work Report, and completed meeting with WebVTT transcript) and add deterministic `TSK-09` (`task-cos-typed-skills`) and live-LLM `TSK-10` (`task-cos-live`) integration suites.
   - Polish `ChiefOfStaffWorkReportsComponent` Calm-UX styling (remove decorative callout stripe and ensure 80px bottom scroll clearance).
 
 - 6c62e38: Replace app-local `VideoProvider` table and `VideoProviderBase`/`ZoomVideoProvider` with real upward foreign keys to MJ Core `MJ: Meeting Providers` (`Meeting.MeetingProviderID`, `MeetingSeries.MeetingProviderID`, `MeetingType.DefaultMeetingProviderID`) and delegate platform meeting provisioning/updates/cancellation to `@memberjunction/core-actions`'s `BaseMeetingProvider` (MJ PR #7139 Wave 8).
