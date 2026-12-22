@@ -7,6 +7,7 @@ UPDATE "${mjSchema}"."UserRoutine"
 SET "Status" = 'Disabled'
 WHERE "WakeConfiguration" LIKE '%"tasks-daily-triage"%'
    OR "WakeConfiguration" LIKE '%"tasks-weekly-review"%'
+   OR "WakeConfiguration" LIKE '%"daily-work-report"%'
    OR "WakeConfiguration" LIKE '%"daily-15five"%';
 
 -- 2. Remove offered Rhythm Templates contributed by BizApps Tasks
@@ -16,9 +17,27 @@ WHERE "ID" IN (
     '83390C68-83D7-4A35-8042-3974F7EA6548',
     '55653494-EE4F-4069-962B-439E62362E1B'
 )
-   OR "WorkstreamKey" IN ('tasks-daily-triage', 'tasks-weekly-review', 'daily-15five');
+   OR "WorkstreamKey" IN ('tasks-daily-triage', 'tasks-weekly-review', 'daily-work-report', 'daily-15five')
+   OR "SkillID" IN (
+    '16334576-42C0-4A19-9A15-0C7392752A6C',
+    '7838EB28-0D2F-45BB-AEBC-C1B9527EBA27'
+   );
 
 -- 3. Remove Chief of Staff Tasks & To-dos and Meetings & Transcripts skills + dependent rows
+UPDATE "${mjSchema}"."AIAgentContextItem"
+SET "SkillID" = NULL
+WHERE "SkillID" IN (
+    '16334576-42C0-4A19-9A15-0C7392752A6C',
+    '7838EB28-0D2F-45BB-AEBC-C1B9527EBA27'
+);
+
+UPDATE "${mjSchema}"."AIAgentLearningCycleProposal"
+SET "AppliedSkillID" = NULL
+WHERE "AppliedSkillID" IN (
+    '16334576-42C0-4A19-9A15-0C7392752A6C',
+    '7838EB28-0D2F-45BB-AEBC-C1B9527EBA27'
+);
+
 UPDATE "${mjSchema}"."SearchExecutionLog"
 SET "AISkillID" = NULL
 WHERE "AISkillID" IN (

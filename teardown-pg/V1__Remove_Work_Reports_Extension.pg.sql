@@ -4,6 +4,17 @@
 -- setting that adds the Reports page to the Chief of Staff application, the Work Report RLS filters,
 -- and the Work Report actions with their execution logs, agent grants, and entity action bindings.
 
+DELETE FROM "${mjSchema}"."AIAgentRhythmTemplate"
+WHERE "SkillID" = '235CA346-1759-481C-AEAD-1F2123D4E331';
+
+UPDATE "${mjSchema}"."AIAgentContextItem"
+SET "SkillID" = NULL
+WHERE "SkillID" = '235CA346-1759-481C-AEAD-1F2123D4E331';
+
+UPDATE "${mjSchema}"."AIAgentLearningCycleProposal"
+SET "AppliedSkillID" = NULL
+WHERE "AppliedSkillID" = '235CA346-1759-481C-AEAD-1F2123D4E331';
+
 UPDATE "${mjSchema}"."SearchExecutionLog"
 SET "AISkillID" = NULL
 WHERE "AISkillID" = '235CA346-1759-481C-AEAD-1F2123D4E331';
