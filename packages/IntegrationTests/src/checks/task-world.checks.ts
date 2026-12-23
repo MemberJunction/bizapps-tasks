@@ -81,11 +81,13 @@ export function ResolveTaskWorldManifestRequest(
         return null;
     }
 
+    const envCoreManifestPath = readNonEmptyString(env['WORLD_MANIFEST_CORE_PATH']);
     const coreManifestPath =
-        readNonEmptyString(env['WORLD_MANIFEST_CORE_PATH']) ??
+        envCoreManifestPath ??
         readConfigString(config, 'worldManifestCorePath');
+    const envCommonManifestPath = readNonEmptyString(env['WORLD_MANIFEST_COMMON_PATH']);
     const commonManifestPath =
-        readNonEmptyString(env['WORLD_MANIFEST_COMMON_PATH']) ??
+        envCommonManifestPath ??
         readConfigString(config, 'worldManifestCommonPath') ??
         readConfigString(config, 'worldManifestInput');
     const version =
@@ -120,8 +122,9 @@ export function ResolveTaskWorldManifestRequest(
             GitSha: gitSha,
             HasNewCommitsSincePriorEdge: hasNewCommitsSincePriorEdge,
             ...(generatedAt ? { GeneratedAt: generatedAt } : {}),
-            ...(coreManifestPath ? { CoreManifestPath: coreManifestPath } : {}),
-            ...(commonManifestPath ? { CommonManifestPath: commonManifestPath } : {}),
+            ...(coreManifestPath ? { CoreManifestPath: coreManifestPath, CoreManifestRequired: Boolean(envCoreManifestPath) } : {}),
+            ...(commonManifestPath ? { CommonManifestPath: commonManifestPath, CommonManifestRequired: Boolean(envCommonManifestPath) } : {}),
+            Warn: warn,
         },
     };
 }

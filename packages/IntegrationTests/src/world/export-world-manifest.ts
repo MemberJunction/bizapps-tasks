@@ -15,6 +15,7 @@
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
+import { IsValidUUID } from '@memberjunction/global';
 import {
     COMPANY_ENTITY,
     EMPLOYEE_ENTITY,
@@ -130,6 +131,9 @@ export interface BuildTasksWorldManifestOptions {
     GeneratedAt?: string;
     CoreManifestPath?: string;
     CommonManifestPath?: string;
+    CoreManifestRequired?: boolean;
+    CommonManifestRequired?: boolean;
+    Warn?: (message: string) => void;
 }
 
 type JsonPrimitive = string | number | boolean | null;
@@ -179,6 +183,49 @@ const DEFAULT_SECURITY_EXPECTATIONS: readonly WorldManifestSecurityExpectation[]
     { Identity: 'rlsTenantB', Entity: WORK_REPORT_ENTITY, Operation: 'read', Expect: 'deny' },
 ];
 
+const CANONICAL_TASK_TYPE_NAMES: Readonly<Record<string, string>> = {
+    GENERAL: 'General',
+    ACTION_ITEM: 'Action Item',
+    FOLLOW_UP: 'Follow-up',
+    DELIVERABLE: 'Deliverable',
+    APPROVAL_REQUEST: 'Approval Request',
+    PRIORITY_OBJECTIVE: 'Priority Objective',
+    KEY_RESULT: 'Key Result',
+    TIMESHEET_APPROVAL: 'Timesheet Approval',
+    AGENT_TASK: 'Agent Task',
+    CONSTRUCTION_MILESTONE: 'Construction Milestone',
+    MEDIA_PRODUCTION: 'Media Production Stage',
+};
+
+const CANONICAL_TASK_TYPE_STATUS_META: Readonly<Record<string, { name: string; code: string }>> = {
+    'DELIVERABLE.DRAFT': { name: 'Draft', code: 'DRAFT' },
+    'DELIVERABLE.IN_REVIEW': { name: 'In Review', code: 'IN_REVIEW' },
+    'DELIVERABLE.APPROVED': { name: 'Approved', code: 'APPROVED' },
+    'APPROVAL_REQUEST.SUBMITTED': { name: 'Submitted', code: 'SUBMITTED' },
+    'APPROVAL_REQUEST.UNDER_REVIEW': { name: 'Under Review', code: 'UNDER_REVIEW' },
+    'APPROVAL_REQUEST.APPROVED': { name: 'Approved', code: 'APPROVED' },
+    'APPROVAL_REQUEST.REJECTED': { name: 'Rejected', code: 'REJECTED' },
+    'ACTION_ITEM.TODO': { name: 'To Do', code: 'TODO' },
+    'ACTION_ITEM.IN_PROGRESS': { name: 'In Progress', code: 'IN_PROGRESS' },
+    'ACTION_ITEM.DONE': { name: 'Done', code: 'DONE' },
+    'GENERAL.OPEN': { name: 'Open', code: 'OPEN' },
+    'GENERAL.IN_PROGRESS': { name: 'In Progress', code: 'IN_PROGRESS' },
+    'GENERAL.BLOCKED': { name: 'Blocked', code: 'BLOCKED' },
+    'GENERAL.COMPLETED': { name: 'Completed', code: 'COMPLETED' },
+    'GENERAL.CANCELLED': { name: 'Cancelled', code: 'CANCELLED' },
+    'CONSTRUCTION_MILESTONE.PLANNING': { name: 'Planning & Engineering', code: 'PLANNING' },
+    'CONSTRUCTION_MILESTONE.PERMITTING': { name: 'Permit Filed', code: 'PERMITTING' },
+    'CONSTRUCTION_MILESTONE.UNDER_CONSTRUCTION': { name: 'Active Construction', code: 'UNDER_CONSTRUCTION' },
+    'CONSTRUCTION_MILESTONE.INSPECTION_PENDING': { name: 'Inspection Pending', code: 'INSPECTION_PENDING' },
+    'CONSTRUCTION_MILESTONE.INSPECTION_PASSED': { name: 'Inspection Passed', code: 'INSPECTION_PASSED' },
+    'CONSTRUCTION_MILESTONE.FAILED_INSPECTION': { name: 'Inspection Failed', code: 'FAILED_INSPECTION' },
+    'MEDIA_PRODUCTION.PRE_PRODUCTION': { name: 'Pre-Production & Scripting', code: 'PRE_PRODUCTION' },
+    'MEDIA_PRODUCTION.PRINCIPAL_PHOTOGRAPHY': { name: 'Principal Photography', code: 'PRINCIPAL_PHOTOGRAPHY' },
+    'MEDIA_PRODUCTION.ROUGH_CUT': { name: 'Rough Cut Assembly', code: 'ROUGH_CUT' },
+    'MEDIA_PRODUCTION.COLOR_AND_SOUND': { name: 'Color & Sound Mastering', code: 'COLOR_AND_SOUND' },
+    'MEDIA_PRODUCTION.RELEASED': { name: 'Released & Broadcast', code: 'RELEASED' },
+};
+
 const DEFAULT_UI_COVERAGE_MAP: readonly WorldManifestUiCoverageEntry[] = [
     {
         AppName: 'Tasks',
@@ -188,17 +235,17 @@ const DEFAULT_UI_COVERAGE_MAP: readonly WorldManifestUiCoverageEntry[] = [
     {
         AppName: 'Tasks',
         DashboardOrResource: 'MyTasksSectionResource',
-        RequiredTestIds: ['REG-TASKS-0001'],
+        RequiredTestIds: ['REG-TASKS-0003'],
     },
     {
         AppName: 'Tasks',
         DashboardOrResource: 'ApprovalsSectionResource',
-        RequiredTestIds: ['IT-TASKS-0003', 'REG-TASKS-0002'],
+        RequiredTestIds: ['REG-TASKS-0003'],
     },
     {
         AppName: 'Tasks',
         DashboardOrResource: 'TemplatesSectionResource',
-        RequiredTestIds: ['IT-TASKS-0003'],
+        RequiredTestIds: ['REG-TASKS-0003'],
     },
 ];
 
@@ -228,6 +275,36 @@ export function AssertValidRfc4122Uuid(id: string, context: string): string {
         throw new Error(`Invalid UUID for ${context}: '${id}' is not a valid RFC-4122 UUID`);
     }
     return normalized;
+}
+
+export function AssertValidUpstreamUuid(id: string, context: string): string {
+    if (typeof id !== 'string' || id.trim().length === 0) {
+        throw new Error(`Invalid UUID for ${context}: value is missing or empty`);
+    }
+    const normalized = NormalizeUpperUuid(id);
+    if (normalized === NIL_UUID) {
+        throw new Error(`Invalid UUID for ${context}: nil UUID (${NIL_UUID}) is forbidden`);
+    }
+    if (!IsValidUUID(normalized)) {
+        throw new Error(`Invalid UUID for ${context}: '${id}' is not a valid 8-4-4-4-12 hex UUID`);
+    }
+    return normalized;
+}
+
+function assertValidUpstreamRecordId(id: string, context: string): string {
+    if (typeof id !== 'string' || id.trim().length === 0) {
+        throw new Error(`Invalid record ID for ${context}: value is missing or empty`);
+    }
+    const trimmed = id.trim();
+    if (trimmed.toUpperCase() === NIL_UUID) {
+        throw new Error(`Invalid UUID for ${context}: nil UUID (${NIL_UUID}) is forbidden`);
+    }
+    return IsValidUUID(trimmed) ? trimmed.toUpperCase() : trimmed;
+}
+
+function normalizeRecordIdForComparison(id: string): string {
+    const trimmed = id.trim();
+    return IsValidUUID(trimmed) ? trimmed.toUpperCase() : trimmed;
 }
 
 function isJsonObject(value: JsonValue | undefined): value is JsonObject {
@@ -295,8 +372,18 @@ function buildOwnRecords(): Record<string, WorldManifestRecord> {
         ...CANONICAL_CUSTOM_TASK_TYPE_IDS,
     };
 
-    addRecordBucket(records, 'taskTypes', TASK_TYPE_ENTITY, allTaskTypes, { includeCode: true });
-    addRecordBucket(records, 'taskTypeStatuses', TASK_TYPE_STATUS_ENTITY, CANONICAL_TASK_TYPE_STATUS_IDS, { includeCode: true });
+    addRecordBucket(records, 'taskTypes', TASK_TYPE_ENTITY, allTaskTypes, {
+        includeCode: true,
+        nameLookup: CANONICAL_TASK_TYPE_NAMES,
+    });
+    addRecordBucket(records, 'taskTypeStatuses', TASK_TYPE_STATUS_ENTITY, CANONICAL_TASK_TYPE_STATUS_IDS, {
+        nameLookup: Object.fromEntries(
+            Object.entries(CANONICAL_TASK_TYPE_STATUS_META).map(([key, meta]) => [key, meta.name]),
+        ),
+        extraKeyFields: (key) => ({
+            Code: CANONICAL_TASK_TYPE_STATUS_META[key]?.code ?? key,
+        }),
+    });
     addRecordBucket(records, 'taskRoles', TASK_ROLE_ENTITY, SHIPPED_TASK_ROLE_IDS);
     addRecordBucket(records, 'taskDecisionOutcomes', TASK_DECISION_OUTCOME_ENTITY, SHIPPED_DECISION_OUTCOME_IDS);
     addRecordBucket(records, 'companies', COMPANY_ENTITY, CANONICAL_COMPANY_IDS);
@@ -318,6 +405,9 @@ function buildOwnRecords(): Record<string, WorldManifestRecord> {
         },
     });
     addRecordBucket(records, 'employees', EMPLOYEE_ENTITY, CANONICAL_EMPLOYEE_IDS, {
+        nameLookup: Object.fromEntries(
+            Object.entries(CANONICAL_PEOPLE_META).map(([email, meta]) => [email, `${meta.firstName} ${meta.lastName}`]),
+        ),
         extraKeyFields: (email) => ({ Email: email }),
     });
     addRecordBucket(records, 'tasks', TASK_ENTITY, CANONICAL_TASK_IDS, {
@@ -395,24 +485,29 @@ function parseManifestJson(raw: JsonValue, sourceLabel: string, expectedAppSlug?
         throw new Error(`Manifest '${sourceLabel}'.Identities must be an object`);
     }
     const identities: Record<string, WorldManifestIdentity> = {};
-    const seenIdentityIds = new Set<string>();
+    const seenOwnIdentityIds = new Set<string>();
     for (const [key, entry] of Object.entries(rawIdentities)) {
         if (!isJsonObject(entry)) {
             throw new Error(`Manifest '${sourceLabel}'.Identities.${key} must be an object`);
         }
-        const rawUserId = entry['UserId'];
-        const userId = AssertValidRfc4122Uuid(typeof rawUserId === 'string' ? rawUserId : '', `${sourceLabel}.Identities.${key}.UserId`);
-        if (seenIdentityIds.has(userId)) {
-            throw new Error(`Duplicate identity UUID '${userId}' in '${sourceLabel}' at Identities.${key}`);
-        }
-        seenIdentityIds.add(userId);
         const email = entry['Email'];
         const appSlug = entry['AppSlug'];
-        if (!isNonEmptyString(email)) {
-            throw new Error(`Manifest '${sourceLabel}'.Identities.${key}.Email must be a non-empty string`);
-        }
         if (!isNonEmptyString(appSlug)) {
             throw new Error(`Manifest '${sourceLabel}'.Identities.${key}.AppSlug must be a non-empty string`);
+        }
+        const rawUserId = entry['UserId'];
+        const isOwn = appSlug === TASKS_APP_SLUG;
+        const userId = isOwn
+            ? AssertValidRfc4122Uuid(typeof rawUserId === 'string' ? rawUserId : '', `${sourceLabel}.Identities.${key}.UserId`)
+            : AssertValidUpstreamUuid(typeof rawUserId === 'string' ? rawUserId : '', `${sourceLabel}.Identities.${key}.UserId`);
+        if (isOwn) {
+            if (seenOwnIdentityIds.has(userId)) {
+                throw new Error(`Duplicate identity UUID '${userId}' in '${sourceLabel}' at Identities.${key}`);
+            }
+            seenOwnIdentityIds.add(userId);
+        }
+        if (!isNonEmptyString(email)) {
+            throw new Error(`Manifest '${sourceLabel}'.Identities.${key}.Email must be a non-empty string`);
         }
         const parsedIdentity: WorldManifestIdentity = { UserId: userId, Email: email, AppSlug: appSlug };
         if (typeof entry['Description'] === 'string') parsedIdentity.Description = entry['Description'];
@@ -431,7 +526,7 @@ function parseManifestJson(raw: JsonValue, sourceLabel: string, expectedAppSlug?
         throw new Error(`Manifest '${sourceLabel}'.Records must be an object`);
     }
     const records: Record<string, WorldManifestRecord> = {};
-    const idsByEntity = new Map<string, Map<string, string>>();
+    const ownIdsByEntity = new Map<string, Map<string, string>>();
     for (const [key, entry] of Object.entries(rawRecords)) {
         if (!isJsonObject(entry)) {
             throw new Error(`Manifest '${sourceLabel}'.Records.${key} must be an object`);
@@ -442,17 +537,22 @@ function parseManifestJson(raw: JsonValue, sourceLabel: string, expectedAppSlug?
         if (!isNonEmptyString(entity)) {
             throw new Error(`Manifest '${sourceLabel}'.Records.${key}.Entity must be a non-empty string`);
         }
-        const id = AssertValidRfc4122Uuid(typeof rawId === 'string' ? rawId : '', `${sourceLabel}.Records.${key}.Id`);
         if (!isNonEmptyString(appSlug)) {
             throw new Error(`Manifest '${sourceLabel}'.Records.${key}.AppSlug must be a non-empty string`);
         }
-        const entityMap = idsByEntity.get(entity) ?? new Map<string, string>();
-        const priorKey = entityMap.get(id);
-        if (priorKey !== undefined) {
-            throw new Error(`Duplicate record UUID '${id}' in '${sourceLabel}' for entity '${entity}' (${priorKey} and ${key})`);
+        const isOwn = appSlug === TASKS_APP_SLUG;
+        const id = isOwn
+            ? AssertValidRfc4122Uuid(typeof rawId === 'string' ? rawId : '', `${sourceLabel}.Records.${key}.Id`)
+            : assertValidUpstreamRecordId(typeof rawId === 'string' ? rawId : '', `${sourceLabel}.Records.${key}.Id`);
+        if (isOwn) {
+            const entityMap = ownIdsByEntity.get(entity) ?? new Map<string, string>();
+            const priorKey = entityMap.get(id);
+            if (priorKey !== undefined) {
+                throw new Error(`Duplicate record UUID '${id}' in '${sourceLabel}' for entity '${entity}' (${priorKey} and ${key})`);
+            }
+            entityMap.set(id, key);
+            ownIdsByEntity.set(entity, entityMap);
         }
-        entityMap.set(id, key);
-        idsByEntity.set(entity, entityMap);
 
         const parsedRecord: WorldManifestRecord = { Entity: entity, Id: id, AppSlug: appSlug };
         const rawKeyFields = entry['KeyFields'];
@@ -711,9 +811,10 @@ export function ComposeTasksWorldManifest(
 
         for (const [recKey, record] of Object.entries(manifest.Records)) {
             const existing = records[recKey];
+            const normalizedRecordId = normalizeRecordIdForComparison(record.Id);
             if (existing) {
                 const sameEntity = existing.Entity === record.Entity;
-                const sameId = NormalizeUpperUuid(existing.Id) === NormalizeUpperUuid(record.Id);
+                const sameId = normalizeRecordIdForComparison(existing.Id) === normalizedRecordId;
                 if (!sameEntity || !sameId) {
                     throw new Error(
                         `Record conflict for '${recKey}': layer '${existing.AppSlug}' defines ${existing.Entity}(${existing.Id}), ` +
@@ -724,7 +825,7 @@ export function ComposeTasksWorldManifest(
             }
             records[recKey] = {
                 ...record,
-                Id: NormalizeUpperUuid(record.Id),
+                Id: normalizedRecordId,
                 ...(record.KeyFields ? { KeyFields: { ...record.KeyFields } } : {}),
             };
         }
@@ -830,14 +931,31 @@ export function BuildCanonicalTasksWorldManifest(options: BuildTasksWorldManifes
 
     ValidateWorldManifest(selfManifest);
 
+    const warn = options.Warn ?? ((msg: string) => console.warn(msg));
     const upstreams: WorldManifest[] = [];
     if (options.CoreManifestPath) {
         const core = LoadUpstreamWorldManifest(options.CoreManifestPath, 'core-mj');
-        if (core) upstreams.push(core);
+        if (core) {
+            upstreams.push(core);
+        } else if (options.CoreManifestRequired) {
+            throw new Error(`Required upstream core-mj manifest not found at '${resolve(options.CoreManifestPath)}'`);
+        } else {
+            warn(
+                `[world-manifest] WARNING: configured core-mj upstream manifest not found at '${resolve(options.CoreManifestPath)}'; emitting without core-mj layer.`,
+            );
+        }
     }
     if (options.CommonManifestPath) {
         const common = LoadUpstreamWorldManifest(options.CommonManifestPath, 'bizapps-common');
-        if (common) upstreams.push(common);
+        if (common) {
+            upstreams.push(common);
+        } else if (options.CommonManifestRequired) {
+            throw new Error(`Required upstream bizapps-common manifest not found at '${resolve(options.CommonManifestPath)}'`);
+        } else {
+            warn(
+                `[world-manifest] WARNING: configured bizapps-common upstream manifest not found at '${resolve(options.CommonManifestPath)}'; emitting without bizapps-common layer.`,
+            );
+        }
     }
 
     if (upstreams.length > 0) {

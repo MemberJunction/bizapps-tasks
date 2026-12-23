@@ -29,7 +29,7 @@
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
         "Email": "alex.chen@task-world.test",
-        "Name": "alex.chen@task-world.test",
+        "Name": "Alex Chen",
         "NaturalKey": "alex.chen@task-world.test"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -41,7 +41,7 @@
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
         "Email": "sarah.connor@task-world.test",
-        "Name": "sarah.connor@task-world.test",
+        "Name": "Sarah Connor",
         "NaturalKey": "sarah.connor@task-world.test"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -894,7 +894,7 @@
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
         "Code": "ACTION_ITEM",
-        "Name": "ACTION_ITEM",
+        "Name": "Action Item",
         "NaturalKey": "ACTION_ITEM"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -906,7 +906,7 @@
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
         "Code": "AGENT_TASK",
-        "Name": "AGENT_TASK",
+        "Name": "Agent Task",
         "NaturalKey": "AGENT_TASK"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -918,7 +918,7 @@
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
         "Code": "APPROVAL_REQUEST",
-        "Name": "APPROVAL_REQUEST",
+        "Name": "Approval Request",
         "NaturalKey": "APPROVAL_REQUEST"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -930,7 +930,7 @@
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
         "Code": "CONSTRUCTION_MILESTONE",
-        "Name": "CONSTRUCTION_MILESTONE",
+        "Name": "Construction Milestone",
         "NaturalKey": "CONSTRUCTION_MILESTONE"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -942,7 +942,7 @@
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
         "Code": "DELIVERABLE",
-        "Name": "DELIVERABLE",
+        "Name": "Deliverable",
         "NaturalKey": "DELIVERABLE"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -954,7 +954,7 @@
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
         "Code": "FOLLOW_UP",
-        "Name": "FOLLOW_UP",
+        "Name": "Follow-up",
         "NaturalKey": "FOLLOW_UP"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -966,8 +966,20 @@
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
         "Code": "GENERAL",
-        "Name": "GENERAL",
+        "Name": "General",
         "NaturalKey": "GENERAL"
+      },
+      "CreatedByTestId": "IT-TASKS-0001",
+      "Scratch": false
+    },
+    "bizapps-tasks.taskTypes.key-result": {
+      "Entity": "MJ_BizApps_Tasks: Task Types",
+      "Id": "8D42A1B9-3E71-4C5A-9F20-1B6E8D3A9C02",
+      "AppSlug": "bizapps-tasks",
+      "KeyFields": {
+        "Code": "KEY_RESULT",
+        "Name": "Key Result",
+        "NaturalKey": "KEY_RESULT"
       },
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
@@ -978,8 +990,20 @@
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
         "Code": "MEDIA_PRODUCTION",
-        "Name": "MEDIA_PRODUCTION",
+        "Name": "Media Production Stage",
         "NaturalKey": "MEDIA_PRODUCTION"
+      },
+      "CreatedByTestId": "IT-TASKS-0001",
+      "Scratch": false
+    },
+    "bizapps-tasks.taskTypes.priority-objective": {
+      "Entity": "MJ_BizApps_Tasks: Task Types",
+      "Id": "8D42A1B9-3E71-4C5A-9F20-1B6E8D3A9C01",
+      "AppSlug": "bizapps-tasks",
+      "KeyFields": {
+        "Code": "PRIORITY_OBJECTIVE",
+        "Name": "Priority Objective",
+        "NaturalKey": "PRIORITY_OBJECTIVE"
       },
       "CreatedByTestId": "IT-TASKS-0001",
       "Scratch": false
@@ -990,7 +1014,7 @@
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
         "Code": "TIMESHEET_APPROVAL",
-        "Name": "TIMESHEET_APPROVAL",
+        "Name": "Timesheet Approval",
         "NaturalKey": "TIMESHEET_APPROVAL"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1001,8 +1025,8 @@
       "Id": "96437D14-4D44-4914-99D5-19F0D02BC6F6",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "ACTION_ITEM.DONE",
-        "Name": "ACTION_ITEM.DONE",
+        "Code": "DONE",
+        "Name": "Done",
         "NaturalKey": "ACTION_ITEM.DONE"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1013,8 +1037,8 @@
       "Id": "CCB6C567-83B0-400B-803D-54C2F1F5C464",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "ACTION_ITEM.IN_PROGRESS",
-        "Name": "ACTION_ITEM.IN_PROGRESS",
+        "Code": "IN_PROGRESS",
+        "Name": "In Progress",
         "NaturalKey": "ACTION_ITEM.IN_PROGRESS"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1025,8 +1049,8 @@
       "Id": "E89A8CAF-599D-412B-B008-DEE7FC1EF0DB",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "ACTION_ITEM.TODO",
-        "Name": "ACTION_ITEM.TODO",
+        "Code": "TODO",
+        "Name": "To Do",
         "NaturalKey": "ACTION_ITEM.TODO"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1037,8 +1061,8 @@
       "Id": "FD8924DF-4C2F-4C6A-8C85-8436A8431E0C",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "APPROVAL_REQUEST.APPROVED",
-        "Name": "APPROVAL_REQUEST.APPROVED",
+        "Code": "APPROVED",
+        "Name": "Approved",
         "NaturalKey": "APPROVAL_REQUEST.APPROVED"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1049,8 +1073,8 @@
       "Id": "452F9DC1-E817-4162-9718-21774E573783",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "APPROVAL_REQUEST.REJECTED",
-        "Name": "APPROVAL_REQUEST.REJECTED",
+        "Code": "REJECTED",
+        "Name": "Rejected",
         "NaturalKey": "APPROVAL_REQUEST.REJECTED"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1061,8 +1085,8 @@
       "Id": "87E1936B-4604-4DAC-BBF6-6816404F5CFF",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "APPROVAL_REQUEST.SUBMITTED",
-        "Name": "APPROVAL_REQUEST.SUBMITTED",
+        "Code": "SUBMITTED",
+        "Name": "Submitted",
         "NaturalKey": "APPROVAL_REQUEST.SUBMITTED"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1073,8 +1097,8 @@
       "Id": "DF05B30B-B8A6-4C2E-8B8C-3ECBB6D077CF",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "APPROVAL_REQUEST.UNDER_REVIEW",
-        "Name": "APPROVAL_REQUEST.UNDER_REVIEW",
+        "Code": "UNDER_REVIEW",
+        "Name": "Under Review",
         "NaturalKey": "APPROVAL_REQUEST.UNDER_REVIEW"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1085,8 +1109,8 @@
       "Id": "5F9645EE-6208-41EA-B2E5-AB01577D8074",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "CONSTRUCTION_MILESTONE.FAILED_INSPECTION",
-        "Name": "CONSTRUCTION_MILESTONE.FAILED_INSPECTION",
+        "Code": "FAILED_INSPECTION",
+        "Name": "Inspection Failed",
         "NaturalKey": "CONSTRUCTION_MILESTONE.FAILED_INSPECTION"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1097,8 +1121,8 @@
       "Id": "E6C6E8A3-A338-4BCE-9633-5D46A81475F5",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "CONSTRUCTION_MILESTONE.INSPECTION_PASSED",
-        "Name": "CONSTRUCTION_MILESTONE.INSPECTION_PASSED",
+        "Code": "INSPECTION_PASSED",
+        "Name": "Inspection Passed",
         "NaturalKey": "CONSTRUCTION_MILESTONE.INSPECTION_PASSED"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1109,8 +1133,8 @@
       "Id": "75257222-F2AD-4B02-8224-421E9893204B",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "CONSTRUCTION_MILESTONE.INSPECTION_PENDING",
-        "Name": "CONSTRUCTION_MILESTONE.INSPECTION_PENDING",
+        "Code": "INSPECTION_PENDING",
+        "Name": "Inspection Pending",
         "NaturalKey": "CONSTRUCTION_MILESTONE.INSPECTION_PENDING"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1121,8 +1145,8 @@
       "Id": "2C1A7076-F56E-4F29-90DF-006DE728401C",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "CONSTRUCTION_MILESTONE.PERMITTING",
-        "Name": "CONSTRUCTION_MILESTONE.PERMITTING",
+        "Code": "PERMITTING",
+        "Name": "Permit Filed",
         "NaturalKey": "CONSTRUCTION_MILESTONE.PERMITTING"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1133,8 +1157,8 @@
       "Id": "90089C41-8131-44A9-B0BA-F0D228DA5C42",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "CONSTRUCTION_MILESTONE.PLANNING",
-        "Name": "CONSTRUCTION_MILESTONE.PLANNING",
+        "Code": "PLANNING",
+        "Name": "Planning & Engineering",
         "NaturalKey": "CONSTRUCTION_MILESTONE.PLANNING"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1145,8 +1169,8 @@
       "Id": "3A55530A-FBD6-4E1D-9AB9-4E8A97ED2905",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "CONSTRUCTION_MILESTONE.UNDER_CONSTRUCTION",
-        "Name": "CONSTRUCTION_MILESTONE.UNDER_CONSTRUCTION",
+        "Code": "UNDER_CONSTRUCTION",
+        "Name": "Active Construction",
         "NaturalKey": "CONSTRUCTION_MILESTONE.UNDER_CONSTRUCTION"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1157,8 +1181,8 @@
       "Id": "DCFE7075-B59D-4E46-8681-C1007DA16A60",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "DELIVERABLE.APPROVED",
-        "Name": "DELIVERABLE.APPROVED",
+        "Code": "APPROVED",
+        "Name": "Approved",
         "NaturalKey": "DELIVERABLE.APPROVED"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1169,8 +1193,8 @@
       "Id": "ABF55CB5-C056-4E45-B116-0EF15C457B6B",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "DELIVERABLE.DRAFT",
-        "Name": "DELIVERABLE.DRAFT",
+        "Code": "DRAFT",
+        "Name": "Draft",
         "NaturalKey": "DELIVERABLE.DRAFT"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1181,8 +1205,8 @@
       "Id": "AC3E2EAD-DB35-4CCA-B982-DF38A696650B",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "DELIVERABLE.IN_REVIEW",
-        "Name": "DELIVERABLE.IN_REVIEW",
+        "Code": "IN_REVIEW",
+        "Name": "In Review",
         "NaturalKey": "DELIVERABLE.IN_REVIEW"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1193,8 +1217,8 @@
       "Id": "86678720-BCAB-46CC-9302-C33BEBF3ABB5",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "GENERAL.BLOCKED",
-        "Name": "GENERAL.BLOCKED",
+        "Code": "BLOCKED",
+        "Name": "Blocked",
         "NaturalKey": "GENERAL.BLOCKED"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1205,8 +1229,8 @@
       "Id": "1F813221-D1F0-4668-80F4-AEC3BE6E61CB",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "GENERAL.CANCELLED",
-        "Name": "GENERAL.CANCELLED",
+        "Code": "CANCELLED",
+        "Name": "Cancelled",
         "NaturalKey": "GENERAL.CANCELLED"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1217,8 +1241,8 @@
       "Id": "F5C73CBE-5B7D-42C5-AD00-39DAB9AF6130",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "GENERAL.COMPLETED",
-        "Name": "GENERAL.COMPLETED",
+        "Code": "COMPLETED",
+        "Name": "Completed",
         "NaturalKey": "GENERAL.COMPLETED"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1229,8 +1253,8 @@
       "Id": "5EC0DB21-461B-425C-AEB1-16298A55645A",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "GENERAL.IN_PROGRESS",
-        "Name": "GENERAL.IN_PROGRESS",
+        "Code": "IN_PROGRESS",
+        "Name": "In Progress",
         "NaturalKey": "GENERAL.IN_PROGRESS"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1241,8 +1265,8 @@
       "Id": "4232AF0C-31EF-401A-879F-AECC7BCD7BC0",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "GENERAL.OPEN",
-        "Name": "GENERAL.OPEN",
+        "Code": "OPEN",
+        "Name": "Open",
         "NaturalKey": "GENERAL.OPEN"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1253,8 +1277,8 @@
       "Id": "2B00454F-3D71-4971-BCA2-87BA97E85464",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "MEDIA_PRODUCTION.COLOR_AND_SOUND",
-        "Name": "MEDIA_PRODUCTION.COLOR_AND_SOUND",
+        "Code": "COLOR_AND_SOUND",
+        "Name": "Color & Sound Mastering",
         "NaturalKey": "MEDIA_PRODUCTION.COLOR_AND_SOUND"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1265,8 +1289,8 @@
       "Id": "4917CFB3-50DC-49B2-B3A0-6BBFCB4CC1F9",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "MEDIA_PRODUCTION.PRE_PRODUCTION",
-        "Name": "MEDIA_PRODUCTION.PRE_PRODUCTION",
+        "Code": "PRE_PRODUCTION",
+        "Name": "Pre-Production & Scripting",
         "NaturalKey": "MEDIA_PRODUCTION.PRE_PRODUCTION"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1277,8 +1301,8 @@
       "Id": "6AE0E662-4EC5-4B9D-AAA2-DBE75B235CF9",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "MEDIA_PRODUCTION.PRINCIPAL_PHOTOGRAPHY",
-        "Name": "MEDIA_PRODUCTION.PRINCIPAL_PHOTOGRAPHY",
+        "Code": "PRINCIPAL_PHOTOGRAPHY",
+        "Name": "Principal Photography",
         "NaturalKey": "MEDIA_PRODUCTION.PRINCIPAL_PHOTOGRAPHY"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1289,8 +1313,8 @@
       "Id": "7D3B2D68-3CBC-4E43-87F8-35AC8F4C2216",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "MEDIA_PRODUCTION.RELEASED",
-        "Name": "MEDIA_PRODUCTION.RELEASED",
+        "Code": "RELEASED",
+        "Name": "Released & Broadcast",
         "NaturalKey": "MEDIA_PRODUCTION.RELEASED"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1301,8 +1325,8 @@
       "Id": "3A953102-1D97-4DF0-AC93-3F94B5AF2BA9",
       "AppSlug": "bizapps-tasks",
       "KeyFields": {
-        "Code": "MEDIA_PRODUCTION.ROUGH_CUT",
-        "Name": "MEDIA_PRODUCTION.ROUGH_CUT",
+        "Code": "ROUGH_CUT",
+        "Name": "Rough Cut Assembly",
         "NaturalKey": "MEDIA_PRODUCTION.ROUGH_CUT"
       },
       "CreatedByTestId": "IT-TASKS-0001",
@@ -1430,22 +1454,21 @@
       "AppName": "Tasks",
       "DashboardOrResource": "MyTasksSectionResource",
       "RequiredTestIds": [
-        "REG-TASKS-0001"
+        "REG-TASKS-0003"
       ]
     },
     {
       "AppName": "Tasks",
       "DashboardOrResource": "ApprovalsSectionResource",
       "RequiredTestIds": [
-        "IT-TASKS-0003",
-        "REG-TASKS-0002"
+        "REG-TASKS-0003"
       ]
     },
     {
       "AppName": "Tasks",
       "DashboardOrResource": "TemplatesSectionResource",
       "RequiredTestIds": [
-        "IT-TASKS-0003"
+        "REG-TASKS-0003"
       ]
     }
   ],

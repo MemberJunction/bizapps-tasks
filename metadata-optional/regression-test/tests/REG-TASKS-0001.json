@@ -30,7 +30,7 @@
       "maxSteps": 30,
       "summary": "All three canonical project roots render in both List and Board views with expected statuses, priorities, zero console errors, and intact semantic theme tokens.",
       "judgeValidationCriteria": [
-        "The All Work List view renders all three canonical projects ({{world.records.bizapps-tasks.tasks.website-redesign-portal-launch}}, {{world.records.bizapps-tasks.tasks.corporate-hq-campus-construction-relocation}}, {{world.records.bizapps-tasks.tasks.50-year-company-heritage-documentary-film}}) with readable titles, priority badges, and zero error banners or uncaught console errors.",
+        "The All Work List view renders all three canonical projects ({{world.records.bizapps-tasks.tasks.website-redesign-portal-launch.KeyFields.Name}}, {{world.records.bizapps-tasks.tasks.corporate-hq-campus-construction-relocation.KeyFields.Name}}, {{world.records.bizapps-tasks.tasks.50-year-company-heritage-documentary-film.KeyFields.Name}}) with readable titles, priority badges, and zero error banners or uncaught console errors.",
         "Switching to the Kanban Board view displays the canonical tasks grouped by status column without clipping, broken icons, or raw Markdown tokens leaking into card text."
       ]
     },
