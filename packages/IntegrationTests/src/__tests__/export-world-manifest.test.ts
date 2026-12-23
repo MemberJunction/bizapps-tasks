@@ -1,4 +1,6 @@
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -53,6 +55,7 @@ import type { WorldState } from '../world/world.js';
 import {
     resolveHeadGitSha,
     resolveSeedTaskWorldEnv,
+    resolveWorldManifestOutputPath,
 } from '../../../../test-harnesses/seed-task-world.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -496,6 +499,146 @@ describe('export-world-manifest (mj-bizapps-tasks Layer 2 — PascalCase WorldMa
         // Non-git directory fails closed.
         const nonGitDir = makeTempDir();
         expect(() => resolveHeadGitSha(nonGitDir)).toThrow(/Failed to resolve GIT_SHA/i);
+    });
+
+    it('invokes seed-task-world.mjs through a symlink and exits non-zero when child exits 0 without a non-empty manifest (F-5)', () => {
+        const fakeHeadSha = 'abcdef0123456789abcdef0123456789abcdef01';
+
+        // 1. Resolve helper handles absolute, relative, and TASK_WORLD_MANIFEST_PATH outputs.
+        expect(resolveWorldManifestOutputPath({ WORLD_MANIFEST_OUT: 'out/tasks.json' }, REPO_ROOT)).toBe(
+            resolve(REPO_ROOT, 'out/tasks.json'),
+        );
+        expect(resolveWorldManifestOutputPath({ TASK_WORLD_MANIFEST_PATH: '/tmp/custom-tasks.json' }, REPO_ROOT)).toBe(
+            resolve('/tmp/custom-tasks.json'),
+        );
+        expect(resolveWorldManifestOutputPath({}, REPO_ROOT)).toBeUndefined();
+
+        // 2. Real seed-task-world.mjs invoked via symlink must execute main() (realpathSync guard).
+        const symlinkDir = makeTempDir();
+        const realSeedScript = resolve(REPO_ROOT, 'test-harnesses/seed-task-world.mjs');
+        const realSymlinkPath = join(symlinkDir, 'seed-task-world-symlink.mjs');
+        symlinkSync(realSeedScript, realSymlinkPath);
+
+        const realLinkRun = spawnSync(process.execPath, [realSymlinkPath], {
+            cwd: symlinkDir,
+            env: { ...process.env, GIT_SHA: 'not-a-valid-sha' },
+            encoding: 'utf8',
+        });
+        expect(realLinkRun.status).toBe(1);
+        expect(realLinkRun.stderr).toContain('[seed-task-world]');
+        expect(realLinkRun.stderr).toMatch(/40-character hexadecimal/i);
+
+        // 3. Post-child manifest verification via symlinked copy + sibling integration.mjs.
+        const fixtureRoot = makeTempDir();
+        const fixtureHarnesses = join(fixtureRoot, 'test-harnesses');
+        mkdirSync(fixtureHarnesses, { recursive: true });
+        const copiedSeed = join(fixtureHarnesses, 'seed-task-world.mjs');
+        copyFileSync(realSeedScript, copiedSeed);
+        const fixtureSymlink = join(fixtureRoot, 'seed-entry-link.mjs');
+        symlinkSync(copiedSeed, fixtureSymlink);
+
+        writeFileSync(
+            join(fixtureHarnesses, 'integration.mjs'),
+            [
+                "import { mkdirSync, writeFileSync } from 'node:fs';",
+                "import path from 'node:path';",
+                "const mode = process.env.TEST_MANIFEST_MODE;",
+                "const outPath = process.env.WORLD_MANIFEST_OUT ?? process.env.TASK_WORLD_MANIFEST_PATH;",
+                "if (mode === 'empty' && outPath) {",
+                "  mkdirSync(path.dirname(outPath), { recursive: true });",
+                "  writeFileSync(outPath, '', 'utf8');",
+                "} else if (mode === 'valid' && outPath) {",
+                "  mkdirSync(path.dirname(outPath), { recursive: true });",
+                "  writeFileSync(outPath, JSON.stringify({ SchemaVersion: 1 }), 'utf8');",
+                "}",
+                "process.exit(0);",
+            ].join('\n'),
+            'utf8',
+        );
+
+        const missingOut = join(fixtureRoot, 'missing.tasks.json');
+        const missingRun = spawnSync(process.execPath, [fixtureSymlink], {
+            cwd: fixtureRoot,
+            env: {
+                ...process.env,
+                GIT_SHA: fakeHeadSha,
+                WORLD_MANIFEST_OUT: missingOut,
+                TEST_MANIFEST_MODE: 'missing',
+            },
+            encoding: 'utf8',
+        });
+        expect(missingRun.status).toBe(1);
+        expect(missingRun.stderr).toMatch(/non-empty world manifest/i);
+        expect(missingRun.stderr).toContain(missingOut);
+
+        const emptyOut = join(fixtureRoot, 'empty.tasks.json');
+        const emptyRun = spawnSync(process.execPath, [fixtureSymlink], {
+            cwd: fixtureRoot,
+            env: {
+                ...process.env,
+                GIT_SHA: fakeHeadSha,
+                WORLD_MANIFEST_OUT: emptyOut,
+                TEST_MANIFEST_MODE: 'empty',
+            },
+            encoding: 'utf8',
+        });
+        expect(emptyRun.status).toBe(1);
+        expect(emptyRun.stderr).toMatch(/non-empty world manifest/i);
+
+        const validRun = spawnSync(process.execPath, [fixtureSymlink], {
+            cwd: fixtureRoot,
+            env: {
+                ...process.env,
+                GIT_SHA: fakeHeadSha,
+                WORLD_MANIFEST_OUT: 'nested/valid.tasks.json',
+                TEST_MANIFEST_MODE: 'valid',
+            },
+            encoding: 'utf8',
+        });
+        expect(validRun.status).toBe(0);
+    });
+
+    it('declares and resolves every bare import from test-harnesses/integration.mjs via createRequire (F-6)', () => {
+        const harnessPath = resolve(REPO_ROOT, 'test-harnesses/integration.mjs');
+        const source = readFileSync(harnessPath, 'utf8');
+        const importRe = /(?:from\s+|import\s*\(\s*)['"]([^'"]+)['"]/g;
+        const specifiers = new Set<string>();
+        for (const match of source.matchAll(importRe)) {
+            const spec = match[1];
+            if (!spec.startsWith('.') && !spec.startsWith('node:') && !spec.startsWith('/')) {
+                specifiers.add(spec);
+            }
+        }
+
+        const expectedSpecifiers = [
+            'dotenv',
+            'mssql',
+            '@memberjunction/core',
+            '@memberjunction/generic-database-provider',
+            '@memberjunction/postgresql-dataprovider',
+            '@memberjunction/sqlserver-dataprovider',
+            '@memberjunction/testing-integration/client',
+            '@memberjunction/testing-integration/registry',
+        ];
+        expect([...specifiers].sort()).toEqual([...expectedSpecifiers].sort());
+
+        const rootPkg = JSON.parse(readFileSync(resolve(REPO_ROOT, 'package.json'), 'utf8')) as {
+            devDependencies?: Record<string, string>;
+        };
+        const devDeps = rootPkg.devDependencies ?? {};
+        const mjRange = devDeps['@memberjunction/cli'];
+        expect(mjRange).toBeDefined();
+
+        const requireFromHarness = createRequire(harnessPath);
+        for (const spec of specifiers) {
+            const pkgName = spec.startsWith('@') ? spec.split('/').slice(0, 2).join('/') : spec.split('/')[0];
+            expect(devDeps[pkgName], `root package.json devDependencies missing '${pkgName}'`).toBeDefined();
+            if (pkgName.startsWith('@memberjunction/')) {
+                expect(devDeps[pkgName], `MJ package '${pkgName}' should match root @memberjunction/cli range`).toBe(mjRange);
+            }
+            const resolvedPath = requireFromHarness.resolve(spec);
+            expect(existsSync(resolvedPath), `resolved path for '${spec}' must exist: ${resolvedPath}`).toBe(true);
+        }
     });
 
     it('emits exact PascalCase WorldManifest schema matching the committed snapshot fixture', () => {

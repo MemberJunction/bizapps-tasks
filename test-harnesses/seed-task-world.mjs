@@ -13,6 +13,7 @@
  *   3. Runs only the `task-world` bundle via `test-harnesses/integration.mjs`.
  */
 import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -83,8 +84,37 @@ export function resolveSeedTaskWorldEnv(baseEnv = process.env, options = {}) {
     return env;
 }
 
+/**
+ * Resolves the world manifest output path that `integration.mjs task-world`
+ * will write to, resolving relative paths against `repoRoot`.
+ */
+export function resolveWorldManifestOutputPath(env = process.env, repoRoot = REPO_ROOT) {
+    const out = readNonEmpty(env.WORLD_MANIFEST_OUT) ?? readNonEmpty(env.TASK_WORLD_MANIFEST_PATH);
+    return out ? path.resolve(repoRoot, out) : undefined;
+}
+
+function hasNonEmptyFile(filePath) {
+    if (!filePath || !existsSync(filePath)) return false;
+    try {
+        const stat = statSync(filePath);
+        return stat.isFile() && stat.size > 0;
+    } catch {
+        return false;
+    }
+}
+
+function isEntrypointModule() {
+    if (!process.argv[1]) return false;
+    try {
+        return realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url));
+    } catch {
+        return false;
+    }
+}
+
 async function main() {
     const env = resolveSeedTaskWorldEnv(process.env, { repoRoot: REPO_ROOT });
+    const manifestOutputPath = resolveWorldManifestOutputPath(env, REPO_ROOT);
     const integrationScript = path.resolve(HERE, 'integration.mjs');
 
     const child = spawn(process.execPath, [integrationScript, 'task-world'], {
@@ -114,11 +144,18 @@ async function main() {
 
     process.off('SIGINT', onSignal);
     process.off('SIGTERM', onSignal);
-    process.exit(exitCode);
+    if (exitCode !== 0) {
+        process.exit(exitCode);
+    }
+    if (!hasNonEmptyFile(manifestOutputPath)) {
+        throw new Error(
+            `Expected non-empty world manifest at '${manifestOutputPath ?? '<unset>'}' after 'integration.mjs task-world' exited 0, but none was found.`,
+        );
+    }
+    process.exit(0);
 }
 
-const isEntrypoint = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
-if (isEntrypoint) {
+if (isEntrypointModule()) {
     main().catch((err) => {
         const message = err instanceof Error ? err.message : String(err);
         console.error(`[seed-task-world] ${message}`);
