@@ -20,6 +20,7 @@
     "screenshots:refresh": "node scripts/capture-readme-screenshots.mjs",
     "test:scripts": "node --test scripts/__tests__/*.test.mjs",
     "check:standards": "node scripts/check-standards.mjs",
+    "check:test-ids": "node ./.github/scripts/check-test-ids.mjs",
     "check:trademarks": "node scripts/verify-trademarks.mjs",
     "check:doc-anchors": "node scripts/verify-doc-anchors.mjs",
     "mj": "mj",

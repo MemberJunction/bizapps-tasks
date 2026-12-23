@@ -1,0 +1,68 @@
+{
+  "fields": {
+    "TypeID": "@lookup:MJ: Test Types.Name=Integration Test",
+    "Name": "IT-TASKS-0003 - Task Decisions, Templates & FLS/RLS Security Checks",
+    "Description": "Verifies task-decisions and task-templates bundles alongside declarative negative FLS/RLS security expectations covering cross-org task writes, hidden co-assignee visibility, private task isolation, and draft work report isolation.",
+    "InputDefinition": {},
+    "ExpectedOutcomes": {
+      "summary": "Decisions record cleanly against approval tasks, shipped task types/templates resolve, and negative FLS/RLS security expectations deny unauthorized cross-org, peer-assignment, private-task, and draft-work-report access."
+    },
+    "Configuration": {
+      "tier": "deterministic",
+      "transport": "server",
+      "dependsOnTests": ["IT-TASKS-0001"],
+      "checks": [
+        {
+          "type": "task-decisions"
+        },
+        {
+          "type": "task-templates"
+        }
+      ],
+      "securityChecks": [
+        {
+          "id": "sec-tasks-assignee-hidden-peer-denied",
+          "roleName": "Tasks Assignee",
+          "rlsFilterIds": [
+            "CF4687B9-7C52-464F-99DB-0B681AF7BE8B",
+            "3C9324D0-0990-40D6-9CE7-DF37AF44C9C2"
+          ],
+          "expected": "deny",
+          "description": "Tasks Assignee cannot read another assignee row or hidden co-assignee comments."
+        },
+        {
+          "id": "sec-tasks-org-manager-cross-org-denied",
+          "roleName": "Tasks Organization Manager",
+          "rlsFilterIds": [
+            "C7012239-1AF6-4BA2-8508-F15439E516F6",
+            "EB41F4AD-4579-481C-957A-0DDC4A58ABC0"
+          ],
+          "expected": "deny",
+          "description": "Tasks Organization Manager cannot create or edit tasks in another organization."
+        },
+        {
+          "id": "sec-tasks-private-task-isolation",
+          "roleName": "UI",
+          "rlsFilterIds": [
+            "347559EF-198B-4733-AF89-E912A766E808"
+          ],
+          "expected": "deny",
+          "description": "Non-owner UI users cannot read Private tasks."
+        },
+        {
+          "id": "sec-tasks-work-report-draft-isolation",
+          "roleName": "UI",
+          "rlsFilterIds": [
+            "E3B9CECC-3CEF-4461-8CB1-3DD5A76FB16E"
+          ],
+          "expected": "deny",
+          "description": "Draft Work Report items remain visible only to their author."
+        }
+      ]
+    },
+    "Status": "Active"
+  },
+  "primaryKey": {
+    "ID": "502DA189-83C0-466C-BEDD-305167F5FAA1"
+  }
+}

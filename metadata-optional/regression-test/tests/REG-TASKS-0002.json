@@ -1,0 +1,33 @@
+{
+  "fields": {
+    "TypeID": "@lookup:MJ: Test Types.Name=Computer Use",
+    "Name": "REG-TASKS-0002 - Task Detail, Hierarchy, Dependencies & Assignments",
+    "Description": "Verifies the Task Detail panel, subtask hierarchy, FinishToStart dependencies, and assignee display against the persisted Layer 2 canonical world emitted by IT-TASKS-0001.",
+    "InputDefinition": {},
+    "ExpectedOutcomes": {
+      "summary": "Opening the canonical Software Launch project displays its subtask hierarchy, dependency links, and assigned Acme client task owners cleanly with zero console errors."
+    },
+    "Configuration": {
+      "tier": "deterministic",
+      "requiresWorldManifest": "world-manifest.tasks.json",
+      "dependsOnTests": ["IT-TASKS-0001", "IT-TASKS-0002"],
+      "playwrightBridge": "packages/Angular/playwright/verify-task-risk-assessment-form.mjs",
+      "goal": "Navigate to task {{world.bizapps-tasks.records.tasks.website-redesign-portal-launch.id}}, inspect its detail panel and subtask hierarchy including {{world.bizapps-tasks.records.tasks.graphql-api-resolvers.name}} and {{world.bizapps-tasks.records.tasks.security-review.name}}, verify dependency indicators render, and open {{world.bizapps-tasks.records.tasks.acme-q4-enterprise-renewal-review.id}} to confirm {{world.bizapps-tasks.identities.sarah-connor.email}} appears as assignee.",
+      "startUrl": "/app/tasks/detail/{{world.bizapps-tasks.records.tasks.website-redesign-portal-launch.id}}",
+      "oracles": [
+        {
+          "type": "llm-judge",
+          "judgeValidationCriteria": "The Task Detail view for {{world.bizapps-tasks.records.tasks.website-redesign-portal-launch.id}} displays its child subtasks ({{world.bizapps-tasks.records.tasks.graphql-api-resolvers.name}}, {{world.bizapps-tasks.records.tasks.security-review.name}}) and renders dependency relationships in the detail/Gantt view without layout overlap or console errors."
+        },
+        {
+          "type": "llm-judge",
+          "judgeValidationCriteria": "Opening {{world.bizapps-tasks.records.tasks.acme-q4-enterprise-renewal-review.id}} displays the assigned owner corresponding to {{world.bizapps-tasks.identities.sarah-connor.id}} and the organization {{world.bizapps-tasks.records.organizations.acme-enterprise-corp.name}}."
+        }
+      ]
+    },
+    "Status": "Active"
+  },
+  "primaryKey": {
+    "ID": "7D29C903-E937-4CA0-9A69-B2CD6B2BD657"
+  }
+}

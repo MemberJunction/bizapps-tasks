@@ -50,6 +50,24 @@ import {
     WORK_REPORT_ITEM_ENTITY,
 } from '../entity-names.js';
 import { FindId, FindRows, Quote, RequireSave, VouchForSeed } from '../wire.js';
+import {
+    CANONICAL_COMPANY_IDS,
+    CANONICAL_CUSTOM_TASK_TYPE_IDS,
+    CANONICAL_EMPLOYEE_IDS,
+    CANONICAL_MEETING_ATTENDEE_IDS,
+    CANONICAL_MEETING_IDS,
+    CANONICAL_MEETING_NOTE_IDS,
+    CANONICAL_ORGANIZATION_IDS,
+    CANONICAL_PERSON_IDS,
+    CANONICAL_TASK_ASSIGNMENT_IDS,
+    CANONICAL_TASK_CATEGORY_IDS,
+    CANONICAL_TASK_IDS,
+    CANONICAL_TASK_TEMPLATE_IDS,
+    CANONICAL_TASK_TEMPLATE_ITEM_IDS,
+    CANONICAL_TASK_TYPE_STATUS_IDS,
+    CANONICAL_WORK_REPORT_IDS,
+    CANONICAL_WORK_REPORT_ITEM_IDS,
+} from './canonical-ids.js';
 import { GetWorld, SetWorld, type WorldState } from './world.js';
 
 const WORLD_DOMAIN = 'task-world.test';
@@ -130,6 +148,8 @@ export async function LoadWorld(ctx: IntegrationCheckContext): Promise<WorldStat
             await typeEntity.Load(existingID);
         } else {
             typeEntity.NewRecord();
+            const canonicalId = CANONICAL_CUSTOM_TASK_TYPE_IDS[def.code];
+            if (canonicalId) typeEntity.ID = canonicalId;
         }
         typeEntity.Name = def.name;
         typeEntity.Code = def.code;
@@ -222,10 +242,13 @@ export async function LoadWorld(ctx: IntegrationCheckContext): Promise<WorldStat
             TASK_TYPE_STATUS_ENTITY,
             ctx.User
         );
+        const statusKey = `${def.taskTypeCode}.${def.code}`;
         if (existingID) {
             await statusEntity.Load(existingID);
         } else {
             statusEntity.NewRecord();
+            const canonicalId = CANONICAL_TASK_TYPE_STATUS_IDS[statusKey];
+            if (canonicalId) statusEntity.ID = canonicalId;
         }
         statusEntity.TaskTypeID = typeInfo.ID;
         statusEntity.Name = def.name;
@@ -322,6 +345,8 @@ export async function LoadWorld(ctx: IntegrationCheckContext): Promise<WorldStat
             await cat.Load(existing);
         } else {
             cat.NewRecord();
+            const canonicalId = CANONICAL_TASK_CATEGORY_IDS[def.name];
+            if (canonicalId) cat.ID = canonicalId;
         }
         cat.Name = def.name;
         cat.Description = def.description ?? null;
@@ -353,6 +378,8 @@ export async function LoadWorld(ctx: IntegrationCheckContext): Promise<WorldStat
             await person.Load(existing);
         } else {
             person.NewRecord();
+            const canonicalId = CANONICAL_PERSON_IDS[def.Email];
+            if (canonicalId) person.ID = canonicalId;
         }
         person.FirstName = def.First;
         person.LastName = def.Last;
@@ -655,8 +682,20 @@ export async function LoadWorld(ctx: IntegrationCheckContext): Promise<WorldStat
         Description: 'Complete SOC2 Type II questionnaire and executive security sign-off for Acme Enterprise Corp.',
     });
 
-    await ensurePersonTaskAssignment(ctx, SeedTaskIDs['Acme Q4 Enterprise Renewal Review'], sarah.ID, primaryRole?.ID ?? null);
-    await ensurePersonTaskAssignment(ctx, SeedTaskIDs['Acme Security Compliance Sign-Off'], sarah.ID, primaryRole?.ID ?? null);
+    await ensurePersonTaskAssignment(
+        ctx,
+        SeedTaskIDs['Acme Q4 Enterprise Renewal Review'],
+        sarah.ID,
+        primaryRole?.ID ?? null,
+        CANONICAL_TASK_ASSIGNMENT_IDS[`Acme Q4 Enterprise Renewal Review|${sarah.Email}`],
+    );
+    await ensurePersonTaskAssignment(
+        ctx,
+        SeedTaskIDs['Acme Security Compliance Sign-Off'],
+        sarah.ID,
+        primaryRole?.ID ?? null,
+        CANONICAL_TASK_ASSIGNMENT_IDS[`Acme Security Compliance Sign-Off|${sarah.Email}`],
+    );
 
     // 8b. Seed Monthly Financial Close TaskTemplate + 3 relative-due Template Items
     const closeTemplateID = await upsertCloseTemplate(ctx, {
@@ -717,6 +756,8 @@ async function upsertCompany(
     if (existing) return existing;
     const company = await ctx.Provider.GetEntityObject<MJCompanyEntity>(COMPANY_ENTITY, ctx.User);
     company.NewRecord();
+    const canonicalId = CANONICAL_COMPANY_IDS[name];
+    if (canonicalId) company.ID = canonicalId;
     company.Name = name;
     company.Description = description;
     await RequireSave(company, `company ${name}`);
@@ -740,6 +781,8 @@ async function upsertOrganization(
         await org.Load(existing);
     } else {
         org.NewRecord();
+        const canonicalId = CANONICAL_ORGANIZATION_IDS[def.Name];
+        if (canonicalId) org.ID = canonicalId;
     }
     org.Name = def.Name;
     org.Description = def.Description;
@@ -756,6 +799,7 @@ async function ensurePersonTaskAssignment(
     taskID: string,
     personID: string,
     roleID: string | null,
+    canonicalId?: string,
 ): Promise<void> {
     const provider = ctx.Provider as IMetadataProvider;
     const peopleEntity = provider.EntityByName(PERSON_ENTITY);
@@ -768,6 +812,7 @@ async function ensurePersonTaskAssignment(
     if (existing) return;
     const assign = await ctx.Provider.GetEntityObject<mjBizAppsTasksTaskAssignmentEntity>(TASK_ASSIGNMENT_ENTITY, ctx.User);
     assign.NewRecord();
+    if (canonicalId) assign.ID = canonicalId;
     assign.TaskID = taskID;
     assign.AssigneeEntityID = peopleEntity.ID;
     assign.AssigneeRecordID = personID;
@@ -786,6 +831,8 @@ async function upsertCloseTemplate(
         await tpl.Load(existing);
     } else {
         tpl.NewRecord();
+        const canonicalId = CANONICAL_TASK_TEMPLATE_IDS[CLOSE_TEMPLATE_NAME];
+        if (canonicalId) tpl.ID = canonicalId;
     }
     tpl.Name = CLOSE_TEMPLATE_NAME;
     tpl.Description = 'Reusable multi-step month-end close playbook covering sub-ledger reconciliation, accruals, and executive close package.';
@@ -843,6 +890,8 @@ async function upsertCloseTemplate(
             await item.Load(existingItem);
         } else {
             item.NewRecord();
+            const canonicalId = CANONICAL_TASK_TEMPLATE_ITEM_IDS[itemDef.Name];
+            if (canonicalId) item.ID = canonicalId;
             item.TemplateID = tpl.ID;
         }
         item.Name = itemDef.Name;
@@ -901,6 +950,8 @@ async function upsertEmployee(
         await emp.Load(existing);
     } else {
         emp.NewRecord();
+        const canonicalId = CANONICAL_EMPLOYEE_IDS[def.Email];
+        if (canonicalId) emp.ID = canonicalId;
     }
     emp.FirstName = def.FirstName;
     emp.LastName = def.LastName;
@@ -938,6 +989,8 @@ async function upsertSeededWorkReport(
 
     const report = await ctx.Provider.GetEntityObject<mjBizAppsTasksWorkReportEntity>(WORK_REPORT_ENTITY, ctx.User);
     report.NewRecord();
+    const canonicalReportId = CANONICAL_WORK_REPORT_IDS[SEEDED_WORK_REPORT_TITLE];
+    if (canonicalReportId) report.ID = canonicalReportId;
     report.PersonID = def.AuthorPersonID;
     report.PeriodStart = periodStart;
     report.PeriodEnd = periodEnd;
@@ -987,6 +1040,8 @@ async function upsertSeededWorkReport(
             ctx.User,
         );
         item.NewRecord();
+        const canonicalItemId = CANONICAL_WORK_REPORT_ITEM_IDS[String(itemDef.Sequence)];
+        if (canonicalItemId) item.ID = canonicalItemId;
         item.WorkReportID = report.ID;
         item.TaskID = itemDef.TaskID;
         item.Section = itemDef.Section;
@@ -1035,6 +1090,8 @@ async function upsertTranscriptMeeting(
 
         const meeting = await ctx.Provider.GetEntityObject<mjBizAppsTasksMeetingEntity>(MEETING_ENTITY, ctx.User);
         meeting.NewRecord();
+        const canonicalMeetingId = CANONICAL_MEETING_IDS[SEEDED_MEETING_NAME];
+        if (canonicalMeetingId) meeting.ID = canonicalMeetingId;
         meeting.Name = SEEDED_MEETING_NAME;
         meeting.Description = vttTranscript;
         meeting.OrganizerPersonID = def.OrganizerPersonID;
@@ -1058,6 +1115,8 @@ async function upsertTranscriptMeeting(
                 ctx.User,
             );
             attendee.NewRecord();
+            const canonicalAttendeeId = CANONICAL_MEETING_ATTENDEE_IDS[`${SEEDED_MEETING_NAME}|${def.AttendeeEmail}`];
+            if (canonicalAttendeeId) attendee.ID = canonicalAttendeeId;
             attendee.MeetingID = meeting.ID;
             attendee.PersonID = def.AttendeePersonID;
             attendee.Email = def.AttendeeEmail;
@@ -1088,6 +1147,8 @@ async function upsertTranscriptMeeting(
             ctx.User,
         );
         note.NewRecord();
+        const canonicalNoteId = CANONICAL_MEETING_NOTE_IDS[noteTitle];
+        if (canonicalNoteId) note.ID = canonicalNoteId;
         note.MeetingID = meetingID;
         note.Kind = 'Summary';
         note.Title = noteTitle;
@@ -1130,6 +1191,8 @@ async function upsertTask(
         await task.Load(existing);
     } else {
         task.NewRecord();
+        const canonicalTaskId = CANONICAL_TASK_IDS[fields.Name];
+        if (canonicalTaskId) task.ID = canonicalTaskId;
     }
     task.Name = fields.Name;
     task.TypeID = fields.TypeID;

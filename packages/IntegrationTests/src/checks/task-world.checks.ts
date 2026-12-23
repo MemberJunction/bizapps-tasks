@@ -4,6 +4,7 @@ import {
     APEX_ORG_NAME,
     LoadWorld,
 } from '../world/load-world.js';
+import { BuildTasksWorldManifestFromWorldState, WriteWorldManifestFile } from '../world/export-world-manifest.js';
 import { World } from '../world/world.js';
 
 const checks: NamedCheck[] = [
@@ -84,6 +85,18 @@ const checks: NamedCheck[] = [
             Assert(!!world.TranscriptMeetingID, 'Seeded completed Q4 Executive Alignment Sync Meeting ID missing');
 
             World();
+
+            const manifestOut = process.env.WORLD_MANIFEST_OUT ?? process.env.TASK_WORLD_MANIFEST_PATH;
+            if (manifestOut) {
+                const manifest = BuildTasksWorldManifestFromWorldState(world, {
+                    version: process.env.TASKS_APP_VERSION ?? '7.1.0',
+                    gitSha: process.env.GIT_SHA ?? '0000000000000000000000000000000000000000',
+                    hasNewCommitsSincePriorEdge: process.env.HAS_NEW_COMMITS_SINCE_PRIOR_EDGE === '1',
+                    coreManifestPath: process.env.WORLD_MANIFEST_CORE_PATH,
+                    commonManifestPath: process.env.WORLD_MANIFEST_COMMON_PATH,
+                });
+                WriteWorldManifestFile(manifestOut, manifest);
+            }
         },
     },
 ];
