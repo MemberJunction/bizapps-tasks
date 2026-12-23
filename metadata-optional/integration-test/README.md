@@ -18,3 +18,8 @@ Push optionally via `mj sync push` when running integration suites against a liv
 
 - All integration tests declare `"transport": "server"` to match the default direct-DB dispatcher in `test-harnesses/integration.mjs`. Over GraphQL (`IT_TRANSPORT=graphql` or `--graphql`), the same registered bundles execute against MJAPI.
 - Visual/UI verification scripts under `packages/Angular/playwright/` (`verify-s2-approval-inbox-and-gantt.mjs`, `verify-task-risk-assessment-form.mjs`) bridge to the `PlaywrightTestDriver` / `Computer Use` regression suite in `../regression-test/`.
+
+## Security Coverage Note (`IT-TASKS-0003`)
+
+- `IT-TASKS-0003`'s `Configuration.securityChecks` array is a **declarative descriptor not yet executed by `IntegrationTestDriver`**.
+- Actual executed RLS verification runs in `IT-TASKS-0002` via the `task-scoped-roles` check bundle (covering `Tasks Assignee`, `Tasks Organization Viewer`, `Tasks Organization Manager`, hidden co-assignee masking via `BizAppsTasks.GetTaskAssignees`, and cross-org isolation).

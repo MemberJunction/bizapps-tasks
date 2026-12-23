@@ -1,12 +1,12 @@
 # BizApps Tasks — Regression Test Metadata (Layer 2)
 
 Native MemberJunction `Computer Use` regression tests for Release Fortress Stage B Layer 2 (`bizapps-tasks`).
-Each test reads deterministic record and identity IDs from `world-manifest.tasks.json` via `{{world.bizapps-tasks.records.*}}` and `{{world.bizapps-tasks.identities.*}}` templates.
+Each test reads deterministic record IDs and fields from `world-manifest.tasks.json` using MemberJunction's `ResolveWorldVariables` grammar (`{{world.records.bizapps-tasks.<bucket>.<slug>}}` for `Id`, `{{world.records.bizapps-tasks.<bucket>.<slug>.KeyFields.<field>}}` for key fields, `{{world.identities.<key>}}` for `MJ: Users` `UserId` values, `{{world.layer.<field>}}`, `{{world.schemaVersion}}`, and `{{world.generatedAt}}`). Note that `MJ_BizApps_Common: People` live under `Records` (not `Identities`).
 
 ## World Persistence (`noTeardown`) & Variable Substitution
 
 - These tests depend on `IT-TASKS-0001` (`noTeardown: true`) keeping the canonical Layer 2 `task-world` records persisted prior to UI regression execution.
-- The Release Fortress runner must substitute `{{world.bizapps-tasks.*}}` placeholders (from `world-manifest.tasks.json`) and provide `baseUrl` (via suite/test variables or `MJ_TEST_VAR_baseUrl`) before invoking `ComputerUseTestDriver`, which fails fast on unresolved `{{...}}` placeholders in `InputDefinition.goal` and `InputDefinition.startUrl`.
+- The Release Fortress runner must substitute `{{world.*}}` placeholders (from `world-manifest.tasks.json`) via `ResolveWorldVariables` and provide `baseUrl` (via suite/test variables or `MJ_TEST_VAR_baseUrl`) before invoking `ComputerUseTestDriver`, which fails fast on unresolved `{{...}}` placeholders in `InputDefinition.goal` and `InputDefinition.startUrl`.
 - Routes use real Explorer paths derived from `metadata/applications/.tasks-application.json` (`/app/Tasks/All%20Work`, `/app/Tasks/Approvals`) and `buildTaskDeepLink` (`/resource/record/MJ_BizApps_Tasks%3A%20Tasks/:id`).
 
 ## Test Lifecycle & `CK_Test_Status`

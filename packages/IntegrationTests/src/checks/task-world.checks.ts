@@ -1,4 +1,6 @@
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Assert, IntegrationCheckRegistry, type IntegrationCheckContext, type NamedCheck } from '@memberjunction/testing-integration/registry';
 import {
     ACME_ORG_NAME,
@@ -7,10 +9,33 @@ import {
 } from '../world/load-world.js';
 import {
     BuildTasksWorldManifestFromWorldState,
+    NIL_UUID,
     WriteWorldManifestFile,
     type BuildTasksWorldManifestOptions,
 } from '../world/export-world-manifest.js';
 import { World, type WorldState } from '../world/world.js';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = resolve(HERE, '../../../..');
+
+/**
+ * Reads the current app version dynamically from `mj-app.json` (falling back to `package.json`).
+ */
+export function ReadTasksAppVersion(repoRoot: string = REPO_ROOT): string {
+    for (const candidate of ['mj-app.json', 'package.json']) {
+        const candidatePath = resolve(repoRoot, candidate);
+        if (!existsSync(candidatePath)) continue;
+        try {
+            const parsed = JSON.parse(readFileSync(candidatePath, 'utf8')) as { version?: unknown };
+            if (typeof parsed.version === 'string' && parsed.version.trim().length > 0) {
+                return parsed.version.trim();
+            }
+        } catch {
+            // Try next candidate
+        }
+    }
+    throw new Error(`Unable to determine tasks app version from mj-app.json or package.json under '${repoRoot}'`);
+}
 
 export interface ResolvedManifestEmissionRequest {
     outputPath: string;
@@ -36,10 +61,16 @@ function readConfigBoolean(config: Record<string, unknown> | undefined, key: str
 /**
  * Resolves world manifest emission options from check selector `config` (`ctx.Config`),
  * with `process.env` taking precedence as runtime override.
+ *
+ * Defaults:
+ *   - `Version`: read dynamically from `mj-app.json` (fallback `package.json`).
+ *   - `HasNewCommitsSincePriorEdge`: `true` (matching `bizapps-common#574`).
+ *   - `GitSha`: warns loudly when neither `GIT_SHA` nor `config.gitSha` is provided.
  */
 export function ResolveTaskWorldManifestRequest(
     config: Record<string, unknown> | undefined,
     env: Readonly<Record<string, string | undefined>> = process.env,
+    warn: (message: string) => void = (msg) => console.warn(msg),
 ): ResolvedManifestEmissionRequest | null {
     const outputPath =
         readNonEmptyString(env['WORLD_MANIFEST_OUT']) ??
@@ -60,25 +91,37 @@ export function ResolveTaskWorldManifestRequest(
     const version =
         readNonEmptyString(env['TASKS_APP_VERSION']) ??
         readConfigString(config, 'version') ??
-        '7.1.0';
-    const gitSha =
+        ReadTasksAppVersion();
+    const explicitGitSha =
         readNonEmptyString(env['GIT_SHA']) ??
-        readConfigString(config, 'gitSha') ??
-        '0000000000000000000000000000000000000000';
-    const envHasNew = env['HAS_NEW_COMMITS_SINCE_PRIOR_EDGE'];
+        readConfigString(config, 'gitSha');
+    let gitSha: string;
+    if (explicitGitSha) {
+        gitSha = explicitGitSha;
+    } else {
+        gitSha = '0000000000000000000000000000000000000000';
+        warn(
+            `[task-world] WARNING: GIT_SHA is not set (and config.gitSha is missing); falling back to placeholder SHA ${gitSha} in world-manifest.tasks.json. Set GIT_SHA in CI for accurate provenance (nil UUID ${NIL_UUID} is never used for entity IDs).`,
+        );
+    }
+    const envHasNew = readNonEmptyString(env['HAS_NEW_COMMITS_SINCE_PRIOR_EDGE']);
     const hasNewCommitsSincePriorEdge =
         envHasNew !== undefined
-            ? envHasNew === '1'
-            : readConfigBoolean(config, 'hasNewCommitsSincePriorEdge') ?? false;
+            ? envHasNew !== 'false' && envHasNew !== '0'
+            : readConfigBoolean(config, 'hasNewCommitsSincePriorEdge') ?? true;
+    const generatedAt =
+        readNonEmptyString(env['WORLD_MANIFEST_GENERATED_AT']) ??
+        readConfigString(config, 'generatedAt');
 
     return {
         outputPath,
         options: {
-            version,
-            gitSha,
-            hasNewCommitsSincePriorEdge,
-            coreManifestPath,
-            commonManifestPath,
+            Version: version,
+            GitSha: gitSha,
+            HasNewCommitsSincePriorEdge: hasNewCommitsSincePriorEdge,
+            ...(generatedAt ? { GeneratedAt: generatedAt } : {}),
+            ...(coreManifestPath ? { CoreManifestPath: coreManifestPath } : {}),
+            ...(commonManifestPath ? { CommonManifestPath: commonManifestPath } : {}),
         },
     };
 }

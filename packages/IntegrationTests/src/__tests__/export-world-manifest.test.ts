@@ -4,11 +4,13 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
 import '../index.js';
-import { IntegrationCheckRegistry } from '@memberjunction/testing-integration/registry';
+import { IntegrationCheckRegistry, type IntegrationCheckContext } from '@memberjunction/testing-integration/registry';
 import {
     EmitTaskWorldManifestIfRequested,
+    ReadTasksAppVersion,
     ResolveTaskWorldManifestRequest,
 } from '../checks/task-world.checks.js';
+import { COMPANY_ENTITY, ORGANIZATION_ENTITY, TASK_ENTITY } from '../entity-names.js';
 import {
     CANONICAL_COMPANY_IDS,
     CANONICAL_CUSTOM_TASK_TYPE_IDS,
@@ -34,6 +36,7 @@ import {
     AssertValidRfc4122Uuid,
     BuildCanonicalTasksWorldManifest,
     BuildTasksWorldManifestFromWorldState,
+    ComposeTasksWorldManifest,
     LoadUpstreamWorldManifest,
     NIL_UUID,
     SerializeWorldManifest,
@@ -43,15 +46,19 @@ import {
     WriteWorldManifestFile,
     type WorldManifest,
 } from '../world/export-world-manifest.js';
+import { APEX_ORG_NAME, SeedMirroredOrganizationAndCompany } from '../world/load-world.js';
 import type { WorldState } from '../world/world.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = resolve(HERE, '../../../..');
 const SNAPSHOT_PATH = resolve(HERE, 'fixtures', 'world-manifest.tasks.snapshot.json');
+const COMMON_FIXTURE_PATH = resolve(HERE, 'fixtures', 'world-manifest.common.fixture.json');
 
 const DETERMINISTIC_OPTIONS = {
-    version: '7.1.0',
-    gitSha: '1111111111111111111111111111111111111111',
-    hasNewCommitsSincePriorEdge: true,
+    Version: '7.1.0',
+    GitSha: '1111111111111111111111111111111111111111',
+    HasNewCommitsSincePriorEdge: true,
+    GeneratedAt: '2026-12-22T00:00:00.000Z',
 };
 
 const tempDirs: string[] = [];
@@ -115,10 +122,85 @@ function buildMatchingWorldState(): WorldState {
         CloseTemplateID: CANONICAL_TASK_TEMPLATE_IDS['Monthly Financial Close'],
         WorkReportID: CANONICAL_WORK_REPORT_IDS['Weekly Work Report — Platform & Client Delivery'],
         TranscriptMeetingID: CANONICAL_MEETING_IDS['Q4 Executive Alignment Sync'],
+        Companies: { ...CANONICAL_COMPANY_IDS },
+        Employees: { ...CANONICAL_EMPLOYEE_IDS },
+        TaskAssignmentIDs: { ...CANONICAL_TASK_ASSIGNMENT_IDS },
+        CloseTemplateItemIDs: { ...CANONICAL_TASK_TEMPLATE_ITEM_IDS },
+        WorkReportItemIDs: { ...CANONICAL_WORK_REPORT_ITEM_IDS },
+        MeetingAttendeeIDs: { ...CANONICAL_MEETING_ATTENDEE_IDS },
+        MeetingNoteIDs: { ...CANONICAL_MEETING_NOTE_IDS },
     };
 }
 
-describe('export-world-manifest (bizapps-tasks Layer 2)', () => {
+/**
+ * Mirrors MemberJunction's exact `ResolveWorldVariables` grammar from
+ * `@memberjunction/testing-engine` (`world-manifest/schema.ts`).
+ */
+function resolveMjWorldPath(dottedPath: string, manifest: WorldManifest): string | number | boolean | null | undefined {
+    const isRecord = (v: object | string | number | boolean | null | undefined): v is Record<string, object | string | number | boolean | null | undefined> =>
+        typeof v === 'object' && v !== null && !Array.isArray(v);
+    const getCI = (obj: Record<string, object | string | number | boolean | null | undefined>, key: string) => {
+        if (Object.prototype.hasOwnProperty.call(obj, key)) return obj[key];
+        const lower = key.toLowerCase();
+        const found = Object.keys(obj).find((k) => k.toLowerCase() === lower);
+        return found !== undefined ? obj[found] : undefined;
+    };
+    const resolveFromFlat = (
+        map: Record<string, object>,
+        segments: readonly string[],
+    ): { found: boolean; value: object | string | number | boolean | null | undefined } => {
+        const full = segments.join('.');
+        if (Object.prototype.hasOwnProperty.call(map, full)) return { found: true, value: map[full] };
+        const prefixed = `world.${full}`;
+        if (Object.prototype.hasOwnProperty.call(map, prefixed)) return { found: true, value: map[prefixed] };
+        for (let len = segments.length - 1; len >= 1; len -= 1) {
+            const candidate = segments.slice(0, len).join('.');
+            const key = Object.prototype.hasOwnProperty.call(map, `world.${candidate}`)
+                ? `world.${candidate}`
+                : Object.prototype.hasOwnProperty.call(map, candidate)
+                    ? candidate
+                    : undefined;
+            if (key !== undefined) {
+                let current: object | string | number | boolean | null | undefined = map[key];
+                for (const prop of segments.slice(len)) {
+                    if (!isRecord(current)) return { found: false, value: undefined };
+                    current = getCI(current, prop);
+                }
+                return { found: current !== undefined, value: current };
+            }
+        }
+        return { found: false, value: undefined };
+    };
+
+    const segments = dottedPath.split('.').filter((s) => s.length > 0);
+    if (segments.length === 0) return undefined;
+    const head = segments[0].toLowerCase();
+    const rest = segments.slice(1);
+
+    if (head === 'identities' && rest.length > 0) {
+        const match = resolveFromFlat(manifest.Identities, rest);
+        if (!match.found) return undefined;
+        return isRecord(match.value) ? (match.value['UserId'] as string | undefined) : (match.value as string | undefined);
+    }
+    if (head === 'records' && rest.length > 0) {
+        const match = resolveFromFlat(manifest.Records, rest);
+        if (!match.found) return undefined;
+        return isRecord(match.value) ? (match.value['Id'] as string | undefined) : (match.value as string | undefined);
+    }
+    if (head === 'layer' && rest.length > 0) {
+        let current: object | string | number | boolean | null | undefined = manifest.Layer;
+        for (const seg of rest) {
+            if (!isRecord(current)) return undefined;
+            current = getCI(current, seg);
+        }
+        return typeof current === 'object' ? undefined : current;
+    }
+    if (head === 'schemaversion' && rest.length === 0) return manifest.SchemaVersion;
+    if (head === 'generatedat' && rest.length === 0) return manifest.GeneratedAt;
+    return undefined;
+}
+
+describe('export-world-manifest (bizapps-tasks Layer 2 — PascalCase WorldManifest v1)', () => {
     afterEach(() => {
         while (tempDirs.length > 0) {
             const dir = tempDirs.pop();
@@ -162,170 +244,568 @@ describe('export-world-manifest (bizapps-tasks Layer 2)', () => {
         expect(seen.size).toBe(114);
     });
 
-    it('matches the committed byte-for-byte world-manifest.tasks.snapshot.json fixture', () => {
+    it('emits exact PascalCase WorldManifest schema matching the committed snapshot fixture', () => {
         const manifest = BuildCanonicalTasksWorldManifest(DETERMINISTIC_OPTIONS);
-        expect(manifest.schemaVersion).toBe(1);
-        expect(manifest.layer.appSlug).toBe(TASKS_APP_SLUG);
-        expect(manifest.layer.dependsOn).toEqual([...TASKS_APP_DEPENDS_ON]);
-        expect(manifest.securityExpectations.length).toBeGreaterThanOrEqual(5);
-        expect(manifest.uiCoverageMap.length).toBeGreaterThanOrEqual(3);
+        expect(manifest.SchemaVersion).toBe(1);
+        expect(manifest.GeneratedAt).toBe('2026-12-22T00:00:00.000Z');
+        expect(manifest.Layer).toEqual({
+            AppSlug: TASKS_APP_SLUG,
+            Version: '7.1.0',
+            GitSha: '1111111111111111111111111111111111111111',
+            HasNewCommitsSincePriorEdge: true,
+            DependsOn: [...TASKS_APP_DEPENDS_ON],
+        });
+        expect(manifest.Layers).toEqual([manifest.Layer]);
+        // Identities contains real MJ: Users IDs only; People live in Records.
+        expect(Object.keys(manifest.Identities)).toEqual([]);
+        expect(manifest.Records['bizapps-tasks.people.sarah-connor']?.Entity).toBe('MJ_BizApps_Common: People');
+        expect(manifest.Records['bizapps-tasks.people.sarah-connor']?.Id).toBe(
+            CANONICAL_PERSON_IDS['sarah.connor@task-world.test'],
+        );
+        expect(manifest.Records['bizapps-tasks.tasks.website-redesign-portal-launch']?.Entity).toBe(TASK_ENTITY);
+        expect(manifest.Records['bizapps-tasks.tasks.website-redesign-portal-launch']?.KeyFields?.Name).toBe(
+            'Website Redesign & Portal Launch',
+        );
+        expect(manifest.SecurityExpectations.length).toBeGreaterThanOrEqual(8);
+        expect(manifest.UiCoverageMap.length).toBeGreaterThanOrEqual(4);
+        for (const sec of manifest.SecurityExpectations) {
+            expect(['allow', 'deny']).toContain(sec.Expect);
+            expect(['read', 'create', 'update', 'delete', 'execute']).toContain(sec.Operation);
+        }
+        for (const entry of manifest.UiCoverageMap) {
+            expect(entry.AppName).toBe('Tasks');
+            expect(entry.RequiredTestIds.length).toBeGreaterThan(0);
+        }
 
         const actual = SerializeWorldManifest(manifest);
         const expected = readFileSync(SNAPSHOT_PATH, 'utf8');
         expect(actual).toBe(expected);
     });
 
-    it('builds an identical manifest from a matching live WorldState (case-insensitive UUID comparison)', () => {
-        const state = buildMatchingWorldState();
-        // Lowercase a UUID to verify PostgreSQL lowercase output is accepted cleanly.
-        state.SeedTaskIDs['GraphQL API Resolvers'] = state.SeedTaskIDs['GraphQL API Resolvers'].toLowerCase();
-
-        const fromState = BuildTasksWorldManifestFromWorldState(state, DETERMINISTIC_OPTIONS);
-        const canonical = BuildCanonicalTasksWorldManifest(DETERMINISTIC_OPTIONS);
-        expect(SerializeWorldManifest(fromState)).toBe(SerializeWorldManifest(canonical));
-    });
-
-    it('merges valid upstream core-mj and bizapps-common manifests and writes deterministically', () => {
+    it('merges cleanly on top of the real RF-COMMON-1 PascalCase fixture and core-mj manifest', () => {
         const dir = makeTempDir();
         const corePath = join(dir, 'world-manifest.core-mj.json');
-        const commonPath = join(dir, 'world-manifest.common.json');
         const outPath = join(dir, 'out', 'world-manifest.tasks.json');
 
-        writeFileSync(
-            corePath,
-            JSON.stringify({
-                schemaVersion: 1,
-                layer: { appSlug: 'core-mj', version: '6.3.0', gitSha: 'aaaa', hasNewCommitsSincePriorEdge: false, dependsOn: [] },
-                identities: {
-                    admin: { id: '11111111-1111-4111-8111-111111111111' },
+        const coreManifest: WorldManifest = {
+            SchemaVersion: 1,
+            Layer: {
+                AppSlug: 'core-mj',
+                Version: '6.3.0-edge.5',
+                GitSha: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+                HasNewCommitsSincePriorEdge: false,
+                DependsOn: [],
+            },
+            Identities: {
+                admin: {
+                    UserId: '11111111-1111-4111-8111-111111111111',
+                    Email: 'admin@core-mj.test',
+                    AppSlug: 'core-mj',
+                    RoleNames: ['Developer'],
                 },
-                records: {
-                    users: { admin: { id: '22222222-2222-4222-8222-222222222222' } },
+            },
+            Records: {
+                'core-mj.queries.smoke': {
+                    Entity: 'MJ: Queries',
+                    Id: '22222222-2222-4222-8222-222222222222',
+                    AppSlug: 'core-mj',
+                    KeyFields: { Name: 'Smoke Query' },
+                    Scratch: false,
                 },
-            }),
-            'utf8',
-        );
-        writeFileSync(
-            commonPath,
-            JSON.stringify({
-                schemaVersion: 1,
-                layer: { appSlug: 'bizapps-common', version: '7.0.0', gitSha: 'bbbb', hasNewCommitsSincePriorEdge: true, dependsOn: ['core-mj'] },
-                identities: {},
-                records: {
-                    people: { alice: { id: '33333333-3333-4333-8333-333333333333' } },
-                    organizations: { northwind: { id: '44444444-4444-4444-8444-444444444444' } },
+            },
+            SecurityExpectations: [
+                { Identity: 'noGrant', Entity: 'MJ: Queries', Operation: 'read', Expect: 'deny' },
+            ],
+            UiCoverageMap: [
+                { AppName: 'Home', DashboardOrResource: 'HomeDashboard', RequiredTestIds: ['T001'] },
+            ],
+            Layers: [
+                {
+                    AppSlug: 'core-mj',
+                    Version: '6.3.0-edge.5',
+                    GitSha: 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
+                    HasNewCommitsSincePriorEdge: false,
+                    DependsOn: [],
                 },
-            }),
-            'utf8',
-        );
+            ],
+            GeneratedAt: '2026-12-21T00:00:00.000Z',
+        };
+        writeFileSync(corePath, JSON.stringify(coreManifest), 'utf8');
 
-        const manifest = BuildCanonicalTasksWorldManifest({
+        const commonFixture = LoadUpstreamWorldManifest(COMMON_FIXTURE_PATH, 'bizapps-common');
+        expect(commonFixture).not.toBeNull();
+        expect(commonFixture?.Layer.AppSlug).toBe('bizapps-common');
+
+        const merged = BuildCanonicalTasksWorldManifest({
             ...DETERMINISTIC_OPTIONS,
-            coreManifestPath: corePath,
-            commonManifestPath: commonPath,
-        });
-        expect(manifest.upstream?.['core-mj']).toEqual({
-            appSlug: 'core-mj',
-            version: '6.3.0',
-            gitSha: 'aaaa',
-            identityCount: 1,
-            recordCount: 1,
-        });
-        expect(manifest.upstream?.['bizapps-common']).toEqual({
-            appSlug: 'bizapps-common',
-            version: '7.0.0',
-            gitSha: 'bbbb',
-            identityCount: 0,
-            recordCount: 2,
+            CoreManifestPath: corePath,
+            CommonManifestPath: COMMON_FIXTURE_PATH,
         });
 
-        const written = WriteWorldManifestFile(outPath, manifest);
-        expect(readFileSync(written, 'utf8')).toBe(SerializeWorldManifest(manifest));
+        expect(merged.Layer.AppSlug).toBe('bizapps-tasks');
+        expect(merged.Layers?.map((l) => l.AppSlug)).toEqual(['core-mj', 'bizapps-common', 'bizapps-tasks']);
+        expect(merged.Identities['admin']?.UserId).toBe('11111111-1111-4111-8111-111111111111');
+        expect(merged.Records['core-mj.queries.smoke']?.Id).toBe('22222222-2222-4222-8222-222222222222');
+        expect(merged.Records['bizapps-common.organizations.bcp']?.Entity).toBe('MJ_BizApps_Common: Organizations');
+        expect(merged.Records['bizapps-tasks.tasks.website-redesign-portal-launch']?.Entity).toBe(TASK_ENTITY);
+
+        // SecurityExpectations and UiCoverageMap are merged from all three layers
+        expect(merged.SecurityExpectations.some((s) => s.Entity === 'MJ: Queries')).toBe(true);
+        expect(merged.SecurityExpectations.some((s) => s.Entity === 'MJ_BizApps_Common: People')).toBe(true);
+        expect(merged.SecurityExpectations.some((s) => s.Entity === TASK_ENTITY)).toBe(true);
+        expect(merged.UiCoverageMap.some((u) => u.AppName === 'Home')).toBe(true);
+        expect(merged.UiCoverageMap.some((u) => u.AppName === 'Common')).toBe(true);
+        expect(merged.UiCoverageMap.some((u) => u.AppName === 'Tasks')).toBe(true);
+
+        const written = WriteWorldManifestFile(outPath, merged);
+        expect(readFileSync(written, 'utf8')).toBe(SerializeWorldManifest(merged));
         expect(LoadUpstreamWorldManifest(join(dir, 'does-not-exist.json'))).toBeNull();
     });
 
-    it('fails closed on nil UUID, malformed UUID, duplicate record UUID, and natural-key mismatch', () => {
-        expect(() => AssertValidRfc4122Uuid(NIL_UUID, 'nil-test')).toThrow(/nil UUID/i);
-        expect(() => AssertValidRfc4122Uuid('not-a-uuid', 'bad-test')).toThrow(/RFC-4122/i);
-        expect(() => AssertValidRfc4122Uuid('12345678-1234-6234-8234-123456789012', 'v6-test')).toThrow(/RFC-4122/i);
-
-        const dupManifest: WorldManifest = BuildCanonicalTasksWorldManifest(DETERMINISTIC_OPTIONS);
-        const taskEntries = Object.values(dupManifest.records.tasks);
-        taskEntries[1].id = taskEntries[0].id;
-        expect(() => ValidateWorldManifest(dupManifest)).toThrow(/Duplicate record UUID/i);
-
-        const mismatchManifest: WorldManifest = BuildCanonicalTasksWorldManifest(DETERMINISTIC_OPTIONS);
-        mismatchManifest.records.tasks['security-review'].id = '99999999-9999-4999-8999-999999999999';
-        expect(() => ValidateWorldManifest(mismatchManifest)).toThrow(/Canonical ID mismatch/i);
-
-        const nonCanonicalManifest: WorldManifest = BuildCanonicalTasksWorldManifest(DETERMINISTIC_OPTIONS);
-        nonCanonicalManifest.records.tasks['security-review'].naturalKey = 'Scratch Unregistered Task';
-        expect(() => ValidateWorldManifest(nonCanonicalManifest)).toThrow(/Non-canonical naturalKey/i);
-
-        const badState = buildMatchingWorldState();
-        badState.SeedTaskIDs['Security Review'] = 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA';
-        expect(() => BuildTasksWorldManifestFromWorldState(badState, DETERMINISTIC_OPTIONS)).toThrow(/ID mismatch/i);
-    });
-
-    it('fails closed when an upstream manifest has wrong appSlug or nil UUID', () => {
+    it('rejects upstream identity mismatches, record conflicts, wrong AppSlug, and nil UUIDs', () => {
         const dir = makeTempDir();
         const badSlugPath = join(dir, 'wrong-slug.json');
         writeFileSync(
             badSlugPath,
             JSON.stringify({
-                schemaVersion: 1,
-                layer: { appSlug: 'other-app', version: '1.0.0', gitSha: 'cccc', hasNewCommitsSincePriorEdge: false, dependsOn: [] },
+                SchemaVersion: 1,
+                Layer: { AppSlug: 'other-app', Version: '1.0.0', GitSha: 'cccc', HasNewCommitsSincePriorEdge: false, DependsOn: [] },
+                Identities: {},
+                Records: {},
+                SecurityExpectations: [],
+                UiCoverageMap: [],
+                GeneratedAt: '2026-12-22T00:00:00.000Z',
             }),
             'utf8',
         );
-        expect(() => LoadUpstreamWorldManifest(badSlugPath, 'bizapps-common')).toThrow(/appSlug/i);
+        expect(() => LoadUpstreamWorldManifest(badSlugPath, 'bizapps-common')).toThrow(/AppSlug/i);
 
         const nilUpstreamPath = join(dir, 'nil-upstream.json');
         writeFileSync(
             nilUpstreamPath,
             JSON.stringify({
-                schemaVersion: 1,
-                layer: { appSlug: 'bizapps-common', version: '7.0.0', gitSha: 'dddd', hasNewCommitsSincePriorEdge: false, dependsOn: [] },
-                records: { people: { bad: { id: NIL_UUID } } },
+                SchemaVersion: 1,
+                Layer: { AppSlug: 'bizapps-common', Version: '7.0.0', GitSha: 'dddd', HasNewCommitsSincePriorEdge: false, DependsOn: [] },
+                Identities: {},
+                Records: { 'bizapps-common.people.bad': { Entity: 'MJ_BizApps_Common: People', Id: NIL_UUID, AppSlug: 'bizapps-common' } },
+                SecurityExpectations: [],
+                UiCoverageMap: [],
+                GeneratedAt: '2026-12-22T00:00:00.000Z',
             }),
             'utf8',
         );
         expect(() => LoadUpstreamWorldManifest(nilUpstreamPath, 'bizapps-common')).toThrow(/nil UUID/i);
+
+        const selfManifest = BuildCanonicalTasksWorldManifest(DETERMINISTIC_OPTIONS);
+        const conflictUpstream: WorldManifest = {
+            SchemaVersion: 1,
+            Layer: { AppSlug: 'bizapps-common', Version: '7.0.0', GitSha: 'eeee', HasNewCommitsSincePriorEdge: true, DependsOn: ['core-mj'] },
+            Identities: {},
+            Records: {
+                'bizapps-tasks.tasks.website-redesign-portal-launch': {
+                    Entity: TASK_ENTITY,
+                    Id: '99999999-9999-4999-8999-999999999999',
+                    AppSlug: 'bizapps-common',
+                },
+            },
+            SecurityExpectations: [],
+            UiCoverageMap: [],
+            GeneratedAt: '2026-12-22T00:00:00.000Z',
+        };
+        expect(() => ComposeTasksWorldManifest([conflictUpstream], selfManifest)).toThrow(/Record conflict/i);
+
+        const idMismatchA: WorldManifest = {
+            ...conflictUpstream,
+            Layer: { ...conflictUpstream.Layer, AppSlug: 'core-mj', DependsOn: [] },
+            Records: {},
+            Identities: {
+                admin: { UserId: '11111111-1111-4111-8111-111111111111', Email: 'a@test.com', AppSlug: 'core-mj' },
+            },
+        };
+        const idMismatchB: WorldManifest = {
+            ...conflictUpstream,
+            Records: {},
+            Identities: {
+                admin: { UserId: '22222222-2222-4222-8222-222222222222', Email: 'a@test.com', AppSlug: 'bizapps-common' },
+            },
+        };
+        expect(() => ComposeTasksWorldManifest([idMismatchA, idMismatchB], selfManifest)).toThrow(/Identity UUID mismatch/i);
     });
 
-    it('resolves every {{world.bizapps-tasks.*}} placeholder in REG-TASKS metadata files', () => {
-        type JsonVal = string | number | boolean | null | JsonVal[] | { [key: string]: JsonVal };
+    it('builds identical manifest from matching live WorldState and fails closed on missing or mismatched IDs for ALL buckets', () => {
+        const state = buildMatchingWorldState();
+        // Lowercase UUID to verify PostgreSQL case-insensitive comparison.
+        state.SeedTaskIDs['GraphQL API Resolvers'] = state.SeedTaskIDs['GraphQL API Resolvers'].toLowerCase();
+
+        const fromState = BuildTasksWorldManifestFromWorldState(state, DETERMINISTIC_OPTIONS);
+        const canonical = BuildCanonicalTasksWorldManifest(DETERMINISTIC_OPTIONS);
+        expect(SerializeWorldManifest(fromState)).toBe(SerializeWorldManifest(canonical));
+
+        const verifyFailure = (label: string, mutate: (s: WorldState) => void, expectedPattern: RegExp): void => {
+            const bad = buildMatchingWorldState();
+            mutate(bad);
+            expect(
+                () => BuildTasksWorldManifestFromWorldState(bad, DETERMINISTIC_OPTIONS),
+                `${label} should throw`,
+            ).toThrow(expectedPattern);
+        };
+
+        const badId = 'AAAAAAAA-AAAA-4AAA-8AAA-AAAAAAAAAAAA';
+        // Mismatches across every newly verified bucket + shipped task types
+        verifyFailure('ShippedTaskType mismatch', (s) => { s.TaskTypes['GENERAL'] = { ID: badId, Name: 'General', Code: 'GENERAL' }; }, /ID mismatch/i);
+        verifyFailure('Company mismatch', (s) => { s.Companies = { [APEX_ORG_NAME]: badId }; }, /ID mismatch/i);
+        verifyFailure('Employee mismatch', (s) => { s.Employees = { ...s.Employees, 'alex.chen@task-world.test': badId }; }, /ID mismatch/i);
+        verifyFailure('TaskAssignment mismatch', (s) => {
+            const key = Object.keys(CANONICAL_TASK_ASSIGNMENT_IDS)[0];
+            s.TaskAssignmentIDs = { ...s.TaskAssignmentIDs, [key]: badId };
+        }, /ID mismatch/i);
+        verifyFailure('TaskTemplateItem mismatch', (s) => {
+            const key = Object.keys(CANONICAL_TASK_TEMPLATE_ITEM_IDS)[0];
+            s.CloseTemplateItemIDs = { ...s.CloseTemplateItemIDs, [key]: badId };
+        }, /ID mismatch/i);
+        verifyFailure('WorkReportItem mismatch', (s) => {
+            s.WorkReportItemIDs = { ...s.WorkReportItemIDs, '1': badId };
+        }, /ID mismatch/i);
+        verifyFailure('MeetingAttendee mismatch', (s) => {
+            const key = Object.keys(CANONICAL_MEETING_ATTENDEE_IDS)[0];
+            s.MeetingAttendeeIDs = { ...s.MeetingAttendeeIDs, [key]: badId };
+        }, /ID mismatch/i);
+        verifyFailure('MeetingNote mismatch', (s) => {
+            const key = Object.keys(CANONICAL_MEETING_NOTE_IDS)[0];
+            s.MeetingNoteIDs = { ...s.MeetingNoteIDs, [key]: badId };
+        }, /ID mismatch/i);
+        verifyFailure('Task mismatch', (s) => { s.SeedTaskIDs['Security Review'] = badId; }, /ID mismatch/i);
+
+        // Missing IDs across every newly verified bucket
+        verifyFailure('Company missing', (s) => { s.Companies = {}; }, /missing or empty/i);
+        verifyFailure('Employee missing', (s) => { s.Employees = {}; }, /missing or empty/i);
+        verifyFailure('TaskAssignment missing', (s) => { s.TaskAssignmentIDs = {}; }, /missing or empty/i);
+        verifyFailure('TaskTemplateItem missing', (s) => { s.CloseTemplateItemIDs = {}; }, /missing or empty/i);
+        verifyFailure('WorkReportItem missing', (s) => { s.WorkReportItemIDs = {}; }, /missing or empty/i);
+        verifyFailure('MeetingAttendee missing', (s) => { s.MeetingAttendeeIDs = {}; }, /missing or empty/i);
+        verifyFailure('MeetingNote missing', (s) => { s.MeetingNoteIDs = {}; }, /missing or empty/i);
+    });
+
+    it('fails closed on nil UUID, malformed UUID, duplicate record UUID, and canonical ID mismatch', () => {
+        expect(() => AssertValidRfc4122Uuid(NIL_UUID, 'nil-test')).toThrow(/nil UUID/i);
+        expect(() => AssertValidRfc4122Uuid('not-a-uuid', 'bad-test')).toThrow(/RFC-4122/i);
+        expect(() => AssertValidRfc4122Uuid('12345678-1234-6234-8234-123456789012', 'v6-test')).toThrow(/RFC-4122/i);
+
+        const dupManifest = BuildCanonicalTasksWorldManifest(DETERMINISTIC_OPTIONS);
+        dupManifest.Records['bizapps-tasks.tasks.security-review'].Id =
+            dupManifest.Records['bizapps-tasks.tasks.graphql-api-resolvers'].Id;
+        expect(() => ValidateWorldManifest(dupManifest)).toThrow(/Duplicate record UUID/i);
+
+        const mismatchManifest = BuildCanonicalTasksWorldManifest(DETERMINISTIC_OPTIONS);
+        mismatchManifest.Records['bizapps-tasks.tasks.security-review'].Id = '99999999-9999-4999-8999-999999999999';
+        expect(() => ValidateWorldManifest(mismatchManifest)).toThrow(/Canonical ID mismatch/i);
+
+        const nonCanonicalManifest = BuildCanonicalTasksWorldManifest(DETERMINISTIC_OPTIONS);
+        if (nonCanonicalManifest.Records['bizapps-tasks.tasks.security-review'].KeyFields) {
+            nonCanonicalManifest.Records['bizapps-tasks.tasks.security-review'].KeyFields.NaturalKey = 'Scratch Unregistered Task';
+        }
+        expect(() => ValidateWorldManifest(nonCanonicalManifest)).toThrow(/Non-canonical NaturalKey/i);
+    });
+
+    it('resolves every {{world.*}} placeholder in REG-TASKS metadata using exact MJ ResolveWorldVariables grammar', () => {
         const manifest = BuildCanonicalTasksWorldManifest(DETERMINISTIC_OPTIONS);
-        const repoRoot = resolve(HERE, '../../../..');
-        const regDir = resolve(repoRoot, 'metadata-optional/regression-test/tests');
-        const templateRe = /\{\{world\.bizapps-tasks\.([^}]+)\}\}/g;
-        const manifestJson = JSON.parse(SerializeWorldManifest(manifest)) as { [key: string]: JsonVal };
+        const regDir = resolve(REPO_ROOT, 'metadata-optional/regression-test/tests');
+        const worldTokenRe = /\{\{\s*world\.([A-Za-z0-9_.-]+)\s*\}\}/g;
+        const allowedTopLevel = new Set(['records', 'identities', 'layer', 'schemaversion', 'generatedat']);
 
         for (const fileName of ['REG-TASKS-0001.json', 'REG-TASKS-0002.json']) {
             const raw = readFileSync(resolve(regDir, fileName), 'utf8');
-            const matches = Array.from(raw.matchAll(templateRe), (m) => m[1]);
-            expect(matches.length, `${fileName} should reference world manifest keys`).toBeGreaterThan(0);
+            expect(raw, `${fileName} must not contain legacy {{world.bizapps-tasks.*}} placeholders`).not.toContain(
+                '{{world.bizapps-tasks.',
+            );
+            const matches = Array.from(raw.matchAll(worldTokenRe), (m) => m[1]);
+            expect(matches.length, `${fileName} should reference world manifest tokens`).toBeGreaterThan(0);
+
             for (const expr of matches) {
-                let cursor: JsonVal = manifestJson;
-                for (const part of expr.split('.')) {
-                    expect(
-                        cursor !== null &&
-                            typeof cursor === 'object' &&
-                            !Array.isArray(cursor) &&
-                            Object.prototype.hasOwnProperty.call(cursor, part),
-                        `${fileName}: unresolved placeholder {{world.bizapps-tasks.${expr}}} at '${part}'`,
-                    ).toBe(true);
-                    if (cursor !== null && typeof cursor === 'object' && !Array.isArray(cursor)) {
-                        cursor = cursor[part];
-                    }
-                }
-                expect(typeof cursor).toBe('string');
-                expect(typeof cursor === 'string' ? cursor.length : 0).toBeGreaterThan(0);
+                const top = expr.split('.')[0].toLowerCase();
+                expect(
+                    allowedTopLevel.has(top),
+                    `${fileName}: invalid top-level namespace in '{{world.${expr}}}' (expected records, identities, layer, schemaVersion, or generatedAt)`,
+                ).toBe(true);
+                const resolved = resolveMjWorldPath(expr, manifest);
+                expect(
+                    resolved !== undefined && resolved !== null && String(resolved).length > 0,
+                    `${fileName}: unresolved MJ world variable '{{world.${expr}}}'`,
+                ).toBe(true);
             }
         }
     });
 
-    it('matches ComputerUseTestDriver shape and real Explorer routes in REG-TASKS metadata and uiCoverageMap', () => {
+    it('upserts canonical Organization BEFORE Company in SeedMirroredOrganizationAndCompany to prevent mirror ID drift', async () => {
+        const runScenario = async (simulateMirrorHook: boolean) => {
+            const callOrder: string[] = [];
+            const orgStore = new Map<string, { ID: string; Name: string; Description: string; Status: string; LinkedCompanyID: string | null }>();
+            const companyStore = new Map<string, { ID: string; Name: string; Description: string }>();
+
+            const makeOrgEntity = () => {
+                const rec = { ID: '', Name: '', Description: '', Status: '', LinkedCompanyID: null as string | null };
+                return {
+                    get ID() { return rec.ID; },
+                    set ID(v: string) { rec.ID = v; },
+                    get Name() { return rec.Name; },
+                    set Name(v: string) { rec.Name = v; },
+                    get Description() { return rec.Description; },
+                    set Description(v: string) { rec.Description = v; },
+                    get Status() { return rec.Status; },
+                    set Status(v: string) { rec.Status = v; },
+                    get LinkedCompanyID() { return rec.LinkedCompanyID; },
+                    set LinkedCompanyID(v: string | null) { rec.LinkedCompanyID = v; },
+                    NewRecord() { /* no-op */ },
+                    async Load(id: string) {
+                        const row = orgStore.get(id);
+                        if (!row) return false;
+                        Object.assign(rec, row);
+                        return true;
+                    },
+                    async Save() {
+                        callOrder.push(`save:${ORGANIZATION_ENTITY}:${rec.ID}`);
+                        orgStore.set(rec.ID, { ...rec });
+                        return true;
+                    },
+                    LatestResult: { CompleteMessage: '' },
+                };
+            };
+
+            const makeCompanyEntity = () => {
+                const rec = { ID: '', Name: '', Description: '' };
+                return {
+                    get ID() { return rec.ID; },
+                    set ID(v: string) { rec.ID = v; },
+                    get Name() { return rec.Name; },
+                    set Name(v: string) { rec.Name = v; },
+                    get Description() { return rec.Description; },
+                    set Description(v: string) { rec.Description = v; },
+                    NewRecord() { /* no-op */ },
+                    async Save() {
+                        callOrder.push(`save:${COMPANY_ENTITY}:${rec.ID}`);
+                        companyStore.set(rec.ID, { ...rec });
+                        if (simulateMirrorHook) {
+                            // Mirror matches existing unlinked Organization by normalized Name instead of minting a random ID.
+                            const match = [...orgStore.values()].find(
+                                (o) => o.Name.toLowerCase() === rec.Name.toLowerCase(),
+                            );
+                            if (match) {
+                                match.LinkedCompanyID = rec.ID;
+                            } else {
+                                const randomId = '99999999-9999-4999-8999-999999999999';
+                                orgStore.set(randomId, {
+                                    ID: randomId,
+                                    Name: rec.Name,
+                                    Description: rec.Description,
+                                    Status: 'Active',
+                                    LinkedCompanyID: rec.ID,
+                                });
+                            }
+                        }
+                        return true;
+                    },
+                    LatestResult: { CompleteMessage: '' },
+                };
+            };
+
+            const mockProvider = {
+                EntityByName(name: string) {
+                    return name === COMPANY_ENTITY || name === ORGANIZATION_ENTITY ? { ID: `entity-${name}`, Name: name } : null;
+                },
+                async GetEntityObject(name: string) {
+                    if (name === ORGANIZATION_ENTITY) return makeOrgEntity();
+                    if (name === COMPANY_ENTITY) return makeCompanyEntity();
+                    throw new Error(`Unexpected entity ${name}`);
+                },
+                async RunView(params: { EntityName: string }) {
+                    if (params.EntityName === ORGANIZATION_ENTITY) {
+                        const rows = [...orgStore.values()].filter((o) => o.Name === APEX_ORG_NAME);
+                        return { Success: true, Results: rows };
+                    }
+                    if (params.EntityName === COMPANY_ENTITY) {
+                        const rows = [...companyStore.values()].filter((c) => c.Name === APEX_ORG_NAME);
+                        return { Success: true, Results: rows };
+                    }
+                    return { Success: true, Results: [] };
+                },
+            };
+
+            const mockCtx: IntegrationCheckContext = {
+                Provider: mockProvider as IntegrationCheckContext['Provider'],
+                User: { ID: 'user-1', Name: 'Test User' } as IntegrationCheckContext['User'],
+                Config: undefined,
+                Transport: 'graphql',
+                Log: () => {},
+            } as IntegrationCheckContext;
+
+            const result = await SeedMirroredOrganizationAndCompany(mockCtx, {
+                Name: APEX_ORG_NAME,
+                CompanyDescription: 'Internal operating company',
+                OrganizationDescription: 'Mirrored org',
+            });
+
+            return { callOrder, orgStore, companyStore, result };
+        };
+
+        const canonicalOrgId = CANONICAL_ORGANIZATION_IDS[APEX_ORG_NAME];
+        const canonicalCompanyId = CANONICAL_COMPANY_IDS[APEX_ORG_NAME];
+
+        // Case 1: Mirror hook active — links canonical Organization in-place with zero extra org save.
+        const withMirror = await runScenario(true);
+        expect(withMirror.callOrder).toEqual([
+            `save:${ORGANIZATION_ENTITY}:${canonicalOrgId}`,
+            `save:${COMPANY_ENTITY}:${canonicalCompanyId}`,
+        ]);
+        expect(withMirror.result.Organization.ID).toBe(canonicalOrgId);
+        expect(withMirror.result.CompanyID).toBe(canonicalCompanyId);
+        expect(withMirror.orgStore.size).toBe(1);
+        expect(withMirror.orgStore.get(canonicalOrgId)?.LinkedCompanyID).toBe(canonicalCompanyId);
+
+        // Case 2: Mirror hook inactive — explicitly links LinkedCompanyID on canonical Organization.
+        const withoutMirror = await runScenario(false);
+        expect(withoutMirror.callOrder).toEqual([
+            `save:${ORGANIZATION_ENTITY}:${canonicalOrgId}`,
+            `save:${COMPANY_ENTITY}:${canonicalCompanyId}`,
+            `save:${ORGANIZATION_ENTITY}:${canonicalOrgId}`,
+        ]);
+        expect(withoutMirror.orgStore.get(canonicalOrgId)?.LinkedCompanyID).toBe(canonicalCompanyId);
+    });
+
+    it('reads Version dynamically, defaults HasNewCommitsSincePriorEdge to true, and warns when GIT_SHA is missing', () => {
+        const mjApp = JSON.parse(readFileSync(resolve(REPO_ROOT, 'mj-app.json'), 'utf8')) as { version: string };
+        expect(ReadTasksAppVersion()).toBe(mjApp.version);
+
+        const warnings: string[] = [];
+        const defaults = ResolveTaskWorldManifestRequest(
+            { worldManifestOut: 'out.json' },
+            {},
+            (msg) => warnings.push(msg),
+        );
+        expect(defaults?.options.Version).toBe(mjApp.version);
+        expect(defaults?.options.HasNewCommitsSincePriorEdge).toBe(true);
+        expect(warnings.length).toBe(1);
+        expect(warnings[0]).toMatch(/GIT_SHA/);
+
+        const envFalse = ResolveTaskWorldManifestRequest(
+            { worldManifestOut: 'out.json', hasNewCommitsSincePriorEdge: true },
+            { HAS_NEW_COMMITS_SINCE_PRIOR_EDGE: 'false', GIT_SHA: 'deadbeef' },
+            () => {},
+        );
+        expect(envFalse?.options.HasNewCommitsSincePriorEdge).toBe(false);
+        expect(envFalse?.options.GitSha).toBe('deadbeef');
+
+        const envZero = ResolveTaskWorldManifestRequest(
+            { worldManifestOut: 'out.json', hasNewCommitsSincePriorEdge: true },
+            { HAS_NEW_COMMITS_SINCE_PRIOR_EDGE: '0', GIT_SHA: 'deadbeef' },
+            () => {},
+        );
+        expect(envZero?.options.HasNewCommitsSincePriorEdge).toBe(false);
+
+        const cfgFalse = ResolveTaskWorldManifestRequest(
+            { worldManifestOut: 'out.json', hasNewCommitsSincePriorEdge: false, gitSha: 'cafebabe' },
+            {},
+            () => {},
+        );
+        expect(cfgFalse?.options.HasNewCommitsSincePriorEdge).toBe(false);
+    });
+
+    it('resolves manifest emission from ctx.Config with env var overrides and writes PascalCase manifest', () => {
+        const dir = makeTempDir();
+        const cfgOut = join(dir, 'from-config.json');
+        const envOut = join(dir, 'from-env.json');
+
+        const state = buildMatchingWorldState();
+        expect(EmitTaskWorldManifestIfRequested(state, undefined, {})).toBeNull();
+
+        const cfgWritten = EmitTaskWorldManifestIfRequested(
+            state,
+            {
+                worldManifestOut: cfgOut,
+                worldManifestCommonPath: COMMON_FIXTURE_PATH,
+                version: '7.1.0',
+                gitSha: '1111111111111111111111111111111111111111',
+                hasNewCommitsSincePriorEdge: true,
+                generatedAt: '2026-12-22T00:00:00.000Z',
+            },
+            {},
+        );
+        expect(cfgWritten).toBe(resolve(cfgOut));
+        const cfgManifest = JSON.parse(readFileSync(cfgOut, 'utf8')) as WorldManifest;
+        expect(cfgManifest.SchemaVersion).toBe(1);
+        expect(cfgManifest.Layers?.map((l) => l.AppSlug)).toEqual(['bizapps-common', 'bizapps-tasks']);
+        expect(cfgManifest.Layer.HasNewCommitsSincePriorEdge).toBe(true);
+
+        const resolvedOverride = ResolveTaskWorldManifestRequest(
+            { worldManifestOut: cfgOut, version: '7.0.0', hasNewCommitsSincePriorEdge: false },
+            { WORLD_MANIFEST_OUT: envOut, TASKS_APP_VERSION: '7.2.0', GIT_SHA: 'abc123', HAS_NEW_COMMITS_SINCE_PRIOR_EDGE: '1' },
+            () => {},
+        );
+        expect(resolvedOverride?.outputPath).toBe(envOut);
+        expect(resolvedOverride?.options.Version).toBe('7.2.0');
+        expect(resolvedOverride?.options.HasNewCommitsSincePriorEdge).toBe(true);
+    });
+
+    it('documents IT-TASKS-0003 securityChecks as declarative and references IT-TASKS-0002 task-scoped-roles', () => {
+        const it0003 = JSON.parse(
+            readFileSync(resolve(REPO_ROOT, 'metadata-optional/integration-test/tests/IT-TASKS-0003.json'), 'utf8'),
+        ) as {
+            fields: {
+                Description: string;
+                ExpectedOutcomes: { summary: string };
+                Configuration: {
+                    securityChecksExecuted?: boolean;
+                    executedRlsCoverage?: string;
+                    checks: Array<{ type: string; config?: { runMutationTests?: boolean } }>;
+                };
+            };
+        };
+        expect(it0003.fields.Description).toMatch(/declarative/i);
+        expect(it0003.fields.Description).toMatch(/not yet executed/i);
+        expect(it0003.fields.Description).toMatch(/task-scoped-roles/);
+        expect(it0003.fields.Description).toMatch(/IT-TASKS-0002/);
+        expect(it0003.fields.ExpectedOutcomes.summary).toMatch(/declarative/i);
+        expect(it0003.fields.Configuration.securityChecksExecuted).toBe(false);
+        expect(it0003.fields.Configuration.executedRlsCoverage).toContain('IT-TASKS-0002');
+    });
+
+    it('ensures no IT-TASKS check bundle with RequiresMutation checks is silently gated out and gitignore is root-anchored', () => {
+        interface ItTestMetadata {
+            fields: {
+                InputDefinition: Record<string, string | number | boolean | object>;
+                Configuration: {
+                    tier?: string;
+                    checks: Array<{
+                        type: string;
+                        config?: {
+                            runMutationTests?: boolean;
+                            worldManifestOut?: string;
+                            worldManifestCommonPath?: string;
+                            worldManifestCorePath?: string;
+                        };
+                    }>;
+                };
+            };
+        }
+
+        const itDir = resolve(REPO_ROOT, 'metadata-optional/integration-test/tests');
+        for (const fileName of ['IT-TASKS-0001.json', 'IT-TASKS-0002.json', 'IT-TASKS-0003.json']) {
+            const parsed = JSON.parse(readFileSync(resolve(itDir, fileName), 'utf8')) as ItTestMetadata;
+            const { Configuration, InputDefinition } = parsed.fields;
+            expect(Object.prototype.hasOwnProperty.call(InputDefinition, 'env')).toBe(false);
+            for (const sel of Configuration.checks) {
+                const bundle = IntegrationCheckRegistry.Instance.GetBundle(sel.type);
+                expect(bundle.length, `${fileName}: bundle '${sel.type}' must be registered`).toBeGreaterThan(0);
+                if (bundle.some((c) => c.RequiresMutation)) {
+                    expect(sel.config?.runMutationTests === true || Configuration.tier === 'mutation').toBe(true);
+                }
+            }
+        }
+
+        const gitignore = readFileSync(resolve(REPO_ROOT, '.gitignore'), 'utf8');
+        expect(gitignore.split(/\r?\n/)).toContain('/world-manifest.*.json');
+    });
+
+    it('matches ComputerUseTestDriver shape and real Explorer routes in REG-TASKS metadata', () => {
         interface RegTestMetadata {
             fields: {
                 Status: string;
@@ -348,14 +828,12 @@ describe('export-world-manifest (bizapps-tasks Layer 2)', () => {
                         config?: Record<string, string | number | boolean>;
                         judgeValidationCriteria?: string;
                     }>;
-                    scoringWeights?: Record<string, number>;
                 };
             };
         }
 
-        const repoRoot = resolve(HERE, '../../../..');
-        const regDir = resolve(repoRoot, 'metadata-optional/regression-test/tests');
-        const appJson = JSON.parse(readFileSync(resolve(repoRoot, 'metadata/applications/.tasks-application.json'), 'utf8')) as Array<{
+        const regDir = resolve(REPO_ROOT, 'metadata-optional/regression-test/tests');
+        const appJson = JSON.parse(readFileSync(resolve(REPO_ROOT, 'metadata/applications/.tasks-application.json'), 'utf8')) as Array<{
             fields: { Name: string; DefaultNavItems: Array<{ Label: string }> };
         }>;
         const appName = appJson[0].fields.Name;
@@ -376,35 +854,25 @@ describe('export-world-manifest (bizapps-tasks Layer 2)', () => {
             }
         };
 
-        const manifest = BuildCanonicalTasksWorldManifest(DETERMINISTIC_OPTIONS);
-        for (const entry of manifest.uiCoverageMap) {
-            assertRealExplorerRoute(entry.route, 'uiCoverageMap');
-        }
-
         for (const fileName of ['REG-TASKS-0001.json', 'REG-TASKS-0002.json']) {
             const parsed = JSON.parse(readFileSync(resolve(regDir, fileName), 'utf8')) as RegTestMetadata;
             const { InputDefinition, ExpectedOutcomes, Configuration } = parsed.fields;
 
-            expect(InputDefinition.goal?.trim().length ?? 0, `${fileName}: InputDefinition.goal required`).toBeGreaterThan(0);
-            expect(InputDefinition.startUrl?.startsWith('{{baseUrl}}/'), `${fileName}: startUrl must start with {{baseUrl}}/`).toBe(true);
-            expect(InputDefinition.allowedDomains?.length ?? 0, `${fileName}: allowedDomains required`).toBeGreaterThan(0);
-            expect(InputDefinition.auth?.bindings?.length ?? 0, `${fileName}: auth.bindings required`).toBeGreaterThan(0);
-
-            expect(Configuration.goal, `${fileName}: goal must not live in Configuration`).toBeUndefined();
-            expect(Configuration.startUrl, `${fileName}: startUrl must not live in Configuration`).toBeUndefined();
-
-            expect(ExpectedOutcomes.goalCompleted, `${fileName}: ExpectedOutcomes.goalCompleted must be true`).toBe(true);
-            expect(
-                Array.isArray(ExpectedOutcomes.judgeValidationCriteria) && ExpectedOutcomes.judgeValidationCriteria.length > 0,
-                `${fileName}: ExpectedOutcomes.judgeValidationCriteria must be non-empty array`,
-            ).toBe(true);
+            expect(InputDefinition.goal?.trim().length ?? 0).toBeGreaterThan(0);
+            expect(InputDefinition.startUrl?.startsWith('{{baseUrl}}/')).toBe(true);
+            expect(InputDefinition.allowedDomains?.length ?? 0).toBeGreaterThan(0);
+            expect(InputDefinition.auth?.bindings?.length ?? 0).toBeGreaterThan(0);
+            expect(Configuration.goal).toBeUndefined();
+            expect(Configuration.startUrl).toBeUndefined();
+            expect(ExpectedOutcomes.goalCompleted).toBe(true);
+            expect(Array.isArray(ExpectedOutcomes.judgeValidationCriteria) && ExpectedOutcomes.judgeValidationCriteria.length > 0).toBe(true);
 
             const oracles = Configuration.oracles ?? [];
-            expect(oracles.length, `${fileName}: Configuration.oracles required`).toBeGreaterThan(0);
+            expect(oracles.length).toBeGreaterThan(0);
             let totalWeight = 0;
             for (const oracle of oracles) {
                 expect(oracle.type.trim().length).toBeGreaterThan(0);
-                expect(oracle.judgeValidationCriteria, `${fileName}: oracle must not carry top-level judgeValidationCriteria`).toBeUndefined();
+                expect(oracle.judgeValidationCriteria).toBeUndefined();
                 expect(typeof oracle.weight).toBe('number');
                 expect(oracle.config && typeof oracle.config === 'object').toBe(true);
                 totalWeight += oracle.weight ?? 0;
@@ -414,102 +882,5 @@ describe('export-world-manifest (bizapps-tasks Layer 2)', () => {
             const relativeRoute = (InputDefinition.startUrl ?? '').replace(/^\{\{baseUrl\}\}/, '');
             assertRealExplorerRoute(relativeRoute, fileName);
         }
-    });
-
-    it('ensures no IT-TASKS check bundle with RequiresMutation checks is silently gated out', () => {
-        interface ItTestMetadata {
-            fields: {
-                InputDefinition: Record<string, string | number | boolean | object>;
-                Configuration: {
-                    tier?: string;
-                    checks: Array<{
-                        type: string;
-                        config?: {
-                            runMutationTests?: boolean;
-                            worldManifestOut?: string;
-                            worldManifestCommonPath?: string;
-                            worldManifestCorePath?: string;
-                        };
-                    }>;
-                };
-            };
-        }
-
-        const repoRoot = resolve(HERE, '../../../..');
-        const itDir = resolve(repoRoot, 'metadata-optional/integration-test/tests');
-
-        for (const fileName of ['IT-TASKS-0001.json', 'IT-TASKS-0002.json', 'IT-TASKS-0003.json']) {
-            const parsed = JSON.parse(readFileSync(resolve(itDir, fileName), 'utf8')) as ItTestMetadata;
-            const { Configuration, InputDefinition } = parsed.fields;
-            expect(Object.prototype.hasOwnProperty.call(InputDefinition, 'env'), `${fileName}: InputDefinition.env is ignored by IntegrationTestDriver`).toBe(false);
-
-            for (const sel of Configuration.checks) {
-                const bundle = IntegrationCheckRegistry.Instance.GetBundle(sel.type);
-                expect(bundle.length, `${fileName}: bundle '${sel.type}' must be registered`).toBeGreaterThan(0);
-                const hasMutation = bundle.some((check) => check.RequiresMutation);
-                if (hasMutation) {
-                    const enabled = sel.config?.runMutationTests === true || Configuration.tier === 'mutation';
-                    expect(
-                        enabled,
-                        `${fileName}: bundle '${sel.type}' contains RequiresMutation check(s) without config.runMutationTests: true or tier: "mutation"`,
-                    ).toBe(true);
-                }
-            }
-        }
-
-        const it0001 = JSON.parse(readFileSync(resolve(itDir, 'IT-TASKS-0001.json'), 'utf8')) as ItTestMetadata;
-        const twConfig = it0001.fields.Configuration.checks[0].config;
-        expect(twConfig?.worldManifestOut).toBe('world-manifest.tasks.json');
-        expect(twConfig?.worldManifestCommonPath).toBe('world-manifest.common.json');
-        expect(twConfig?.worldManifestCorePath).toBe('world-manifest.core-mj.json');
-    });
-
-    it('resolves manifest emission from ctx.Config with env var overrides and writes file', () => {
-        const dir = makeTempDir();
-        const cfgOut = join(dir, 'from-config.json');
-        const envOut = join(dir, 'from-env.json');
-        const commonPath = join(dir, 'world-manifest.common.json');
-
-        writeFileSync(
-            commonPath,
-            JSON.stringify({
-                schemaVersion: 1,
-                layer: { appSlug: 'bizapps-common', version: '7.0.0', gitSha: 'bbbb', hasNewCommitsSincePriorEdge: false, dependsOn: ['core-mj'] },
-                identities: {},
-                records: { people: { alice: { id: '33333333-3333-4333-8333-333333333333' } } },
-            }),
-            'utf8',
-        );
-
-        const state = buildMatchingWorldState();
-
-        // 1. No config, no env -> no emission requested.
-        expect(EmitTaskWorldManifestIfRequested(state, undefined, {})).toBeNull();
-
-        // 2. Selector config drives emission and upstream manifest loading without env vars.
-        const cfgWritten = EmitTaskWorldManifestIfRequested(
-            state,
-            {
-                worldManifestOut: cfgOut,
-                worldManifestCommonPath: commonPath,
-                version: '7.1.0',
-                gitSha: '1111111111111111111111111111111111111111',
-                hasNewCommitsSincePriorEdge: true,
-            },
-            {},
-        );
-        expect(cfgWritten).toBe(resolve(cfgOut));
-        const cfgManifest = JSON.parse(readFileSync(cfgOut, 'utf8')) as WorldManifest;
-        expect(cfgManifest.upstream?.['bizapps-common']?.recordCount).toBe(1);
-        expect(cfgManifest.layer.hasNewCommitsSincePriorEdge).toBe(true);
-
-        // 3. Env vars override selector config.
-        const resolvedOverride = ResolveTaskWorldManifestRequest(
-            { worldManifestOut: cfgOut, version: '7.0.0', hasNewCommitsSincePriorEdge: false },
-            { WORLD_MANIFEST_OUT: envOut, TASKS_APP_VERSION: '7.2.0', HAS_NEW_COMMITS_SINCE_PRIOR_EDGE: '1' },
-        );
-        expect(resolvedOverride?.outputPath).toBe(envOut);
-        expect(resolvedOverride?.options.version).toBe('7.2.0');
-        expect(resolvedOverride?.options.hasNewCommitsSincePriorEdge).toBe(true);
     });
 });

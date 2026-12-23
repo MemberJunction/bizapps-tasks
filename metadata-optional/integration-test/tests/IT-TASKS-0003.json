@@ -2,10 +2,10 @@
   "fields": {
     "TypeID": "@lookup:MJ: Test Types.Name=Integration Test",
     "Name": "IT-TASKS-0003 - Task Decisions, Templates & FLS/RLS Security Checks",
-    "Description": "Verifies task-decisions and task-templates bundles alongside declarative negative FLS/RLS security expectations covering cross-org task writes, hidden co-assignee visibility, private task isolation, and draft work report isolation.",
+    "Description": "Verifies task-decisions and task-templates bundles. NOTE: Configuration.securityChecks below is a declarative descriptor only and is NOT yet executed by IntegrationTestDriver; live RLS enforcement is executed by the task-scoped-roles bundle in IT-TASKS-0002.",
     "InputDefinition": {},
     "ExpectedOutcomes": {
-      "summary": "Decisions record cleanly against approval tasks, shipped task types/templates resolve, and negative FLS/RLS security expectations deny unauthorized cross-org, peer-assignment, private-task, and draft-work-report access."
+      "summary": "Decisions record cleanly against approval tasks and shipped task types/templates resolve. Configuration.securityChecks is documented as a declarative descriptor (not executed by IntegrationTestDriver); executed RLS coverage runs under IT-TASKS-0002 (task-scoped-roles)."
     },
     "Configuration": {
       "tier": "deterministic",
@@ -25,6 +25,9 @@
           }
         }
       ],
+      "securityChecksNote": "Declarative descriptor only — NOT yet executed by IntegrationTestDriver. Executed RLS coverage runs in IT-TASKS-0002 via the task-scoped-roles check bundle.",
+      "securityChecksExecuted": false,
+      "executedRlsCoverage": "IT-TASKS-0002 (task-scoped-roles)",
       "securityChecks": [
         {
           "id": "sec-tasks-assignee-hidden-peer-denied",
