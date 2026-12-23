@@ -94,6 +94,44 @@ function parseTestEntriesFromText(rawText, relPath) {
     }));
 }
 
+function checkDeleteRecordRecursive(node, relPath, location, violations) {
+    if (!node || typeof node !== 'object' || Array.isArray(node)) return;
+
+    const hasRootDelete = Object.prototype.hasOwnProperty.call(node, 'deleteRecord');
+    const hasSyncDelete =
+        node.sync &&
+        typeof node.sync === 'object' &&
+        !Array.isArray(node.sync) &&
+        Object.prototype.hasOwnProperty.call(node.sync, 'deleteRecord');
+
+    if (hasRootDelete || hasSyncDelete) {
+        const directive = hasRootDelete ? node.deleteRecord : node.sync.deleteRecord;
+        const detail =
+            directive && typeof directive === 'object' && directive.delete === true
+                ? 'deleteRecord: { delete: true }'
+                : 'deleteRecord';
+        violations.push({
+            code: 'DELETE_RECORD_FORBIDDEN',
+            file: relPath,
+            message: `mj-sync ${detail} is forbidden in append-only test metadata (${location}). Set Status: "Disabled" with Configuration.deprecatedReason instead.`,
+        });
+    }
+
+    if (node.relatedEntities && typeof node.relatedEntities === 'object' && !Array.isArray(node.relatedEntities)) {
+        for (const [entityName, children] of Object.entries(node.relatedEntities)) {
+            if (!Array.isArray(children)) continue;
+            for (let i = 0; i < children.length; i += 1) {
+                checkDeleteRecordRecursive(
+                    children[i],
+                    relPath,
+                    `${location} -> relatedEntities["${entityName}"][${i}]`,
+                    violations,
+                );
+            }
+        }
+    }
+}
+
 function validateRecordShape(entry, isBase, violations) {
     const { relPath, record } = entry;
     if (!record || typeof record !== 'object') {
@@ -105,15 +143,8 @@ function validateRecordShape(entry, isBase, violations) {
         return null;
     }
 
-    const hasDeleteRecord =
-        record.deleteRecord === true ||
-        (record.sync && typeof record.sync === 'object' && record.sync.deleteRecord === true);
-    if (!isBase && hasDeleteRecord) {
-        violations.push({
-            code: 'DELETE_RECORD_FORBIDDEN',
-            file: relPath,
-            message: `mj-sync deleteRecord is forbidden in append-only test metadata (${relPath}). Set Status: "Disabled" with Configuration.deprecatedReason instead.`,
-        });
+    if (!isBase) {
+        checkDeleteRecordRecursive(record, relPath, relPath, violations);
     }
 
     const fields = record.fields && typeof record.fields === 'object' ? record.fields : {};

@@ -3,6 +3,12 @@ import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, describe, expect, it } from 'vitest';
+import '../index.js';
+import { IntegrationCheckRegistry } from '@memberjunction/testing-integration/registry';
+import {
+    EmitTaskWorldManifestIfRequested,
+    ResolveTaskWorldManifestRequest,
+} from '../checks/task-world.checks.js';
 import {
     CANONICAL_COMPANY_IDS,
     CANONICAL_CUSTOM_TASK_TYPE_IDS,
@@ -317,5 +323,193 @@ describe('export-world-manifest (bizapps-tasks Layer 2)', () => {
                 expect(typeof cursor === 'string' ? cursor.length : 0).toBeGreaterThan(0);
             }
         }
+    });
+
+    it('matches ComputerUseTestDriver shape and real Explorer routes in REG-TASKS metadata and uiCoverageMap', () => {
+        interface RegTestMetadata {
+            fields: {
+                Status: string;
+                InputDefinition: {
+                    goal?: string;
+                    startUrl?: string;
+                    allowedDomains?: string[];
+                    auth?: { bindings?: Array<{ domains: string[]; method: { Type: string; Key: string; HeaderName: string } }> };
+                };
+                ExpectedOutcomes: {
+                    goalCompleted?: boolean;
+                    judgeValidationCriteria?: string[];
+                };
+                Configuration: {
+                    goal?: string;
+                    startUrl?: string;
+                    oracles?: Array<{
+                        type: string;
+                        weight?: number;
+                        config?: Record<string, string | number | boolean>;
+                        judgeValidationCriteria?: string;
+                    }>;
+                    scoringWeights?: Record<string, number>;
+                };
+            };
+        }
+
+        const repoRoot = resolve(HERE, '../../../..');
+        const regDir = resolve(repoRoot, 'metadata-optional/regression-test/tests');
+        const appJson = JSON.parse(readFileSync(resolve(repoRoot, 'metadata/applications/.tasks-application.json'), 'utf8')) as Array<{
+            fields: { Name: string; DefaultNavItems: Array<{ Label: string }> };
+        }>;
+        const appName = appJson[0].fields.Name;
+        const validNavLabels = new Set(appJson[0].fields.DefaultNavItems.map((item) => item.Label.toLowerCase()));
+
+        const assertRealExplorerRoute = (routePath: string, context: string): void => {
+            if (routePath.startsWith('/resource/record/MJ_BizApps_Tasks%3A%20Tasks/')) {
+                return;
+            }
+            const appMatch = routePath.match(/^\/app\/([^/?#]+)\/([^/?#]+)/);
+            expect(appMatch, `${context}: '${routePath}' must be a real Explorer /app/ or /resource/record/ route`).not.toBeNull();
+            if (appMatch) {
+                expect(decodeURIComponent(appMatch[1]).toLowerCase()).toBe(appName.toLowerCase());
+                expect(
+                    validNavLabels.has(decodeURIComponent(appMatch[2]).toLowerCase()),
+                    `${context}: nav item '${decodeURIComponent(appMatch[2])}' not in .tasks-application.json DefaultNavItems`,
+                ).toBe(true);
+            }
+        };
+
+        const manifest = BuildCanonicalTasksWorldManifest(DETERMINISTIC_OPTIONS);
+        for (const entry of manifest.uiCoverageMap) {
+            assertRealExplorerRoute(entry.route, 'uiCoverageMap');
+        }
+
+        for (const fileName of ['REG-TASKS-0001.json', 'REG-TASKS-0002.json']) {
+            const parsed = JSON.parse(readFileSync(resolve(regDir, fileName), 'utf8')) as RegTestMetadata;
+            const { InputDefinition, ExpectedOutcomes, Configuration } = parsed.fields;
+
+            expect(InputDefinition.goal?.trim().length ?? 0, `${fileName}: InputDefinition.goal required`).toBeGreaterThan(0);
+            expect(InputDefinition.startUrl?.startsWith('{{baseUrl}}/'), `${fileName}: startUrl must start with {{baseUrl}}/`).toBe(true);
+            expect(InputDefinition.allowedDomains?.length ?? 0, `${fileName}: allowedDomains required`).toBeGreaterThan(0);
+            expect(InputDefinition.auth?.bindings?.length ?? 0, `${fileName}: auth.bindings required`).toBeGreaterThan(0);
+
+            expect(Configuration.goal, `${fileName}: goal must not live in Configuration`).toBeUndefined();
+            expect(Configuration.startUrl, `${fileName}: startUrl must not live in Configuration`).toBeUndefined();
+
+            expect(ExpectedOutcomes.goalCompleted, `${fileName}: ExpectedOutcomes.goalCompleted must be true`).toBe(true);
+            expect(
+                Array.isArray(ExpectedOutcomes.judgeValidationCriteria) && ExpectedOutcomes.judgeValidationCriteria.length > 0,
+                `${fileName}: ExpectedOutcomes.judgeValidationCriteria must be non-empty array`,
+            ).toBe(true);
+
+            const oracles = Configuration.oracles ?? [];
+            expect(oracles.length, `${fileName}: Configuration.oracles required`).toBeGreaterThan(0);
+            let totalWeight = 0;
+            for (const oracle of oracles) {
+                expect(oracle.type.trim().length).toBeGreaterThan(0);
+                expect(oracle.judgeValidationCriteria, `${fileName}: oracle must not carry top-level judgeValidationCriteria`).toBeUndefined();
+                expect(typeof oracle.weight).toBe('number');
+                expect(oracle.config && typeof oracle.config === 'object').toBe(true);
+                totalWeight += oracle.weight ?? 0;
+            }
+            expect(Math.abs(totalWeight - 1.0)).toBeLessThan(0.01);
+
+            const relativeRoute = (InputDefinition.startUrl ?? '').replace(/^\{\{baseUrl\}\}/, '');
+            assertRealExplorerRoute(relativeRoute, fileName);
+        }
+    });
+
+    it('ensures no IT-TASKS check bundle with RequiresMutation checks is silently gated out', () => {
+        interface ItTestMetadata {
+            fields: {
+                InputDefinition: Record<string, string | number | boolean | object>;
+                Configuration: {
+                    tier?: string;
+                    checks: Array<{
+                        type: string;
+                        config?: {
+                            runMutationTests?: boolean;
+                            worldManifestOut?: string;
+                            worldManifestCommonPath?: string;
+                            worldManifestCorePath?: string;
+                        };
+                    }>;
+                };
+            };
+        }
+
+        const repoRoot = resolve(HERE, '../../../..');
+        const itDir = resolve(repoRoot, 'metadata-optional/integration-test/tests');
+
+        for (const fileName of ['IT-TASKS-0001.json', 'IT-TASKS-0002.json', 'IT-TASKS-0003.json']) {
+            const parsed = JSON.parse(readFileSync(resolve(itDir, fileName), 'utf8')) as ItTestMetadata;
+            const { Configuration, InputDefinition } = parsed.fields;
+            expect(Object.prototype.hasOwnProperty.call(InputDefinition, 'env'), `${fileName}: InputDefinition.env is ignored by IntegrationTestDriver`).toBe(false);
+
+            for (const sel of Configuration.checks) {
+                const bundle = IntegrationCheckRegistry.Instance.GetBundle(sel.type);
+                expect(bundle.length, `${fileName}: bundle '${sel.type}' must be registered`).toBeGreaterThan(0);
+                const hasMutation = bundle.some((check) => check.RequiresMutation);
+                if (hasMutation) {
+                    const enabled = sel.config?.runMutationTests === true || Configuration.tier === 'mutation';
+                    expect(
+                        enabled,
+                        `${fileName}: bundle '${sel.type}' contains RequiresMutation check(s) without config.runMutationTests: true or tier: "mutation"`,
+                    ).toBe(true);
+                }
+            }
+        }
+
+        const it0001 = JSON.parse(readFileSync(resolve(itDir, 'IT-TASKS-0001.json'), 'utf8')) as ItTestMetadata;
+        const twConfig = it0001.fields.Configuration.checks[0].config;
+        expect(twConfig?.worldManifestOut).toBe('world-manifest.tasks.json');
+        expect(twConfig?.worldManifestCommonPath).toBe('world-manifest.common.json');
+        expect(twConfig?.worldManifestCorePath).toBe('world-manifest.core-mj.json');
+    });
+
+    it('resolves manifest emission from ctx.Config with env var overrides and writes file', () => {
+        const dir = makeTempDir();
+        const cfgOut = join(dir, 'from-config.json');
+        const envOut = join(dir, 'from-env.json');
+        const commonPath = join(dir, 'world-manifest.common.json');
+
+        writeFileSync(
+            commonPath,
+            JSON.stringify({
+                schemaVersion: 1,
+                layer: { appSlug: 'bizapps-common', version: '7.0.0', gitSha: 'bbbb', hasNewCommitsSincePriorEdge: false, dependsOn: ['core-mj'] },
+                identities: {},
+                records: { people: { alice: { id: '33333333-3333-4333-8333-333333333333' } } },
+            }),
+            'utf8',
+        );
+
+        const state = buildMatchingWorldState();
+
+        // 1. No config, no env -> no emission requested.
+        expect(EmitTaskWorldManifestIfRequested(state, undefined, {})).toBeNull();
+
+        // 2. Selector config drives emission and upstream manifest loading without env vars.
+        const cfgWritten = EmitTaskWorldManifestIfRequested(
+            state,
+            {
+                worldManifestOut: cfgOut,
+                worldManifestCommonPath: commonPath,
+                version: '7.1.0',
+                gitSha: '1111111111111111111111111111111111111111',
+                hasNewCommitsSincePriorEdge: true,
+            },
+            {},
+        );
+        expect(cfgWritten).toBe(resolve(cfgOut));
+        const cfgManifest = JSON.parse(readFileSync(cfgOut, 'utf8')) as WorldManifest;
+        expect(cfgManifest.upstream?.['bizapps-common']?.recordCount).toBe(1);
+        expect(cfgManifest.layer.hasNewCommitsSincePriorEdge).toBe(true);
+
+        // 3. Env vars override selector config.
+        const resolvedOverride = ResolveTaskWorldManifestRequest(
+            { worldManifestOut: cfgOut, version: '7.0.0', hasNewCommitsSincePriorEdge: false },
+            { WORLD_MANIFEST_OUT: envOut, TASKS_APP_VERSION: '7.2.0', HAS_NEW_COMMITS_SINCE_PRIOR_EDGE: '1' },
+        );
+        expect(resolvedOverride?.outputPath).toBe(envOut);
+        expect(resolvedOverride?.options.version).toBe('7.2.0');
+        expect(resolvedOverride?.options.hasNewCommitsSincePriorEdge).toBe(true);
     });
 });

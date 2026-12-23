@@ -219,8 +219,8 @@ const DEFAULT_SECURITY_EXPECTATIONS: WorldManifestSecurityExpectation[] = [
 
 const DEFAULT_UI_COVERAGE_MAP: WorldManifestUiCoverageEntry[] = [
     {
-        route: '/app/tasks/dashboard',
-        surface: 'TasksDashboard / TaskList / TaskKanban',
+        route: '/app/Tasks/All%20Work',
+        surface: 'TasksSectionResource / TasksDashboardPageComponent / TaskList / TaskKanban',
         testIds: ['REG-TASKS-0001'],
         playwrightBridge: 'packages/Angular/playwright/verify-s2-approval-inbox-and-gantt.mjs',
         worldRecordKeys: [
@@ -230,7 +230,7 @@ const DEFAULT_UI_COVERAGE_MAP: WorldManifestUiCoverageEntry[] = [
         ],
     },
     {
-        route: '/app/tasks/detail',
+        route: '/resource/record/MJ_BizApps_Tasks%3A%20Tasks/:id',
         surface: 'TaskDetailPanel / TaskGantt / Hierarchy / Dependencies / Assignments',
         testIds: ['REG-TASKS-0002'],
         playwrightBridge: 'packages/Angular/playwright/verify-task-risk-assessment-form.mjs',
@@ -242,8 +242,8 @@ const DEFAULT_UI_COVERAGE_MAP: WorldManifestUiCoverageEntry[] = [
         ],
     },
     {
-        route: '/app/tasks/approvals',
-        surface: 'Approvals / ApprovalDecisionPanel',
+        route: '/app/Tasks/Approvals',
+        surface: 'ApprovalsSectionResource / ApprovalsPageComponent / ApprovalInbox',
         testIds: ['IT-TASKS-0003', 'REG-TASKS-0002'],
         playwrightBridge: 'packages/Angular/playwright/verify-s2-approval-inbox-and-gantt.mjs',
         worldRecordKeys: [

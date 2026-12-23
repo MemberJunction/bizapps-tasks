@@ -1,11 +1,109 @@
+import { existsSync, statSync } from 'node:fs';
 import { Assert, IntegrationCheckRegistry, type IntegrationCheckContext, type NamedCheck } from '@memberjunction/testing-integration/registry';
 import {
     ACME_ORG_NAME,
     APEX_ORG_NAME,
     LoadWorld,
 } from '../world/load-world.js';
-import { BuildTasksWorldManifestFromWorldState, WriteWorldManifestFile } from '../world/export-world-manifest.js';
-import { World } from '../world/world.js';
+import {
+    BuildTasksWorldManifestFromWorldState,
+    WriteWorldManifestFile,
+    type BuildTasksWorldManifestOptions,
+} from '../world/export-world-manifest.js';
+import { World, type WorldState } from '../world/world.js';
+
+export interface ResolvedManifestEmissionRequest {
+    outputPath: string;
+    options: BuildTasksWorldManifestOptions;
+}
+
+function readNonEmptyString(value: unknown): string | undefined {
+    if (typeof value !== 'string') return undefined;
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function readConfigString(config: Record<string, unknown> | undefined, key: string): string | undefined {
+    return config ? readNonEmptyString(config[key]) : undefined;
+}
+
+function readConfigBoolean(config: Record<string, unknown> | undefined, key: string): boolean | undefined {
+    if (!config) return undefined;
+    const value = config[key];
+    return typeof value === 'boolean' ? value : undefined;
+}
+
+/**
+ * Resolves world manifest emission options from check selector `config` (`ctx.Config`),
+ * with `process.env` taking precedence as runtime override.
+ */
+export function ResolveTaskWorldManifestRequest(
+    config: Record<string, unknown> | undefined,
+    env: Readonly<Record<string, string | undefined>> = process.env,
+): ResolvedManifestEmissionRequest | null {
+    const outputPath =
+        readNonEmptyString(env['WORLD_MANIFEST_OUT']) ??
+        readNonEmptyString(env['TASK_WORLD_MANIFEST_PATH']) ??
+        readConfigString(config, 'worldManifestOut') ??
+        readConfigString(config, 'worldManifestOutput');
+    if (!outputPath) {
+        return null;
+    }
+
+    const coreManifestPath =
+        readNonEmptyString(env['WORLD_MANIFEST_CORE_PATH']) ??
+        readConfigString(config, 'worldManifestCorePath');
+    const commonManifestPath =
+        readNonEmptyString(env['WORLD_MANIFEST_COMMON_PATH']) ??
+        readConfigString(config, 'worldManifestCommonPath') ??
+        readConfigString(config, 'worldManifestInput');
+    const version =
+        readNonEmptyString(env['TASKS_APP_VERSION']) ??
+        readConfigString(config, 'version') ??
+        '7.1.0';
+    const gitSha =
+        readNonEmptyString(env['GIT_SHA']) ??
+        readConfigString(config, 'gitSha') ??
+        '0000000000000000000000000000000000000000';
+    const envHasNew = env['HAS_NEW_COMMITS_SINCE_PRIOR_EDGE'];
+    const hasNewCommitsSincePriorEdge =
+        envHasNew !== undefined
+            ? envHasNew === '1'
+            : readConfigBoolean(config, 'hasNewCommitsSincePriorEdge') ?? false;
+
+    return {
+        outputPath,
+        options: {
+            version,
+            gitSha,
+            hasNewCommitsSincePriorEdge,
+            coreManifestPath,
+            commonManifestPath,
+        },
+    };
+}
+
+/**
+ * Emits `world-manifest.tasks.json` when requested via `ctx.Config` or env vars,
+ * and fails closed if no non-empty file exists after writing.
+ */
+export function EmitTaskWorldManifestIfRequested(
+    world: WorldState,
+    config: Record<string, unknown> | undefined,
+    env: Readonly<Record<string, string | undefined>> = process.env,
+): string | null {
+    const request = ResolveTaskWorldManifestRequest(config, env);
+    if (!request) {
+        return null;
+    }
+    const manifest = BuildTasksWorldManifestFromWorldState(world, request.options);
+    const writtenPath = WriteWorldManifestFile(request.outputPath, manifest);
+    Assert(
+        existsSync(writtenPath) && statSync(writtenPath).size > 0,
+        `World manifest emission was requested at '${request.outputPath}', but no non-empty file was produced at '${writtenPath}'`,
+    );
+    return writtenPath;
+}
 
 const checks: NamedCheck[] = [
     {
@@ -86,17 +184,7 @@ const checks: NamedCheck[] = [
 
             World();
 
-            const manifestOut = process.env.WORLD_MANIFEST_OUT ?? process.env.TASK_WORLD_MANIFEST_PATH;
-            if (manifestOut) {
-                const manifest = BuildTasksWorldManifestFromWorldState(world, {
-                    version: process.env.TASKS_APP_VERSION ?? '7.1.0',
-                    gitSha: process.env.GIT_SHA ?? '0000000000000000000000000000000000000000',
-                    hasNewCommitsSincePriorEdge: process.env.HAS_NEW_COMMITS_SINCE_PRIOR_EDGE === '1',
-                    coreManifestPath: process.env.WORLD_MANIFEST_CORE_PATH,
-                    commonManifestPath: process.env.WORLD_MANIFEST_COMMON_PATH,
-                });
-                WriteWorldManifestFile(manifestOut, manifest);
-            }
+            EmitTaskWorldManifestIfRequested(world, ctx.Config, process.env);
         },
     },
 ];

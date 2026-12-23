@@ -13,10 +13,16 @@
       "dependsOnTests": ["IT-TASKS-0001"],
       "checks": [
         {
-          "type": "task-decisions"
+          "type": "task-decisions",
+          "config": {
+            "runMutationTests": true
+          }
         },
         {
-          "type": "task-templates"
+          "type": "task-templates",
+          "config": {
+            "runMutationTests": true
+          }
         }
       ],
       "securityChecks": [

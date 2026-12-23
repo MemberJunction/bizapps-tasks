@@ -3,27 +3,71 @@
     "TypeID": "@lookup:MJ: Test Types.Name=Computer Use",
     "Name": "REG-TASKS-0001 - Task List & Board View Smoke",
     "Description": "Smoke-tests the BizApps Tasks dashboard, Task List, and Kanban Board views against the persisted Layer 2 canonical world emitted by IT-TASKS-0001.",
-    "InputDefinition": {},
+    "InputDefinition": {
+      "goal": "Open the BizApps Tasks All Work view (/app/Tasks/All%20Work), ensure the List view is active, verify the canonical project roots {{world.bizapps-tasks.records.tasks.website-redesign-portal-launch.name}}, {{world.bizapps-tasks.records.tasks.corporate-hq-campus-construction-relocation.name}}, and {{world.bizapps-tasks.records.tasks.50-year-company-heritage-documentary-film.name}} appear, then switch to the Kanban Board view and confirm cards render in their matching status columns with no errors.",
+      "startUrl": "{{baseUrl}}/app/Tasks/All%20Work",
+      "allowedDomains": [
+        "localhost"
+      ],
+      "auth": {
+        "bindings": [
+          {
+            "domains": [
+              "localhost"
+            ],
+            "method": {
+              "Type": "APIKey",
+              "Key": "cu-reg-tasks-0001@regression.test",
+              "HeaderName": "X-MJ-Dev-User"
+            }
+          }
+        ]
+      }
+    },
     "ExpectedOutcomes": {
-      "summary": "All three canonical project roots render in both List and Board views with expected statuses, priorities, zero console errors, and intact semantic theme tokens."
+      "goalCompleted": true,
+      "minConfidence": 0.7,
+      "maxSteps": 30,
+      "summary": "All three canonical project roots render in both List and Board views with expected statuses, priorities, zero console errors, and intact semantic theme tokens.",
+      "judgeValidationCriteria": [
+        "The All Work List view renders all three canonical projects ({{world.bizapps-tasks.records.tasks.website-redesign-portal-launch.id}}, {{world.bizapps-tasks.records.tasks.corporate-hq-campus-construction-relocation.id}}, {{world.bizapps-tasks.records.tasks.50-year-company-heritage-documentary-film.id}}) with readable titles, priority badges, and zero error banners or uncaught console errors.",
+        "Switching to the Kanban Board view displays the canonical tasks grouped by status column without clipping, broken icons, or raw Markdown tokens leaking into card text."
+      ]
     },
     "Configuration": {
       "tier": "deterministic",
       "requiresWorldManifest": "world-manifest.tasks.json",
       "dependsOnTests": ["IT-TASKS-0001"],
       "playwrightBridge": "packages/Angular/playwright/verify-s2-approval-inbox-and-gantt.mjs",
-      "goal": "Open the BizApps Tasks dashboard, verify the canonical project roots {{world.bizapps-tasks.records.tasks.website-redesign-portal-launch.name}}, {{world.bizapps-tasks.records.tasks.corporate-hq-campus-construction-relocation.name}}, and {{world.bizapps-tasks.records.tasks.50-year-company-heritage-documentary-film.name}} appear in the Task List view, then switch to the Kanban Board view and confirm cards render in their matching status columns with no errors.",
-      "startUrl": "/app/tasks/dashboard",
+      "headless": true,
+      "maxSteps": 30,
+      "maxExecutionTime": 360000,
+      "screenshotHistoryDepth": 3,
+      "viewportWidth": 1280,
+      "viewportHeight": 720,
+      "controllerPromptName": "Computer Use - Controller",
+      "judgePromptName": "Computer Use - Judge",
+      "judgeFrequency": "EveryNSteps:3",
       "oracles": [
         {
-          "type": "llm-judge",
-          "judgeValidationCriteria": "The Task List view renders all three canonical projects ({{world.bizapps-tasks.records.tasks.website-redesign-portal-launch.id}}, {{world.bizapps-tasks.records.tasks.corporate-hq-campus-construction-relocation.id}}, {{world.bizapps-tasks.records.tasks.50-year-company-heritage-documentary-film.id}}) with readable titles, priority badges, and zero error banners or uncaught console errors."
+          "type": "goal-completion",
+          "weight": 0.6,
+          "config": {
+            "minConfidence": 0.7
+          }
         },
         {
-          "type": "llm-judge",
-          "judgeValidationCriteria": "Switching to the Kanban Board view displays the canonical tasks grouped by status column without clipping, broken icons, or raw Markdown tokens leaking into card text."
+          "type": "step-count",
+          "weight": 0.4,
+          "config": {
+            "maxSteps": 30
+          }
         }
-      ]
+      ],
+      "scoringWeights": {
+        "goal-completion": 0.6,
+        "step-count": 0.4
+      }
     },
     "Status": "Active"
   },

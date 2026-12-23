@@ -13,16 +13,28 @@
       "dependsOnTests": ["IT-TASKS-0001"],
       "checks": [
         {
-          "type": "task-hierarchy"
+          "type": "task-hierarchy",
+          "config": {
+            "runMutationTests": true
+          }
         },
         {
-          "type": "task-dependencies"
+          "type": "task-dependencies",
+          "config": {
+            "runMutationTests": true
+          }
         },
         {
-          "type": "task-assignments"
+          "type": "task-assignments",
+          "config": {
+            "runMutationTests": true
+          }
         },
         {
-          "type": "task-scoped-roles"
+          "type": "task-scoped-roles",
+          "config": {
+            "runMutationTests": true
+          }
         }
       ]
     },

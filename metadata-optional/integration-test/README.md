@@ -6,7 +6,7 @@ Push optionally via `mj sync push` when running integration suites against a liv
 ## World Persistence (`noTeardown`)
 
 - `IT-TASKS-0001` sets `Configuration.noTeardown: true` so the canonical `task-world` records seeded with deterministic hardcoded RFC-4122 UUIDs remain persisted for downstream checks (`IT-TASKS-0002`, `IT-TASKS-0003`), UI regression tests (`REG-TASKS-*`), and Layer 3 apps.
-- When `WORLD_MANIFEST_OUT` (or `TASK_WORLD_MANIFEST_PATH`) is set, `task-world.TW1` validates all live IDs against `canonical-ids.ts` and emits `world-manifest.tasks.json` (optionally reading upstream `WORLD_MANIFEST_CORE_PATH` and `WORLD_MANIFEST_COMMON_PATH`).
+- `IT-TASKS-0001` passes manifest paths through `Configuration.checks[0].config` (`worldManifestOut`, `worldManifestCommonPath`, `worldManifestCorePath`), which `IntegrationTestDriver` exposes as `ctx.Config`. Environment variables (`WORLD_MANIFEST_OUT` / `TASK_WORLD_MANIFEST_PATH`, `WORLD_MANIFEST_CORE_PATH`, `WORLD_MANIFEST_COMMON_PATH`) override the selector config when set. `task-world.TW1` validates all live IDs against `canonical-ids.ts`, emits `world-manifest.tasks.json`, and fails if emission is requested without writing a non-empty file.
 
 ## Test Lifecycle & `CK_Test_Status`
 

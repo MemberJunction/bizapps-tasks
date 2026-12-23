@@ -3,27 +3,71 @@
     "TypeID": "@lookup:MJ: Test Types.Name=Computer Use",
     "Name": "REG-TASKS-0002 - Task Detail, Hierarchy, Dependencies & Assignments",
     "Description": "Verifies the Task Detail panel, subtask hierarchy, FinishToStart dependencies, and assignee display against the persisted Layer 2 canonical world emitted by IT-TASKS-0001.",
-    "InputDefinition": {},
+    "InputDefinition": {
+      "goal": "Inspect the canonical task record {{world.bizapps-tasks.records.tasks.website-redesign-portal-launch.id}} ({{world.bizapps-tasks.records.tasks.website-redesign-portal-launch.name}}), verify its detail panel and subtask hierarchy including {{world.bizapps-tasks.records.tasks.graphql-api-resolvers.name}} and {{world.bizapps-tasks.records.tasks.security-review.name}}, verify dependency indicators render, and then open {{baseUrl}}/resource/record/MJ_BizApps_Tasks%3A%20Tasks/{{world.bizapps-tasks.records.tasks.acme-q4-enterprise-renewal-review.id}} to confirm {{world.bizapps-tasks.identities.sarah-connor.email}} appears as assignee.",
+      "startUrl": "{{baseUrl}}/resource/record/MJ_BizApps_Tasks%3A%20Tasks/{{world.bizapps-tasks.records.tasks.website-redesign-portal-launch.id}}",
+      "allowedDomains": [
+        "localhost"
+      ],
+      "auth": {
+        "bindings": [
+          {
+            "domains": [
+              "localhost"
+            ],
+            "method": {
+              "Type": "APIKey",
+              "Key": "cu-reg-tasks-0002@regression.test",
+              "HeaderName": "X-MJ-Dev-User"
+            }
+          }
+        ]
+      }
+    },
     "ExpectedOutcomes": {
-      "summary": "Opening the canonical Software Launch project displays its subtask hierarchy, dependency links, and assigned Acme client task owners cleanly with zero console errors."
+      "goalCompleted": true,
+      "minConfidence": 0.7,
+      "maxSteps": 35,
+      "summary": "Opening the canonical Software Launch project displays its subtask hierarchy, dependency links, and assigned Acme client task owners cleanly with zero console errors.",
+      "judgeValidationCriteria": [
+        "The Task Detail view for {{world.bizapps-tasks.records.tasks.website-redesign-portal-launch.id}} displays its child subtasks ({{world.bizapps-tasks.records.tasks.graphql-api-resolvers.name}}, {{world.bizapps-tasks.records.tasks.security-review.name}}) and renders dependency relationships in the detail/Gantt view without layout overlap or console errors.",
+        "Opening {{world.bizapps-tasks.records.tasks.acme-q4-enterprise-renewal-review.id}} displays the assigned owner corresponding to {{world.bizapps-tasks.identities.sarah-connor.id}} and the organization {{world.bizapps-tasks.records.organizations.acme-enterprise-corp.name}}."
+      ]
     },
     "Configuration": {
       "tier": "deterministic",
       "requiresWorldManifest": "world-manifest.tasks.json",
       "dependsOnTests": ["IT-TASKS-0001", "IT-TASKS-0002"],
       "playwrightBridge": "packages/Angular/playwright/verify-task-risk-assessment-form.mjs",
-      "goal": "Navigate to task {{world.bizapps-tasks.records.tasks.website-redesign-portal-launch.id}}, inspect its detail panel and subtask hierarchy including {{world.bizapps-tasks.records.tasks.graphql-api-resolvers.name}} and {{world.bizapps-tasks.records.tasks.security-review.name}}, verify dependency indicators render, and open {{world.bizapps-tasks.records.tasks.acme-q4-enterprise-renewal-review.id}} to confirm {{world.bizapps-tasks.identities.sarah-connor.email}} appears as assignee.",
-      "startUrl": "/app/tasks/detail/{{world.bizapps-tasks.records.tasks.website-redesign-portal-launch.id}}",
+      "headless": true,
+      "maxSteps": 35,
+      "maxExecutionTime": 420000,
+      "screenshotHistoryDepth": 3,
+      "viewportWidth": 1280,
+      "viewportHeight": 720,
+      "controllerPromptName": "Computer Use - Controller",
+      "judgePromptName": "Computer Use - Judge",
+      "judgeFrequency": "EveryNSteps:3",
       "oracles": [
         {
-          "type": "llm-judge",
-          "judgeValidationCriteria": "The Task Detail view for {{world.bizapps-tasks.records.tasks.website-redesign-portal-launch.id}} displays its child subtasks ({{world.bizapps-tasks.records.tasks.graphql-api-resolvers.name}}, {{world.bizapps-tasks.records.tasks.security-review.name}}) and renders dependency relationships in the detail/Gantt view without layout overlap or console errors."
+          "type": "goal-completion",
+          "weight": 0.6,
+          "config": {
+            "minConfidence": 0.7
+          }
         },
         {
-          "type": "llm-judge",
-          "judgeValidationCriteria": "Opening {{world.bizapps-tasks.records.tasks.acme-q4-enterprise-renewal-review.id}} displays the assigned owner corresponding to {{world.bizapps-tasks.identities.sarah-connor.id}} and the organization {{world.bizapps-tasks.records.organizations.acme-enterprise-corp.name}}."
+          "type": "step-count",
+          "weight": 0.4,
+          "config": {
+            "maxSteps": 35
+          }
         }
-      ]
+      ],
+      "scoringWeights": {
+        "goal-completion": 0.6,
+        "step-count": 0.4
+      }
     },
     "Status": "Active"
   },

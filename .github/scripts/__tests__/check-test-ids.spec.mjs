@@ -19,6 +19,7 @@ function makeTestJson({
     typeName = 'Integration Test',
     deleteRecord,
     syncDeleteRecord,
+    relatedEntities,
 }) {
     const obj = {
         fields: {
@@ -34,6 +35,7 @@ function makeTestJson({
     };
     if (deleteRecord !== undefined) obj.deleteRecord = deleteRecord;
     if (syncDeleteRecord !== undefined) obj.sync = { deleteRecord: syncDeleteRecord };
+    if (relatedEntities !== undefined) obj.relatedEntities = relatedEntities;
     return `${JSON.stringify(obj, null, 2)}\n`;
 }
 
@@ -118,24 +120,49 @@ test('rejects DUPLICATE_TEST_ID and DUPLICATE_PRIMARY_KEY', (t) => {
     assert.ok(result.violations.some((v) => v.code === 'DUPLICATE_PRIMARY_KEY'));
 });
 
-test('rejects mj-sync deleteRecord on root and sync object', (t) => {
+test('rejects mj-sync deleteRecord object, boolean, sync, and nested relatedEntities forms', (t) => {
     const dir = initRepo({
         'metadata-optional/integration-test/tests/IT-TASKS-0001.json': makeTestJson({
             id: '44444444-4444-4444-8444-444444444401',
-            name: 'IT-TASKS-0001 - Root deleteRecord',
-            deleteRecord: true,
+            name: 'IT-TASKS-0001 - Object deleteRecord',
+            deleteRecord: { delete: true },
         }),
         'metadata-optional/integration-test/tests/IT-TASKS-0002.json': makeTestJson({
             id: '44444444-4444-4444-8444-444444444402',
-            name: 'IT-TASKS-0002 - Sync deleteRecord',
-            syncDeleteRecord: true,
+            name: 'IT-TASKS-0002 - Boolean deleteRecord',
+            deleteRecord: true,
+        }),
+        'metadata-optional/integration-test/tests/IT-TASKS-0003.json': makeTestJson({
+            id: '44444444-4444-4444-8444-444444444403',
+            name: 'IT-TASKS-0003 - Sync deleteRecord',
+            syncDeleteRecord: { delete: true },
+        }),
+        'metadata-optional/integration-test/tests/IT-TASKS-0004.json': makeTestJson({
+            id: '44444444-4444-4444-8444-444444444404',
+            name: 'IT-TASKS-0004 - Nested deleteRecord',
+            relatedEntities: {
+                'MJ: Test Suite Tests': [
+                    {
+                        primaryKey: { ID: '44444444-4444-4444-8444-444444444499' },
+                        deleteRecord: { delete: true },
+                    },
+                ],
+            },
+        }),
+        'metadata-optional/integration-test/tests/IT-TASKS-0005.json': makeTestJson({
+            id: '44444444-4444-4444-8444-444444444405',
+            name: 'IT-TASKS-0005 - deleteRecord false still forbidden',
+            deleteRecord: { delete: false },
         }),
     });
     t.after(() => rmSync(dir, { recursive: true, force: true }));
 
     const result = CheckTestIds({ repoRoot: dir });
     assert.equal(result.ok, false);
-    assert.equal(result.violations.filter((v) => v.code === 'DELETE_RECORD_FORBIDDEN').length, 2);
+    const deleteViolations = result.violations.filter((v) => v.code === 'DELETE_RECORD_FORBIDDEN');
+    assert.equal(deleteViolations.length, 5);
+    assert.match(deleteViolations[0].message, /deleteRecord: \{ delete: true \}/);
+    assert.match(deleteViolations[3].message, /relatedEntities\["MJ: Test Suite Tests"\]\[0\]/);
 });
 
 test('enforces CK_Test_Status and requires deprecatedReason when Disabled', (t) => {
