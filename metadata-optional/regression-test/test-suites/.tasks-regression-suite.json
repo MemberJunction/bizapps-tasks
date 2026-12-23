@@ -1,0 +1,49 @@
+[
+  {
+    "fields": {
+      "Name": "BizApps Tasks Regression",
+      "Description": "Native Computer Use UI regression suite for BizApps Tasks Layer 2. Verifies List/Board, Task Detail/Hierarchy/Dependencies/Assignments, and My Work/Approvals/Templates views against the canonical task-world manifest.",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "69724E98-B9BE-4D82-B5F5-9EC555AB14B6"
+    },
+    "relatedEntities": {
+      "MJ: Test Suite Tests": [
+        {
+          "fields": {
+            "SuiteID": "@parent:ID",
+            "TestID": "@lookup:MJ: Tests.Name=REG-TASKS-0001 - Task List & Board View Smoke",
+            "Sequence": 0,
+            "Status": "Active"
+          },
+          "primaryKey": {
+            "ID": "B8BF4596-E8C0-44BC-A491-3E1D7657E217"
+          }
+        },
+        {
+          "fields": {
+            "SuiteID": "@parent:ID",
+            "TestID": "@lookup:MJ: Tests.Name=REG-TASKS-0002 - Task Detail, Hierarchy, Dependencies & Assignments",
+            "Sequence": 1,
+            "Status": "Active"
+          },
+          "primaryKey": {
+            "ID": "612E3E81-C324-4190-AD3E-4ECECE9B897F"
+          }
+        },
+        {
+          "fields": {
+            "SuiteID": "@parent:ID",
+            "TestID": "@lookup:MJ: Tests.Name=REG-TASKS-0003 - My Work, Approvals & Templates Views Smoke",
+            "Sequence": 2,
+            "Status": "Active"
+          },
+          "primaryKey": {
+            "ID": "BD6A046B-A5AE-4DBC-BDEE-C91D8A191E9E"
+          }
+        }
+      ]
+    }
+  }
+]

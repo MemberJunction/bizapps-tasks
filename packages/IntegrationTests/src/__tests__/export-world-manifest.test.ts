@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -50,6 +50,10 @@ import {
 } from '../world/export-world-manifest.js';
 import { APEX_ORG_NAME, SeedMirroredOrganizationAndCompany } from '../world/load-world.js';
 import type { WorldState } from '../world/world.js';
+import {
+    resolveHeadGitSha,
+    resolveSeedTaskWorldEnv,
+} from '../../../../test-harnesses/seed-task-world.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(HERE, '../../../..');
@@ -267,20 +271,44 @@ describe('export-world-manifest (mj-bizapps-tasks Layer 2 — PascalCase WorldMa
     });
 
     it('aligns TASKS_APP_SLUG, dependencies, and mj-app.json certification block cleanly', () => {
+        interface SyncConfig {
+            directoryOrder?: string[];
+            entity?: string;
+            filePattern?: string;
+        }
+        interface SuiteTestLink {
+            fields: {
+                SuiteID: string;
+                TestID: string;
+                Sequence: number;
+                Status: string;
+            };
+            primaryKey: { ID: string };
+        }
+        interface SuiteRecord {
+            fields: { Name: string; Status?: string };
+            primaryKey: { ID: string };
+            relatedEntities?: {
+                'MJ: Test Suite Tests'?: SuiteTestLink[];
+            };
+        }
+        interface TestRecord {
+            fields: { Name: string };
+            primaryKey: { ID: string };
+        }
+
         const mjApp = JSON.parse(readFileSync(resolve(REPO_ROOT, 'mj-app.json'), 'utf8')) as {
             name: string;
             dependencies: Record<string, { version: string; repository: string }>;
             certification?: {
                 suiteNames?: string[];
+                testMetadataDirs?: string[];
                 worldSeedScript?: string;
                 worldManifestPath?: string;
                 regressionSuiteName?: string;
                 uiRegressionEnabled?: boolean;
             };
         };
-        const suiteMeta = JSON.parse(
-            readFileSync(resolve(REPO_ROOT, 'metadata-tests/test-suites/.tasks-integration-suite.json'), 'utf8'),
-        ) as Array<{ fields: { Name: string } }>;
 
         expect(TASKS_APP_SLUG).toBe('mj-bizapps-tasks');
         expect(TASKS_APP_SLUG).toBe(mjApp.name);
@@ -289,11 +317,185 @@ describe('export-world-manifest (mj-bizapps-tasks Layer 2 — PascalCase WorldMa
         expect(TASKS_APP_DEPENDS_ON).toEqual(['core-mj', COMMON_APP_SLUG]);
 
         expect(mjApp.certification).toBeDefined();
-        expect(mjApp.certification?.suiteNames).toEqual([suiteMeta[0].fields.Name]);
-        expect(mjApp.certification?.worldSeedScript).toBe('node test-harnesses/integration.mjs task-world');
-        expect(mjApp.certification?.worldManifestPath).toBe('world-manifest.tasks.json');
-        expect(mjApp.certification?.regressionSuiteName).toBe('BizApps Tasks Regression');
-        expect(mjApp.certification?.uiRegressionEnabled).toBe(true);
+        const cert = mjApp.certification;
+
+        // F-1: worldSeedScript must be an actual runnable file path (not a shell command string).
+        const worldSeedScript = cert?.worldSeedScript ?? '';
+        expect(worldSeedScript).toBe('test-harnesses/seed-task-world.mjs');
+        expect(worldSeedScript).not.toMatch(/\s/);
+        const worldSeedAbsPath = resolve(REPO_ROOT, worldSeedScript);
+        expect(existsSync(worldSeedAbsPath), `worldSeedScript '${worldSeedScript}' must exist on disk`).toBe(true);
+        const seedSource = readFileSync(worldSeedAbsPath, 'utf8');
+        expect(seedSource).toContain("'task-world'");
+        expect(seedSource).toContain("'integration.mjs'");
+
+        expect(cert?.worldManifestPath).toBe('world-manifest.tasks.json');
+        expect(cert?.uiRegressionEnabled).toBe(true);
+
+        // F-4: testMetadataDirs must exist, be pushable via mj sync push --dir, and define every declared suite & test.
+        const testMetadataDirs = cert?.testMetadataDirs ?? [];
+        expect(testMetadataDirs).toEqual([
+            'metadata-tests',
+            'metadata-optional/integration-test',
+            'metadata-optional/regression-test',
+        ]);
+
+        const suitesByName = new Map<string, SuiteRecord>();
+        const testNames = new Set<string>();
+
+        for (const relDir of testMetadataDirs) {
+            const absDir = resolve(REPO_ROOT, relDir);
+            expect(existsSync(absDir), `testMetadataDirs entry '${relDir}' must exist`).toBe(true);
+            const rootSyncPath = resolve(absDir, '.mj-sync.json');
+            expect(existsSync(rootSyncPath), `'${relDir}/.mj-sync.json' must exist`).toBe(true);
+            const rootSync = JSON.parse(readFileSync(rootSyncPath, 'utf8')) as SyncConfig;
+            const order = rootSync.directoryOrder ?? [];
+            expect(order.length, `'${relDir}/.mj-sync.json' must declare directoryOrder`).toBeGreaterThan(0);
+
+            if (order.includes('test-suites')) {
+                expect(
+                    order.indexOf('tests'),
+                    `'${relDir}/.mj-sync.json' must push tests before test-suites`,
+                ).toBeGreaterThanOrEqual(0);
+                expect(order.indexOf('tests')).toBeLessThan(order.indexOf('test-suites'));
+            }
+
+            for (const sub of order) {
+                const subDir = resolve(absDir, sub);
+                expect(existsSync(subDir), `directoryOrder entry '${relDir}/${sub}' must exist`).toBe(true);
+                const subSyncPath = resolve(subDir, '.mj-sync.json');
+                expect(existsSync(subSyncPath), `'${relDir}/${sub}/.mj-sync.json' must exist`).toBe(true);
+                const subSync = JSON.parse(readFileSync(subSyncPath, 'utf8')) as SyncConfig;
+
+                const entries = readdirSync(subDir).filter((f) => f.endsWith('.json') && f !== '.mj-sync.json').sort();
+                for (const file of entries) {
+                    const raw = JSON.parse(readFileSync(resolve(subDir, file), 'utf8')) as SuiteRecord[] | TestRecord[] | TestRecord;
+                    const records = Array.isArray(raw) ? raw : [raw];
+                    if (subSync.entity === 'MJ: Test Suites') {
+                        for (const rec of records as SuiteRecord[]) {
+                            suitesByName.set(rec.fields.Name, rec);
+                        }
+                    } else if (subSync.entity === 'MJ: Tests') {
+                        for (const rec of records as TestRecord[]) {
+                            testNames.add(rec.fields.Name);
+                        }
+                    }
+                }
+            }
+        }
+
+        const declaredSuites = cert?.suiteNames ?? [];
+        expect(declaredSuites).toEqual(['BizApps Tasks Integration']);
+        for (const suiteName of declaredSuites) {
+            expect(suitesByName.has(suiteName), `Declared suite '${suiteName}' not found in testMetadataDirs`).toBe(true);
+        }
+
+        // F-3: regressionSuiteName must exist in testMetadataDirs and link REG-TASKS-0001..0003.
+        const regressionSuiteName = cert?.regressionSuiteName ?? '';
+        expect(regressionSuiteName).toBe('BizApps Tasks Regression');
+        const regressionSuite = suitesByName.get(regressionSuiteName);
+        expect(regressionSuite, `Regression suite '${regressionSuiteName}' not found in testMetadataDirs`).toBeDefined();
+        if (regressionSuite) {
+            AssertValidRfc4122Uuid(regressionSuite.primaryKey.ID, 'BizApps Tasks Regression primaryKey.ID');
+            const links = regressionSuite.relatedEntities?.['MJ: Test Suite Tests'] ?? [];
+            expect(links.length).toBe(3);
+
+            const expectedRegPrefixes = ['REG-TASKS-0001', 'REG-TASKS-0002', 'REG-TASKS-0003'];
+            const linkedTestNames: string[] = [];
+            const seenJoinIds = new Set<string>();
+            for (const link of links) {
+                const validJoinId = AssertValidRfc4122Uuid(link.primaryKey.ID, `SuiteTest seq ${link.fields.Sequence}`);
+                expect(seenJoinIds.has(validJoinId)).toBe(false);
+                seenJoinIds.add(validJoinId);
+                expect(link.fields.SuiteID).toBe('@parent:ID');
+                expect(link.fields.Status).toBe('Active');
+                const lookupPrefix = '@lookup:MJ: Tests.Name=';
+                expect(link.fields.TestID.startsWith(lookupPrefix)).toBe(true);
+                const targetName = link.fields.TestID.slice(lookupPrefix.length);
+                expect(testNames.has(targetName), `Regression suite links missing test '${targetName}'`).toBe(true);
+                linkedTestNames.push(targetName);
+            }
+            for (const prefix of expectedRegPrefixes) {
+                expect(
+                    linkedTestNames.some((name) => name.startsWith(`${prefix} - `)),
+                    `Regression suite must include ${prefix}`,
+                ).toBe(true);
+            }
+        }
+    });
+
+    it('resolves seed-task-world.mjs env defaults for estate-certify without clobbering WORLD_MANIFEST_PATH (F-2)', () => {
+        const fakeHeadSha = 'abcdef0123456789abcdef0123456789abcdef01';
+        const upstreamComposedPath = '/tmp/estate-certify/upstream-world-manifest.json';
+
+        // Exact env estate-certify provides: WORLD_MANIFEST_PATH + MJ_WORLD_MANIFEST_PATH set,
+        // WORLD_MANIFEST_OUT / TASK_WORLD_MANIFEST_PATH / GIT_SHA omitted.
+        const estateCertifyEnv: Record<string, string | undefined> = {
+            WORLD_MANIFEST_PATH: upstreamComposedPath,
+            MJ_WORLD_MANIFEST_PATH: upstreamComposedPath,
+        };
+        const resolved = resolveSeedTaskWorldEnv(estateCertifyEnv, {
+            repoRoot: REPO_ROOT,
+            resolveGitSha: () => fakeHeadSha,
+        });
+
+        expect(resolved.WORLD_MANIFEST_OUT).toBe(resolve(REPO_ROOT, 'world-manifest.tasks.json'));
+        expect(resolved.GIT_SHA).toBe(fakeHeadSha);
+        // Never rewrite or shadow the runner's WORLD_MANIFEST_PATH / MJ_WORLD_MANIFEST_PATH.
+        expect(resolved.WORLD_MANIFEST_PATH).toBe(upstreamComposedPath);
+        expect(resolved.MJ_WORLD_MANIFEST_PATH).toBe(upstreamComposedPath);
+        // Original env object must not be mutated.
+        expect(estateCertifyEnv.WORLD_MANIFEST_OUT).toBeUndefined();
+        expect(estateCertifyEnv.GIT_SHA).toBeUndefined();
+
+        // Confirm task-world.checks.ts resolves that exact env even when ctx.Config is undefined.
+        const warnings: string[] = [];
+        const checkRequest = ResolveTaskWorldManifestRequest(undefined, resolved, (msg) => warnings.push(msg));
+        expect(checkRequest).not.toBeNull();
+        expect(checkRequest?.outputPath).toBe(resolve(REPO_ROOT, 'world-manifest.tasks.json'));
+        expect(checkRequest?.options.GitSha).toBe(fakeHeadSha);
+        expect(warnings).toEqual([]);
+
+        // Respect explicit TASK_WORLD_MANIFEST_PATH without shadowing it with WORLD_MANIFEST_OUT.
+        const customTaskOut = '/tmp/custom/task-world.json';
+        const withTaskOut = resolveSeedTaskWorldEnv(
+            { TASK_WORLD_MANIFEST_PATH: customTaskOut, WORLD_MANIFEST_PATH: upstreamComposedPath },
+            { repoRoot: REPO_ROOT, resolveGitSha: () => fakeHeadSha },
+        );
+        expect(withTaskOut.WORLD_MANIFEST_OUT).toBeUndefined();
+        expect(withTaskOut.TASK_WORLD_MANIFEST_PATH).toBe(customTaskOut);
+        expect(withTaskOut.WORLD_MANIFEST_PATH).toBe(upstreamComposedPath);
+        const taskOutRequest = ResolveTaskWorldManifestRequest(undefined, withTaskOut, () => {});
+        expect(taskOutRequest?.outputPath).toBe(customTaskOut);
+
+        // Fail closed when GIT_SHA cannot be resolved or is not a 40-hex SHA.
+        expect(() =>
+            resolveSeedTaskWorldEnv({}, {
+                repoRoot: REPO_ROOT,
+                resolveGitSha: () => {
+                    throw new Error('git unavailable');
+                },
+            }),
+        ).toThrow(/git unavailable/i);
+        expect(() =>
+            resolveSeedTaskWorldEnv({}, {
+                repoRoot: REPO_ROOT,
+                resolveGitSha: () => 'short-sha',
+            }),
+        ).toThrow(/40-character hexadecimal/i);
+        expect(() =>
+            resolveSeedTaskWorldEnv({ GIT_SHA: 'not-hex' }, {
+                repoRoot: REPO_ROOT,
+                resolveGitSha: () => fakeHeadSha,
+            }),
+        ).toThrow(/40-character hexadecimal/i);
+
+        // Default git resolver returns real 40-hex HEAD SHA for this worktree.
+        const headSha = resolveHeadGitSha(REPO_ROOT);
+        expect(headSha).toMatch(/^[0-9a-fA-F]{40}$/);
+        // Non-git directory fails closed.
+        const nonGitDir = makeTempDir();
+        expect(() => resolveHeadGitSha(nonGitDir)).toThrow(/Failed to resolve GIT_SHA/i);
     });
 
     it('emits exact PascalCase WorldManifest schema matching the committed snapshot fixture', () => {

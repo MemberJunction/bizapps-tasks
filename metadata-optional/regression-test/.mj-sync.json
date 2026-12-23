@@ -3,5 +3,5 @@
   "push": {
     "autoCreateMissingRecords": true
   },
-  "directoryOrder": ["tests"]
+  "directoryOrder": ["tests", "test-suites"]
 }
