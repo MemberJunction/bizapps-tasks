@@ -1,6 +1,6 @@
 # BizApps Tasks — Integration Test Metadata (Layer 2)
 
-Native MemberJunction Testing Framework metadata for Release Fortress Stage B Layer 2 (`bizapps-tasks`).
+Native MemberJunction Testing Framework metadata for Release Fortress Stage B Layer 2 (`mj-bizapps-tasks`).
 Push optionally via `mj sync push` when running integration suites against a live database.
 
 ## World Persistence (`noTeardown`)

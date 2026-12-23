@@ -2,7 +2,7 @@
   "fields": {
     "TypeID": "@lookup:MJ: Test Types.Name=Integration Test",
     "Name": "IT-TASKS-0001 - Task World Seed & Manifest Emission",
-    "Description": "Seeds the canonical BizApps Tasks Release Fortress Layer 2 world using deterministic hardcoded RFC-4122 UUIDs, keeps fixtures persisted (noTeardown: true), reads optional upstream bizapps-common/core-mj manifests, and emits world-manifest.tasks.json.",
+    "Description": "Seeds the canonical BizApps Tasks Release Fortress Layer 2 world using deterministic hardcoded RFC-4122 UUIDs, keeps fixtures persisted (noTeardown: true), reads optional upstream mj-bizapps-common/core-mj manifests, and emits world-manifest.tasks.json.",
     "InputDefinition": {},
     "ExpectedOutcomes": {
       "summary": "All canonical task-world records (custom task types, dynamic statuses, organizations, categories, people, employees, 3 project hierarchies, Acme client tasks, template, work report, meeting) exist with exact hardcoded RFC-4122 UUIDs and world-manifest.tasks.json passes strict validation."
@@ -12,7 +12,7 @@
       "transport": "server",
       "noTeardown": true,
       "emitsWorldManifest": "world-manifest.tasks.json",
-      "upstreamManifests": ["core-mj", "bizapps-common"],
+      "upstreamManifests": ["core-mj", "mj-bizapps-common"],
       "checks": [
         {
           "type": "task-world",

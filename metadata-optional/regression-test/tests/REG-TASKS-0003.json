@@ -4,7 +4,7 @@
     "Name": "REG-TASKS-0003 - My Work, Approvals & Templates Views Smoke",
     "Description": "Smoke-tests the BizApps Tasks My Work, Approvals, and Templates navigation views against the persisted Layer 2 canonical world emitted by IT-TASKS-0001.",
     "InputDefinition": {
-      "goal": "Open the BizApps Tasks My Work view (/app/Tasks/My%20Work) and confirm the view renders cleanly with no errors. Then navigate to Approvals (/app/Tasks/Approvals) and verify pending canonical approval tasks such as {{world.records.bizapps-tasks.tasks.security-review.KeyFields.Name}} and {{world.records.bizapps-tasks.tasks.acme-security-compliance-sign-off.KeyFields.Name}} render cleanly when visible to the signed-in user. Finally navigate to Templates (/app/Tasks/Templates) and confirm the canonical template {{world.records.bizapps-tasks.taskTemplates.monthly-financial-close.KeyFields.Name}} renders with no errors.",
+      "goal": "Open the BizApps Tasks My Work view (/app/Tasks/My%20Work) and confirm the view renders cleanly with no errors. Then navigate to Approvals (/app/Tasks/Approvals) and verify pending canonical approval tasks such as {{world.records.mj-bizapps-tasks.tasks.security-review.KeyFields.Name}} and {{world.records.mj-bizapps-tasks.tasks.acme-security-compliance-sign-off.KeyFields.Name}} render cleanly when visible to the signed-in user. Finally navigate to Templates (/app/Tasks/Templates) and confirm the canonical template {{world.records.mj-bizapps-tasks.taskTemplates.monthly-financial-close.KeyFields.Name}} renders with no errors.",
       "startUrl": "{{baseUrl}}/app/Tasks/My%20Work",
       "allowedDomains": [
         "localhost"
@@ -31,8 +31,8 @@
       "summary": "My Work, Approvals, and Templates navigation tabs all render cleanly with zero console errors, displaying canonical approval tasks and the Monthly Financial Close template.",
       "judgeValidationCriteria": [
         "The My Work view (/app/Tasks/My%20Work) loads its layout and task list (or empty state) cleanly with zero error banners, broken icons, or uncaught console errors.",
-        "The Approvals view (/app/Tasks/Approvals) loads cleanly with zero error banners or uncaught console errors and displays canonical approval tasks ({{world.records.bizapps-tasks.tasks.security-review.KeyFields.Name}}, {{world.records.bizapps-tasks.tasks.acme-security-compliance-sign-off.KeyFields.Name}}) cleanly when visible to the signed-in user.",
-        "The Templates view (/app/Tasks/Templates) loads cleanly with zero error banners or uncaught console errors and displays the canonical template {{world.records.bizapps-tasks.taskTemplates.monthly-financial-close.KeyFields.Name}}."
+        "The Approvals view (/app/Tasks/Approvals) loads cleanly with zero error banners or uncaught console errors and displays canonical approval tasks ({{world.records.mj-bizapps-tasks.tasks.security-review.KeyFields.Name}}, {{world.records.mj-bizapps-tasks.tasks.acme-security-compliance-sign-off.KeyFields.Name}}) cleanly when visible to the signed-in user.",
+        "The Templates view (/app/Tasks/Templates) loads cleanly with zero error banners or uncaught console errors and displays the canonical template {{world.records.mj-bizapps-tasks.taskTemplates.monthly-financial-close.KeyFields.Name}}."
       ]
     },
     "Configuration": {

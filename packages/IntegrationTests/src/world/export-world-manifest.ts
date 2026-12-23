@@ -1,6 +1,6 @@
 /**
  * Canonical `world-manifest.tasks.json` emitter, upstream DAG composer, and strict validator
- * for Release Fortress Layer 2 (`bizapps-tasks`).
+ * for Release Fortress Layer 2 (`mj-bizapps-tasks`).
  *
  * Conforms strictly to the MemberJunction `WorldManifest` v1 contract
  * (`@memberjunction/testing-engine`):
@@ -8,10 +8,11 @@
  *     `SecurityExpectations`, `UiCoverageMap`, `GeneratedAt`.
  *   - `Identities` contains real `MJ: Users` records only; `MJ_BizApps_Common: People` live in `Records`.
  *   - `Records` is a flat map keyed by `<appSlug>.<bucket>.<slug>` so `ResolveWorldVariables`
- *     resolves `{{world.records.bizapps-tasks.tasks.<slug>}}` to `Id` and
- *     `{{world.records.bizapps-tasks.tasks.<slug>.KeyFields.Name}}` to `Name`.
+ *     resolves `{{world.records.mj-bizapps-tasks.tasks.<slug>}}` to `Id` and
+ *     `{{world.records.mj-bizapps-tasks.tasks.<slug>.KeyFields.Name}}` to `Name`.
  *   - Zero runtime randomness: every canonical ID comes from `canonical-ids.ts` (or shipped metadata)
  *     and validation fails closed on missing, non-RFC-4122, nil, duplicate, or mismatched IDs.
+ *   - Every layer `GitSha` must be a strict 40-character hexadecimal SHA (`/^[0-9a-fA-F]{40}$/`).
  */
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
@@ -62,10 +63,12 @@ import {
 import type { WorldState } from './world.js';
 
 export const WORLD_MANIFEST_SCHEMA_VERSION = 1 as const;
-export const TASKS_APP_SLUG = 'bizapps-tasks' as const;
-export const TASKS_APP_DEPENDS_ON = ['core-mj', 'bizapps-common'] as const;
+export const TASKS_APP_SLUG = 'mj-bizapps-tasks' as const;
+export const COMMON_APP_SLUG = 'mj-bizapps-common' as const;
+export const TASKS_APP_DEPENDS_ON = ['core-mj', COMMON_APP_SLUG] as const;
 export const TASKS_SEED_TEST_ID = 'IT-TASKS-0001' as const;
 export const NIL_UUID = '00000000-0000-0000-0000-000000000000';
+export const GIT_SHA_RE = /^[0-9a-fA-F]{40}$/;
 export const RFC4122_UUID_RE =
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
@@ -263,6 +266,13 @@ export function NormalizeUpperUuid(id: string): string {
     return id.trim().toUpperCase();
 }
 
+export function AssertValidGitSha(gitSha: string, context: string): string {
+    if (typeof gitSha !== 'string' || !GIT_SHA_RE.test(gitSha)) {
+        throw new Error(`${context} must be a 40-character hexadecimal Git SHA, got '${String(gitSha)}'`);
+    }
+    return gitSha;
+}
+
 export function AssertValidRfc4122Uuid(id: string, context: string): string {
     if (typeof id !== 'string' || id.trim().length === 0) {
         throw new Error(`Invalid UUID for ${context}: value is missing or empty`);
@@ -444,8 +454,8 @@ function validateLayerObject(layer: JsonValue | undefined, label: string): World
     if (!isNonEmptyString(version)) {
         throw new Error(`${label}.Version must be a non-empty string`);
     }
-    if (!isNonEmptyString(gitSha)) {
-        throw new Error(`${label}.GitSha must be a non-empty string`);
+    if (typeof gitSha !== 'string' || !GIT_SHA_RE.test(gitSha)) {
+        throw new Error(`${label}.GitSha must be a 40-character hexadecimal Git SHA, got '${String(gitSha)}'`);
     }
     if (typeof hasNew !== 'boolean') {
         throw new Error(`${label}.HasNewCommitsSincePriorEdge must be a boolean`);
@@ -764,7 +774,7 @@ function dedupeSecurityExpectations(
 }
 
 /**
- * Composes an ordered list of upstream manifests with the current `bizapps-tasks` manifest
+ * Composes an ordered list of upstream manifests with the current `mj-bizapps-tasks` manifest
  * following MJ's additive `ComposeWorldManifests` semantics.
  */
 export function ComposeTasksWorldManifest(
@@ -885,7 +895,7 @@ export function ValidateWorldManifest(manifest: WorldManifest): void {
         if (rec.AppSlug !== TASKS_APP_SLUG) continue;
         const parts = key.split('.');
         if (parts.length < 3 || parts[0] !== TASKS_APP_SLUG) {
-            throw new Error(`Invalid bizapps-tasks record key '${key}': expected 'bizapps-tasks.<bucket>.<slug>'`);
+            throw new Error(`Invalid ${TASKS_APP_SLUG} record key '${key}': expected '${TASKS_APP_SLUG}.<bucket>.<slug>'`);
         }
         const bucketName = parts[1];
         const expectedMap = expectedByBucket[bucketName];
@@ -907,10 +917,11 @@ export function ValidateWorldManifest(manifest: WorldManifest): void {
 }
 
 export function BuildCanonicalTasksWorldManifest(options: BuildTasksWorldManifestOptions): WorldManifest {
+    const validGitSha = AssertValidGitSha(options.GitSha, 'Layer.GitSha');
     const layer: WorldManifestLayer = {
         AppSlug: TASKS_APP_SLUG,
         Version: options.Version,
-        GitSha: options.GitSha,
+        GitSha: validGitSha,
         HasNewCommitsSincePriorEdge: options.HasNewCommitsSincePriorEdge,
         DependsOn: [...TASKS_APP_DEPENDS_ON],
     };
@@ -946,14 +957,14 @@ export function BuildCanonicalTasksWorldManifest(options: BuildTasksWorldManifes
         }
     }
     if (options.CommonManifestPath) {
-        const common = LoadUpstreamWorldManifest(options.CommonManifestPath, 'bizapps-common');
+        const common = LoadUpstreamWorldManifest(options.CommonManifestPath, COMMON_APP_SLUG);
         if (common) {
             upstreams.push(common);
         } else if (options.CommonManifestRequired) {
-            throw new Error(`Required upstream bizapps-common manifest not found at '${resolve(options.CommonManifestPath)}'`);
+            throw new Error(`Required upstream ${COMMON_APP_SLUG} manifest not found at '${resolve(options.CommonManifestPath)}'`);
         } else {
             warn(
-                `[world-manifest] WARNING: configured bizapps-common upstream manifest not found at '${resolve(options.CommonManifestPath)}'; emitting without bizapps-common layer.`,
+                `[world-manifest] WARNING: configured ${COMMON_APP_SLUG} upstream manifest not found at '${resolve(options.CommonManifestPath)}'; emitting without ${COMMON_APP_SLUG} layer.`,
             );
         }
     }

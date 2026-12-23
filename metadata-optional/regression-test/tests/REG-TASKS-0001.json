@@ -4,7 +4,7 @@
     "Name": "REG-TASKS-0001 - Task List & Board View Smoke",
     "Description": "Smoke-tests the BizApps Tasks dashboard, Task List, and Kanban Board views against the persisted Layer 2 canonical world emitted by IT-TASKS-0001.",
     "InputDefinition": {
-      "goal": "Open the BizApps Tasks All Work view (/app/Tasks/All%20Work), ensure the List view is active, verify the canonical project roots {{world.records.bizapps-tasks.tasks.website-redesign-portal-launch.KeyFields.Name}}, {{world.records.bizapps-tasks.tasks.corporate-hq-campus-construction-relocation.KeyFields.Name}}, and {{world.records.bizapps-tasks.tasks.50-year-company-heritage-documentary-film.KeyFields.Name}} appear, then switch to the Kanban Board view and confirm cards render in their matching status columns with no errors.",
+      "goal": "Open the BizApps Tasks All Work view (/app/Tasks/All%20Work), ensure the List view is active, verify the canonical project roots {{world.records.mj-bizapps-tasks.tasks.website-redesign-portal-launch.KeyFields.Name}}, {{world.records.mj-bizapps-tasks.tasks.corporate-hq-campus-construction-relocation.KeyFields.Name}}, and {{world.records.mj-bizapps-tasks.tasks.50-year-company-heritage-documentary-film.KeyFields.Name}} appear, then switch to the Kanban Board view and confirm cards render in their matching status columns with no errors.",
       "startUrl": "{{baseUrl}}/app/Tasks/All%20Work",
       "allowedDomains": [
         "localhost"
@@ -30,7 +30,7 @@
       "maxSteps": 30,
       "summary": "All three canonical project roots render in both List and Board views with expected statuses, priorities, zero console errors, and intact semantic theme tokens.",
       "judgeValidationCriteria": [
-        "The All Work List view renders all three canonical projects ({{world.records.bizapps-tasks.tasks.website-redesign-portal-launch.KeyFields.Name}}, {{world.records.bizapps-tasks.tasks.corporate-hq-campus-construction-relocation.KeyFields.Name}}, {{world.records.bizapps-tasks.tasks.50-year-company-heritage-documentary-film.KeyFields.Name}}) with readable titles, priority badges, and zero error banners or uncaught console errors.",
+        "The All Work List view renders all three canonical projects ({{world.records.mj-bizapps-tasks.tasks.website-redesign-portal-launch.KeyFields.Name}}, {{world.records.mj-bizapps-tasks.tasks.corporate-hq-campus-construction-relocation.KeyFields.Name}}, {{world.records.mj-bizapps-tasks.tasks.50-year-company-heritage-documentary-film.KeyFields.Name}}) with readable titles, priority badges, and zero error banners or uncaught console errors.",
         "Switching to the Kanban Board view displays the canonical tasks grouped by status column without clipping, broken icons, or raw Markdown tokens leaking into card text."
       ]
     },

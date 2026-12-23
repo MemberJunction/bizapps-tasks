@@ -33,9 +33,11 @@ import {
     SHIPPED_TASK_TYPE_IDS,
 } from '../world/canonical-ids.js';
 import {
+    AssertValidGitSha,
     AssertValidRfc4122Uuid,
     BuildCanonicalTasksWorldManifest,
     BuildTasksWorldManifestFromWorldState,
+    COMMON_APP_SLUG,
     ComposeTasksWorldManifest,
     LoadUpstreamWorldManifest,
     NIL_UUID,
@@ -200,7 +202,7 @@ function resolveMjWorldPath(dottedPath: string, manifest: WorldManifest): string
     return undefined;
 }
 
-describe('export-world-manifest (bizapps-tasks Layer 2 — PascalCase WorldManifest v1)', () => {
+describe('export-world-manifest (mj-bizapps-tasks Layer 2 — PascalCase WorldManifest v1)', () => {
     afterEach(() => {
         while (tempDirs.length > 0) {
             const dir = tempDirs.pop();
@@ -264,6 +266,36 @@ describe('export-world-manifest (bizapps-tasks Layer 2 — PascalCase WorldManif
         expect(SHIPPED_TASK_TYPE_IDS['KEY_RESULT']).toBe('8D42A1B9-3E71-4C5A-9F20-1B6E8D3A9C02');
     });
 
+    it('aligns TASKS_APP_SLUG, dependencies, and mj-app.json certification block cleanly', () => {
+        const mjApp = JSON.parse(readFileSync(resolve(REPO_ROOT, 'mj-app.json'), 'utf8')) as {
+            name: string;
+            dependencies: Record<string, { version: string; repository: string }>;
+            certification?: {
+                suiteNames?: string[];
+                worldSeedScript?: string;
+                worldManifestPath?: string;
+                regressionSuiteName?: string;
+                uiRegressionEnabled?: boolean;
+            };
+        };
+        const suiteMeta = JSON.parse(
+            readFileSync(resolve(REPO_ROOT, 'metadata-tests/test-suites/.tasks-integration-suite.json'), 'utf8'),
+        ) as Array<{ fields: { Name: string } }>;
+
+        expect(TASKS_APP_SLUG).toBe('mj-bizapps-tasks');
+        expect(TASKS_APP_SLUG).toBe(mjApp.name);
+        expect(COMMON_APP_SLUG).toBe('mj-bizapps-common');
+        expect(mjApp.dependencies[COMMON_APP_SLUG]).toBeDefined();
+        expect(TASKS_APP_DEPENDS_ON).toEqual(['core-mj', COMMON_APP_SLUG]);
+
+        expect(mjApp.certification).toBeDefined();
+        expect(mjApp.certification?.suiteNames).toEqual([suiteMeta[0].fields.Name]);
+        expect(mjApp.certification?.worldSeedScript).toBe('node test-harnesses/integration.mjs task-world');
+        expect(mjApp.certification?.worldManifestPath).toBe('world-manifest.tasks.json');
+        expect(mjApp.certification?.regressionSuiteName).toBe('BizApps Tasks Regression');
+        expect(mjApp.certification?.uiRegressionEnabled).toBe(true);
+    });
+
     it('emits exact PascalCase WorldManifest schema matching the committed snapshot fixture', () => {
         const manifest = BuildCanonicalTasksWorldManifest(DETERMINISTIC_OPTIONS);
         expect(manifest.SchemaVersion).toBe(1);
@@ -278,43 +310,43 @@ describe('export-world-manifest (bizapps-tasks Layer 2 — PascalCase WorldManif
         expect(manifest.Layers).toEqual([manifest.Layer]);
         // Identities contains real MJ: Users IDs only; People live in Records.
         expect(Object.keys(manifest.Identities)).toEqual([]);
-        expect(manifest.Records['bizapps-tasks.people.sarah-connor']?.Entity).toBe('MJ_BizApps_Common: People');
-        expect(manifest.Records['bizapps-tasks.people.sarah-connor']?.Id).toBe(
+        expect(manifest.Records['mj-bizapps-tasks.people.sarah-connor']?.Entity).toBe('MJ_BizApps_Common: People');
+        expect(manifest.Records['mj-bizapps-tasks.people.sarah-connor']?.Id).toBe(
             CANONICAL_PERSON_IDS['sarah.connor@task-world.test'],
         );
-        expect(manifest.Records['bizapps-tasks.tasks.website-redesign-portal-launch']?.Entity).toBe(TASK_ENTITY);
-        expect(manifest.Records['bizapps-tasks.tasks.website-redesign-portal-launch']?.KeyFields?.Name).toBe(
+        expect(manifest.Records['mj-bizapps-tasks.tasks.website-redesign-portal-launch']?.Entity).toBe(TASK_ENTITY);
+        expect(manifest.Records['mj-bizapps-tasks.tasks.website-redesign-portal-launch']?.KeyFields?.Name).toBe(
             'Website Redesign & Portal Launch',
         );
         // F-4: Real human-readable Name/Code values in KeyFields (not natural-key fallbacks)
-        expect(manifest.Records['bizapps-tasks.taskTypes.general']?.KeyFields).toEqual({
+        expect(manifest.Records['mj-bizapps-tasks.taskTypes.general']?.KeyFields).toEqual({
             Name: 'General',
             Code: 'GENERAL',
             NaturalKey: 'GENERAL',
         });
-        expect(manifest.Records['bizapps-tasks.taskTypes.priority-objective']?.KeyFields).toEqual({
+        expect(manifest.Records['mj-bizapps-tasks.taskTypes.priority-objective']?.KeyFields).toEqual({
             Name: 'Priority Objective',
             Code: 'PRIORITY_OBJECTIVE',
             NaturalKey: 'PRIORITY_OBJECTIVE',
         });
-        expect(manifest.Records['bizapps-tasks.taskTypes.key-result']?.KeyFields).toEqual({
+        expect(manifest.Records['mj-bizapps-tasks.taskTypes.key-result']?.KeyFields).toEqual({
             Name: 'Key Result',
             Code: 'KEY_RESULT',
             NaturalKey: 'KEY_RESULT',
         });
-        expect(manifest.Records['bizapps-tasks.taskTypes.construction-milestone']?.KeyFields).toEqual({
+        expect(manifest.Records['mj-bizapps-tasks.taskTypes.construction-milestone']?.KeyFields).toEqual({
             Name: 'Construction Milestone',
             Code: 'CONSTRUCTION_MILESTONE',
             NaturalKey: 'CONSTRUCTION_MILESTONE',
         });
-        expect(manifest.Records['bizapps-tasks.taskTypeStatuses.deliverable-draft']?.KeyFields).toEqual({
+        expect(manifest.Records['mj-bizapps-tasks.taskTypeStatuses.deliverable-draft']?.KeyFields).toEqual({
             Name: 'Draft',
             Code: 'DRAFT',
             NaturalKey: 'DELIVERABLE.DRAFT',
         });
-        expect(manifest.Records['bizapps-tasks.employees.alex-chentask-world-test']?.KeyFields?.Name).toBe('Alex Chen');
-        expect(manifest.Records['bizapps-tasks.employees.sarah-connortask-world-test']?.KeyFields?.Name).toBe('Sarah Connor');
-        expect(manifest.Records['bizapps-tasks.employees.alex-chentask-world-test']?.KeyFields?.Email).toBe('alex.chen@task-world.test');
+        expect(manifest.Records['mj-bizapps-tasks.employees.alex-chentask-world-test']?.KeyFields?.Name).toBe('Alex Chen');
+        expect(manifest.Records['mj-bizapps-tasks.employees.sarah-connortask-world-test']?.KeyFields?.Name).toBe('Sarah Connor');
+        expect(manifest.Records['mj-bizapps-tasks.employees.alex-chentask-world-test']?.KeyFields?.Email).toBe('alex.chen@task-world.test');
         expect(manifest.SecurityExpectations.length).toBeGreaterThanOrEqual(8);
         expect(manifest.UiCoverageMap.length).toBeGreaterThanOrEqual(4);
         for (const sec of manifest.SecurityExpectations) {
@@ -329,6 +361,10 @@ describe('export-world-manifest (bizapps-tasks Layer 2 — PascalCase WorldManif
         const actual = SerializeWorldManifest(manifest);
         const expected = readFileSync(SNAPSHOT_PATH, 'utf8');
         expect(actual).toBe(expected);
+        // Zero stale short slugs anywhere in serialized snapshot
+        expect(actual).not.toContain('"bizapps-tasks');
+        expect(actual).not.toContain('"bizapps-common"');
+        expect(actual).not.toContain('"bizapps-common.');
     });
 
     it('merges cleanly on top of the real RF-COMMON-1 PascalCase fixture and core-mj manifest', () => {
@@ -381,9 +417,9 @@ describe('export-world-manifest (bizapps-tasks Layer 2 — PascalCase WorldManif
         };
         writeFileSync(corePath, JSON.stringify(coreManifest), 'utf8');
 
-        const commonFixture = LoadUpstreamWorldManifest(COMMON_FIXTURE_PATH, 'bizapps-common');
+        const commonFixture = LoadUpstreamWorldManifest(COMMON_FIXTURE_PATH, COMMON_APP_SLUG);
         expect(commonFixture).not.toBeNull();
-        expect(commonFixture?.Layer.AppSlug).toBe('bizapps-common');
+        expect(commonFixture?.Layer.AppSlug).toBe(COMMON_APP_SLUG);
 
         const merged = BuildCanonicalTasksWorldManifest({
             ...DETERMINISTIC_OPTIONS,
@@ -391,12 +427,12 @@ describe('export-world-manifest (bizapps-tasks Layer 2 — PascalCase WorldManif
             CommonManifestPath: COMMON_FIXTURE_PATH,
         });
 
-        expect(merged.Layer.AppSlug).toBe('bizapps-tasks');
-        expect(merged.Layers?.map((l) => l.AppSlug)).toEqual(['core-mj', 'bizapps-common', 'bizapps-tasks']);
+        expect(merged.Layer.AppSlug).toBe(TASKS_APP_SLUG);
+        expect(merged.Layers?.map((l) => l.AppSlug)).toEqual(['core-mj', COMMON_APP_SLUG, TASKS_APP_SLUG]);
         expect(merged.Identities['admin']?.UserId).toBe('11111111-1111-4111-8111-111111111111');
         expect(merged.Records['core-mj.queries.smoke']?.Id).toBe('22222222-2222-4222-8222-222222222222');
-        expect(merged.Records['bizapps-common.organizations.bcp']?.Entity).toBe('MJ_BizApps_Common: Organizations');
-        expect(merged.Records['bizapps-tasks.tasks.website-redesign-portal-launch']?.Entity).toBe(TASK_ENTITY);
+        expect(merged.Records['mj-bizapps-common.organizations.bcp']?.Entity).toBe('MJ_BizApps_Common: Organizations');
+        expect(merged.Records['mj-bizapps-tasks.tasks.website-redesign-portal-launch']?.Entity).toBe(TASK_ENTITY);
 
         // SecurityExpectations and UiCoverageMap are merged from all three layers
         expect(merged.SecurityExpectations.some((s) => s.Entity === 'MJ: Queries')).toBe(true);
@@ -418,7 +454,7 @@ describe('export-world-manifest (bizapps-tasks Layer 2 — PascalCase WorldManif
             badSlugPath,
             JSON.stringify({
                 SchemaVersion: 1,
-                Layer: { AppSlug: 'other-app', Version: '1.0.0', GitSha: 'cccc', HasNewCommitsSincePriorEdge: false, DependsOn: [] },
+                Layer: { AppSlug: 'other-app', Version: '1.0.0', GitSha: 'cccccccccccccccccccccccccccccccccccccccc', HasNewCommitsSincePriorEdge: false, DependsOn: [] },
                 Identities: {},
                 Records: {},
                 SecurityExpectations: [],
@@ -427,34 +463,50 @@ describe('export-world-manifest (bizapps-tasks Layer 2 — PascalCase WorldManif
             }),
             'utf8',
         );
-        expect(() => LoadUpstreamWorldManifest(badSlugPath, 'bizapps-common')).toThrow(/AppSlug/i);
+        expect(() => LoadUpstreamWorldManifest(badSlugPath, COMMON_APP_SLUG)).toThrow(/AppSlug/i);
 
-        const nilUpstreamPath = join(dir, 'nil-upstream.json');
+        const staleSlugPath = join(dir, 'stale-slug.json');
         writeFileSync(
-            nilUpstreamPath,
+            staleSlugPath,
             JSON.stringify({
                 SchemaVersion: 1,
-                Layer: { AppSlug: 'bizapps-common', Version: '7.0.0', GitSha: 'dddd', HasNewCommitsSincePriorEdge: false, DependsOn: [] },
+                Layer: { AppSlug: 'bizapps-common', Version: '7.0.0', GitSha: 'cccccccccccccccccccccccccccccccccccccccc', HasNewCommitsSincePriorEdge: false, DependsOn: [] },
                 Identities: {},
-                Records: { 'bizapps-common.people.bad': { Entity: 'MJ_BizApps_Common: People', Id: NIL_UUID, AppSlug: 'bizapps-common' } },
+                Records: {},
                 SecurityExpectations: [],
                 UiCoverageMap: [],
                 GeneratedAt: '2026-12-22T00:00:00.000Z',
             }),
             'utf8',
         );
-        expect(() => LoadUpstreamWorldManifest(nilUpstreamPath, 'bizapps-common')).toThrow(/nil UUID/i);
+        expect(() => LoadUpstreamWorldManifest(staleSlugPath, COMMON_APP_SLUG)).toThrow(/AppSlug/i);
+
+        const nilUpstreamPath = join(dir, 'nil-upstream.json');
+        writeFileSync(
+            nilUpstreamPath,
+            JSON.stringify({
+                SchemaVersion: 1,
+                Layer: { AppSlug: COMMON_APP_SLUG, Version: '7.0.0', GitSha: 'dddddddddddddddddddddddddddddddddddddddd', HasNewCommitsSincePriorEdge: false, DependsOn: [] },
+                Identities: {},
+                Records: { 'mj-bizapps-common.people.bad': { Entity: 'MJ_BizApps_Common: People', Id: NIL_UUID, AppSlug: COMMON_APP_SLUG } },
+                SecurityExpectations: [],
+                UiCoverageMap: [],
+                GeneratedAt: '2026-12-22T00:00:00.000Z',
+            }),
+            'utf8',
+        );
+        expect(() => LoadUpstreamWorldManifest(nilUpstreamPath, COMMON_APP_SLUG)).toThrow(/nil UUID/i);
 
         const selfManifest = BuildCanonicalTasksWorldManifest(DETERMINISTIC_OPTIONS);
         const conflictUpstream: WorldManifest = {
             SchemaVersion: 1,
-            Layer: { AppSlug: 'bizapps-common', Version: '7.0.0', GitSha: 'eeee', HasNewCommitsSincePriorEdge: true, DependsOn: ['core-mj'] },
+            Layer: { AppSlug: COMMON_APP_SLUG, Version: '7.0.0', GitSha: 'eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee', HasNewCommitsSincePriorEdge: true, DependsOn: ['core-mj'] },
             Identities: {},
             Records: {
-                'bizapps-tasks.tasks.website-redesign-portal-launch': {
+                'mj-bizapps-tasks.tasks.website-redesign-portal-launch': {
                     Entity: TASK_ENTITY,
                     Id: '99999999-9999-4999-8999-999999999999',
-                    AppSlug: 'bizapps-common',
+                    AppSlug: COMMON_APP_SLUG,
                 },
             },
             SecurityExpectations: [],
@@ -475,13 +527,86 @@ describe('export-world-manifest (bizapps-tasks Layer 2 — PascalCase WorldManif
             ...conflictUpstream,
             Records: {},
             Identities: {
-                admin: { UserId: '22222222-2222-4222-8222-222222222222', Email: 'a@test.com', AppSlug: 'bizapps-common' },
+                admin: { UserId: '22222222-2222-4222-8222-222222222222', Email: 'a@test.com', AppSlug: COMMON_APP_SLUG },
             },
         };
         expect(() => ComposeTasksWorldManifest([idMismatchA, idMismatchB], selfManifest)).toThrow(/Identity UUID mismatch/i);
     });
 
-    it('accepts NEWSEQUENTIALID upstream identities and composite upstream record IDs while keeping strict checks on bizapps-tasks records', () => {
+    it('enforces strict 40-hex GitSha across emitter, validator, upstream loader, and env resolution', () => {
+        const validLower = '0123456789abcdef0123456789abcdef01234567';
+        const validUpper = '0123456789ABCDEF0123456789ABCDEF01234567';
+        expect(AssertValidGitSha(validLower, 'test')).toBe(validLower);
+        expect(AssertValidGitSha(validUpper, 'test')).toBe(validUpper);
+
+        const invalidShas = [
+            '',
+            'deadbeef',
+            'abc123',
+            '111111111111111111111111111111111111111', // 39 chars
+            '11111111111111111111111111111111111111111', // 41 chars
+            'gggggggggggggggggggggggggggggggggggggggg', // non-hex
+            ` ${validLower}`,
+            `${validLower} `,
+        ];
+
+        for (const badSha of invalidShas) {
+            expect(() => AssertValidGitSha(badSha, 'test'), `AssertValidGitSha('${badSha}')`).toThrow(/40-character hexadecimal Git SHA/i);
+            expect(
+                () => BuildCanonicalTasksWorldManifest({ ...DETERMINISTIC_OPTIONS, GitSha: badSha }),
+                `BuildCanonicalTasksWorldManifest('${badSha}')`,
+            ).toThrow(/40-character hexadecimal Git SHA/i);
+
+            const mutated = BuildCanonicalTasksWorldManifest(DETERMINISTIC_OPTIONS);
+            mutated.Layer.GitSha = badSha;
+            expect(() => ValidateWorldManifest(mutated), `ValidateWorldManifest Layer.GitSha '${badSha}'`).toThrow(
+                /40-character hexadecimal Git SHA/i,
+            );
+
+            const mutatedLayers = BuildCanonicalTasksWorldManifest(DETERMINISTIC_OPTIONS);
+            if (mutatedLayers.Layers) {
+                mutatedLayers.Layers[0].GitSha = badSha;
+            }
+            expect(() => ValidateWorldManifest(mutatedLayers), `ValidateWorldManifest Layers[0].GitSha '${badSha}'`).toThrow(
+                /40-character hexadecimal Git SHA/i,
+            );
+        }
+
+        expect(() =>
+            ResolveTaskWorldManifestRequest(
+                { worldManifestOut: 'out.json' },
+                { GIT_SHA: 'deadbeef' },
+                () => {},
+            ),
+        ).toThrow(/40-character hexadecimal Git SHA/i);
+
+        expect(() =>
+            ResolveTaskWorldManifestRequest(
+                { worldManifestOut: 'out.json', gitSha: 'cafebabe' },
+                {},
+                () => {},
+            ),
+        ).toThrow(/40-character hexadecimal Git SHA/i);
+
+        const dir = makeTempDir();
+        const badUpstreamSha = join(dir, 'bad-sha.json');
+        writeFileSync(
+            badUpstreamSha,
+            JSON.stringify({
+                SchemaVersion: 1,
+                Layer: { AppSlug: 'core-mj', Version: '6.3.0', GitSha: 'not-a-40-hex-sha', HasNewCommitsSincePriorEdge: false, DependsOn: [] },
+                Identities: {},
+                Records: {},
+                SecurityExpectations: [],
+                UiCoverageMap: [],
+                GeneratedAt: '2026-12-22T00:00:00.000Z',
+            }),
+            'utf8',
+        );
+        expect(() => LoadUpstreamWorldManifest(badUpstreamSha, 'core-mj')).toThrow(/40-character hexadecimal Git SHA/i);
+    });
+
+    it('accepts NEWSEQUENTIALID upstream identities and composite upstream record IDs while keeping strict checks on mj-bizapps-tasks records', () => {
         const dir = makeTempDir();
         const coreSeqPath = join(dir, 'core-seq.json');
         const systemOwnerId = 'ECAFCCEC-6A37-EF11-86D4-000D3A4E707E';
@@ -533,7 +658,7 @@ describe('export-world-manifest (bizapps-tasks Layer 2 — PascalCase WorldManif
             badIdentityPath,
             JSON.stringify({
                 SchemaVersion: 1,
-                Layer: { AppSlug: 'core-mj', Version: '6.3.0', GitSha: 'cccc', HasNewCommitsSincePriorEdge: false, DependsOn: [] },
+                Layer: { AppSlug: 'core-mj', Version: '6.3.0', GitSha: 'cccccccccccccccccccccccccccccccccccccccc', HasNewCommitsSincePriorEdge: false, DependsOn: [] },
                 Identities: {
                     bad: { UserId: 'not-a-uuid', Email: 'bad@core-mj.test', AppSlug: 'core-mj' },
                 },
@@ -546,14 +671,14 @@ describe('export-world-manifest (bizapps-tasks Layer 2 — PascalCase WorldManif
         );
         expect(() => LoadUpstreamWorldManifest(badIdentityPath, 'core-mj')).toThrow(/8-4-4-4-12/i);
 
-        // Own bizapps-tasks records still reject NEWSEQUENTIALID-style non-RFC-4122 UUIDs.
+        // Own mj-bizapps-tasks records still reject NEWSEQUENTIALID-style non-RFC-4122 UUIDs.
         const ownSeqManifest = BuildCanonicalTasksWorldManifest(DETERMINISTIC_OPTIONS);
-        ownSeqManifest.Records['bizapps-tasks.tasks.security-review'].Id = systemOwnerId;
+        ownSeqManifest.Records['mj-bizapps-tasks.tasks.security-review'].Id = systemOwnerId;
         expect(() => ValidateWorldManifest(ownSeqManifest)).toThrow(/RFC-4122/i);
 
-        // Own bizapps-tasks records still reject composite non-UUID IDs.
+        // Own mj-bizapps-tasks records still reject composite non-UUID IDs.
         const ownCompositeManifest = BuildCanonicalTasksWorldManifest(DETERMINISTIC_OPTIONS);
-        ownCompositeManifest.Records['bizapps-tasks.tasks.security-review'].Id = compositeId;
+        ownCompositeManifest.Records['mj-bizapps-tasks.tasks.security-review'].Id = compositeId;
         expect(() => ValidateWorldManifest(ownCompositeManifest)).toThrow(/RFC-4122/i);
     });
 
@@ -569,16 +694,17 @@ describe('export-world-manifest (bizapps-tasks Layer 2 — PascalCase WorldManif
             CommonManifestPath: missingCommon,
             Warn: (msg) => warnings.push(msg),
         });
-        expect(emitted.Layers?.map((l) => l.AppSlug)).toEqual(['bizapps-tasks']);
+        expect(emitted.Layers?.map((l) => l.AppSlug)).toEqual([TASKS_APP_SLUG]);
         expect(warnings.some((w) => w.includes('core-mj') && w.includes('missing-core.json'))).toBe(true);
-        expect(warnings.some((w) => w.includes('bizapps-common') && w.includes('missing-common.json'))).toBe(true);
+        expect(warnings.some((w) => w.includes(COMMON_APP_SLUG) && w.includes('missing-common.json'))).toBe(true);
 
         // Required via env vars -> ResolveTaskWorldManifestRequest sets CoreManifestRequired / CommonManifestRequired
         const reqWarnings: string[] = [];
+        const validSha = 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef';
         const req = ResolveTaskWorldManifestRequest(
             { worldManifestOut: join(dir, 'out.json') },
             {
-                GIT_SHA: 'deadbeef',
+                GIT_SHA: validSha,
                 WORLD_MANIFEST_CORE_PATH: missingCore,
                 WORLD_MANIFEST_COMMON_PATH: missingCommon,
             },
@@ -595,7 +721,7 @@ describe('export-world-manifest (bizapps-tasks Layer 2 — PascalCase WorldManif
                 CommonManifestPath: missingCommon,
                 CommonManifestRequired: true,
             }),
-        ).toThrow(/Required upstream bizapps-common manifest not found/i);
+        ).toThrow(/Required upstream mj-bizapps-common manifest not found/i);
 
         // Configured only via ctx.Config (not env) -> warns instead of throwing
         const cfgReq = ResolveTaskWorldManifestRequest(
@@ -604,7 +730,7 @@ describe('export-world-manifest (bizapps-tasks Layer 2 — PascalCase WorldManif
                 worldManifestCorePath: missingCore,
                 worldManifestCommonPath: missingCommon,
             },
-            { GIT_SHA: 'deadbeef' },
+            { GIT_SHA: validSha },
             () => {},
         );
         expect(cfgReq?.options.CoreManifestRequired).toBe(false);
@@ -671,17 +797,17 @@ describe('export-world-manifest (bizapps-tasks Layer 2 — PascalCase WorldManif
         expect(() => AssertValidRfc4122Uuid('12345678-1234-6234-8234-123456789012', 'v6-test')).toThrow(/RFC-4122/i);
 
         const dupManifest = BuildCanonicalTasksWorldManifest(DETERMINISTIC_OPTIONS);
-        dupManifest.Records['bizapps-tasks.tasks.security-review'].Id =
-            dupManifest.Records['bizapps-tasks.tasks.graphql-api-resolvers'].Id;
+        dupManifest.Records['mj-bizapps-tasks.tasks.security-review'].Id =
+            dupManifest.Records['mj-bizapps-tasks.tasks.graphql-api-resolvers'].Id;
         expect(() => ValidateWorldManifest(dupManifest)).toThrow(/Duplicate record UUID/i);
 
         const mismatchManifest = BuildCanonicalTasksWorldManifest(DETERMINISTIC_OPTIONS);
-        mismatchManifest.Records['bizapps-tasks.tasks.security-review'].Id = '99999999-9999-4999-8999-999999999999';
+        mismatchManifest.Records['mj-bizapps-tasks.tasks.security-review'].Id = '99999999-9999-4999-8999-999999999999';
         expect(() => ValidateWorldManifest(mismatchManifest)).toThrow(/Canonical ID mismatch/i);
 
         const nonCanonicalManifest = BuildCanonicalTasksWorldManifest(DETERMINISTIC_OPTIONS);
-        if (nonCanonicalManifest.Records['bizapps-tasks.tasks.security-review'].KeyFields) {
-            nonCanonicalManifest.Records['bizapps-tasks.tasks.security-review'].KeyFields.NaturalKey = 'Scratch Unregistered Task';
+        if (nonCanonicalManifest.Records['mj-bizapps-tasks.tasks.security-review'].KeyFields) {
+            nonCanonicalManifest.Records['mj-bizapps-tasks.tasks.security-review'].KeyFields.NaturalKey = 'Scratch Unregistered Task';
         }
         expect(() => ValidateWorldManifest(nonCanonicalManifest)).toThrow(/Non-canonical NaturalKey/i);
     });
@@ -696,6 +822,9 @@ describe('export-world-manifest (bizapps-tasks Layer 2 — PascalCase WorldManif
             const raw = readFileSync(resolve(regDir, fileName), 'utf8');
             expect(raw, `${fileName} must not contain legacy {{world.bizapps-tasks.*}} placeholders`).not.toContain(
                 '{{world.bizapps-tasks.',
+            );
+            expect(raw, `${fileName} must not contain legacy {{world.records.bizapps-tasks.*}} placeholders`).not.toContain(
+                '{{world.records.bizapps-tasks.',
             );
             const matches = Array.from(raw.matchAll(worldTokenRe), (m) => m[1]);
             expect(matches.length, `${fileName} should reference world manifest tokens`).toBeGreaterThan(0);
@@ -930,27 +1059,31 @@ describe('export-world-manifest (bizapps-tasks Layer 2 — PascalCase WorldManif
         expect(warnings.length).toBe(1);
         expect(warnings[0]).toMatch(/GIT_SHA/);
 
+        const validShaA = 'deadbeefdeadbeefdeadbeefdeadbeefdeadbeef';
+        const validShaB = 'cafebabecafebabecafebabecafebabecafebabe';
+
         const envFalse = ResolveTaskWorldManifestRequest(
             { worldManifestOut: 'out.json', hasNewCommitsSincePriorEdge: true },
-            { HAS_NEW_COMMITS_SINCE_PRIOR_EDGE: 'false', GIT_SHA: 'deadbeef' },
+            { HAS_NEW_COMMITS_SINCE_PRIOR_EDGE: 'false', GIT_SHA: validShaA },
             () => {},
         );
         expect(envFalse?.options.HasNewCommitsSincePriorEdge).toBe(false);
-        expect(envFalse?.options.GitSha).toBe('deadbeef');
+        expect(envFalse?.options.GitSha).toBe(validShaA);
 
         const envZero = ResolveTaskWorldManifestRequest(
             { worldManifestOut: 'out.json', hasNewCommitsSincePriorEdge: true },
-            { HAS_NEW_COMMITS_SINCE_PRIOR_EDGE: '0', GIT_SHA: 'deadbeef' },
+            { HAS_NEW_COMMITS_SINCE_PRIOR_EDGE: '0', GIT_SHA: validShaA },
             () => {},
         );
         expect(envZero?.options.HasNewCommitsSincePriorEdge).toBe(false);
 
         const cfgFalse = ResolveTaskWorldManifestRequest(
-            { worldManifestOut: 'out.json', hasNewCommitsSincePriorEdge: false, gitSha: 'cafebabe' },
+            { worldManifestOut: 'out.json', hasNewCommitsSincePriorEdge: false, gitSha: validShaB },
             {},
             () => {},
         );
         expect(cfgFalse?.options.HasNewCommitsSincePriorEdge).toBe(false);
+        expect(cfgFalse?.options.GitSha).toBe(validShaB);
     });
 
     it('resolves manifest emission from ctx.Config with env var overrides and writes PascalCase manifest', () => {
@@ -976,16 +1109,17 @@ describe('export-world-manifest (bizapps-tasks Layer 2 — PascalCase WorldManif
         expect(cfgWritten).toBe(resolve(cfgOut));
         const cfgManifest = JSON.parse(readFileSync(cfgOut, 'utf8')) as WorldManifest;
         expect(cfgManifest.SchemaVersion).toBe(1);
-        expect(cfgManifest.Layers?.map((l) => l.AppSlug)).toEqual(['bizapps-common', 'bizapps-tasks']);
+        expect(cfgManifest.Layers?.map((l) => l.AppSlug)).toEqual([COMMON_APP_SLUG, TASKS_APP_SLUG]);
         expect(cfgManifest.Layer.HasNewCommitsSincePriorEdge).toBe(true);
 
         const resolvedOverride = ResolveTaskWorldManifestRequest(
             { worldManifestOut: cfgOut, version: '7.0.0', hasNewCommitsSincePriorEdge: false },
-            { WORLD_MANIFEST_OUT: envOut, TASKS_APP_VERSION: '7.2.0', GIT_SHA: 'abc123', HAS_NEW_COMMITS_SINCE_PRIOR_EDGE: '1' },
+            { WORLD_MANIFEST_OUT: envOut, TASKS_APP_VERSION: '7.2.0', GIT_SHA: 'abc123abc123abc123abc123abc123abc123abcd', HAS_NEW_COMMITS_SINCE_PRIOR_EDGE: '1' },
             () => {},
         );
         expect(resolvedOverride?.outputPath).toBe(envOut);
         expect(resolvedOverride?.options.Version).toBe('7.2.0');
+        expect(resolvedOverride?.options.GitSha).toBe('abc123abc123abc123abc123abc123abc123abcd');
         expect(resolvedOverride?.options.HasNewCommitsSincePriorEdge).toBe(true);
     });
 

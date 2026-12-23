@@ -1,7 +1,7 @@
 # BizApps Tasks — Regression Test Metadata (Layer 2)
 
-Native MemberJunction `Computer Use` regression tests for Release Fortress Stage B Layer 2 (`bizapps-tasks`).
-Each test reads deterministic record IDs and fields from `world-manifest.tasks.json` using MemberJunction's `ResolveWorldVariables` grammar (`{{world.records.bizapps-tasks.<bucket>.<slug>}}` for `Id`, `{{world.records.bizapps-tasks.<bucket>.<slug>.KeyFields.<field>}}` for key fields, `{{world.identities.<key>}}` for `MJ: Users` `UserId` values, `{{world.layer.<field>}}`, `{{world.schemaVersion}}`, and `{{world.generatedAt}}`). Note that `MJ_BizApps_Common: People` live under `Records` (not `Identities`).
+Native MemberJunction `Computer Use` regression tests for Release Fortress Stage B Layer 2 (`mj-bizapps-tasks`).
+Each test reads deterministic record IDs and fields from `world-manifest.tasks.json` using MemberJunction's `ResolveWorldVariables` grammar (`{{world.records.mj-bizapps-tasks.<bucket>.<slug>}}` for `Id`, `{{world.records.mj-bizapps-tasks.<bucket>.<slug>.KeyFields.<field>}}` for key fields, `{{world.identities.<key>}}` for `MJ: Users` `UserId` values, `{{world.layer.<field>}}`, `{{world.schemaVersion}}`, and `{{world.generatedAt}}`). Note that `MJ_BizApps_Common: People` live under `Records` (not `Identities`).
 
 ## World Persistence (`noTeardown`) & Variable Substitution
 

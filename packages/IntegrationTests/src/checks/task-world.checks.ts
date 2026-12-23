@@ -8,6 +8,7 @@ import {
     LoadWorld,
 } from '../world/load-world.js';
 import {
+    AssertValidGitSha,
     BuildTasksWorldManifestFromWorldState,
     NIL_UUID,
     WriteWorldManifestFile,
@@ -99,7 +100,7 @@ export function ResolveTaskWorldManifestRequest(
         readConfigString(config, 'gitSha');
     let gitSha: string;
     if (explicitGitSha) {
-        gitSha = explicitGitSha;
+        gitSha = AssertValidGitSha(explicitGitSha, 'GIT_SHA / config.gitSha');
     } else {
         gitSha = '0000000000000000000000000000000000000000';
         warn(
