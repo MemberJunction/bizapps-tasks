@@ -14,9 +14,30 @@ importers:
       '@memberjunction/cli':
         specifier: '>=6.3.0-edge.5 <6.4.0'
         version: 6.3.0-edge.6(@aws-sdk/credential-provider-node@3.972.99)(@aws-sdk/credential-providers@3.1178.0)(@modelcontextprotocol/sdk@1.32.3(zod@3.25.76))(@smithy/signature-v4@5.7.5)(@types/node@26.2.0)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(playwright@1.65.0)(socks@2.8.9)(typescript@5.9.3)(vitest@1.6.1(@types/node@26.2.0)(jsdom@26.1.0))(ws@8.23.3)
+      '@memberjunction/core':
+        specifier: '>=6.3.0-edge.5 <6.4.0'
+        version: 6.3.0-edge.6
+      '@memberjunction/generic-database-provider':
+        specifier: '>=6.3.0-edge.5 <6.4.0'
+        version: 6.3.0-edge.6(@aws-sdk/credential-provider-node@3.972.99)(@modelcontextprotocol/sdk@1.32.3(zod@3.25.76))(@smithy/signature-v4@5.7.5)(@types/node@26.2.0)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.23.3)(zod@3.25.76)
+      '@memberjunction/postgresql-dataprovider':
+        specifier: '>=6.3.0-edge.5 <6.4.0'
+        version: 6.3.0-edge.6(@aws-sdk/credential-provider-node@3.972.99)(@modelcontextprotocol/sdk@1.32.3(zod@3.25.76))(@smithy/signature-v4@5.7.5)(@types/node@26.2.0)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.23.3)(zod@3.25.76)
+      '@memberjunction/sqlserver-dataprovider':
+        specifier: '>=6.3.0-edge.5 <6.4.0'
+        version: 6.3.0-edge.6(@aws-sdk/credential-provider-node@3.972.99)(@modelcontextprotocol/sdk@1.32.3(zod@3.25.76))(@smithy/signature-v4@5.7.5)(@types/node@26.2.0)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.23.3)(zod@3.25.76)
+      '@memberjunction/testing-integration':
+        specifier: '>=6.3.0-edge.5 <6.4.0'
+        version: 6.3.0-edge.6(@aws-sdk/credential-provider-node@3.972.99)(@modelcontextprotocol/sdk@1.32.3(zod@3.25.76))(@smithy/signature-v4@5.7.5)(@types/node@26.2.0)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(vitest@1.6.1(@types/node@26.2.0)(jsdom@26.1.0))(ws@8.23.3)(zod@3.25.76)
       '@vitest/coverage-v8':
         specifier: 1.6.1
         version: 1.6.1(vitest@1.6.1(@types/node@26.2.0)(jsdom@26.1.0))
+      dotenv:
+        specifier: 17.2.4
+        version: 17.2.4
+      mssql:
+        specifier: ^12.2.0
+        version: 12.7.0
       simple-git:
         specifier: ^3.31.1
         version: 3.36.0
@@ -39,10 +60,10 @@ importers:
   packages/Actions:
     dependencies:
       '@mj-biz-apps/tasks-core':
-        specifier: ^7.1.0
+        specifier: ^7.2.0
         version: link:../Core
       '@mj-biz-apps/tasks-entities':
-        specifier: ^7.1.0
+        specifier: ^7.2.0
         version: link:../Entities
     devDependencies:
       '@memberjunction/actions':
@@ -94,13 +115,13 @@ importers:
   packages/Angular:
     dependencies:
       '@mj-biz-apps/tasks-core':
-        specifier: ^7.1.0
+        specifier: ^7.2.0
         version: link:../Core
       '@mj-biz-apps/tasks-entities':
-        specifier: ^7.1.0
+        specifier: ^7.2.0
         version: link:../Entities
       '@mj-biz-apps/tasks-ng-widgets':
-        specifier: ^7.1.0
+        specifier: ^7.2.0
         version: link:../AngularWidgets
       dhtmlx-gantt:
         specifier: ^10.0.4
@@ -203,10 +224,10 @@ importers:
   packages/AngularWidgets:
     dependencies:
       '@mj-biz-apps/tasks-core':
-        specifier: ^7.1.0
+        specifier: ^7.2.0
         version: link:../Core
       '@mj-biz-apps/tasks-entities':
-        specifier: ^7.1.0
+        specifier: ^7.2.0
         version: link:../Entities
     devDependencies:
       '@angular/common':
@@ -261,7 +282,7 @@ importers:
   packages/Core:
     dependencies:
       '@mj-biz-apps/tasks-entities':
-        specifier: ^7.1.0
+        specifier: ^7.2.0
         version: link:../Entities
       luxon:
         specifier: ^3.7.2
@@ -317,10 +338,10 @@ importers:
   packages/EntitiesServer:
     dependencies:
       '@mj-biz-apps/tasks-core':
-        specifier: ^7.1.0
+        specifier: ^7.2.0
         version: link:../Core
       '@mj-biz-apps/tasks-entities':
-        specifier: ^7.1.0
+        specifier: ^7.2.0
         version: link:../Entities
     devDependencies:
       '@memberjunction/actions':
@@ -417,19 +438,19 @@ importers:
         specifier: ^7.0.0
         version: 7.0.0(@memberjunction/core@6.3.0-edge.6)(@memberjunction/global@6.3.0-edge.6)
       '@mj-biz-apps/tasks-actions':
-        specifier: ^7.1.0
+        specifier: ^7.2.0
         version: link:../Actions
       '@mj-biz-apps/tasks-core':
-        specifier: ^7.1.0
+        specifier: ^7.2.0
         version: link:../Core
       '@mj-biz-apps/tasks-entities':
-        specifier: ^7.1.0
+        specifier: ^7.2.0
         version: link:../Entities
       '@mj-biz-apps/tasks-entities-server':
-        specifier: ^7.1.0
+        specifier: ^7.2.0
         version: link:../EntitiesServer
       '@mj-biz-apps/tasks-server':
-        specifier: ^7.1.0
+        specifier: ^7.2.0
         version: link:../Server
     devDependencies:
       '@types/node':
@@ -451,16 +472,16 @@ importers:
   packages/Server:
     dependencies:
       '@mj-biz-apps/tasks-actions':
-        specifier: ^7.1.0
+        specifier: ^7.2.0
         version: link:../Actions
       '@mj-biz-apps/tasks-core':
-        specifier: ^7.1.0
+        specifier: ^7.2.0
         version: link:../Core
       '@mj-biz-apps/tasks-entities':
-        specifier: ^7.1.0
+        specifier: ^7.2.0
         version: link:../Entities
       '@mj-biz-apps/tasks-entities-server':
-        specifier: ^7.1.0
+        specifier: ^7.2.0
         version: link:../EntitiesServer
       class-validator:
         specifier: ^0.14.3
@@ -11215,24 +11236,7 @@ snapshots:
       - canvas
     optional: true
 
-  '@hyperframes/core@0.8.134(@types/node@24.10.11)':
-    dependencies:
-      '@chenglou/pretext': 0.0.5
-      '@hyperframes/lint': 0.8.134
-      '@hyperframes/parsers': 0.8.134
-      '@hyperframes/studio-server': 0.8.134(@types/node@24.10.11)
-      bpm-detective: 2.0.5
-      linkedom: 0.18.15
-      postcss: 8.5.26
-      wawoff2: 2.0.1
-    optionalDependencies:
-      esbuild: 0.25.12
-    transitivePeerDependencies:
-      - '@types/node'
-      - canvas
-    optional: true
-
-  '@hyperframes/engine@0.8.134(@types/node@22.20.1)':
+  '@hyperframes/engine@0.8.134':
     dependencies:
       '@hono/node-server': 2.1.0(hono@4.13.1)
       '@hyperframes/core': 0.8.134(@types/node@22.20.1)
@@ -11242,25 +11246,6 @@ snapshots:
       puppeteer: 25.16.0
       puppeteer-core: 25.16.0
     transitivePeerDependencies:
-      - '@types/node'
-      - bufferutil
-      - canvas
-      - proxy-agent
-      - utf-8-validate
-      - yauzl
-    optional: true
-
-  '@hyperframes/engine@0.8.134(@types/node@24.10.11)':
-    dependencies:
-      '@hono/node-server': 2.1.0(hono@4.13.1)
-      '@hyperframes/core': 0.8.134(@types/node@24.10.11)
-      '@hyperframes/parsers': 0.8.134
-      hono: 4.13.1
-      linkedom: 0.18.15
-      puppeteer: 25.16.0
-      puppeteer-core: 25.16.0
-    transitivePeerDependencies:
-      - '@types/node'
       - bufferutil
       - canvas
       - proxy-agent
@@ -11297,7 +11282,7 @@ snapshots:
     dependencies:
       '@hono/node-server': 2.1.0(hono@4.13.1)
       '@hyperframes/core': 0.8.134(@types/node@22.20.1)
-      '@hyperframes/engine': 0.8.134(@types/node@22.20.1)
+      '@hyperframes/engine': 0.8.134
       '@hyperframes/lint': 0.8.134
       '@hyperframes/parsers': 0.8.134
       '@hyperframes/studio-server': 0.8.134(@types/node@22.20.1)
@@ -11318,8 +11303,8 @@ snapshots:
   '@hyperframes/producer@0.8.134(@types/node@24.10.11)':
     dependencies:
       '@hono/node-server': 2.1.0(hono@4.13.1)
-      '@hyperframes/core': 0.8.134(@types/node@24.10.11)
-      '@hyperframes/engine': 0.8.134(@types/node@24.10.11)
+      '@hyperframes/core': 0.8.134(@types/node@22.20.1)
+      '@hyperframes/engine': 0.8.134
       '@hyperframes/lint': 0.8.134
       '@hyperframes/parsers': 0.8.134
       '@hyperframes/studio-server': 0.8.134(@types/node@24.10.11)
@@ -11340,8 +11325,8 @@ snapshots:
   '@hyperframes/producer@0.8.134(@types/node@26.2.0)':
     dependencies:
       '@hono/node-server': 2.1.0(hono@4.13.1)
-      '@hyperframes/core': 0.8.134(@types/node@24.10.11)
-      '@hyperframes/engine': 0.8.134(@types/node@24.10.11)
+      '@hyperframes/core': 0.8.134(@types/node@22.20.1)
+      '@hyperframes/engine': 0.8.134
       '@hyperframes/lint': 0.8.134
       '@hyperframes/parsers': 0.8.134
       '@hyperframes/studio-server': 0.8.134(@types/node@26.2.0)
@@ -11375,7 +11360,7 @@ snapshots:
 
   '@hyperframes/studio-server@0.8.134(@types/node@24.10.11)':
     dependencies:
-      '@hyperframes/core': 0.8.134(@types/node@24.10.11)
+      '@hyperframes/core': 0.8.134(@types/node@22.20.1)
       '@hyperframes/parsers': 0.8.134
       hono: 4.13.1
       linkedom: 0.18.15
@@ -11389,7 +11374,7 @@ snapshots:
 
   '@hyperframes/studio-server@0.8.134(@types/node@26.2.0)':
     dependencies:
-      '@hyperframes/core': 0.8.134(@types/node@24.10.11)
+      '@hyperframes/core': 0.8.134(@types/node@22.20.1)
       '@hyperframes/parsers': 0.8.134
       hono: 4.13.1
       linkedom: 0.18.15
@@ -22042,6 +22027,55 @@ snapshots:
       - yauzl
       - zod
 
+  '@memberjunction/testing-integration@6.3.0-edge.6(@aws-sdk/credential-provider-node@3.972.99)(@modelcontextprotocol/sdk@1.32.3(zod@3.25.76))(@smithy/signature-v4@5.7.5)(@types/node@26.2.0)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(vitest@1.6.1(@types/node@26.2.0)(jsdom@26.1.0))(ws@8.23.3)(zod@3.25.76)':
+    dependencies:
+      '@memberjunction/core': 6.3.0-edge.6
+      '@memberjunction/core-entities': 6.3.0-edge.6
+      '@memberjunction/dynamic-packages': 6.3.0-edge.6(typescript@5.9.3)
+      '@memberjunction/generic-database-provider': 6.3.0-edge.6(@aws-sdk/credential-provider-node@3.972.99)(@modelcontextprotocol/sdk@1.32.3(zod@3.25.76))(@smithy/signature-v4@5.7.5)(@types/node@26.2.0)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.23.3)(zod@3.25.76)
+      '@memberjunction/global': 6.3.0-edge.6
+      '@memberjunction/graphql-dataprovider': 6.3.0-edge.6(ws@8.23.3)
+      '@memberjunction/server-bootstrap-lite': 6.3.0-edge.6(@aws-sdk/credential-provider-node@3.972.99)(@modelcontextprotocol/sdk@1.32.3(zod@3.25.76))(@smithy/signature-v4@5.7.5)(@types/node@26.2.0)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(vitest@1.6.1(@types/node@26.2.0)(jsdom@26.1.0))(ws@8.23.3)(zod@3.25.76)
+      '@memberjunction/sqlserver-dataprovider': 6.3.0-edge.6(@aws-sdk/credential-provider-node@3.972.99)(@modelcontextprotocol/sdk@1.32.3(zod@3.25.76))(@smithy/signature-v4@5.7.5)(@types/node@26.2.0)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.23.3)(zod@3.25.76)
+      '@memberjunction/testing-engine': 6.3.0-edge.6(@aws-sdk/credential-provider-node@3.972.99)(@modelcontextprotocol/sdk@1.32.3(zod@3.25.76))(@smithy/signature-v4@5.7.5)(@types/node@26.2.0)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.23.3)
+      '@memberjunction/testing-engine-base': 6.3.0-edge.6
+      cosmiconfig: 9.0.0(typescript@5.9.3)
+      dotenv: 17.2.4
+      mssql: 12.7.0
+    optionalDependencies:
+      '@memberjunction/postgresql-dataprovider': 6.3.0-edge.6(@aws-sdk/credential-provider-node@3.972.99)(@modelcontextprotocol/sdk@1.32.3(zod@3.25.76))(@smithy/signature-v4@5.7.5)(@types/node@26.2.0)(axios@1.19.0)(chokidar@3.6.0)(encoding@0.1.13)(typescript@5.9.3)(ws@8.23.3)(zod@3.25.76)
+    transitivePeerDependencies:
+      - '@aws-sdk/credential-provider-node'
+      - '@azure/msal-browser'
+      - '@cfworker/json-schema'
+      - '@fastify/websocket'
+      - '@modelcontextprotocol/sdk'
+      - '@noble/hashes'
+      - '@smithy/hash-node'
+      - '@smithy/signature-v4'
+      - '@types/node'
+      - axios
+      - bare-abort-controller
+      - bare-buffer
+      - buffer
+      - bufferutil
+      - canvas
+      - chokidar
+      - crossws
+      - debug
+      - encoding
+      - pg-native
+      - proxy-agent
+      - react-native-b4a
+      - stream-browserify
+      - supports-color
+      - typescript
+      - utf-8-validate
+      - vitest
+      - ws
+      - yauzl
+      - zod
+
   '@memberjunction/theme-engine@6.3.0-edge.6': {}
 
   '@memberjunction/ui-primitives-core@6.3.0-edge.6(@angular/core@21.2.27(@angular/compiler@21.2.27)(rxjs@7.8.2))(react-dom@19.2.8(react@19.2.8))(react@19.2.8)':
@@ -22068,7 +22102,7 @@ snapshots:
   '@memberjunction/video-studio-render-worker@6.3.0-edge.6(@types/node@22.20.1)':
     dependencies:
       '@hyperframes/core': 0.8.134(@types/node@22.20.1)
-      '@hyperframes/engine': 0.8.134(@types/node@22.20.1)
+      '@hyperframes/engine': 0.8.134
       '@hyperframes/lint': 0.8.134
       '@hyperframes/parsers': 0.8.134
       '@hyperframes/producer': 0.8.134(@types/node@22.20.1)
@@ -22087,8 +22121,8 @@ snapshots:
 
   '@memberjunction/video-studio-render-worker@6.3.0-edge.6(@types/node@24.10.11)':
     dependencies:
-      '@hyperframes/core': 0.8.134(@types/node@24.10.11)
-      '@hyperframes/engine': 0.8.134(@types/node@24.10.11)
+      '@hyperframes/core': 0.8.134(@types/node@22.20.1)
+      '@hyperframes/engine': 0.8.134
       '@hyperframes/lint': 0.8.134
       '@hyperframes/parsers': 0.8.134
       '@hyperframes/producer': 0.8.134(@types/node@24.10.11)
@@ -22107,8 +22141,8 @@ snapshots:
 
   '@memberjunction/video-studio-render-worker@6.3.0-edge.6(@types/node@26.2.0)':
     dependencies:
-      '@hyperframes/core': 0.8.134(@types/node@24.10.11)
-      '@hyperframes/engine': 0.8.134(@types/node@24.10.11)
+      '@hyperframes/core': 0.8.134(@types/node@22.20.1)
+      '@hyperframes/engine': 0.8.134
       '@hyperframes/lint': 0.8.134
       '@hyperframes/parsers': 0.8.134
       '@hyperframes/producer': 0.8.134(@types/node@26.2.0)

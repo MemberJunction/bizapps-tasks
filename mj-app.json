@@ -4,7 +4,7 @@
   "name": "mj-bizapps-tasks",
   "displayName": "Tasks",
   "description": "Reusable task management with multi-person assignment, sub-tasks, dependencies, Kanban/Gantt views, templates, and activity tracking",
-  "version": "7.1.0",
+  "version": "7.2.0",
   "license": "BUSL-1.1",
   "icon": "fa-solid fa-list-check",
   "publisher": {
@@ -82,5 +82,19 @@
     "assignments",
     "dependencies",
     "templates"
-  ]
+  ],
+  "certification": {
+    "suiteNames": [
+      "BizApps Tasks Integration"
+    ],
+    "testMetadataDirs": [
+      "metadata-tests",
+      "metadata-optional/integration-test",
+      "metadata-optional/regression-test"
+    ],
+    "worldSeedScript": "test-harnesses/seed-task-world.mjs",
+    "worldManifestPath": "world-manifest.tasks.json",
+    "regressionSuiteName": "BizApps Tasks Regression",
+    "uiRegressionEnabled": true
+  }
 }

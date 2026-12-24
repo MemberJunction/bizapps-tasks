@@ -36,7 +36,9 @@
     "scheduled-jobs",
     "chief-of-staff-skills",
     "rhythm-templates",
-    "chief-of-staff-nav-items"
+    "chief-of-staff-nav-items",
+    "user-views",
+    "resource-permissions"
   ],
   "emitSyncNotes": false,
   "sqlLogging": {
