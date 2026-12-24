@@ -11,6 +11,13 @@ export interface WorldState {
     CloseTemplateID: string;
     WorkReportID: string;
     TranscriptMeetingID: string;
+    Companies?: Record<string, string>;
+    Employees?: Record<string, string>;
+    TaskAssignmentIDs?: Record<string, string>;
+    CloseTemplateItemIDs?: Record<string, string>;
+    WorkReportItemIDs?: Record<string, string>;
+    MeetingAttendeeIDs?: Record<string, string>;
+    MeetingNoteIDs?: Record<string, string>;
 }
 
 let current: WorldState | null = null;

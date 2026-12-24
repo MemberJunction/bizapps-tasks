@@ -82,5 +82,19 @@
     "assignments",
     "dependencies",
     "templates"
-  ]
+  ],
+  "certification": {
+    "suiteNames": [
+      "BizApps Tasks Integration"
+    ],
+    "testMetadataDirs": [
+      "metadata-tests",
+      "metadata-optional/integration-test",
+      "metadata-optional/regression-test"
+    ],
+    "worldSeedScript": "test-harnesses/seed-task-world.mjs",
+    "worldManifestPath": "world-manifest.tasks.json",
+    "regressionSuiteName": "BizApps Tasks Regression",
+    "uiRegressionEnabled": true
+  }
 }

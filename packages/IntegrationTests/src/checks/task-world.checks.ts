@@ -1,10 +1,156 @@
+import { existsSync, readFileSync, statSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { Assert, IntegrationCheckRegistry, type IntegrationCheckContext, type NamedCheck } from '@memberjunction/testing-integration/registry';
 import {
     ACME_ORG_NAME,
     APEX_ORG_NAME,
     LoadWorld,
 } from '../world/load-world.js';
-import { World } from '../world/world.js';
+import {
+    AssertValidGitSha,
+    BuildTasksWorldManifestFromWorldState,
+    NIL_UUID,
+    WriteWorldManifestFile,
+    type BuildTasksWorldManifestOptions,
+} from '../world/export-world-manifest.js';
+import { World, type WorldState } from '../world/world.js';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const REPO_ROOT = resolve(HERE, '../../../..');
+
+/**
+ * Reads the current app version dynamically from `mj-app.json` (falling back to `package.json`).
+ */
+export function ReadTasksAppVersion(repoRoot: string = REPO_ROOT): string {
+    for (const candidate of ['mj-app.json', 'package.json']) {
+        const candidatePath = resolve(repoRoot, candidate);
+        if (!existsSync(candidatePath)) continue;
+        try {
+            const parsed = JSON.parse(readFileSync(candidatePath, 'utf8')) as { version?: unknown };
+            if (typeof parsed.version === 'string' && parsed.version.trim().length > 0) {
+                return parsed.version.trim();
+            }
+        } catch {
+            // Try next candidate
+        }
+    }
+    throw new Error(`Unable to determine tasks app version from mj-app.json or package.json under '${repoRoot}'`);
+}
+
+export interface ResolvedManifestEmissionRequest {
+    outputPath: string;
+    options: BuildTasksWorldManifestOptions;
+}
+
+function readNonEmptyString(value: unknown): string | undefined {
+    if (typeof value !== 'string') return undefined;
+    const trimmed = value.trim();
+    return trimmed.length > 0 ? trimmed : undefined;
+}
+
+function readConfigString(config: Record<string, unknown> | undefined, key: string): string | undefined {
+    return config ? readNonEmptyString(config[key]) : undefined;
+}
+
+function readConfigBoolean(config: Record<string, unknown> | undefined, key: string): boolean | undefined {
+    if (!config) return undefined;
+    const value = config[key];
+    return typeof value === 'boolean' ? value : undefined;
+}
+
+/**
+ * Resolves world manifest emission options from check selector `config` (`ctx.Config`),
+ * with `process.env` taking precedence as runtime override.
+ *
+ * Defaults:
+ *   - `Version`: read dynamically from `mj-app.json` (fallback `package.json`).
+ *   - `HasNewCommitsSincePriorEdge`: `true` (matching `bizapps-common#574`).
+ *   - `GitSha`: warns loudly when neither `GIT_SHA` nor `config.gitSha` is provided.
+ */
+export function ResolveTaskWorldManifestRequest(
+    config: Record<string, unknown> | undefined,
+    env: Readonly<Record<string, string | undefined>> = process.env,
+    warn: (message: string) => void = (msg) => console.warn(msg),
+): ResolvedManifestEmissionRequest | null {
+    const outputPath =
+        readNonEmptyString(env['WORLD_MANIFEST_OUT']) ??
+        readNonEmptyString(env['TASK_WORLD_MANIFEST_PATH']) ??
+        readConfigString(config, 'worldManifestOut') ??
+        readConfigString(config, 'worldManifestOutput');
+    if (!outputPath) {
+        return null;
+    }
+
+    const envCoreManifestPath = readNonEmptyString(env['WORLD_MANIFEST_CORE_PATH']);
+    const coreManifestPath =
+        envCoreManifestPath ??
+        readConfigString(config, 'worldManifestCorePath');
+    const envCommonManifestPath = readNonEmptyString(env['WORLD_MANIFEST_COMMON_PATH']);
+    const commonManifestPath =
+        envCommonManifestPath ??
+        readConfigString(config, 'worldManifestCommonPath') ??
+        readConfigString(config, 'worldManifestInput');
+    const version =
+        readNonEmptyString(env['TASKS_APP_VERSION']) ??
+        readConfigString(config, 'version') ??
+        ReadTasksAppVersion();
+    const explicitGitSha =
+        readNonEmptyString(env['GIT_SHA']) ??
+        readConfigString(config, 'gitSha');
+    let gitSha: string;
+    if (explicitGitSha) {
+        gitSha = AssertValidGitSha(explicitGitSha, 'GIT_SHA / config.gitSha');
+    } else {
+        gitSha = '0000000000000000000000000000000000000000';
+        warn(
+            `[task-world] WARNING: GIT_SHA is not set (and config.gitSha is missing); falling back to placeholder SHA ${gitSha} in world-manifest.tasks.json. Set GIT_SHA in CI for accurate provenance (nil UUID ${NIL_UUID} is never used for entity IDs).`,
+        );
+    }
+    const envHasNew = readNonEmptyString(env['HAS_NEW_COMMITS_SINCE_PRIOR_EDGE']);
+    const hasNewCommitsSincePriorEdge =
+        envHasNew !== undefined
+            ? envHasNew !== 'false' && envHasNew !== '0'
+            : readConfigBoolean(config, 'hasNewCommitsSincePriorEdge') ?? true;
+    const generatedAt =
+        readNonEmptyString(env['WORLD_MANIFEST_GENERATED_AT']) ??
+        readConfigString(config, 'generatedAt');
+
+    return {
+        outputPath,
+        options: {
+            Version: version,
+            GitSha: gitSha,
+            HasNewCommitsSincePriorEdge: hasNewCommitsSincePriorEdge,
+            ...(generatedAt ? { GeneratedAt: generatedAt } : {}),
+            ...(coreManifestPath ? { CoreManifestPath: coreManifestPath, CoreManifestRequired: Boolean(envCoreManifestPath) } : {}),
+            ...(commonManifestPath ? { CommonManifestPath: commonManifestPath, CommonManifestRequired: Boolean(envCommonManifestPath) } : {}),
+            Warn: warn,
+        },
+    };
+}
+
+/**
+ * Emits `world-manifest.tasks.json` when requested via `ctx.Config` or env vars,
+ * and fails closed if no non-empty file exists after writing.
+ */
+export function EmitTaskWorldManifestIfRequested(
+    world: WorldState,
+    config: Record<string, unknown> | undefined,
+    env: Readonly<Record<string, string | undefined>> = process.env,
+): string | null {
+    const request = ResolveTaskWorldManifestRequest(config, env);
+    if (!request) {
+        return null;
+    }
+    const manifest = BuildTasksWorldManifestFromWorldState(world, request.options);
+    const writtenPath = WriteWorldManifestFile(request.outputPath, manifest);
+    Assert(
+        existsSync(writtenPath) && statSync(writtenPath).size > 0,
+        `World manifest emission was requested at '${request.outputPath}', but no non-empty file was produced at '${writtenPath}'`,
+    );
+    return writtenPath;
+}
 
 const checks: NamedCheck[] = [
     {
@@ -84,6 +230,8 @@ const checks: NamedCheck[] = [
             Assert(!!world.TranscriptMeetingID, 'Seeded completed Q4 Executive Alignment Sync Meeting ID missing');
 
             World();
+
+            EmitTaskWorldManifestIfRequested(world, ctx.Config, process.env);
         },
     },
 ];
