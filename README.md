@@ -174,6 +174,7 @@ pnpm run screenshots:refresh
 
 | Document | Description |
 |---|---|
+| **[Built-In Views Guide (`docs/BUILT_IN_VIEWS.md`)](docs/BUILT_IN_VIEWS.md)** | Catalog of 5 out-of-the-box Kanban, Gantt, Master-Detail WBS, Calendar, and Pivot views with stable deep links & admin governance |
 | **[Showcase Guide (`docs/SHOWCASE_GUIDE.md`)](docs/SHOWCASE_GUIDE.md)** | Full International Cheese Federation (ICF) walkthrough covering WBS programs, approvals, meetings & AI prompts |
 | **[Screenshot Refresh Playbook (`docs/README_SCREENSHOTS_PLAYBOOK.md`)](docs/README_SCREENSHOTS_PLAYBOOK.md)** | Exact two-command Playwright HiDPI refresh workflow & quality checklist |
 | **[Development Guide (`CLAUDE.md`)](CLAUDE.md)** | MemberJunction conventions, strict typing, and caching rules |
