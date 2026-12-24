@@ -1,5 +1,15 @@
 # @mj-biz-apps/tasks-server
 
+## 7.2.0
+
+### Patch Changes
+
+- Updated dependencies [1fffb45]
+  - @mj-biz-apps/tasks-entities@7.2.0
+  - @mj-biz-apps/tasks-actions@7.2.0
+  - @mj-biz-apps/tasks-core@7.2.0
+  - @mj-biz-apps/tasks-entities-server@7.2.0
+
 ## 7.1.0
 
 ### Minor Changes
