@@ -404,7 +404,12 @@ function executeWorldRunView<T>(params: RunViewParams, contextUser?: UserInfo): 
     };
 }
 
-vi.mock('@memberjunction/actions-base', () => ({}));
+vi.mock('@memberjunction/actions-base', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@memberjunction/actions-base')>();
+    return {
+        ...actual,
+    };
+});
 vi.mock('@memberjunction/actions', () => ({ BaseAction: class {} }));
 vi.mock('@memberjunction/meeting-providers', () => ({
     ExtractDecisionsFromText: vi.fn(() => []),
