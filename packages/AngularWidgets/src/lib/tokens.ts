@@ -12,7 +12,7 @@ export const MEETING_TOKENS_CSS = `
         --mjt-border-strong: var(--mj-border-strong, #cbd5e1);
         --mjt-brand: var(--mj-brand-primary, #0076b6);
         --mjt-on-brand: var(--mj-brand-on-primary, #ffffff);
-        --mjt-brand-subtle: var(--mj-brand-primary-subtle, rgba(0, 118, 182, 0.08));
+        --mjt-brand-subtle: color-mix(in srgb, var(--mj-brand-primary, #0076b6) 8%, transparent);
         --mjt-ok-bg: var(--mj-status-success-bg, #ecfdf5);
         --mjt-ok-text: var(--mj-status-success-text, #047857);
         --mjt-info-bg: var(--mj-status-info-bg, #eff6ff);
