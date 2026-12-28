@@ -57,9 +57,19 @@ export function recurrenceRuleProblem(rule: string | null | undefined): string |
     if (SUB_DAILY_PARTS.test(value)) {
         return 'A recurrence rule cannot repeat by hour, minute or second.';
     }
+    const intervalMatch = /(?:^|;)\s*INTERVAL=([^;\s]*)/i.exec(value);
+    if (intervalMatch) {
+        const rawInterval = Number(intervalMatch[1]);
+        if (!Number.isInteger(rawInterval) || rawInterval < 1) {
+            return 'A recurrence rule interval must be a whole number of at least 1.';
+        }
+    }
     try {
         const parsed = rrulestr(`RRULE:${value}`);
         if (!(parsed instanceof RRule)) return 'A series takes one RRULE, not a set.';
+        if (parsed.options.interval != null && (!Number.isInteger(parsed.options.interval) || parsed.options.interval < 1)) {
+            return 'A recurrence rule interval must be a whole number of at least 1.';
+        }
         return null;
     } catch (error) {
         return `The recurrence rule could not be read: ${error instanceof Error ? error.message : String(error)}`;
@@ -118,6 +128,8 @@ export function expandOccurrences(
 
 /** Whether a rule has run out by an instant: an UNTIL or COUNT reached, read in the series' zone. */
 export function seriesHasEnded(series: SeriesRecurrence, at: Date): boolean {
+    const problem = recurrenceRuleProblem(series.rule);
+    if (problem) throw new Error(problem);
     const options = RRule.parseString(normalizeRecurrenceRule(series.rule));
     const rule = new RRule({ ...options, dtstart: toFloating(series.firstStartsAt, series.timeZone) });
     return rule.after(toFloating(at, series.timeZone), false) === null;

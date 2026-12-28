@@ -2,15 +2,15 @@ import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from 
 import { DatePipe } from '@angular/common';
 import { MJProgressBarComponent } from '@memberjunction/ng-ui-components';
 import { ShouldShowAdaptiveSpotlight } from '@mj-biz-apps/tasks-core';
-import { TaskApprovalCardComponent } from './task-approval-card.component';
-import { TaskOkrCheckInComponent } from './task-okr-checkin.component';
-import { TASKS_WIDGET_TOKENS_CSS } from './task-tokens';
+import { TaskApprovalCardComponent } from './task-approval-card.component.js';
+import { TaskOkrCheckInComponent } from './task-okr-checkin.component.js';
+import { TASKS_WIDGET_TOKENS_CSS } from './task-tokens.js';
 import type {
     TaskAdaptiveSpotlightInput,
     TaskApprovalActionEvent,
     TaskOkrCheckInSubmitEvent,
     TaskWidgetLinkedRecord,
-} from './task-models';
+} from './task-models.js';
 
 /**
  * Context-Adaptive Task Form Spotlight Strip (L1 presentational widget).
@@ -104,7 +104,7 @@ import type {
                                     </div>
                                     @if (Data.DueAt) {
                                         <p class="mjt-spot-copy">
-                                            Target due date: <strong>{{ Data.DueAt | date:'MMM d, y' }}</strong>
+                                            Target due date: <strong>{{ Data.DueAt | date:'MMM d, y':'UTC' }}</strong>
                                         </p>
                                     }
                                 </div>

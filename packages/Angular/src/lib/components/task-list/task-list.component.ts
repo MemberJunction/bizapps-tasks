@@ -368,7 +368,7 @@ export class BeforeStatusChangeEvent {
                                                 [class.is-overdue]="task.IsOverdue"
                                                 [class.is-soon]="task.IsDueSoon">
                                                 <i class="fa-regular fa-calendar" aria-hidden="true"></i>
-                                                {{ task.DueAt | date:'MMM d' }}
+                                                {{ task.DueAt | date:'MMM d':'UTC' }}
                                             </span>
                                         }
 

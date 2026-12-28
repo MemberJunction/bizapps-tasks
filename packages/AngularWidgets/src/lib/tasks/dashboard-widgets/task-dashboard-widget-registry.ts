@@ -2,28 +2,28 @@ import { TASKS_GET_MY_DAY_OP_KEY } from '@mj-biz-apps/tasks-core';
 import {
     TaskApprovalsWaitingWidgetComponent,
     TASK_APPROVALS_WAITING_WIDGET_METADATA,
-} from './task-approvals-waiting-widget.component';
+} from './task-approvals-waiting-widget.component.js';
 import {
     TaskMyDayWidgetComponent,
     TASK_MY_DAY_WIDGET_METADATA,
-} from './task-my-day-widget.component';
+} from './task-my-day-widget.component.js';
 import {
     TaskQuickAddWidgetComponent,
     TASK_QUICK_ADD_WIDGET_METADATA,
     type TaskQuickAddActionEvent,
-} from './task-quick-add-widget.component';
+} from './task-quick-add-widget.component.js';
 import {
     TaskUrgencyStripWidgetComponent,
     TASK_URGENCY_STRIP_WIDGET_METADATA,
     type TaskUrgencyStripActionEvent,
-} from './task-urgency-strip-widget.component';
+} from './task-urgency-strip-widget.component.js';
 import type {
     TaskDashboardWidgetBase,
     TaskDashboardWidgetMetadata,
     TaskWidgetActionEvent,
     TaskWidgetSizeClass,
     TaskWidgetSurfaceKind,
-} from './task-widget-contract';
+} from './task-widget-contract.js';
 
 /** Canonical owning application identifier for all BizApps Tasks dashboard widgets. */
 export const BIZAPPS_TASKS_OWNING_APP = 'BizAppsTasks' as const;

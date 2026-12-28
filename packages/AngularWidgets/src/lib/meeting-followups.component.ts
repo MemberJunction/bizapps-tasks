@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MJButtonDirective } from '@memberjunction/ng-ui-components';
-import { MEETING_TOKENS_CSS } from './tokens';
-import { formatDay, viewerTimeZone } from './format';
-import { settleSubmittedDraft } from './meeting-live.component';
-import type { AgendaItemModel, FollowUpDraft, FollowUpModel, PersonOption } from './types';
+import { MEETING_TOKENS_CSS } from './tokens.js';
+import { formatDay, viewerTimeZone } from './format.js';
+import { settleSubmittedDraft } from './meeting-live.component.js';
+import type { AgendaItemModel, FollowUpDraft, FollowUpModel, PersonOption } from './types.js';
 
 /**
  * Follow-ups: the tasks linked to the meeting and its agenda items, and a quick form that files a new one (a Task of the

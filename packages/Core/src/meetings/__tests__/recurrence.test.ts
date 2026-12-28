@@ -22,6 +22,15 @@ describe('a series\' rule', () => {
         expect(recurrenceRuleProblem('FREQ=DAILY;BYSECOND=0')).toMatch(/cannot repeat by hour, minute or second/);
         expect(recurrenceRuleProblem('FREQ=YEARLY')).toBeNull();
     });
+
+    it('rejects a zero, negative, or non-integer INTERVAL (#233)', () => {
+        expect(recurrenceRuleProblem('FREQ=DAILY;INTERVAL=0')).toMatch(/interval must be a whole number of at least 1/);
+        expect(recurrenceRuleProblem('FREQ=DAILY;INTERVAL=-1')).toMatch(/interval must be a whole number of at least 1/);
+        expect(recurrenceRuleProblem('FREQ=WEEKLY;INTERVAL=-5;BYDAY=TU')).toMatch(/interval must be a whole number of at least 1/);
+        expect(recurrenceRuleProblem('FREQ=DAILY;INTERVAL=1.5')).toMatch(/interval must be a whole number of at least 1/);
+        expect(recurrenceRuleProblem('FREQ=DAILY;INTERVAL=1')).toBeNull();
+        expect(recurrenceRuleProblem('FREQ=WEEKLY;INTERVAL=2;BYDAY=TU')).toBeNull();
+    });
 });
 
 describe('a series\' occurrences', () => {
@@ -59,6 +68,9 @@ describe('a series\' occurrences', () => {
 
     it('refuse a bad rule, zone or duration before expanding', () => {
         expect(() => expandOccurrences({ ...weekly, rule: 'BYDAY=TU' }, { from: new Date(), through: new Date() })).toThrow(/frequency/);
+        expect(() => expandOccurrences({ ...weekly, rule: 'FREQ=DAILY;INTERVAL=-1' }, { from: new Date(), through: new Date() })).toThrow(/interval/);
+        expect(() => expandOccurrences({ ...weekly, rule: 'FREQ=DAILY;INTERVAL=0' }, { from: new Date(), through: new Date() })).toThrow(/interval/);
+        expect(() => seriesHasEnded({ ...weekly, rule: 'FREQ=DAILY;INTERVAL=-1' }, new Date())).toThrow(/interval/);
         expect(() => expandOccurrences({ ...weekly, timeZone: 'Central' }, { from: new Date(), through: new Date() })).toThrow(/not a time zone/);
         expect(() => expandOccurrences({ ...weekly, durationMinutes: 0 }, { from: new Date(), through: new Date() })).toThrow(/more than 0/);
     });

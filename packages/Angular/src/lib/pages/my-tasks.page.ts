@@ -362,7 +362,7 @@ interface MyWorkTaskRow {
                                                     @if (task.DueAt) {
                                                         <span class="mjt-due" [class.is-overdue]="isOverdue(task)">
                                                             <i class="fa-regular fa-calendar" aria-hidden="true"></i>
-                                                            {{ task.DueAt | date:'MMM d' }}
+                                                            {{ task.DueAt | date:'MMM d':'UTC' }}
                                                         </span>
                                                     }
                                                 </div>
@@ -406,7 +406,7 @@ interface MyWorkTaskRow {
                                                 <div class="mjt-task-row-right">
                                                     <span class="mjt-badge" [class]="priorityClass(task.Priority)">{{ task.Priority }}</span>
                                                     @if (task.DueAt) {
-                                                        <span class="mjt-due">{{ task.DueAt | date:'MMM d' }}</span>
+                                                        <span class="mjt-due">{{ task.DueAt | date:'MMM d':'UTC' }}</span>
                                                     }
                                                 </div>
                                             </article>
@@ -446,7 +446,7 @@ interface MyWorkTaskRow {
                                                 <div class="mjt-task-row-right">
                                                     <span class="mjt-badge" [class]="priorityClass(task.Priority)">{{ task.Priority }}</span>
                                                     @if (task.DueAt) {
-                                                        <span class="mjt-due">{{ task.DueAt | date:'MMM d' }}</span>
+                                                        <span class="mjt-due">{{ task.DueAt | date:'MMM d':'UTC' }}</span>
                                                     }
                                                 </div>
                                             </article>

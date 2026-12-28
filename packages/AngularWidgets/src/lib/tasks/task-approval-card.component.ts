@@ -2,8 +2,8 @@ import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from 
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MJButtonDirective } from '@memberjunction/ng-ui-components';
-import { TASKS_WIDGET_TOKENS_CSS } from './task-tokens';
-import type { TaskApprovalActionEvent, TaskWidgetItem, TaskWidgetLinkedRecord } from './task-models';
+import { TASKS_WIDGET_TOKENS_CSS } from './task-tokens.js';
+import type { TaskApprovalActionEvent, TaskWidgetItem, TaskWidgetLinkedRecord } from './task-models.js';
 
 /**
  * Inline 1-click Approval Decision Card (L1 presentational widget).
@@ -39,7 +39,7 @@ import type { TaskApprovalActionEvent, TaskWidgetItem, TaskWidgetLinkedRecord } 
                         @if (Task.DueAt) {
                             <span class="mjt-meta-item">
                                 <i class="fa-regular fa-calendar" aria-hidden="true"></i>
-                                Due {{ Task.DueAt | date:'MMM d' }}
+                                Due {{ Task.DueAt | date:'MMM d':'UTC' }}
                             </span>
                         }
                         @if (Task.LinkedRecords && Task.LinkedRecords.length > 0) {

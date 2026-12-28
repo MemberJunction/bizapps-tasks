@@ -24,7 +24,7 @@ import {
     TasksMyDayWidgetDataService,
     type TaskQuickAddActionEvent,
     type TaskQuickAddSubmitEvent,
-} from '../tasks/index';
+} from '../tasks/index.js';
 
 interface DomGlobalsBackup {
     window?: unknown;

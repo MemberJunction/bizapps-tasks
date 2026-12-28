@@ -2,10 +2,10 @@ import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Out
 import { FormsModule } from '@angular/forms';
 import { MJButtonDirective } from '@memberjunction/ng-ui-components';
 import { expandOccurrences, isValidTimeZone } from '@mj-biz-apps/tasks-core';
-import { MEETING_TOKENS_CSS } from './tokens';
-import { formatDay, formatTime, fromLocalInputValue, toLocalInputValue, viewerTimeZone, zoneAbbreviation } from './format';
-import { WEEKDAYS, buildRecurrenceRule, describeRecurrenceRule, emptySeriesRule, parseRecurrenceRuleDraft } from './series-rule';
-import type { MeetingLocationType, MeetingProviderOption, MeetingTypeOption, MeetingVisibility, SeriesRuleDraft } from './types';
+import { MEETING_TOKENS_CSS } from './tokens.js';
+import { formatDay, formatTime, fromLocalInputValue, toLocalInputValue, viewerTimeZone, zoneAbbreviation } from './format.js';
+import { WEEKDAYS, buildRecurrenceRule, describeRecurrenceRule, emptySeriesRule, parseRecurrenceRuleDraft } from './series-rule.js';
+import type { MeetingLocationType, MeetingProviderOption, MeetingTypeOption, MeetingVisibility, SeriesRuleDraft } from './types.js';
 
 export interface SeriesDraft {
     id: string | null;

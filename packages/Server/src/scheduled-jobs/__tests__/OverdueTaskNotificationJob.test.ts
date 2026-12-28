@@ -227,6 +227,29 @@ describe('OverdueTaskNotificationJob.Execute — grace period & repeat filtering
     expect(result.Details?.tasksNotified).toBe(0);
   });
 
+  it('does NOT notify a UTC-midnight date-only task on its due day, and notifies the next day (#129)', async () => {
+    // NOW in this suite is 2026-06-09T12:00:00Z; a task due 2026-06-09T00:00:00Z is due TODAY, not overdue yet.
+    wireRunView({
+      configs: [globalConfig({ OverdueGracePeriodHours: 0 })],
+      tasks: [{ ...baseTask, DueAt: '2026-06-09T00:00:00.000Z' }],
+      assignments: [{ AssigneeRecordID: PERSON_1 }],
+      people: [{ ID: PERSON_1, LinkedUserID: 'user-1' }],
+    });
+    const job = new OverdueTaskNotificationJob();
+    const sameDayResult = await job.Execute(makeContext());
+    expect(sameDayResult.Details?.tasksNotified).toBe(0);
+
+    // A task due 2026-06-08T00:00:00Z became overdue at 2026-06-09T00:00:00Z, so at 12:00Z it notifies.
+    wireRunView({
+      configs: [globalConfig({ OverdueGracePeriodHours: 0 })],
+      tasks: [{ ...baseTask, DueAt: '2026-06-08T00:00:00.000Z' }],
+      assignments: [{ AssigneeRecordID: PERSON_1 }],
+      people: [{ ID: PERSON_1, LinkedUserID: 'user-1' }],
+    });
+    const nextDayResult = await job.Execute(makeContext());
+    expect(nextDayResult.Details?.tasksNotified).toBe(1);
+  });
+
   it('does NOT re-notify an already-notified task when repeat interval is null (notify-once)', async () => {
     wireRunView({
       configs: [globalConfig({ OverdueRepeatIntervalHours: null })],

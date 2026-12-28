@@ -60,5 +60,30 @@
     "primaryKey": {
       "ID": "C1A8D003-4E2B-4B91-8A10-100000000002"
     }
+  },
+  {
+    "_comments": [
+      "Daily overdue task notification check (default 08:00 UTC). CronExpression uses six fields (seconds first) per MJ SchedulingEngine.",
+      "OwnerUserID and NotifyUserID are left NULL so deployment-specific users are not seeded across hosts."
+    ],
+    "fields": {
+      "Name": "Tasks — Overdue Task Notifications (daily)",
+      "Description": "Checks open tasks past their due date once daily at 08:00 UTC and sends overdue notifications according to TaskNotificationConfig.",
+      "JobTypeID": "@lookup:MJ: Scheduled Job Types.DriverClass=ScheduledJobOverdueTaskNotification",
+      "CronExpression": "0 0 8 * * *",
+      "Timezone": "UTC",
+      "Status": "Active",
+      "ConcurrencyMode": "Skip",
+      "MissedRunPolicy": "RunOnce",
+      "RunImmediatelyIfNeverRun": false,
+      "MaxRuntimeMinutes": 30,
+      "NotifyOnSuccess": false,
+      "NotifyOnFailure": false,
+      "NotifyViaEmail": false,
+      "NotifyViaInApp": false
+    },
+    "primaryKey": {
+      "ID": "9E4C1B62-7A3D-4F8E-B512-4A8F7C2D9107"
+    }
   }
 ]

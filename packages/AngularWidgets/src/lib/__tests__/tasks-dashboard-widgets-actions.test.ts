@@ -40,7 +40,7 @@ import {
     type TaskQuickAddSubmitEvent,
     type TaskUrgencyStripActionEvent,
     type TaskUrgencyStripBucketKey,
-} from '../tasks/index';
+} from '../tasks/index.js';
 
 function makeTaskItem(overrides: Partial<TasksGetMyDayTaskItem> = {}): TasksGetMyDayTaskItem {
     return {

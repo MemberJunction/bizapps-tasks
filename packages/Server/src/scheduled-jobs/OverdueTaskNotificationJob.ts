@@ -23,7 +23,7 @@ import { IsValidUUID, RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import { BaseScheduledJob, ScheduledJobExecutionContext } from '@memberjunction/scheduling-engine';
 import { ScheduledJobResult, NotificationContent } from '@memberjunction/scheduling-base-types';
 import { ResolveUserIDsForPeople } from '@mj-biz-apps/common-entities';
-import { GuidLiteral, TasksLimitsResolver } from '@mj-biz-apps/tasks-core';
+import { EffectiveTaskDueTimestamp, GuidLiteral, TasksLimitsResolver } from '@mj-biz-apps/tasks-core';
 import type {
     mjBizAppsTasksTaskEntity,
     mjBizAppsTasksTaskNotificationLogEntity,
@@ -197,7 +197,8 @@ export class OverdueTaskNotificationJob extends BaseScheduledJob {
             if (!config.OverdueNotificationsEnabled) return false;
 
             const dueAt = new Date(task.DueAt);
-            const graceCutoff = new Date(dueAt.getTime() + config.OverdueGracePeriodHours * 3600000);
+            const effectiveDueMs = EffectiveTaskDueTimestamp(dueAt);
+            const graceCutoff = new Date(effectiveDueMs + config.OverdueGracePeriodHours * 3600000);
             if (now < graceCutoff) return false;
 
             if (task.OverdueNotifiedAt) {
