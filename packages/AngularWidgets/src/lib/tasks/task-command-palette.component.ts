@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MJDialogComponent } from '@memberjunction/ng-ui-components';
-import { TASKS_WIDGET_TOKENS_CSS } from './task-tokens';
-import type { TaskCommandPaletteItem } from './task-models';
+import { TASKS_WIDGET_TOKENS_CSS } from './task-tokens.js';
+import type { TaskCommandPaletteItem } from './task-models.js';
 
 /**
  * Keyboard-first `⌘K` Command Palette built on MJ's `<mj-dialog>` (L1 presentational widget).

@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import { MJButtonDirective } from '@memberjunction/ng-ui-components';
-import { MEETING_TOKENS_CSS } from './tokens';
-import type { LinkModel } from './types';
+import { MEETING_TOKENS_CSS } from './tokens.js';
+import type { LinkModel } from './types.js';
 
 /** What the meeting belongs to: the records it is linked to, each opening through the host; a link can be removed. */
 @Component({

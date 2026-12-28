@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import type { TaskWbsSummaryMetrics } from '@mj-biz-apps/tasks-core';
-import type { TaskSummaryTile } from './task-models';
-import { TASKS_WIDGET_TOKENS_CSS } from './task-tokens';
+import type { TaskSummaryTile } from './task-models.js';
+import { TASKS_WIDGET_TOKENS_CSS } from './task-tokens.js';
 
 /**
  * Responsive KPI summary strip for WBS trees and task portfolios (L1/L2 widget).

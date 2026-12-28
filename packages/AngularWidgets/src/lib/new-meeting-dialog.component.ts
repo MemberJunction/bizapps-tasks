@@ -2,9 +2,9 @@ import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Out
 import { FormsModule } from '@angular/forms';
 import { MJButtonDirective } from '@memberjunction/ng-ui-components';
 import { isValidTimeZone } from '@mj-biz-apps/tasks-core';
-import { MEETING_TOKENS_CSS } from './tokens';
-import { fromLocalInputValue, toLocalInputValue, viewerTimeZone } from './format';
-import type { MeetingProviderOption, MeetingTypeOption, NewMeetingDraft, PersonOption } from './types';
+import { MEETING_TOKENS_CSS } from './tokens.js';
+import { fromLocalInputValue, toLocalInputValue, viewerTimeZone } from './format.js';
+import type { MeetingProviderOption, MeetingTypeOption, NewMeetingDraft, PersonOption } from './types.js';
 
 export function emptyMeetingDraft(timeZone: string): NewMeetingDraft {
     const starts = new Date();

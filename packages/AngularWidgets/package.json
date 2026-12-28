@@ -13,7 +13,7 @@
     "/dist"
   ],
   "scripts": {
-    "build": "ngc",
+    "build": "ngc && node ../../scripts/check-esm-relative-imports.mjs dist",
     "test": "vitest run"
   },
   "author": "MemberJunction.com",

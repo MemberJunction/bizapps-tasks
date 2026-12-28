@@ -1,5 +1,5 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
-import type { TaskStatusValue } from './task-models';
+import type { TaskStatusValue } from './task-models.js';
 
 /**
  * Tactile 1-click completion ring (L1 presentational widget).

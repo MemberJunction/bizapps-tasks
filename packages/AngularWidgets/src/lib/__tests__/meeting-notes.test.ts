@@ -9,7 +9,7 @@ import {
     canDraftNotesWithAI,
     canManageNoteProposals,
     canPublishNoteAsMJDoc,
-} from '../meeting-notes.component';
+} from '../meeting-notes.component.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const COMPONENT_FILE = resolve(HERE, '../meeting-notes.component.ts');

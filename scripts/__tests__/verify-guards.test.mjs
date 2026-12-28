@@ -10,6 +10,7 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = resolve(__dirname, '../..');
 const TRADEMARK_SCRIPT = join(REPO_ROOT, 'scripts/verify-trademarks.mjs');
 const ANCHOR_SCRIPT = join(REPO_ROOT, 'scripts/verify-doc-anchors.mjs');
+const ESM_IMPORTS_SCRIPT = join(REPO_ROOT, 'scripts/check-esm-relative-imports.mjs');
 
 function runScript(scriptPath, rootDir) {
     return spawnSync(process.execPath, [scriptPath, '--root', rootDir], {
@@ -161,6 +162,82 @@ describe('scripts/verify-doc-anchors.mjs', () => {
             assert.match(res.stderr, /#tasks-missing-section/);
             assert.match(res.stderr, /docs\/GUIDE\.html:2/);
             assert.match(res.stderr, /#tasks-broken-anchor/);
+        } finally {
+            rmSync(fixture, { recursive: true, force: true });
+        }
+    });
+});
+
+describe('scripts/check-esm-relative-imports.mjs', () => {
+    it('passes cleanly on valid ESM output with explicit .js extensions and ignores comments/strings/templates', () => {
+        const fixture = makeTempFixture((dir) => {
+            mkdirSync(join(dir, 'dist/lib'), { recursive: true });
+            writeFileSync(join(dir, 'dist/lib/types.js'), 'export const VERSION = 1;\n', 'utf8');
+            writeFileSync(join(dir, 'dist/lib/types.d.ts'), 'export declare const VERSION: number;\n', 'utf8');
+            writeFileSync(
+                join(dir, 'dist/public-api.js'),
+                [
+                    "// export * from './lib/missing-comment';",
+                    "/* import { x } from './lib/missing-block-comment'; */",
+                    "import { VERSION } from './lib/types.js';",
+                    "export * from './lib/types.js';",
+                    "export const template = `import x from './not-an-import'; ${VERSION / 1}`;",
+                    "export const snippet = \"export * from './also-a-string'\";",
+                    "export const helper = { import: (s) => s };",
+                    "export const callResult = helper.import('./method-call-not-dynamic-import');",
+                ].join('\n'),
+                'utf8',
+            );
+            writeFileSync(
+                join(dir, 'dist/public-api.d.ts'),
+                "export * from './lib/types.js';\n",
+                'utf8',
+            );
+        });
+
+        try {
+            const res = spawnSync(process.execPath, [ESM_IMPORTS_SCRIPT, '--root', fixture, 'dist'], {
+                cwd: REPO_ROOT,
+                encoding: 'utf8',
+            });
+            assert.equal(res.status, 0, `Expected exit 0, got ${res.status}:\n${res.stderr}\n${res.stdout}`);
+            assert.match(res.stdout, /check-esm-relative-imports passed/);
+        } finally {
+            rmSync(fixture, { recursive: true, force: true });
+        }
+    });
+
+    it('fails non-zero with file:line diagnostics on extensionless or unresolved relative imports/exports', () => {
+        const fixture = makeTempFixture((dir) => {
+            mkdirSync(join(dir, 'dist/lib'), { recursive: true });
+            writeFileSync(join(dir, 'dist/lib/types.js'), 'export const A = 1;\n', 'utf8');
+            writeFileSync(
+                join(dir, 'dist/public-api.js'),
+                [
+                    "export * from './lib/types';",
+                    "import { missing } from './lib/does-not-exist.js';",
+                    "export const lazy = () => import('./lib/lazy');",
+                    "export const value = missing;",
+                ].join('\n'),
+                'utf8',
+            );
+            writeFileSync(
+                join(dir, 'dist/public-api.d.ts'),
+                "export * from './lib/types';\n",
+                'utf8',
+            );
+        });
+
+        try {
+            const res = spawnSync(process.execPath, [ESM_IMPORTS_SCRIPT, '--root', fixture, 'dist'], {
+                cwd: REPO_ROOT,
+                encoding: 'utf8',
+            });
+            assert.notEqual(res.status, 0, 'Expected non-zero exit on extensionless/unresolved relative imports');
+            assert.match(res.stderr, /dist\/public-api\.js:1\s+\[esm-missing-extension\]/);
+            assert.match(res.stderr, /dist\/public-api\.js:2\s+\[esm-unresolved-target\]/);
+            assert.match(res.stderr, /dist\/public-api\.js:3\s+\[esm-missing-extension\]/);
+            assert.match(res.stderr, /dist\/public-api\.d\.ts:1\s+\[esm-missing-extension\]/);
         } finally {
             rmSync(fixture, { recursive: true, force: true });
         }

@@ -1,21 +1,21 @@
-export * from './task-tokens';
-export * from './task-models';
-export * from './task-completion-ring.component';
-export * from './task-workflow-stepper.component';
-export * from './task-quick-capture.component';
-export * from './task-urgency-strip.component';
-export * from './task-approval-card.component';
-export * from './task-okr-checkin.component';
-export * from './task-bulk-action-dock.component';
-export * from './task-mobile-milestone-stack.component';
-export * from './task-adaptive-spotlight.component';
-export * from './task-connected-tasks.component';
-export * from './task-command-palette.component';
-export * from './task-wbs-summary-strip.component';
-export * from './task-wbs-tree.component';
-export * from './dashboard-widgets/index';
+export * from './task-tokens.js';
+export * from './task-models.js';
+export * from './task-completion-ring.component.js';
+export * from './task-workflow-stepper.component.js';
+export * from './task-quick-capture.component.js';
+export * from './task-urgency-strip.component.js';
+export * from './task-approval-card.component.js';
+export * from './task-okr-checkin.component.js';
+export * from './task-bulk-action-dock.component.js';
+export * from './task-mobile-milestone-stack.component.js';
+export * from './task-adaptive-spotlight.component.js';
+export * from './task-connected-tasks.component.js';
+export * from './task-command-palette.component.js';
+export * from './task-wbs-summary-strip.component.js';
+export * from './task-wbs-tree.component.js';
+export * from './dashboard-widgets/index.js';
 
-import { LoadTasksDashboardWidgets } from './dashboard-widgets/index';
+import { LoadTasksDashboardWidgets } from './dashboard-widgets/index.js';
 
 /**
  * Tree-shaking anchor retaining all BizApps Tasks widgets and all four
