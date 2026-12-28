@@ -10,6 +10,10 @@ const PKG_ROOT = resolve(HERE, '../../..');
 const SRC_ROOT = join(PKG_ROOT, 'src');
 const DIST_ROOT = join(PKG_ROOT, 'dist');
 const EXPLICIT_ESM_EXT_RE = /\.(?:m?js|cjs|json)$/;
+// Tracked upstream in https://github.com/MemberJunction/MJ/issues/8392:
+// @memberjunction/ng-markdown and @memberjunction/ng-ui-components still emit
+// extensionless relative imports in dist/. Remove this stub list and test an
+// unstubbed native Node ESM import of dist/public-api.js once MJ#8392 is fixed.
 const UPSTREAM_EXTENSIONLESS_MJ_NG_PACKAGES = new Set([
     '@memberjunction/ng-markdown',
     '@memberjunction/ng-ui-components',
@@ -214,7 +218,7 @@ console.log(JSON.stringify({ ok: true }));
         expect(parsed.ok).toBe(true);
     });
 
-    it('loads dist/public-api.js under Node native ESM resolution with zero relative ERR_MODULE_NOT_FOUND errors', () => {
+    it('resolves tasks-ng-widgets own relative import graph in dist/public-api.js under Node ESM (upstream MJ Angular packages stubbed; see MJ#8392)', () => {
         const outRoot = ensureEmittedOutputDir();
         const distEntry = join(outRoot, 'public-api.js');
         expect(existsSync(distEntry)).toBe(true);
@@ -226,9 +230,9 @@ console.log(JSON.stringify({ ok: true }));
             stubsMap[pkg] = names.map((name) => `export class ${name} {}`).join('\n');
         }
 
-        // Stub ONLY the two upstream MJ Angular packages that still publish extensionless
-        // relative imports; every relative import (`./` / `../`) inside tasks-ng-widgets
-        // goes untouched through Node's real native ESM resolver.
+        // Stub ONLY the two upstream MJ Angular packages tracked in MemberJunction/MJ#8392
+        // that still publish extensionless relative imports; every relative import (`./` / `../`)
+        // inside tasks-ng-widgets goes untouched through Node's real native ESM resolver.
         const hookSource = `
 const STUBS = ${JSON.stringify(stubsMap)};
 const PKG_PARENT_URL = ${JSON.stringify(pathToFileURL(join(PKG_ROOT, 'package.json')).href)};
@@ -280,7 +284,7 @@ console.log(JSON.stringify({ ok: true, exportCount: exportedNames.length }));
             },
         });
 
-        expect(res.status, `Node native ESM import failed:\nSTDOUT:\n${res.stdout}\nSTDERR:\n${res.stderr}`).toBe(0);
+        expect(res.status, `Stubbed Node ESM import of dist/public-api.js failed:\nSTDOUT:\n${res.stdout}\nSTDERR:\n${res.stderr}`).toBe(0);
         const parsed = JSON.parse(res.stdout.trim()) as { ok: boolean; exportCount: number };
         expect(parsed.ok).toBe(true);
         expect(parsed.exportCount).toBeGreaterThan(20);
