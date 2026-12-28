@@ -2,11 +2,12 @@ import { BaseEntity, ValidationErrorInfo, ValidationErrorType, ValidationResult 
 import { RegisterClass } from '@memberjunction/global';
 import { z } from 'zod';
 import { mjBizAppsTasksTaskRiskAssessmentEntity } from '../generated/entity_subclasses.js';
+import { TASK_ENTITY_NAMES } from './TaskEntityNames.js';
 
 /**
  * Canonical entity name for Task Risk Assessments.
  */
-export const TASK_RISK_ASSESSMENT_ENTITY = 'MJ_BizApps_Tasks: Task Risk Assessments' as const;
+export const TASK_RISK_ASSESSMENT_ENTITY = TASK_ENTITY_NAMES.TaskRiskAssessment;
 
 /**
  * Health status union derived directly from the generated Task Risk Assessment entity type.
@@ -107,7 +108,7 @@ export function SerializeTaskRiskItems(items: ReadonlyArray<TaskRiskItem>): stri
  * with zero Node-only imports. Server-only root task synchronization lives in
  * `TaskRiskAssessmentEntityServer` (`@mj-biz-apps/tasks-entities-server`).
  */
-@RegisterClass(BaseEntity, 'MJ_BizApps_Tasks: Task Risk Assessments')
+@RegisterClass(BaseEntity, TASK_ENTITY_NAMES.TaskRiskAssessment)
 export class TaskRiskAssessmentEntity extends mjBizAppsTasksTaskRiskAssessmentEntity {
     /**
      * Returns the parsed strongly-typed risk items from `this.Risks`.
