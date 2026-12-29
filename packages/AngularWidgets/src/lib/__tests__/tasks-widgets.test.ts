@@ -13,7 +13,7 @@ import {
     TaskWorkflowStepperComponent,
     type TaskBulkActionRequest,
     type TaskWidgetItem,
-} from '../tasks/index';
+} from '../tasks/index.js';
 
 describe('tasks-ng-widgets L1 contracts', () => {
     it('TaskCompletionRingComponent toggles Completed <-> Open', () => {

@@ -2,8 +2,8 @@ import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Out
 import { FormsModule } from '@angular/forms';
 import { MarkdownModule } from '@memberjunction/ng-markdown';
 import { MJButtonDirective } from '@memberjunction/ng-ui-components';
-import { MEETING_TOKENS_CSS } from './tokens';
-import { settleSubmittedDraft } from './meeting-live.component';
+import { MEETING_TOKENS_CSS } from './tokens.js';
+import { settleSubmittedDraft } from './meeting-live.component.js';
 import type {
     AgendaItemModel,
     NoteDraft,
@@ -13,7 +13,7 @@ import type {
     ProposedTaskAction,
     ProposedTaskModel,
     TranscriptDraft,
-} from './types';
+} from './types.js';
 
 interface MentionTokenPayload {
     _mode?: string;

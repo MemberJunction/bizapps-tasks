@@ -28,7 +28,7 @@ import {
     TasksMyDayWidgetDataService,
     type TaskWidgetActionEvent,
     type TaskWidgetRecordOpenEvent,
-} from '../tasks/index';
+} from '../tasks/index.js';
 
 interface DomGlobalsBackup {
     window?: unknown;

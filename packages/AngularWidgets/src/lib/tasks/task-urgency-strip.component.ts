@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import type { TaskUrgencyCounts } from '@mj-biz-apps/tasks-core';
-import { TASKS_WIDGET_TOKENS_CSS } from './task-tokens';
-import type { TaskUrgencyFilterKey } from './task-models';
+import { TASKS_WIDGET_TOKENS_CSS } from './task-tokens.js';
+import type { TaskUrgencyFilterKey } from './task-models.js';
 
 /**
  * Whisper-thin clickable Urgency Strip (L1 presentational widget).
