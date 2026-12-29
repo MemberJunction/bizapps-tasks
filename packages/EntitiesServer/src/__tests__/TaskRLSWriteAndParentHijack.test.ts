@@ -249,6 +249,7 @@ vi.mock('@mj-biz-apps/tasks-core', async (importOriginal) => {
             Load: vi.fn(async () => undefined),
             PreventSelfApproval: () => true,
             SelfApprovalExemptRole: () => null,
+            SelfApprovalExemptRoles: () => [],
             ApprovalReassignRoles: () => [],
             TimeTrackingEnabled: () => true,
             LockApprovedTimeEntries: () => false,

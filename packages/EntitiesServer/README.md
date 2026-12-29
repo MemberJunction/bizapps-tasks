@@ -15,6 +15,7 @@ Authoritative server-side entity subclasses and approval engines for BizApps Tas
   - **Lifecycle Action Hooks**: Dispatches asynchronous, non-blocking Action execution for `OnCreateActionID`, `OnStatusChangeActionID`, `OnEnterActionID`, `OnExitActionID`, `OnCompleteActionID`, `OnCancelActionID`, `OnRejectActionID`, and `OnPercentChangeActionID`.
 - `TaskDecisionEntityServer` (`@RegisterClass(BaseEntity, 'MJ_BizApps_Tasks: Task Decisions')`)
   - Enforces the no-self-approval rule (`D13`) against both `Task.CreatedByPersonID` and `Timesheet.PersonID` (for `TIMESHEET_APPROVAL` tasks), and requires deciders to be assigned approvers when the task has assignments.
+  - **Exempt roles**: holders of a role listed in the `SelfApprovalExemptRole` setting may decide a task they created, as long as they are an assignee. The value is one role name or several, comma-separated (`CEO Approver,CFO`); names match trimmed and case-insensitively, so a role name cannot contain a comma. Empty exempts nobody; a listed name that is not a role exempts nobody and is logged.
 - `TaskTimeEntryEntityServer` (`@RegisterClass(BaseEntity, 'MJ_BizApps_Tasks: Task Time Entries')`)
   - Enforces `TimeTrackingEnabled`, `R1`–`R8` validation rules, ownership vs. `Tasks: Manage Time Entries` authorization, timesheet period locks (`R6`/`R7`), and `TaskTimeEntryLink` locks (`R8`).
 - `TaskTimerEntityServer` (`@RegisterClass(BaseEntity, 'MJ_BizApps_Tasks: Task Timers')`)

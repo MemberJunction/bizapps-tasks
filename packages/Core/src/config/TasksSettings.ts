@@ -187,6 +187,12 @@ export class TasksSettings {
         return value ? value : null;
     }
 
+    /** The roles exempt from the self-approval refusal; empty when none is configured. */
+    public static SelfApprovalExemptRoles(provider: IMetadataProvider): string[] {
+        const raw = this.raw(TASKS_SETTING.SelfApprovalExemptRole, provider) ?? '';
+        return raw.split(',').map((r) => r.trim()).filter((r) => r.length > 0);
+    }
+
     /** The roles that may reassign or remove an approval assignment; empty switches the rule off. */
     public static ApprovalReassignRoles(provider: IMetadataProvider): string[] {
         const raw = this.raw(TASKS_SETTING.ApprovalReassignRoles, provider) ?? '';

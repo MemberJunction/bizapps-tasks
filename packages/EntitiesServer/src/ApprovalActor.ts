@@ -103,14 +103,15 @@ export class ApprovalActor {
     }
 
     /**
-     * Whether the user holds the role the `SelfApprovalExemptRole` setting names, matched trimmed
-     * and case-insensitively. No setting, or a name no role of theirs carries, exempts nobody.
+     * Whether the user holds one of the roles the `SelfApprovalExemptRole` setting lists, matched
+     * trimmed and case-insensitively. No setting, or names no role of theirs carries, exempts nobody.
      */
     public async HoldsSelfApprovalExemptRole(): Promise<boolean> {
         await TasksSettings.Load(this.provider, this.user);
-        const exempt = TasksSettings.SelfApprovalExemptRole(this.provider)?.trim().toLowerCase();
-        if (!exempt) return false;
-        return (await this.heldRoles()).some((r) => (r.Role ?? '').trim().toLowerCase() === exempt);
+        const exempt = TasksSettings.SelfApprovalExemptRoles(this.provider).map((r) => r.toLowerCase());
+        if (exempt.length === 0) return false;
+        const held = new Set((await this.heldRoles()).map((r) => (r.Role ?? '').trim().toLowerCase()));
+        return exempt.some((role) => held.has(role));
     }
 
     /** Every Organization ID the actor belongs to (via active PersonToOrganization Relationships or active Employee -> LinkedCompany). */
