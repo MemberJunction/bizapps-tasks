@@ -17,7 +17,7 @@ import { MaxLength } from 'class-validator';
 import * as mj_core_schema_server_object_types from '@memberjunction/server'
 
 
-import { mjBizAppsTasksMeetingAgendaItemTypeEntity, mjBizAppsTasksMeetingAgendaItemEntity, mjBizAppsTasksMeetingAttendeeEntity, mjBizAppsTasksMeetingLinkEntity, mjBizAppsTasksMeetingNoteEntity, mjBizAppsTasksMeetingSeriesEntity, mjBizAppsTasksMeetingSeriesAttendeeEntity, mjBizAppsTasksMeetingTypeEntity, mjBizAppsTasksMeetingEntity, mjBizAppsTasksTaskActivityEntity, mjBizAppsTasksTaskAssignmentEntity, mjBizAppsTasksTaskCategoryEntity, mjBizAppsTasksTaskCheckInEntity, mjBizAppsTasksTaskCommentEntity, mjBizAppsTasksTaskDecisionOutcomeEntity, mjBizAppsTasksTaskDecisionEntity, mjBizAppsTasksTaskDependencyEntity, mjBizAppsTasksTaskLinkEntity, mjBizAppsTasksTaskNotificationConfigEntity, mjBizAppsTasksTaskNotificationLogEntity, mjBizAppsTasksTaskRoleEntity, mjBizAppsTasksTaskTagLinkEntity, mjBizAppsTasksTaskTagEntity, mjBizAppsTasksTaskTemplateItemDependencyEntity, mjBizAppsTasksTaskTemplateItemRoleEntity, mjBizAppsTasksTaskTemplateItemEntity, mjBizAppsTasksTaskTemplateEntity, mjBizAppsTasksTaskTypeStatusEntity, mjBizAppsTasksTaskTypeEntity, mjBizAppsTasksTaskEntity, mjBizAppsTasksVideoProviderEntity } from '@mj-biz-apps/tasks-entities';
+import { mjBizAppsTasksMeetingAgendaItemTypeEntity, mjBizAppsTasksMeetingAgendaItemEntity, mjBizAppsTasksMeetingAttendeeEntity, mjBizAppsTasksMeetingDecisionEntity, mjBizAppsTasksMeetingLinkEntity, mjBizAppsTasksMeetingNoteEntity, mjBizAppsTasksMeetingSeriesEntity, mjBizAppsTasksMeetingSeriesAttendeeEntity, mjBizAppsTasksMeetingTranscriptEntity, mjBizAppsTasksMeetingTypeEntity, mjBizAppsTasksMeetingEntity, mjBizAppsTasksTaskActivityEntity, mjBizAppsTasksTaskAgentRunEntity, mjBizAppsTasksTaskAssignmentEntity, mjBizAppsTasksTaskCategoryEntity, mjBizAppsTasksTaskCheckInEntity, mjBizAppsTasksTaskCommentEntity, mjBizAppsTasksTaskDecisionOutcomeEntity, mjBizAppsTasksTaskDecisionEntity, mjBizAppsTasksTaskDependencyEntity, mjBizAppsTasksTaskLinkEntity, mjBizAppsTasksTaskNotificationConfigEntity, mjBizAppsTasksTaskNotificationLogEntity, mjBizAppsTasksTaskRiskAssessmentEntity, mjBizAppsTasksTaskRoleEntity, mjBizAppsTasksTaskTagLinkEntity, mjBizAppsTasksTaskTagEntity, mjBizAppsTasksTaskTemplateItemDependencyEntity, mjBizAppsTasksTaskTemplateItemRoleEntity, mjBizAppsTasksTaskTemplateItemEntity, mjBizAppsTasksTaskTemplateEntity, mjBizAppsTasksTaskTimeEntryEntity, mjBizAppsTasksTaskTimeEntryLinkEntity, mjBizAppsTasksTaskTimerEntity, mjBizAppsTasksTaskTypeStatusEntity, mjBizAppsTasksTaskTypeEntity, mjBizAppsTasksTaskEntity, mjBizAppsTasksTimeApproverEntity, mjBizAppsTasksTimesheetApprovalEntity, mjBizAppsTasksTimesheetLinkEntity, mjBizAppsTasksTimesheetScheduleEntity, mjBizAppsTasksTimesheetEntity, mjBizAppsTasksWorkReportItemEntity, mjBizAppsTasksWorkReportEntity } from '@mj-biz-apps/tasks-entities';
     
 
 //****************************************************************************
@@ -294,12 +294,28 @@ export class mjBizAppsTasksMeetingAgendaItem_ {
     Type?: string;
         
     @Field({nullable: true}) 
-    @MaxLength(201)
+    @MaxLength(250)
     PresenterPerson?: string;
         
     @Field({nullable: true}) 
     @MaxLength(255)
     DeferredToMeeting?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(36)
+    RootParentID?: string;
+        
+    @Field(() => Int, {nullable: true}) 
+    ParentIDDepth?: number;
+        
+    @Field({nullable: true}) 
+    ParentIDPath?: string;
+        
+    @Field(() => Boolean, {nullable: true}) 
+    ParentIDIsLeaf?: boolean;
+        
+    @Field(() => Int, {nullable: true}) 
+    ParentIDChildCount?: number;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
@@ -563,7 +579,7 @@ export class mjBizAppsTasksMeetingAttendee_ {
     Meeting?: string;
         
     @Field({nullable: true}) 
-    @MaxLength(201)
+    @MaxLength(250)
     Person?: string;
         
     @Field({nullable: true}) 
@@ -762,6 +778,287 @@ export class mjBizAppsTasksMeetingAttendeeResolver extends ResolverBase {
 }
 
 //****************************************************************************
+// ENTITY CLASS for MJ_BizApps_Tasks: Meeting Decisions
+//****************************************************************************
+@ObjectType({ description: "A structured decision captured in a meeting, extracted from a transcript or authored manually, with ownership, visibility scope, lifecycle status, and reference-only citation to MJ: Transcript Segments." })
+export class mjBizAppsTasksMeetingDecision_ {
+    @Field({description: "Primary key."}) 
+    @MaxLength(36)
+    ID: string;
+        
+    @Field({nullable: true, description: "The meeting in which this decision was reached."}) 
+    @MaxLength(36)
+    MeetingID?: string;
+        
+    @Field({nullable: true, description: "Optional link to the meeting note from which this decision was extracted or published."}) 
+    @MaxLength(36)
+    MeetingNoteID?: string;
+        
+    @Field({nullable: true, description: "Optional link to the specific agenda item this decision resolved."}) 
+    @MaxLength(36)
+    AgendaItemID?: string;
+        
+    @Field({nullable: true, description: "Optional foreign key to the supporting MJ: Transcript Segments utterance (reference-only evidence citation governed by core transcript RLS)."}) 
+    @MaxLength(36)
+    TranscriptSegmentID?: string;
+        
+    @Field({nullable: true, description: "Short scannable headline summarizing the decision."}) 
+    @MaxLength(255)
+    Title?: string;
+        
+    @Field({nullable: true, description: "Full statement of what was decided."}) 
+    DecisionText?: string;
+        
+    @Field({nullable: true, description: "Optional context, trade-offs, or reasoning behind the decision."}) 
+    Rationale?: string;
+        
+    @Field({nullable: true, description: "Optional BizApps Common Person accountable for executing or upholding this decision."}) 
+    @MaxLength(36)
+    OwnerPersonID?: string;
+        
+    @Field({nullable: true, description: "MJ: Users ID of the user who owns this private decision record or is accountable for it."}) 
+    @MaxLength(36)
+    OwnerUserID?: string;
+        
+    @Field({nullable: true, description: "Visibility scope of this decision: Private (default for attendee-owned drafts) or Shared (visible to meeting attendees; RLS enforcement ships with the private-notes runtime)."}) 
+    @MaxLength(20)
+    Scope?: string;
+        
+    @Field({nullable: true, description: "Lifecycle status of the decision: Proposed, Confirmed, Superseded, or Revoked."}) 
+    @MaxLength(20)
+    Status?: string;
+        
+    @Field({nullable: true, description: "UTC timestamp when the decision was made or confirmed."}) 
+    DecidedAt?: Date;
+        
+    @Field({nullable: true, description: "Optional human-readable timestamp locator referencing the supporting transcript range (for example t=00:14:22-00:15:08)."}) 
+    @MaxLength(500)
+    PassageRef?: string;
+        
+    @Field() 
+    _mj__CreatedAt: Date;
+        
+    @Field() 
+    _mj__UpdatedAt: Date;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    Meeting?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(500)
+    AgendaItem?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(200)
+    TranscriptSegment?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(250)
+    OwnerPerson?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(100)
+    OwnerUser?: string;
+        
+    @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
+    ReadableFields___?: string[];
+        
+}
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Meeting Decisions
+//****************************************************************************
+@InputType()
+export class CreatemjBizAppsTasksMeetingDecisionInput {
+    @Field({ nullable: true })
+    ID?: string;
+
+    @Field({ nullable: true })
+    MeetingID?: string;
+
+    @Field({ nullable: true })
+    MeetingNoteID: string | null;
+
+    @Field({ nullable: true })
+    AgendaItemID: string | null;
+
+    @Field({ nullable: true })
+    TranscriptSegmentID: string | null;
+
+    @Field({ nullable: true })
+    Title?: string;
+
+    @Field({ nullable: true })
+    DecisionText?: string;
+
+    @Field({ nullable: true })
+    Rationale: string | null;
+
+    @Field({ nullable: true })
+    OwnerPersonID: string | null;
+
+    @Field({ nullable: true })
+    OwnerUserID: string | null;
+
+    @Field({ nullable: true })
+    Scope?: string;
+
+    @Field({ nullable: true })
+    Status?: string;
+
+    @Field({ nullable: true })
+    DecidedAt: Date | null;
+
+    @Field({ nullable: true })
+    PassageRef: string | null;
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Meeting Decisions
+//****************************************************************************
+@InputType()
+export class UpdatemjBizAppsTasksMeetingDecisionInput {
+    @Field()
+    ID: string;
+
+    @Field({ nullable: true })
+    MeetingID?: string;
+
+    @Field({ nullable: true })
+    MeetingNoteID?: string | null;
+
+    @Field({ nullable: true })
+    AgendaItemID?: string | null;
+
+    @Field({ nullable: true })
+    TranscriptSegmentID?: string | null;
+
+    @Field({ nullable: true })
+    Title?: string;
+
+    @Field({ nullable: true })
+    DecisionText?: string;
+
+    @Field({ nullable: true })
+    Rationale?: string | null;
+
+    @Field({ nullable: true })
+    OwnerPersonID?: string | null;
+
+    @Field({ nullable: true })
+    OwnerUserID?: string | null;
+
+    @Field({ nullable: true })
+    Scope?: string;
+
+    @Field({ nullable: true })
+    Status?: string;
+
+    @Field({ nullable: true })
+    DecidedAt?: Date | null;
+
+    @Field({ nullable: true })
+    PassageRef?: string | null;
+
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+//****************************************************************************
+// RESOLVER for MJ_BizApps_Tasks: Meeting Decisions
+//****************************************************************************
+@ObjectType()
+export class RunmjBizAppsTasksMeetingDecisionViewResult {
+    @Field(() => [mjBizAppsTasksMeetingDecision_])
+    Results: mjBizAppsTasksMeetingDecision_[];
+
+    @Field(() => String, {nullable: true})
+    UserViewRunID?: string;
+
+    @Field(() => Int, {nullable: true})
+    RowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    TotalRowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    ExecutionTime: number;
+
+    @Field({nullable: true})
+    ErrorMessage?: string;
+
+    @Field(() => Boolean, {nullable: false})
+    Success: boolean;
+}
+
+@Resolver(mjBizAppsTasksMeetingDecision_)
+export class mjBizAppsTasksMeetingDecisionResolver extends ResolverBase {
+    @Query(() => RunmjBizAppsTasksMeetingDecisionViewResult)
+    async RunmjBizAppsTasksMeetingDecisionViewByID(@Arg('input', () => RunViewByIDInput) input: RunViewByIDInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByIDGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksMeetingDecisionViewResult)
+    async RunmjBizAppsTasksMeetingDecisionViewByName(@Arg('input', () => RunViewByNameInput) input: RunViewByNameInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByNameGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksMeetingDecisionViewResult)
+    async RunmjBizAppsTasksMeetingDecisionDynamicView(@Arg('input', () => RunDynamicViewInput) input: RunDynamicViewInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        input.EntityName = 'MJ_BizApps_Tasks: Meeting Decisions';
+        return super.RunDynamicViewGeneric(input, provider, userPayload, pubSub);
+    }
+    @Query(() => mjBizAppsTasksMeetingDecision_, { nullable: true })
+    async mjBizAppsTasksMeetingDecision(@Arg('ID', () => String) ID: string, @Ctx() { userPayload, providers }: AppContext, @PubSub() pubSub: PubSubEngine): Promise<mjBizAppsTasksMeetingDecision_ | null> {
+        this.CheckUserReadPermissions('MJ_BizApps_Tasks: Meeting Decisions', userPayload);
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        const sSQL = `SELECT * FROM ${provider.QuoteSchemaAndView('__mj_BizAppsTasks', 'vwMeetingDecisions')} WHERE ${provider.QuoteIdentifier('ID')}=${provider.BuildParameterPlaceholder(0)} ` + this.getRowLevelSecurityWhereClause(provider, 'MJ_BizApps_Tasks: Meeting Decisions', userPayload, EntityPermissionType.Read, 'AND');
+        const rows = await provider.ExecuteSQL(sSQL, [ID], undefined, this.GetUserFromPayload(userPayload));
+        const result = await this.MapFieldNamesToCodeNames('MJ_BizApps_Tasks: Meeting Decisions', rows && rows.length > 0 ? rows[0] : null, this.GetUserFromPayload(userPayload));
+        return result;
+    }
+    
+    @Mutation(() => mjBizAppsTasksMeetingDecision_)
+    async CreatemjBizAppsTasksMeetingDecision(
+        @Arg('input', () => CreatemjBizAppsTasksMeetingDecisionInput) input: CreatemjBizAppsTasksMeetingDecisionInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Tasks: Meeting Decisions', input, provider, userPayload, pubSub)
+    }
+        
+    @Mutation(() => mjBizAppsTasksMeetingDecision_)
+    async UpdatemjBizAppsTasksMeetingDecision(
+        @Arg('input', () => UpdatemjBizAppsTasksMeetingDecisionInput) input: UpdatemjBizAppsTasksMeetingDecisionInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Tasks: Meeting Decisions', input, provider, userPayload, pubSub);
+    }
+    
+    @Mutation(() => mjBizAppsTasksMeetingDecision_)
+    async DeletemjBizAppsTasksMeetingDecision(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{FieldName: 'ID', Value: ID}]);
+        return this.DeleteRecord('MJ_BizApps_Tasks: Meeting Decisions', key, options, provider, userPayload, pubSub);
+    }
+    
+}
+
+//****************************************************************************
 // ENTITY CLASS for MJ_BizApps_Tasks: Meeting Links
 //****************************************************************************
 @ObjectType({ description: "What a meeting or a series belongs to: any record of any entity, the way TaskLink ties a task to a record. Each new occurrence of a series copies the series' links." })
@@ -795,6 +1092,10 @@ export class mjBizAppsTasksMeetingLink_ {
         
     @Field() 
     _mj__UpdatedAt: Date;
+        
+    @Field({nullable: true, description: "Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins."}) 
+    @MaxLength(36)
+    RecordUUID?: string;
         
     @Field({nullable: true}) 
     @MaxLength(255)
@@ -1010,6 +1311,29 @@ export class mjBizAppsTasksMeetingNote_ {
     @Field() 
     _mj__UpdatedAt: Date;
         
+    @Field({nullable: true, description: "Optional foreign key to an MJ: Artifacts (MJ Doc) record storing published canonical meeting minutes. Enables Category B hybrid authoring while preserving live MeetingNote.Body scratchpad and ProposedTasks JSON."}) 
+    @MaxLength(36)
+    ArtifactID?: string;
+        
+    @Field({nullable: true, description: "Visibility scope of this meeting note: Private (default for new attendee-owned drafts) or Shared (visible to meeting attendees; RLS enforcement ships with the private-notes runtime)."}) 
+    @MaxLength(20)
+    Scope?: string;
+        
+    @Field({nullable: true, description: "MJ: Users ID of the attendee who owns this private meeting note (or drafted it prior to publication)."}) 
+    @MaxLength(36)
+    OwnerUserID?: string;
+        
+    @Field({nullable: true, description: "Optional foreign key to the MJ: Transcripts record from which this meeting note was drafted."}) 
+    @MaxLength(36)
+    TranscriptID?: string;
+        
+    @Field({nullable: true, description: "UTC timestamp when this meeting note was published to shared scope for meeting attendees."}) 
+    PublishedAt?: Date;
+        
+    @Field({nullable: true, description: "MJ: Users ID of the organizer or administrator who published this meeting note to shared scope."}) 
+    @MaxLength(36)
+    PublishedByUserID?: string;
+        
     @Field({nullable: true}) 
     @MaxLength(255)
     Meeting?: string;
@@ -1019,12 +1343,28 @@ export class mjBizAppsTasksMeetingNote_ {
     AgendaItem?: string;
         
     @Field({nullable: true}) 
-    @MaxLength(201)
+    @MaxLength(250)
     AuthorPerson?: string;
         
     @Field({nullable: true}) 
     @MaxLength(255)
     AIPromptRun?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    Artifact?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(100)
+    OwnerUser?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    Transcript?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(100)
+    PublishedByUser?: string;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
@@ -1069,6 +1409,24 @@ export class CreatemjBizAppsTasksMeetingNoteInput {
     @Field({ nullable: true })
     ProposedTasks: string | null;
 
+    @Field({ nullable: true })
+    ArtifactID: string | null;
+
+    @Field({ nullable: true })
+    Scope?: string;
+
+    @Field({ nullable: true })
+    OwnerUserID: string | null;
+
+    @Field({ nullable: true })
+    TranscriptID: string | null;
+
+    @Field({ nullable: true })
+    PublishedAt: Date | null;
+
+    @Field({ nullable: true })
+    PublishedByUserID: string | null;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -1111,6 +1469,24 @@ export class UpdatemjBizAppsTasksMeetingNoteInput {
 
     @Field({ nullable: true })
     ProposedTasks?: string | null;
+
+    @Field({ nullable: true })
+    ArtifactID?: string | null;
+
+    @Field({ nullable: true })
+    Scope?: string;
+
+    @Field({ nullable: true })
+    OwnerUserID?: string | null;
+
+    @Field({ nullable: true })
+    TranscriptID?: string | null;
+
+    @Field({ nullable: true })
+    PublishedAt?: Date | null;
+
+    @Field({ nullable: true })
+    PublishedByUserID?: string | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
@@ -1251,10 +1627,6 @@ export class mjBizAppsTasksMeetingSeries_ {
     @MaxLength(500)
     Location?: string;
         
-    @Field({nullable: true, description: "The video provider each new virtual occurrence is hosted on."}) 
-    @MaxLength(36)
-    VideoProviderID?: string;
-        
     @Field({nullable: true, description: "The visibility each new occurrence starts with: Standard, or Private for its attendees only."}) 
     @MaxLength(20)
     Visibility?: string;
@@ -1276,21 +1648,25 @@ export class mjBizAppsTasksMeetingSeries_ {
     @Field() 
     _mj__UpdatedAt: Date;
         
+    @Field({nullable: true, description: "Optional MJ Core MeetingProvider used by occurrences generated from this series."}) 
+    @MaxLength(36)
+    MeetingProviderID?: string;
+        
     @Field({nullable: true}) 
     @MaxLength(100)
     Type?: string;
         
     @Field({nullable: true}) 
-    @MaxLength(201)
+    @MaxLength(250)
     OrganizerPerson?: string;
         
     @Field({nullable: true}) 
-    @MaxLength(100)
-    VideoProvider?: string;
+    @MaxLength(250)
+    CreatedByPerson?: string;
         
     @Field({nullable: true}) 
-    @MaxLength(201)
-    CreatedByPerson?: string;
+    @MaxLength(100)
+    MeetingProvider?: string;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
@@ -1336,9 +1712,6 @@ export class CreatemjBizAppsTasksMeetingSeriesInput {
     Location: string | null;
 
     @Field({ nullable: true })
-    VideoProviderID: string | null;
-
-    @Field({ nullable: true })
     Visibility?: string;
 
     @Field({ nullable: true })
@@ -1349,6 +1722,9 @@ export class CreatemjBizAppsTasksMeetingSeriesInput {
 
     @Field({ nullable: true })
     CreatedByPersonID: string | null;
+
+    @Field({ nullable: true })
+    MeetingProviderID: string | null;
 
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
@@ -1394,9 +1770,6 @@ export class UpdatemjBizAppsTasksMeetingSeriesInput {
     Location?: string | null;
 
     @Field({ nullable: true })
-    VideoProviderID?: string | null;
-
-    @Field({ nullable: true })
     Visibility?: string;
 
     @Field({ nullable: true })
@@ -1407,6 +1780,9 @@ export class UpdatemjBizAppsTasksMeetingSeriesInput {
 
     @Field({ nullable: true })
     CreatedByPersonID?: string | null;
+
+    @Field({ nullable: true })
+    MeetingProviderID?: string | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
@@ -1545,7 +1921,7 @@ export class mjBizAppsTasksMeetingSeriesAttendee_ {
     Series?: string;
         
     @Field({nullable: true}) 
-    @MaxLength(201)
+    @MaxLength(250)
     Person?: string;
         
     @Field({nullable: true}) 
@@ -1708,6 +2084,214 @@ export class mjBizAppsTasksMeetingSeriesAttendeeResolver extends ResolverBase {
 }
 
 //****************************************************************************
+// ENTITY CLASS for MJ_BizApps_Tasks: Meeting Transcripts
+//****************************************************************************
+@ObjectType({ description: "Slim join table linking a BizApps Tasks Meeting to a normalized MJ: Transcripts record (and optional MJ: Notetaker Sessions capture). Transcript text, segments, language, and Native DB RLS live strictly in MJ Core." })
+export class mjBizAppsTasksMeetingTranscript_ {
+    @Field({description: "Primary key."}) 
+    @MaxLength(36)
+    ID: string;
+        
+    @Field({nullable: true, description: "The BizApps Tasks Meeting linked to the core transcript."}) 
+    @MaxLength(36)
+    MeetingID?: string;
+        
+    @Field({nullable: true, description: "Foreign key to the normalized MJ: Transcripts header holding runs, segments, ownership, and visibility."}) 
+    @MaxLength(36)
+    TranscriptID?: string;
+        
+    @Field({nullable: true, description: "Optional foreign key to the MJ: Notetaker Sessions record that produced this transcript."}) 
+    @MaxLength(36)
+    NotetakerSessionID?: string;
+        
+    @Field(() => Boolean, {nullable: true, description: "When 1, designates this linked transcript as the primary transcript for the meeting."}) 
+    IsPrimary?: boolean;
+        
+    @Field({nullable: true, description: "Optional MJ: Users ID of the user who linked this core transcript to the meeting."}) 
+    @MaxLength(36)
+    LinkedByUserID?: string;
+        
+    @Field({nullable: true, description: "UTC timestamp when this core transcript was linked to the meeting."}) 
+    LinkedAt?: Date;
+        
+    @Field() 
+    _mj__CreatedAt: Date;
+        
+    @Field() 
+    _mj__UpdatedAt: Date;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    Meeting?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    Transcript?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    NotetakerSession?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(100)
+    LinkedByUser?: string;
+        
+    @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
+    ReadableFields___?: string[];
+        
+}
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Meeting Transcripts
+//****************************************************************************
+@InputType()
+export class CreatemjBizAppsTasksMeetingTranscriptInput {
+    @Field({ nullable: true })
+    ID?: string;
+
+    @Field({ nullable: true })
+    MeetingID?: string;
+
+    @Field({ nullable: true })
+    TranscriptID?: string;
+
+    @Field({ nullable: true })
+    NotetakerSessionID: string | null;
+
+    @Field(() => Boolean, { nullable: true })
+    IsPrimary?: boolean;
+
+    @Field({ nullable: true })
+    LinkedByUserID: string | null;
+
+    @Field({ nullable: true })
+    LinkedAt?: Date;
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Meeting Transcripts
+//****************************************************************************
+@InputType()
+export class UpdatemjBizAppsTasksMeetingTranscriptInput {
+    @Field()
+    ID: string;
+
+    @Field({ nullable: true })
+    MeetingID?: string;
+
+    @Field({ nullable: true })
+    TranscriptID?: string;
+
+    @Field({ nullable: true })
+    NotetakerSessionID?: string | null;
+
+    @Field(() => Boolean, { nullable: true })
+    IsPrimary?: boolean;
+
+    @Field({ nullable: true })
+    LinkedByUserID?: string | null;
+
+    @Field({ nullable: true })
+    LinkedAt?: Date;
+
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+//****************************************************************************
+// RESOLVER for MJ_BizApps_Tasks: Meeting Transcripts
+//****************************************************************************
+@ObjectType()
+export class RunmjBizAppsTasksMeetingTranscriptViewResult {
+    @Field(() => [mjBizAppsTasksMeetingTranscript_])
+    Results: mjBizAppsTasksMeetingTranscript_[];
+
+    @Field(() => String, {nullable: true})
+    UserViewRunID?: string;
+
+    @Field(() => Int, {nullable: true})
+    RowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    TotalRowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    ExecutionTime: number;
+
+    @Field({nullable: true})
+    ErrorMessage?: string;
+
+    @Field(() => Boolean, {nullable: false})
+    Success: boolean;
+}
+
+@Resolver(mjBizAppsTasksMeetingTranscript_)
+export class mjBizAppsTasksMeetingTranscriptResolver extends ResolverBase {
+    @Query(() => RunmjBizAppsTasksMeetingTranscriptViewResult)
+    async RunmjBizAppsTasksMeetingTranscriptViewByID(@Arg('input', () => RunViewByIDInput) input: RunViewByIDInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByIDGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksMeetingTranscriptViewResult)
+    async RunmjBizAppsTasksMeetingTranscriptViewByName(@Arg('input', () => RunViewByNameInput) input: RunViewByNameInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByNameGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksMeetingTranscriptViewResult)
+    async RunmjBizAppsTasksMeetingTranscriptDynamicView(@Arg('input', () => RunDynamicViewInput) input: RunDynamicViewInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        input.EntityName = 'MJ_BizApps_Tasks: Meeting Transcripts';
+        return super.RunDynamicViewGeneric(input, provider, userPayload, pubSub);
+    }
+    @Query(() => mjBizAppsTasksMeetingTranscript_, { nullable: true })
+    async mjBizAppsTasksMeetingTranscript(@Arg('ID', () => String) ID: string, @Ctx() { userPayload, providers }: AppContext, @PubSub() pubSub: PubSubEngine): Promise<mjBizAppsTasksMeetingTranscript_ | null> {
+        this.CheckUserReadPermissions('MJ_BizApps_Tasks: Meeting Transcripts', userPayload);
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        const sSQL = `SELECT * FROM ${provider.QuoteSchemaAndView('__mj_BizAppsTasks', 'vwMeetingTranscripts')} WHERE ${provider.QuoteIdentifier('ID')}=${provider.BuildParameterPlaceholder(0)} ` + this.getRowLevelSecurityWhereClause(provider, 'MJ_BizApps_Tasks: Meeting Transcripts', userPayload, EntityPermissionType.Read, 'AND');
+        const rows = await provider.ExecuteSQL(sSQL, [ID], undefined, this.GetUserFromPayload(userPayload));
+        const result = await this.MapFieldNamesToCodeNames('MJ_BizApps_Tasks: Meeting Transcripts', rows && rows.length > 0 ? rows[0] : null, this.GetUserFromPayload(userPayload));
+        return result;
+    }
+    
+    @Mutation(() => mjBizAppsTasksMeetingTranscript_)
+    async CreatemjBizAppsTasksMeetingTranscript(
+        @Arg('input', () => CreatemjBizAppsTasksMeetingTranscriptInput) input: CreatemjBizAppsTasksMeetingTranscriptInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Tasks: Meeting Transcripts', input, provider, userPayload, pubSub)
+    }
+        
+    @Mutation(() => mjBizAppsTasksMeetingTranscript_)
+    async UpdatemjBizAppsTasksMeetingTranscript(
+        @Arg('input', () => UpdatemjBizAppsTasksMeetingTranscriptInput) input: UpdatemjBizAppsTasksMeetingTranscriptInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Tasks: Meeting Transcripts', input, provider, userPayload, pubSub);
+    }
+    
+    @Mutation(() => mjBizAppsTasksMeetingTranscript_)
+    async DeletemjBizAppsTasksMeetingTranscript(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{FieldName: 'ID', Value: ID}]);
+        return this.DeleteRecord('MJ_BizApps_Tasks: Meeting Transcripts', key, options, provider, userPayload, pubSub);
+    }
+    
+}
+
+//****************************************************************************
 // ENTITY CLASS for MJ_BizApps_Tasks: Meeting Types
 //****************************************************************************
 @ObjectType({ description: "A kind of meeting: General, One-on-one, Team, Client, Review, or one an app adds. Carries the defaults a new meeting of the type starts with and its agenda template." })
@@ -1738,10 +2322,6 @@ export class mjBizAppsTasksMeetingType_ {
     @MaxLength(20)
     DefaultLocationType?: string;
         
-    @Field({nullable: true, description: "The video provider a new virtual meeting of this type is hosted on."}) 
-    @MaxLength(36)
-    DefaultVideoProviderID?: string;
-        
     @Field({nullable: true, description: "The visibility a new meeting of this type starts with: Standard or Private."}) 
     @MaxLength(20)
     DefaultVisibility?: string;
@@ -1765,13 +2345,17 @@ export class mjBizAppsTasksMeetingType_ {
     @Field() 
     _mj__UpdatedAt: Date;
         
-    @Field({nullable: true}) 
-    @MaxLength(100)
-    DefaultVideoProvider?: string;
+    @Field({nullable: true, description: "Default MJ Core MeetingProvider pre-selected when creating meetings of this type."}) 
+    @MaxLength(36)
+    DefaultMeetingProviderID?: string;
         
     @Field({nullable: true}) 
     @MaxLength(255)
     NotesPrompt?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(100)
+    DefaultMeetingProvider?: string;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
@@ -1805,9 +2389,6 @@ export class CreatemjBizAppsTasksMeetingTypeInput {
     DefaultLocationType: string | null;
 
     @Field({ nullable: true })
-    DefaultVideoProviderID: string | null;
-
-    @Field({ nullable: true })
     DefaultVisibility: string | null;
 
     @Field({ nullable: true })
@@ -1821,6 +2402,9 @@ export class CreatemjBizAppsTasksMeetingTypeInput {
 
     @Field(() => Int, { nullable: true })
     Sequence?: number;
+
+    @Field({ nullable: true })
+    DefaultMeetingProviderID: string | null;
 
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
@@ -1854,9 +2438,6 @@ export class UpdatemjBizAppsTasksMeetingTypeInput {
     DefaultLocationType?: string | null;
 
     @Field({ nullable: true })
-    DefaultVideoProviderID?: string | null;
-
-    @Field({ nullable: true })
     DefaultVisibility?: string | null;
 
     @Field({ nullable: true })
@@ -1870,6 +2451,9 @@ export class UpdatemjBizAppsTasksMeetingTypeInput {
 
     @Field(() => Int, { nullable: true })
     Sequence?: number;
+
+    @Field({ nullable: true })
+    DefaultMeetingProviderID?: string | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
@@ -2013,10 +2597,6 @@ export class mjBizAppsTasksMeeting_ {
     @MaxLength(500)
     Location?: string;
         
-    @Field({nullable: true, description: "The video provider the meeting is hosted on, for a virtual or hybrid meeting."}) 
-    @MaxLength(36)
-    VideoProviderID?: string;
-        
     @Field({nullable: true, description: "The provider's own ID for the meeting, kept to update or delete it there."}) 
     @MaxLength(255)
     VideoMeetingID?: string;
@@ -2054,10 +2634,6 @@ export class mjBizAppsTasksMeeting_ {
     @MaxLength(1000)
     VideoRecordingURL?: string;
         
-    @Field({nullable: true, description: "The MJ: Files record holding the transcript, uploaded by a person or saved there by the provider's driver. A transcript is a file in MemberJunction's storage, never a URL a user typed."}) 
-    @MaxLength(36)
-    TranscriptFileID?: string;
-        
     @Field({nullable: true, description: "The person who created the meeting, as Task.CreatedByPersonID."}) 
     @MaxLength(36)
     CreatedByPersonID?: string;
@@ -2068,6 +2644,30 @@ export class mjBizAppsTasksMeeting_ {
     @Field() 
     _mj__UpdatedAt: Date;
         
+    @Field({nullable: true, description: "Code-level transcript acquisition status for this meeting: Not Started, Pending, Fetching, Completed, Exhausted, or Failed."}) 
+    @MaxLength(20)
+    TranscriptFetchStatus?: string;
+        
+    @Field(() => Int, {nullable: true, description: "Number of automated transcript fetch attempts completed for this meeting. Must be non-negative."}) 
+    TranscriptFetchAttempts?: number;
+        
+    @Field({nullable: true, description: "Scheduled UTC timestamp for the next bounded transcript fetch retry when TranscriptFetchStatus is Pending."}) 
+    TranscriptNextRetryAt?: Date;
+        
+    @Field({nullable: true, description: "UTC timestamp of the most recent transcript fetch attempt."}) 
+    TranscriptLastAttemptAt?: Date;
+        
+    @Field({nullable: true, description: "Diagnostic error message recorded when the most recent transcript fetch attempt failed."}) 
+    TranscriptLastError?: string;
+        
+    @Field({nullable: true, description: "Optional foreign key to the MJ: Notetaker Sessions record capturing audio and transcript for this meeting."}) 
+    @MaxLength(36)
+    NotetakerSessionID?: string;
+        
+    @Field({nullable: true, description: "Optional MJ Core MeetingProvider (Zoom, Teams, Google Meet) that provisions and maintains this meeting's platform join link."}) 
+    @MaxLength(36)
+    MeetingProviderID?: string;
+        
     @Field({nullable: true}) 
     @MaxLength(100)
     Type?: string;
@@ -2077,20 +2677,20 @@ export class mjBizAppsTasksMeeting_ {
     Series?: string;
         
     @Field({nullable: true}) 
-    @MaxLength(100)
-    VideoProvider?: string;
-        
-    @Field({nullable: true}) 
-    @MaxLength(201)
+    @MaxLength(250)
     OrganizerPerson?: string;
         
     @Field({nullable: true}) 
-    @MaxLength(500)
-    TranscriptFile?: string;
+    @MaxLength(250)
+    CreatedByPerson?: string;
         
     @Field({nullable: true}) 
-    @MaxLength(201)
-    CreatedByPerson?: string;
+    @MaxLength(255)
+    NotetakerSession?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(100)
+    MeetingProvider?: string;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
@@ -2139,9 +2739,6 @@ export class CreatemjBizAppsTasksMeetingInput {
     Location: string | null;
 
     @Field({ nullable: true })
-    VideoProviderID: string | null;
-
-    @Field({ nullable: true })
     VideoMeetingID: string | null;
 
     @Field({ nullable: true })
@@ -2172,10 +2769,28 @@ export class CreatemjBizAppsTasksMeetingInput {
     VideoRecordingURL: string | null;
 
     @Field({ nullable: true })
-    TranscriptFileID: string | null;
+    CreatedByPersonID: string | null;
 
     @Field({ nullable: true })
-    CreatedByPersonID: string | null;
+    TranscriptFetchStatus?: string;
+
+    @Field(() => Int, { nullable: true })
+    TranscriptFetchAttempts?: number;
+
+    @Field({ nullable: true })
+    TranscriptNextRetryAt: Date | null;
+
+    @Field({ nullable: true })
+    TranscriptLastAttemptAt: Date | null;
+
+    @Field({ nullable: true })
+    TranscriptLastError: string | null;
+
+    @Field({ nullable: true })
+    NotetakerSessionID: string | null;
+
+    @Field({ nullable: true })
+    MeetingProviderID: string | null;
 
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
@@ -2224,9 +2839,6 @@ export class UpdatemjBizAppsTasksMeetingInput {
     Location?: string | null;
 
     @Field({ nullable: true })
-    VideoProviderID?: string | null;
-
-    @Field({ nullable: true })
     VideoMeetingID?: string | null;
 
     @Field({ nullable: true })
@@ -2257,10 +2869,28 @@ export class UpdatemjBizAppsTasksMeetingInput {
     VideoRecordingURL?: string | null;
 
     @Field({ nullable: true })
-    TranscriptFileID?: string | null;
+    CreatedByPersonID?: string | null;
 
     @Field({ nullable: true })
-    CreatedByPersonID?: string | null;
+    TranscriptFetchStatus?: string;
+
+    @Field(() => Int, { nullable: true })
+    TranscriptFetchAttempts?: number;
+
+    @Field({ nullable: true })
+    TranscriptNextRetryAt?: Date | null;
+
+    @Field({ nullable: true })
+    TranscriptLastAttemptAt?: Date | null;
+
+    @Field({ nullable: true })
+    TranscriptLastError?: string | null;
+
+    @Field({ nullable: true })
+    NotetakerSessionID?: string | null;
+
+    @Field({ nullable: true })
+    MeetingProviderID?: string | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
@@ -2398,7 +3028,7 @@ export class mjBizAppsTasksTaskActivity_ {
     Task?: string;
         
     @Field({nullable: true}) 
-    @MaxLength(201)
+    @MaxLength(250)
     Person?: string;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
@@ -2557,6 +3187,187 @@ export class mjBizAppsTasksTaskActivityResolver extends ResolverBase {
 }
 
 //****************************************************************************
+// ENTITY CLASS for MJ_BizApps_Tasks: Task Agent Runs
+//****************************************************************************
+@ObjectType({ description: "Links a task to a MemberJunction AI Agent Run so agent effort (runs, tokens, cost, wall-clock duration) is attributed alongside human time." })
+export class mjBizAppsTasksTaskAgentRun_ {
+    @Field({description: "Primary key for the task agent run link."}) 
+    @MaxLength(36)
+    ID: string;
+        
+    @Field({nullable: true, description: "The task the AI agent run contributed to."}) 
+    @MaxLength(36)
+    TaskID?: string;
+        
+    @Field({nullable: true, description: "The MemberJunction AI Agent Run linked to the task."}) 
+    @MaxLength(36)
+    AIAgentRunID?: string;
+        
+    @Field({nullable: true, description: "How the agent run contributed to the task: Executed, Assisted, Reviewed, Planned, or Triaged."}) 
+    @MaxLength(30)
+    Role?: string;
+        
+    @Field({nullable: true, description: "Optional notes describing what the agent run did for the task."}) 
+    Notes?: string;
+        
+    @Field() 
+    _mj__CreatedAt: Date;
+        
+    @Field() 
+    _mj__UpdatedAt: Date;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    Task?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    AIAgentRun?: string;
+        
+    @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
+    ReadableFields___?: string[];
+        
+}
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Task Agent Runs
+//****************************************************************************
+@InputType()
+export class CreatemjBizAppsTasksTaskAgentRunInput {
+    @Field({ nullable: true })
+    ID?: string;
+
+    @Field({ nullable: true })
+    TaskID?: string;
+
+    @Field({ nullable: true })
+    AIAgentRunID?: string;
+
+    @Field({ nullable: true })
+    Role?: string;
+
+    @Field({ nullable: true })
+    Notes: string | null;
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Task Agent Runs
+//****************************************************************************
+@InputType()
+export class UpdatemjBizAppsTasksTaskAgentRunInput {
+    @Field()
+    ID: string;
+
+    @Field({ nullable: true })
+    TaskID?: string;
+
+    @Field({ nullable: true })
+    AIAgentRunID?: string;
+
+    @Field({ nullable: true })
+    Role?: string;
+
+    @Field({ nullable: true })
+    Notes?: string | null;
+
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+//****************************************************************************
+// RESOLVER for MJ_BizApps_Tasks: Task Agent Runs
+//****************************************************************************
+@ObjectType()
+export class RunmjBizAppsTasksTaskAgentRunViewResult {
+    @Field(() => [mjBizAppsTasksTaskAgentRun_])
+    Results: mjBizAppsTasksTaskAgentRun_[];
+
+    @Field(() => String, {nullable: true})
+    UserViewRunID?: string;
+
+    @Field(() => Int, {nullable: true})
+    RowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    TotalRowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    ExecutionTime: number;
+
+    @Field({nullable: true})
+    ErrorMessage?: string;
+
+    @Field(() => Boolean, {nullable: false})
+    Success: boolean;
+}
+
+@Resolver(mjBizAppsTasksTaskAgentRun_)
+export class mjBizAppsTasksTaskAgentRunResolver extends ResolverBase {
+    @Query(() => RunmjBizAppsTasksTaskAgentRunViewResult)
+    async RunmjBizAppsTasksTaskAgentRunViewByID(@Arg('input', () => RunViewByIDInput) input: RunViewByIDInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByIDGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksTaskAgentRunViewResult)
+    async RunmjBizAppsTasksTaskAgentRunViewByName(@Arg('input', () => RunViewByNameInput) input: RunViewByNameInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByNameGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksTaskAgentRunViewResult)
+    async RunmjBizAppsTasksTaskAgentRunDynamicView(@Arg('input', () => RunDynamicViewInput) input: RunDynamicViewInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        input.EntityName = 'MJ_BizApps_Tasks: Task Agent Runs';
+        return super.RunDynamicViewGeneric(input, provider, userPayload, pubSub);
+    }
+    @Query(() => mjBizAppsTasksTaskAgentRun_, { nullable: true })
+    async mjBizAppsTasksTaskAgentRun(@Arg('ID', () => String) ID: string, @Ctx() { userPayload, providers }: AppContext, @PubSub() pubSub: PubSubEngine): Promise<mjBizAppsTasksTaskAgentRun_ | null> {
+        this.CheckUserReadPermissions('MJ_BizApps_Tasks: Task Agent Runs', userPayload);
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        const sSQL = `SELECT * FROM ${provider.QuoteSchemaAndView('__mj_BizAppsTasks', 'vwTaskAgentRuns')} WHERE ${provider.QuoteIdentifier('ID')}=${provider.BuildParameterPlaceholder(0)} ` + this.getRowLevelSecurityWhereClause(provider, 'MJ_BizApps_Tasks: Task Agent Runs', userPayload, EntityPermissionType.Read, 'AND');
+        const rows = await provider.ExecuteSQL(sSQL, [ID], undefined, this.GetUserFromPayload(userPayload));
+        const result = await this.MapFieldNamesToCodeNames('MJ_BizApps_Tasks: Task Agent Runs', rows && rows.length > 0 ? rows[0] : null, this.GetUserFromPayload(userPayload));
+        return result;
+    }
+    
+    @Mutation(() => mjBizAppsTasksTaskAgentRun_)
+    async CreatemjBizAppsTasksTaskAgentRun(
+        @Arg('input', () => CreatemjBizAppsTasksTaskAgentRunInput) input: CreatemjBizAppsTasksTaskAgentRunInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Tasks: Task Agent Runs', input, provider, userPayload, pubSub)
+    }
+        
+    @Mutation(() => mjBizAppsTasksTaskAgentRun_)
+    async UpdatemjBizAppsTasksTaskAgentRun(
+        @Arg('input', () => UpdatemjBizAppsTasksTaskAgentRunInput) input: UpdatemjBizAppsTasksTaskAgentRunInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Tasks: Task Agent Runs', input, provider, userPayload, pubSub);
+    }
+    
+    @Mutation(() => mjBizAppsTasksTaskAgentRun_)
+    async DeletemjBizAppsTasksTaskAgentRun(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{FieldName: 'ID', Value: ID}]);
+        return this.DeleteRecord('MJ_BizApps_Tasks: Task Agent Runs', key, options, provider, userPayload, pubSub);
+    }
+    
+}
+
+//****************************************************************************
 // ENTITY CLASS for MJ_BizApps_Tasks: Task Assignments
 //****************************************************************************
 @ObjectType()
@@ -2602,6 +3413,13 @@ export class mjBizAppsTasksTaskAssignment_ {
     @Field() 
     _mj__UpdatedAt: Date;
         
+    @Field(() => Boolean, {nullable: true, description: "When 1, readers who may not know who the assignee is (anyone but the assignee and the staff of the task's organization) never read this assignment row; they see AssigneeLabel through BizAppsTasks.GetTaskAssignees instead."}) 
+    HideAssigneeIdentity?: boolean;
+        
+    @Field({nullable: true, description: "What a reader who may not know the assignee sees in place of the person, for example Reviewer 2. When empty, Tasks shows the role and the assignment's position (Reviewer 2, Assignee 1)."}) 
+    @MaxLength(100)
+    AssigneeLabel?: string;
+        
     @Field({nullable: true}) 
     @MaxLength(255)
     Task?: string;
@@ -2615,7 +3433,7 @@ export class mjBizAppsTasksTaskAssignment_ {
     Role?: string;
         
     @Field({nullable: true}) 
-    @MaxLength(201)
+    @MaxLength(250)
     AssignedByPerson?: string;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
@@ -2655,6 +3473,12 @@ export class CreatemjBizAppsTasksTaskAssignmentInput {
     @Field({ nullable: true })
     AssignedAt?: Date;
 
+    @Field(() => Boolean, { nullable: true })
+    HideAssigneeIdentity?: boolean;
+
+    @Field({ nullable: true })
+    AssigneeLabel: string | null;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -2691,6 +3515,12 @@ export class UpdatemjBizAppsTasksTaskAssignmentInput {
 
     @Field({ nullable: true })
     AssignedAt?: Date;
+
+    @Field(() => Boolean, { nullable: true })
+    HideAssigneeIdentity?: boolean;
+
+    @Field({ nullable: true })
+    AssigneeLabel?: string | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
@@ -2821,9 +3651,17 @@ export class mjBizAppsTasksTaskCategory_ {
     @Field() 
     _mj__UpdatedAt: Date;
         
+    @Field({nullable: true, description: "Optional scoping Organization for this category. NULL indicates a shared/global category available across all organizations."}) 
+    @MaxLength(36)
+    OrganizationID?: string;
+        
     @Field({nullable: true}) 
     @MaxLength(255)
     Parent?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    Organization?: string;
         
     @Field({nullable: true}) 
     @MaxLength(36)
@@ -2872,6 +3710,9 @@ export class CreatemjBizAppsTasksTaskCategoryInput {
     @Field(() => Boolean, { nullable: true })
     IsActive?: boolean;
 
+    @Field({ nullable: true })
+    OrganizationID: string | null;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -2902,6 +3743,9 @@ export class UpdatemjBizAppsTasksTaskCategoryInput {
 
     @Field(() => Boolean, { nullable: true })
     IsActive?: boolean;
+
+    @Field({ nullable: true })
+    OrganizationID?: string | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
@@ -2999,13 +3843,13 @@ export class mjBizAppsTasksTaskCategoryResolver extends ResolverBase {
 //****************************************************************************
 // ENTITY CLASS for MJ_BizApps_Tasks: Task Check Ins
 //****************************************************************************
-@ObjectType({ description: "Structured periodic progress check-ins for tasks, priorities, and OKRs, authored by users or AI agents such as Chief of Staff." })
+@ObjectType({ description: "Structured periodic progress check-ins for tasks and measurable deliverables, authored by users or AI agents." })
 export class mjBizAppsTasksTaskCheckIn_ {
     @Field() 
     @MaxLength(36)
     ID: string;
         
-    @Field({nullable: true, description: "The task, priority objective, or key result this check-in updates."}) 
+    @Field({nullable: true, description: "The measurable task or deliverable this check-in updates."}) 
     @MaxLength(36)
     TaskID?: string;
         
@@ -3060,7 +3904,7 @@ export class mjBizAppsTasksTaskCheckIn_ {
     Task?: string;
         
     @Field({nullable: true}) 
-    @MaxLength(201)
+    @MaxLength(250)
     AuthorPerson?: string;
         
     @Field({nullable: true}) 
@@ -3306,7 +4150,7 @@ export class mjBizAppsTasksTaskComment_ {
     Task?: string;
         
     @Field({nullable: true}) 
-    @MaxLength(201)
+    @MaxLength(250)
     Person?: string;
         
     @Field({nullable: true}) 
@@ -3710,8 +4554,12 @@ export class mjBizAppsTasksTaskDecision_ {
     Outcome?: string;
         
     @Field({nullable: true}) 
-    @MaxLength(201)
+    @MaxLength(250)
     DecidedByPerson?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(100)
+    TaskAssignment?: string;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
@@ -4070,6 +4918,10 @@ export class mjBizAppsTasksTaskLink_ {
         
     @Field() 
     _mj__UpdatedAt: Date;
+        
+    @Field({nullable: true, description: "Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins."}) 
+    @MaxLength(36)
+    RecordUUID?: string;
         
     @Field({nullable: true}) 
     @MaxLength(255)
@@ -4606,6 +5458,250 @@ export class mjBizAppsTasksTaskNotificationLogResolver extends ResolverBase {
         const provider = GetReadWriteProvider(providers);
         const key = new CompositeKey([{FieldName: 'ID', Value: ID}]);
         return this.DeleteRecord('MJ_BizApps_Tasks: Task Notification Logs', key, options, provider, userPayload, pubSub);
+    }
+    
+}
+
+//****************************************************************************
+// ENTITY CLASS for MJ_BizApps_Tasks: Task Risk Assessments
+//****************************************************************************
+@ObjectType({ description: "AI-generated project risk assessments and completion date forecasts linked to a root project Task, syncing latest health, confidence, and forecast completion date onto the Task." })
+export class mjBizAppsTasksTaskRiskAssessment_ {
+    @Field({description: "Primary key for the task risk assessment."}) 
+    @MaxLength(36)
+    ID: string;
+        
+    @Field({nullable: true, description: "The project root task (or tracked task) evaluated by this risk assessment."}) 
+    @MaxLength(36)
+    TaskID?: string;
+        
+    @Field({nullable: true, description: "Timestamp when this risk assessment was produced."}) 
+    AssessedAt?: Date;
+        
+    @Field({nullable: true, description: "Forecasted completion timestamp estimated by the Project Risk Analyst."}) 
+    ForecastCompletionDate?: Date;
+        
+    @Field(() => Int, {nullable: true, description: "Confidence score (0-100) in the forecasted completion date and health status, synced onto Task.ConfidenceScore."}) 
+    ForecastConfidence?: number;
+        
+    @Field({nullable: true, description: "Assessed project health status: OnTrack, AtRisk, OffTrack, Completed, or Paused."}) 
+    @MaxLength(20)
+    HealthStatus?: string;
+        
+    @Field(() => Float, {nullable: true, description: "ML model breach probability (0.0000 - 1.0000) consumed as one input to the risk assessment."}) 
+    MLBreachProbability?: number;
+        
+    @Field({nullable: true, description: "JSON array of structured risk items ({ kind, severity, evidenceLinks, suggestedMitigation })."}) 
+    Risks?: string;
+        
+    @Field({nullable: true, description: "Optional MemberJunction AI Agent Run that generated this assessment."}) 
+    @MaxLength(36)
+    AgentRunID?: string;
+        
+    @Field(() => Int, {nullable: true, description: "Input prompt token count consumed while generating this risk assessment."}) 
+    PromptTokens?: number;
+        
+    @Field(() => Int, {nullable: true, description: "Output completion token count generated for this risk assessment."}) 
+    CompletionTokens?: number;
+        
+    @Field(() => Float, {nullable: true, description: "Total LLM inference cost in USD attributed to this risk assessment."}) 
+    TotalCostUSD?: number;
+        
+    @Field({description: "Record creation timestamp in UTC."}) 
+    _mj__CreatedAt: Date;
+        
+    @Field({description: "Record last-updated timestamp in UTC."}) 
+    _mj__UpdatedAt: Date;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    Task?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    AgentRun?: string;
+        
+    @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
+    ReadableFields___?: string[];
+        
+}
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Task Risk Assessments
+//****************************************************************************
+@InputType()
+export class CreatemjBizAppsTasksTaskRiskAssessmentInput {
+    @Field({ nullable: true })
+    ID?: string;
+
+    @Field({ nullable: true })
+    TaskID?: string;
+
+    @Field({ nullable: true })
+    AssessedAt?: Date;
+
+    @Field({ nullable: true })
+    ForecastCompletionDate: Date | null;
+
+    @Field(() => Int, { nullable: true })
+    ForecastConfidence: number | null;
+
+    @Field({ nullable: true })
+    HealthStatus?: string;
+
+    @Field(() => Float, { nullable: true })
+    MLBreachProbability: number | null;
+
+    @Field({ nullable: true })
+    Risks?: string;
+
+    @Field({ nullable: true })
+    AgentRunID: string | null;
+
+    @Field(() => Int, { nullable: true })
+    PromptTokens: number | null;
+
+    @Field(() => Int, { nullable: true })
+    CompletionTokens: number | null;
+
+    @Field(() => Float, { nullable: true })
+    TotalCostUSD: number | null;
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Task Risk Assessments
+//****************************************************************************
+@InputType()
+export class UpdatemjBizAppsTasksTaskRiskAssessmentInput {
+    @Field()
+    ID: string;
+
+    @Field({ nullable: true })
+    TaskID?: string;
+
+    @Field({ nullable: true })
+    AssessedAt?: Date;
+
+    @Field({ nullable: true })
+    ForecastCompletionDate?: Date | null;
+
+    @Field(() => Int, { nullable: true })
+    ForecastConfidence?: number | null;
+
+    @Field({ nullable: true })
+    HealthStatus?: string;
+
+    @Field(() => Float, { nullable: true })
+    MLBreachProbability?: number | null;
+
+    @Field({ nullable: true })
+    Risks?: string;
+
+    @Field({ nullable: true })
+    AgentRunID?: string | null;
+
+    @Field(() => Int, { nullable: true })
+    PromptTokens?: number | null;
+
+    @Field(() => Int, { nullable: true })
+    CompletionTokens?: number | null;
+
+    @Field(() => Float, { nullable: true })
+    TotalCostUSD?: number | null;
+
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+//****************************************************************************
+// RESOLVER for MJ_BizApps_Tasks: Task Risk Assessments
+//****************************************************************************
+@ObjectType()
+export class RunmjBizAppsTasksTaskRiskAssessmentViewResult {
+    @Field(() => [mjBizAppsTasksTaskRiskAssessment_])
+    Results: mjBizAppsTasksTaskRiskAssessment_[];
+
+    @Field(() => String, {nullable: true})
+    UserViewRunID?: string;
+
+    @Field(() => Int, {nullable: true})
+    RowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    TotalRowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    ExecutionTime: number;
+
+    @Field({nullable: true})
+    ErrorMessage?: string;
+
+    @Field(() => Boolean, {nullable: false})
+    Success: boolean;
+}
+
+@Resolver(mjBizAppsTasksTaskRiskAssessment_)
+export class mjBizAppsTasksTaskRiskAssessmentResolver extends ResolverBase {
+    @Query(() => RunmjBizAppsTasksTaskRiskAssessmentViewResult)
+    async RunmjBizAppsTasksTaskRiskAssessmentViewByID(@Arg('input', () => RunViewByIDInput) input: RunViewByIDInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByIDGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksTaskRiskAssessmentViewResult)
+    async RunmjBizAppsTasksTaskRiskAssessmentViewByName(@Arg('input', () => RunViewByNameInput) input: RunViewByNameInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByNameGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksTaskRiskAssessmentViewResult)
+    async RunmjBizAppsTasksTaskRiskAssessmentDynamicView(@Arg('input', () => RunDynamicViewInput) input: RunDynamicViewInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        input.EntityName = 'MJ_BizApps_Tasks: Task Risk Assessments';
+        return super.RunDynamicViewGeneric(input, provider, userPayload, pubSub);
+    }
+    @Query(() => mjBizAppsTasksTaskRiskAssessment_, { nullable: true })
+    async mjBizAppsTasksTaskRiskAssessment(@Arg('ID', () => String) ID: string, @Ctx() { userPayload, providers }: AppContext, @PubSub() pubSub: PubSubEngine): Promise<mjBizAppsTasksTaskRiskAssessment_ | null> {
+        this.CheckUserReadPermissions('MJ_BizApps_Tasks: Task Risk Assessments', userPayload);
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        const sSQL = `SELECT * FROM ${provider.QuoteSchemaAndView('__mj_BizAppsTasks', 'vwTaskRiskAssessments')} WHERE ${provider.QuoteIdentifier('ID')}=${provider.BuildParameterPlaceholder(0)} ` + this.getRowLevelSecurityWhereClause(provider, 'MJ_BizApps_Tasks: Task Risk Assessments', userPayload, EntityPermissionType.Read, 'AND');
+        const rows = await provider.ExecuteSQL(sSQL, [ID], undefined, this.GetUserFromPayload(userPayload));
+        const result = await this.MapFieldNamesToCodeNames('MJ_BizApps_Tasks: Task Risk Assessments', rows && rows.length > 0 ? rows[0] : null, this.GetUserFromPayload(userPayload));
+        return result;
+    }
+    
+    @Mutation(() => mjBizAppsTasksTaskRiskAssessment_)
+    async CreatemjBizAppsTasksTaskRiskAssessment(
+        @Arg('input', () => CreatemjBizAppsTasksTaskRiskAssessmentInput) input: CreatemjBizAppsTasksTaskRiskAssessmentInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Tasks: Task Risk Assessments', input, provider, userPayload, pubSub)
+    }
+        
+    @Mutation(() => mjBizAppsTasksTaskRiskAssessment_)
+    async UpdatemjBizAppsTasksTaskRiskAssessment(
+        @Arg('input', () => UpdatemjBizAppsTasksTaskRiskAssessmentInput) input: UpdatemjBizAppsTasksTaskRiskAssessmentInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Tasks: Task Risk Assessments', input, provider, userPayload, pubSub);
+    }
+    
+    @Mutation(() => mjBizAppsTasksTaskRiskAssessment_)
+    async DeletemjBizAppsTasksTaskRiskAssessment(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{FieldName: 'ID', Value: ID}]);
+        return this.DeleteRecord('MJ_BizApps_Tasks: Task Risk Assessments', key, options, provider, userPayload, pubSub);
     }
     
 }
@@ -5698,6 +6794,10 @@ export class mjBizAppsTasksTaskTemplate_ {
     @Field() 
     _mj__UpdatedAt: Date;
         
+    @Field({nullable: true, description: "Optional default Organization for tasks instantiated from this template. NULL indicates a global reusable playbook whose target Organization can be supplied at launch time."}) 
+    @MaxLength(36)
+    OrganizationID?: string;
+        
     @Field({nullable: true}) 
     @MaxLength(255)
     Category?: string;
@@ -5705,6 +6805,10 @@ export class mjBizAppsTasksTaskTemplate_ {
     @Field({nullable: true}) 
     @MaxLength(100)
     Type?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    Organization?: string;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
@@ -5734,6 +6838,9 @@ export class CreatemjBizAppsTasksTaskTemplateInput {
     @Field(() => Boolean, { nullable: true })
     IsActive?: boolean;
 
+    @Field({ nullable: true })
+    OrganizationID: string | null;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -5761,6 +6868,9 @@ export class UpdatemjBizAppsTasksTaskTemplateInput {
 
     @Field(() => Boolean, { nullable: true })
     IsActive?: boolean;
+
+    @Field({ nullable: true })
+    OrganizationID?: string | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
@@ -5851,6 +6961,613 @@ export class mjBizAppsTasksTaskTemplateResolver extends ResolverBase {
         const provider = GetReadWriteProvider(providers);
         const key = new CompositeKey([{FieldName: 'ID', Value: ID}]);
         return this.DeleteRecord('MJ_BizApps_Tasks: Task Templates', key, options, provider, userPayload, pubSub);
+    }
+    
+}
+
+//****************************************************************************
+// ENTITY CLASS for MJ_BizApps_Tasks: Task Time Entries
+//****************************************************************************
+@ObjectType({ description: "Individual time entries logged by a person against a task on a specific business calendar date." })
+export class mjBizAppsTasksTaskTimeEntry_ {
+    @Field({description: "Primary key for the task time entry."}) 
+    @MaxLength(36)
+    ID: string;
+        
+    @Field({nullable: true, description: "The task this time entry is logged against."}) 
+    @MaxLength(36)
+    TaskID?: string;
+        
+    @Field({nullable: true, description: "The Person who performed the work."}) 
+    @MaxLength(36)
+    PersonID?: string;
+        
+    @Field({nullable: true, description: "Business calendar date the work was performed on."}) 
+    WorkDate?: Date;
+        
+    @Field(() => Int, {nullable: true, description: "Duration of work in whole minutes (1 to 1440)."}) 
+    Minutes?: number;
+        
+    @Field({nullable: true, description: "Optional timestamp when the work interval started (populated for timer-backed entries)."}) 
+    StartedAt?: Date;
+        
+    @Field({nullable: true, description: "Optional timestamp when the work interval ended (populated for timer-backed entries)."}) 
+    EndedAt?: Date;
+        
+    @Field({nullable: true, description: "Narrative description of what was accomplished during this time entry."}) 
+    Notes?: string;
+        
+    @Field({nullable: true, description: "How the time entry was created: Manual, Timer, Imported, or Agent."}) 
+    @MaxLength(20)
+    Source?: string;
+        
+    @Field(() => Boolean, {nullable: true, description: "Whether this time entry is billable to a client or external party."}) 
+    IsBillable?: boolean;
+        
+    @Field({nullable: true, description: "Optional Timesheet this time entry has been attached to."}) 
+    @MaxLength(36)
+    TimesheetID?: string;
+        
+    @Field() 
+    _mj__CreatedAt: Date;
+        
+    @Field() 
+    _mj__UpdatedAt: Date;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    Task?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(250)
+    Person?: string;
+        
+    @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
+    ReadableFields___?: string[];
+        
+}
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Task Time Entries
+//****************************************************************************
+@InputType()
+export class CreatemjBizAppsTasksTaskTimeEntryInput {
+    @Field({ nullable: true })
+    ID?: string;
+
+    @Field({ nullable: true })
+    TaskID?: string;
+
+    @Field({ nullable: true })
+    PersonID?: string;
+
+    @Field({ nullable: true })
+    WorkDate?: Date;
+
+    @Field(() => Int, { nullable: true })
+    Minutes?: number;
+
+    @Field({ nullable: true })
+    StartedAt: Date | null;
+
+    @Field({ nullable: true })
+    EndedAt: Date | null;
+
+    @Field({ nullable: true })
+    Notes: string | null;
+
+    @Field({ nullable: true })
+    Source?: string;
+
+    @Field(() => Boolean, { nullable: true })
+    IsBillable?: boolean;
+
+    @Field({ nullable: true })
+    TimesheetID: string | null;
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Task Time Entries
+//****************************************************************************
+@InputType()
+export class UpdatemjBizAppsTasksTaskTimeEntryInput {
+    @Field()
+    ID: string;
+
+    @Field({ nullable: true })
+    TaskID?: string;
+
+    @Field({ nullable: true })
+    PersonID?: string;
+
+    @Field({ nullable: true })
+    WorkDate?: Date;
+
+    @Field(() => Int, { nullable: true })
+    Minutes?: number;
+
+    @Field({ nullable: true })
+    StartedAt?: Date | null;
+
+    @Field({ nullable: true })
+    EndedAt?: Date | null;
+
+    @Field({ nullable: true })
+    Notes?: string | null;
+
+    @Field({ nullable: true })
+    Source?: string;
+
+    @Field(() => Boolean, { nullable: true })
+    IsBillable?: boolean;
+
+    @Field({ nullable: true })
+    TimesheetID?: string | null;
+
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+//****************************************************************************
+// RESOLVER for MJ_BizApps_Tasks: Task Time Entries
+//****************************************************************************
+@ObjectType()
+export class RunmjBizAppsTasksTaskTimeEntryViewResult {
+    @Field(() => [mjBizAppsTasksTaskTimeEntry_])
+    Results: mjBizAppsTasksTaskTimeEntry_[];
+
+    @Field(() => String, {nullable: true})
+    UserViewRunID?: string;
+
+    @Field(() => Int, {nullable: true})
+    RowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    TotalRowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    ExecutionTime: number;
+
+    @Field({nullable: true})
+    ErrorMessage?: string;
+
+    @Field(() => Boolean, {nullable: false})
+    Success: boolean;
+}
+
+@Resolver(mjBizAppsTasksTaskTimeEntry_)
+export class mjBizAppsTasksTaskTimeEntryResolver extends ResolverBase {
+    @Query(() => RunmjBizAppsTasksTaskTimeEntryViewResult)
+    async RunmjBizAppsTasksTaskTimeEntryViewByID(@Arg('input', () => RunViewByIDInput) input: RunViewByIDInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByIDGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksTaskTimeEntryViewResult)
+    async RunmjBizAppsTasksTaskTimeEntryViewByName(@Arg('input', () => RunViewByNameInput) input: RunViewByNameInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByNameGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksTaskTimeEntryViewResult)
+    async RunmjBizAppsTasksTaskTimeEntryDynamicView(@Arg('input', () => RunDynamicViewInput) input: RunDynamicViewInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        input.EntityName = 'MJ_BizApps_Tasks: Task Time Entries';
+        return super.RunDynamicViewGeneric(input, provider, userPayload, pubSub);
+    }
+    @Query(() => mjBizAppsTasksTaskTimeEntry_, { nullable: true })
+    async mjBizAppsTasksTaskTimeEntry(@Arg('ID', () => String) ID: string, @Ctx() { userPayload, providers }: AppContext, @PubSub() pubSub: PubSubEngine): Promise<mjBizAppsTasksTaskTimeEntry_ | null> {
+        this.CheckUserReadPermissions('MJ_BizApps_Tasks: Task Time Entries', userPayload);
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        const sSQL = `SELECT * FROM ${provider.QuoteSchemaAndView('__mj_BizAppsTasks', 'vwTaskTimeEntries')} WHERE ${provider.QuoteIdentifier('ID')}=${provider.BuildParameterPlaceholder(0)} ` + this.getRowLevelSecurityWhereClause(provider, 'MJ_BizApps_Tasks: Task Time Entries', userPayload, EntityPermissionType.Read, 'AND');
+        const rows = await provider.ExecuteSQL(sSQL, [ID], undefined, this.GetUserFromPayload(userPayload));
+        const result = await this.MapFieldNamesToCodeNames('MJ_BizApps_Tasks: Task Time Entries', rows && rows.length > 0 ? rows[0] : null, this.GetUserFromPayload(userPayload));
+        return result;
+    }
+    
+    @Mutation(() => mjBizAppsTasksTaskTimeEntry_)
+    async CreatemjBizAppsTasksTaskTimeEntry(
+        @Arg('input', () => CreatemjBizAppsTasksTaskTimeEntryInput) input: CreatemjBizAppsTasksTaskTimeEntryInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Tasks: Task Time Entries', input, provider, userPayload, pubSub)
+    }
+        
+    @Mutation(() => mjBizAppsTasksTaskTimeEntry_)
+    async UpdatemjBizAppsTasksTaskTimeEntry(
+        @Arg('input', () => UpdatemjBizAppsTasksTaskTimeEntryInput) input: UpdatemjBizAppsTasksTaskTimeEntryInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Tasks: Task Time Entries', input, provider, userPayload, pubSub);
+    }
+    
+    @Mutation(() => mjBizAppsTasksTaskTimeEntry_)
+    async DeletemjBizAppsTasksTaskTimeEntry(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{FieldName: 'ID', Value: ID}]);
+        return this.DeleteRecord('MJ_BizApps_Tasks: Task Time Entries', key, options, provider, userPayload, pubSub);
+    }
+    
+}
+
+//****************************************************************************
+// ENTITY CLASS for MJ_BizApps_Tasks: Task Time Entry Links
+//****************************************************************************
+@ObjectType({ description: "Polymorphic links from a TaskTimeEntry to external records such as invoice lines, journal entry lines, commits, or pull requests." })
+export class mjBizAppsTasksTaskTimeEntryLink_ {
+    @Field({description: "Primary key for the task time entry link."}) 
+    @MaxLength(36)
+    ID: string;
+        
+    @Field({nullable: true, description: "The TaskTimeEntry being linked."}) 
+    @MaxLength(36)
+    TaskTimeEntryID?: string;
+        
+    @Field({nullable: true, description: "Target MemberJunction Entity ID for the linked external record."}) 
+    @MaxLength(36)
+    EntityID?: string;
+        
+    @Field({nullable: true, description: "Primary key value of the linked record in EntityID."}) 
+    @MaxLength(450)
+    RecordID?: string;
+        
+    @Field({nullable: true, description: "Semantic relationship of the linked record to the time entry: InvoiceLine, JournalEntryLine, Commit, PullRequest, or Related."}) 
+    @MaxLength(30)
+    Relationship?: string;
+        
+    @Field() 
+    _mj__CreatedAt: Date;
+        
+    @Field() 
+    _mj__UpdatedAt: Date;
+        
+    @Field({nullable: true, description: "Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins."}) 
+    @MaxLength(36)
+    RecordUUID?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    Entity?: string;
+        
+    @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
+    ReadableFields___?: string[];
+        
+}
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Task Time Entry Links
+//****************************************************************************
+@InputType()
+export class CreatemjBizAppsTasksTaskTimeEntryLinkInput {
+    @Field({ nullable: true })
+    ID?: string;
+
+    @Field({ nullable: true })
+    TaskTimeEntryID?: string;
+
+    @Field({ nullable: true })
+    EntityID?: string;
+
+    @Field({ nullable: true })
+    RecordID?: string;
+
+    @Field({ nullable: true })
+    Relationship?: string;
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Task Time Entry Links
+//****************************************************************************
+@InputType()
+export class UpdatemjBizAppsTasksTaskTimeEntryLinkInput {
+    @Field()
+    ID: string;
+
+    @Field({ nullable: true })
+    TaskTimeEntryID?: string;
+
+    @Field({ nullable: true })
+    EntityID?: string;
+
+    @Field({ nullable: true })
+    RecordID?: string;
+
+    @Field({ nullable: true })
+    Relationship?: string;
+
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+//****************************************************************************
+// RESOLVER for MJ_BizApps_Tasks: Task Time Entry Links
+//****************************************************************************
+@ObjectType()
+export class RunmjBizAppsTasksTaskTimeEntryLinkViewResult {
+    @Field(() => [mjBizAppsTasksTaskTimeEntryLink_])
+    Results: mjBizAppsTasksTaskTimeEntryLink_[];
+
+    @Field(() => String, {nullable: true})
+    UserViewRunID?: string;
+
+    @Field(() => Int, {nullable: true})
+    RowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    TotalRowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    ExecutionTime: number;
+
+    @Field({nullable: true})
+    ErrorMessage?: string;
+
+    @Field(() => Boolean, {nullable: false})
+    Success: boolean;
+}
+
+@Resolver(mjBizAppsTasksTaskTimeEntryLink_)
+export class mjBizAppsTasksTaskTimeEntryLinkResolver extends ResolverBase {
+    @Query(() => RunmjBizAppsTasksTaskTimeEntryLinkViewResult)
+    async RunmjBizAppsTasksTaskTimeEntryLinkViewByID(@Arg('input', () => RunViewByIDInput) input: RunViewByIDInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByIDGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksTaskTimeEntryLinkViewResult)
+    async RunmjBizAppsTasksTaskTimeEntryLinkViewByName(@Arg('input', () => RunViewByNameInput) input: RunViewByNameInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByNameGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksTaskTimeEntryLinkViewResult)
+    async RunmjBizAppsTasksTaskTimeEntryLinkDynamicView(@Arg('input', () => RunDynamicViewInput) input: RunDynamicViewInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        input.EntityName = 'MJ_BizApps_Tasks: Task Time Entry Links';
+        return super.RunDynamicViewGeneric(input, provider, userPayload, pubSub);
+    }
+    @Query(() => mjBizAppsTasksTaskTimeEntryLink_, { nullable: true })
+    async mjBizAppsTasksTaskTimeEntryLink(@Arg('ID', () => String) ID: string, @Ctx() { userPayload, providers }: AppContext, @PubSub() pubSub: PubSubEngine): Promise<mjBizAppsTasksTaskTimeEntryLink_ | null> {
+        this.CheckUserReadPermissions('MJ_BizApps_Tasks: Task Time Entry Links', userPayload);
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        const sSQL = `SELECT * FROM ${provider.QuoteSchemaAndView('__mj_BizAppsTasks', 'vwTaskTimeEntryLinks')} WHERE ${provider.QuoteIdentifier('ID')}=${provider.BuildParameterPlaceholder(0)} ` + this.getRowLevelSecurityWhereClause(provider, 'MJ_BizApps_Tasks: Task Time Entry Links', userPayload, EntityPermissionType.Read, 'AND');
+        const rows = await provider.ExecuteSQL(sSQL, [ID], undefined, this.GetUserFromPayload(userPayload));
+        const result = await this.MapFieldNamesToCodeNames('MJ_BizApps_Tasks: Task Time Entry Links', rows && rows.length > 0 ? rows[0] : null, this.GetUserFromPayload(userPayload));
+        return result;
+    }
+    
+    @Mutation(() => mjBizAppsTasksTaskTimeEntryLink_)
+    async CreatemjBizAppsTasksTaskTimeEntryLink(
+        @Arg('input', () => CreatemjBizAppsTasksTaskTimeEntryLinkInput) input: CreatemjBizAppsTasksTaskTimeEntryLinkInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Tasks: Task Time Entry Links', input, provider, userPayload, pubSub)
+    }
+        
+    @Mutation(() => mjBizAppsTasksTaskTimeEntryLink_)
+    async UpdatemjBizAppsTasksTaskTimeEntryLink(
+        @Arg('input', () => UpdatemjBizAppsTasksTaskTimeEntryLinkInput) input: UpdatemjBizAppsTasksTaskTimeEntryLinkInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Tasks: Task Time Entry Links', input, provider, userPayload, pubSub);
+    }
+    
+    @Mutation(() => mjBizAppsTasksTaskTimeEntryLink_)
+    async DeletemjBizAppsTasksTaskTimeEntryLink(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{FieldName: 'ID', Value: ID}]);
+        return this.DeleteRecord('MJ_BizApps_Tasks: Task Time Entry Links', key, options, provider, userPayload, pubSub);
+    }
+    
+}
+
+//****************************************************************************
+// ENTITY CLASS for MJ_BizApps_Tasks: Task Timers
+//****************************************************************************
+@ObjectType({ description: "Currently running task stopwatch per person. At most one row per PersonID exists at any time; stopping a timer deletes the row and writes TaskTimeEntry rows." })
+export class mjBizAppsTasksTaskTimer_ {
+    @Field({description: "Primary key for the running timer."}) 
+    @MaxLength(36)
+    ID: string;
+        
+    @Field({nullable: true, description: "The task currently being timed."}) 
+    @MaxLength(36)
+    TaskID?: string;
+        
+    @Field({nullable: true, description: "The Person whose stopwatch is running (unique across TaskTimer)."}) 
+    @MaxLength(36)
+    PersonID?: string;
+        
+    @Field({nullable: true, description: "Timestamp when the timer was started."}) 
+    StartedAt?: Date;
+        
+    @Field({nullable: true, description: "Draft work notes carried over into the resulting TaskTimeEntry rows when the timer stops."}) 
+    Notes?: string;
+        
+    @Field(() => Boolean, {nullable: true, description: "Billable flag carried over into the resulting TaskTimeEntry rows when the timer stops."}) 
+    IsBillable?: boolean;
+        
+    @Field() 
+    _mj__CreatedAt: Date;
+        
+    @Field() 
+    _mj__UpdatedAt: Date;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    Task?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(250)
+    Person?: string;
+        
+    @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
+    ReadableFields___?: string[];
+        
+}
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Task Timers
+//****************************************************************************
+@InputType()
+export class CreatemjBizAppsTasksTaskTimerInput {
+    @Field({ nullable: true })
+    ID?: string;
+
+    @Field({ nullable: true })
+    TaskID?: string;
+
+    @Field({ nullable: true })
+    PersonID?: string;
+
+    @Field({ nullable: true })
+    StartedAt?: Date;
+
+    @Field({ nullable: true })
+    Notes: string | null;
+
+    @Field(() => Boolean, { nullable: true })
+    IsBillable?: boolean;
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Task Timers
+//****************************************************************************
+@InputType()
+export class UpdatemjBizAppsTasksTaskTimerInput {
+    @Field()
+    ID: string;
+
+    @Field({ nullable: true })
+    TaskID?: string;
+
+    @Field({ nullable: true })
+    PersonID?: string;
+
+    @Field({ nullable: true })
+    StartedAt?: Date;
+
+    @Field({ nullable: true })
+    Notes?: string | null;
+
+    @Field(() => Boolean, { nullable: true })
+    IsBillable?: boolean;
+
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+//****************************************************************************
+// RESOLVER for MJ_BizApps_Tasks: Task Timers
+//****************************************************************************
+@ObjectType()
+export class RunmjBizAppsTasksTaskTimerViewResult {
+    @Field(() => [mjBizAppsTasksTaskTimer_])
+    Results: mjBizAppsTasksTaskTimer_[];
+
+    @Field(() => String, {nullable: true})
+    UserViewRunID?: string;
+
+    @Field(() => Int, {nullable: true})
+    RowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    TotalRowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    ExecutionTime: number;
+
+    @Field({nullable: true})
+    ErrorMessage?: string;
+
+    @Field(() => Boolean, {nullable: false})
+    Success: boolean;
+}
+
+@Resolver(mjBizAppsTasksTaskTimer_)
+export class mjBizAppsTasksTaskTimerResolver extends ResolverBase {
+    @Query(() => RunmjBizAppsTasksTaskTimerViewResult)
+    async RunmjBizAppsTasksTaskTimerViewByID(@Arg('input', () => RunViewByIDInput) input: RunViewByIDInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByIDGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksTaskTimerViewResult)
+    async RunmjBizAppsTasksTaskTimerViewByName(@Arg('input', () => RunViewByNameInput) input: RunViewByNameInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByNameGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksTaskTimerViewResult)
+    async RunmjBizAppsTasksTaskTimerDynamicView(@Arg('input', () => RunDynamicViewInput) input: RunDynamicViewInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        input.EntityName = 'MJ_BizApps_Tasks: Task Timers';
+        return super.RunDynamicViewGeneric(input, provider, userPayload, pubSub);
+    }
+    @Query(() => mjBizAppsTasksTaskTimer_, { nullable: true })
+    async mjBizAppsTasksTaskTimer(@Arg('ID', () => String) ID: string, @Ctx() { userPayload, providers }: AppContext, @PubSub() pubSub: PubSubEngine): Promise<mjBizAppsTasksTaskTimer_ | null> {
+        this.CheckUserReadPermissions('MJ_BizApps_Tasks: Task Timers', userPayload);
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        const sSQL = `SELECT * FROM ${provider.QuoteSchemaAndView('__mj_BizAppsTasks', 'vwTaskTimers')} WHERE ${provider.QuoteIdentifier('ID')}=${provider.BuildParameterPlaceholder(0)} ` + this.getRowLevelSecurityWhereClause(provider, 'MJ_BizApps_Tasks: Task Timers', userPayload, EntityPermissionType.Read, 'AND');
+        const rows = await provider.ExecuteSQL(sSQL, [ID], undefined, this.GetUserFromPayload(userPayload));
+        const result = await this.MapFieldNamesToCodeNames('MJ_BizApps_Tasks: Task Timers', rows && rows.length > 0 ? rows[0] : null, this.GetUserFromPayload(userPayload));
+        return result;
+    }
+    
+    @Mutation(() => mjBizAppsTasksTaskTimer_)
+    async CreatemjBizAppsTasksTaskTimer(
+        @Arg('input', () => CreatemjBizAppsTasksTaskTimerInput) input: CreatemjBizAppsTasksTaskTimerInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Tasks: Task Timers', input, provider, userPayload, pubSub)
+    }
+        
+    @Mutation(() => mjBizAppsTasksTaskTimer_)
+    async UpdatemjBizAppsTasksTaskTimer(
+        @Arg('input', () => UpdatemjBizAppsTasksTaskTimerInput) input: UpdatemjBizAppsTasksTaskTimerInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Tasks: Task Timers', input, provider, userPayload, pubSub);
+    }
+    
+    @Mutation(() => mjBizAppsTasksTaskTimer_)
+    async DeletemjBizAppsTasksTaskTimer(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{FieldName: 'ID', Value: ID}]);
+        return this.DeleteRecord('MJ_BizApps_Tasks: Task Timers', key, options, provider, userPayload, pubSub);
     }
     
 }
@@ -6198,6 +7915,13 @@ export class mjBizAppsTasksTaskType_ {
     @Field(() => Boolean, {nullable: true, description: "When true, tasks of this type are approvals: they appear in the approvals inbox of each assignee, who records a decision on them."}) 
     IsApproval?: boolean;
         
+    @Field({nullable: true, description: "Optional MemberJunction Entity name (e.g. MJ_BizApps_Tasks_GitHub: Git Hub Issue Tasks, MJ_BizApps_Planning: Priority Tasks) of the disjoint IS-A child of MJ_BizApps_Tasks: Tasks provisioned for tasks of this type. Read declaratively by Task SubtypeSelector (TypeID.ExtensionEntity)."}) 
+    @MaxLength(255)
+    ExtensionEntity?: string;
+        
+    @Field(() => Boolean, {nullable: true, description: "When true on an approval task type, only an assigned approver (and never the task creator unless exempt) may record a decision on tasks of this type, regardless of the global PreventSelfApproval setting."}) 
+    RequiresAssigneeDecision?: boolean;
+        
     @Field({nullable: true}) 
     @MaxLength(425)
     OnAssignAction?: string;
@@ -6288,6 +8012,12 @@ export class CreatemjBizAppsTasksTaskTypeInput {
     @Field(() => Boolean, { nullable: true })
     IsApproval?: boolean;
 
+    @Field({ nullable: true })
+    ExtensionEntity: string | null;
+
+    @Field(() => Boolean, { nullable: true })
+    RequiresAssigneeDecision?: boolean;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -6345,6 +8075,12 @@ export class UpdatemjBizAppsTasksTaskTypeInput {
 
     @Field(() => Boolean, { nullable: true })
     IsApproval?: boolean;
+
+    @Field({ nullable: true })
+    ExtensionEntity?: string | null;
+
+    @Field(() => Boolean, { nullable: true })
+    RequiresAssigneeDecision?: boolean;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
@@ -6529,46 +8265,65 @@ export class mjBizAppsTasksTask_ {
     @Field({nullable: true, description: "Timestamp when this task was last scored by the predictive SLA breach model."}) 
     PredictedSLAScoredAt?: Date;
         
-    @Field({nullable: true, description: "Qualitative health status for priority/OKR tracking: OnTrack, AtRisk, OffTrack, Completed, or Paused."}) 
+    @Field({nullable: true, description: "Qualitative health status for measurable or tracked tasks: OnTrack, AtRisk, OffTrack, Completed, or Paused."}) 
     @MaxLength(20)
     HealthStatus?: string;
         
-    @Field(() => Int, {nullable: true, description: "Owner confidence score (0-100) that this task, key result, or objective will hit its target on time."}) 
+    @Field(() => Int, {nullable: true, description: "Owner confidence score (0-100) that this task will achieve its target or deliverable on time."}) 
     ConfidenceScore?: number;
         
-    @Field(() => Float, {nullable: true, description: "Starting baseline value for measurable key results or quantitative deliverables."}) 
+    @Field(() => Float, {nullable: true, description: "Starting baseline value for a measurable task or quantitative deliverable."}) 
     BaselineValue?: number;
         
-    @Field(() => Float, {nullable: true, description: "Target goal value for measurable key results or quantitative deliverables."}) 
+    @Field(() => Float, {nullable: true, description: "Target goal value for a measurable task or quantitative deliverable."}) 
     TargetValue?: number;
         
-    @Field(() => Float, {nullable: true, description: "Latest actual measured value for this key result or deliverable, updated automatically by TaskCheckIn records."}) 
+    @Field(() => Float, {nullable: true, description: "Latest actual measured value for a measurable task or deliverable, updated automatically by TaskCheckIn records."}) 
     CurrentValue?: number;
         
-    @Field({nullable: true, description: "Unit of measure for BaselineValue, TargetValue, and CurrentValue (e.g., %, USD, Days, Customers, NPS)."}) 
+    @Field({nullable: true, description: "Unit of measure for BaselineValue, TargetValue, and CurrentValue on measurable tasks (e.g., %, USD, Hours, Days, Items, NPS)."}) 
     @MaxLength(50)
     UnitOfMeasure?: string;
         
-    @Field({nullable: true, description: "Direction of improvement for quantitative metrics: Increase, Decrease, or Maintain."}) 
+    @Field({nullable: true, description: "Direction of improvement for quantitative task metrics: Increase, Decrease, or Maintain."}) 
     @MaxLength(20)
     MetricDirection?: string;
         
-    @Field(() => Float, {nullable: true, description: "Relative weight (default 1.00) when rolling up child task or key result progress into a parent objective."}) 
+    @Field(() => Float, {nullable: true, description: "Relative weight (default 1.00) when rolling up child task progress, health, and confidence into a parent task."}) 
     RollupWeight?: number;
         
-    @Field({nullable: true, description: "Planning horizon or OKR cycle identifier (e.g., 2026-Q4, FY2027, H1-2026)."}) 
+    @Field({nullable: true, description: "Tracking period or cycle identifier for scheduled or measurable tasks (e.g., 2026-Q4, FY2027, H1-2026)."}) 
     @MaxLength(50)
     PlanningPeriod?: string;
         
-    @Field({nullable: true, description: "Expected progress check-in frequency: Daily, Weekly, BiWeekly, Monthly, Quarterly, or None."}) 
+    @Field({nullable: true, description: "Expected progress check-in frequency for this task: Daily, Weekly, BiWeekly, Monthly, Quarterly, or None."}) 
     @MaxLength(20)
     CheckInCadence?: string;
         
-    @Field({nullable: true, description: "Timestamp when the most recent TaskCheckIn was recorded for this task."}) 
+    @Field({nullable: true, description: "Timestamp when the most recent Task Check In progress update was recorded for this task."}) 
     LastCheckInAt?: Date;
         
-    @Field({nullable: true, description: "Timestamp when the next progress check-in is due based on CheckInCadence; used by Chief of Staff to nudge owners."}) 
+    @Field({nullable: true, description: "Timestamp when the next progress check-in is due based on CheckInCadence; used for scheduled check-in reminders."}) 
     NextCheckInDueAt?: Date;
+        
+    @Field({nullable: true, description: "Optional owning or scoping Organization for this task (supports both internal legal entities mirrored from MJ: Companies via Organization.LinkedCompanyID and external client/partner organizations). Child sub-tasks inherit their parent OrganizationID by default."}) 
+    @MaxLength(36)
+    OrganizationID?: string;
+        
+    @Field({nullable: true, description: "Controls who may read this task and its child records (assignments, dependencies, check-ins, comments, links, activities, time entries, risk assessments). Team (default) is visible to the creator, assignees, root-task owner, and everyone up their reporting chains; Private restricts visibility to the creator and assignees; Organization makes the task visible to everyone in the task's organization."}) 
+    @MaxLength(20)
+    Visibility?: string;
+        
+    @Field({nullable: true, description: "AI-forecasted completion date synced from the latest Task Risk Assessment for project health rollups and Chief of Staff briefings."}) 
+    ForecastCompletionDate?: Date;
+        
+    @Field({nullable: true, description: "Template ID stamped on the root task of a recurring playbook run; combined with OrganizationID and RecurrencePeriodKey in UX_Task_RecurringPlaybook_Org_Period to guarantee atomic idempotency."}) 
+    @MaxLength(36)
+    RecurrenceTemplateID?: string;
+        
+    @Field({nullable: true, description: "Fiscal or recurrence period key (e.g., 2026-12 or 2026-Q4) stamped on the root task of a recurring playbook run for database-enforced uniqueness per organization and template."}) 
+    @MaxLength(40)
+    RecurrencePeriodKey?: string;
         
     @Field({nullable: true}) 
     @MaxLength(100)
@@ -6583,7 +8338,7 @@ export class mjBizAppsTasksTask_ {
     Parent?: string;
         
     @Field({nullable: true}) 
-    @MaxLength(201)
+    @MaxLength(250)
     CreatedByPerson?: string;
         
     @Field({nullable: true}) 
@@ -6591,8 +8346,28 @@ export class mjBizAppsTasksTask_ {
     TaskTypeStatus?: string;
         
     @Field({nullable: true}) 
+    @MaxLength(255)
+    Organization?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    RecurrenceTemplate?: string;
+        
+    @Field({nullable: true}) 
     @MaxLength(36)
     RootParentID?: string;
+        
+    @Field(() => Int, {nullable: true}) 
+    ParentIDDepth?: number;
+        
+    @Field({nullable: true}) 
+    ParentIDPath?: string;
+        
+    @Field(() => Boolean, {nullable: true}) 
+    ParentIDIsLeaf?: boolean;
+        
+    @Field(() => Int, {nullable: true}) 
+    ParentIDChildCount?: number;
         
     @Field({nullable: true}) 
     @MaxLength(8)
@@ -6606,6 +8381,18 @@ export class mjBizAppsTasksTask_ {
         
     @Field(() => Int, {nullable: true}) 
     CommentsCount?: number;
+        
+    @Field(() => Int, {nullable: true}) 
+    LoggedMinutes?: number;
+        
+    @Field(() => Int, {nullable: true}) 
+    AgentRunCount?: number;
+        
+    @Field(() => Float, {nullable: true}) 
+    AgentCost?: number;
+        
+    @Field(() => Int, {nullable: true}) 
+    AgentTokens?: number;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
@@ -6722,6 +8509,21 @@ export class CreatemjBizAppsTasksTaskInput {
     @Field({ nullable: true })
     NextCheckInDueAt: Date | null;
 
+    @Field({ nullable: true })
+    OrganizationID: string | null;
+
+    @Field({ nullable: true })
+    Visibility?: string;
+
+    @Field({ nullable: true })
+    ForecastCompletionDate: Date | null;
+
+    @Field({ nullable: true })
+    RecurrenceTemplateID: string | null;
+
+    @Field({ nullable: true })
+    RecurrencePeriodKey: string | null;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -6837,6 +8639,21 @@ export class UpdatemjBizAppsTasksTaskInput {
     @Field({ nullable: true })
     NextCheckInDueAt?: Date | null;
 
+    @Field({ nullable: true })
+    OrganizationID?: string | null;
+
+    @Field({ nullable: true })
+    Visibility?: string;
+
+    @Field({ nullable: true })
+    ForecastCompletionDate?: Date | null;
+
+    @Field({ nullable: true })
+    RecurrenceTemplateID?: string | null;
+
+    @Field({ nullable: true })
+    RecurrencePeriodKey?: string | null;
+
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
 
@@ -6931,48 +8748,48 @@ export class mjBizAppsTasksTaskResolver extends ResolverBase {
 }
 
 //****************************************************************************
-// ENTITY CLASS for MJ_BizApps_Tasks: Video Providers
+// ENTITY CLASS for MJ_BizApps_Tasks: Time Approvers
 //****************************************************************************
-@ObjectType({ description: "A video-conferencing provider a meeting can be hosted on: Zoom, Teams or Google Meet. Its secrets live in MemberJunction's credential store; the row holds only the driver and non-secret settings. Ships inactive until a host configures it." })
-export class mjBizAppsTasksVideoProvider_ {
-    @Field({description: "Primary key."}) 
+@ObjectType({ description: "Configurable directory of who approves whose time, optionally scoped to a specific worker, root project task, or external entity record." })
+export class mjBizAppsTasksTimeApprover_ {
+    @Field({description: "Primary key for the time approver rule."}) 
     @MaxLength(36)
     ID: string;
         
-    @Field({nullable: true, description: "The provider's display name. Unique."}) 
-    @MaxLength(100)
-    Name?: string;
-        
-    @Field({nullable: true, description: "A stable code apps refer to: ZOOM, TEAMS or GOOGLE_MEET. Unique."}) 
-    @MaxLength(50)
-    Code?: string;
-        
-    @Field({nullable: true, description: "The class the driver registers with MemberJunction's class factory under VideoProviderBase."}) 
-    @MaxLength(255)
-    DriverClass?: string;
-        
-    @Field({nullable: true, description: "What this provider is and when to use it."}) 
-    Description?: string;
-        
-    @Field({nullable: true, description: "Font Awesome icon class shown beside the provider."}) 
-    @MaxLength(100)
-    IconClass?: string;
-        
-    @Field({nullable: true, description: "The MJ: Credentials record holding the provider's secrets, decrypted through CredentialEngine. Never stored here."}) 
+    @Field({nullable: true, description: "The Person who is granted time approval authority by this rule."}) 
     @MaxLength(36)
-    CredentialID?: string;
+    ApproverPersonID?: string;
         
-    @Field({nullable: true, description: "JSON: settings that are not secret, such as the organizer account or default meeting options."}) 
-    Configuration?: string;
+    @Field({nullable: true, description: "Optional Worker Person whose time this rule applies to (NULL matches any worker)."}) 
+    @MaxLength(36)
+    WorkerPersonID?: string;
         
-    @Field(() => Boolean, {nullable: true, description: "When true, the driver can fetch a transcript of a recorded meeting."}) 
-    SupportsTranscripts?: boolean;
+    @Field({nullable: true, description: "Optional project/parent Task this rule scopes approval to (NULL matches any task)."}) 
+    @MaxLength(36)
+    ScopeTaskID?: string;
         
-    @Field(() => Boolean, {nullable: true, description: "When true, this is the provider a new virtual meeting uses unless its type says otherwise. One provider at most."}) 
-    IsDefault?: boolean;
+    @Field(() => Boolean, {nullable: true, description: "When ScopeTaskID is set, whether sub-tasks beneath ScopeTaskID also match this rule."}) 
+    IncludeDescendants?: boolean;
         
-    @Field(() => Boolean, {nullable: true, description: "When true, the provider is configured and offered. Ships as 0."}) 
+    @Field({nullable: true, description: "Optional MJ Entity ID when scoping approval to tasks linked to an external record via TaskLink."}) 
+    @MaxLength(36)
+    ScopeEntityID?: string;
+        
+    @Field({nullable: true, description: "Companion record ID in ScopeEntityID when scoping approval to tasks linked via TaskLink."}) 
+    @MaxLength(450)
+    ScopeRecordID?: string;
+        
+    @Field({nullable: true, description: "Optional start date from which this approver rule is effective."}) 
+    EffectiveFrom?: Date;
+        
+    @Field({nullable: true, description: "Optional end date through which this approver rule is effective."}) 
+    EffectiveTo?: Date;
+        
+    @Field(() => Boolean, {nullable: true, description: "Whether this approver rule is currently active."}) 
     IsActive?: boolean;
+        
+    @Field({nullable: true, description: "Optional administrative notes about this approver rule."}) 
+    Notes?: string;
         
     @Field() 
     _mj__CreatedAt: Date;
@@ -6980,9 +8797,25 @@ export class mjBizAppsTasksVideoProvider_ {
     @Field() 
     _mj__UpdatedAt: Date;
         
+    @Field({nullable: true, description: "Persisted canonical UUID parsed from ScopeRecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins."}) 
+    @MaxLength(36)
+    ScopeRecordUUID?: string;
+        
     @Field({nullable: true}) 
-    @MaxLength(200)
-    Credential?: string;
+    @MaxLength(250)
+    ApproverPerson?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(250)
+    WorkerPerson?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    ScopeTask?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    ScopeEntity?: string;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
@@ -6990,42 +8823,42 @@ export class mjBizAppsTasksVideoProvider_ {
 }
 
 //****************************************************************************
-// INPUT TYPE for MJ_BizApps_Tasks: Video Providers
+// INPUT TYPE for MJ_BizApps_Tasks: Time Approvers
 //****************************************************************************
 @InputType()
-export class CreatemjBizAppsTasksVideoProviderInput {
+export class CreatemjBizAppsTasksTimeApproverInput {
     @Field({ nullable: true })
     ID?: string;
 
     @Field({ nullable: true })
-    Name?: string;
+    ApproverPersonID?: string;
 
     @Field({ nullable: true })
-    Code?: string;
+    WorkerPersonID: string | null;
 
     @Field({ nullable: true })
-    DriverClass?: string;
-
-    @Field({ nullable: true })
-    Description: string | null;
-
-    @Field({ nullable: true })
-    IconClass: string | null;
-
-    @Field({ nullable: true })
-    CredentialID: string | null;
-
-    @Field({ nullable: true })
-    Configuration: string | null;
+    ScopeTaskID: string | null;
 
     @Field(() => Boolean, { nullable: true })
-    SupportsTranscripts?: boolean;
+    IncludeDescendants?: boolean;
 
-    @Field(() => Boolean, { nullable: true })
-    IsDefault?: boolean;
+    @Field({ nullable: true })
+    ScopeEntityID: string | null;
+
+    @Field({ nullable: true })
+    ScopeRecordID: string | null;
+
+    @Field({ nullable: true })
+    EffectiveFrom: Date | null;
+
+    @Field({ nullable: true })
+    EffectiveTo: Date | null;
 
     @Field(() => Boolean, { nullable: true })
     IsActive?: boolean;
+
+    @Field({ nullable: true })
+    Notes: string | null;
 
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
@@ -7033,42 +8866,42 @@ export class CreatemjBizAppsTasksVideoProviderInput {
     
 
 //****************************************************************************
-// INPUT TYPE for MJ_BizApps_Tasks: Video Providers
+// INPUT TYPE for MJ_BizApps_Tasks: Time Approvers
 //****************************************************************************
 @InputType()
-export class UpdatemjBizAppsTasksVideoProviderInput {
+export class UpdatemjBizAppsTasksTimeApproverInput {
     @Field()
     ID: string;
 
     @Field({ nullable: true })
-    Name?: string;
+    ApproverPersonID?: string;
 
     @Field({ nullable: true })
-    Code?: string;
+    WorkerPersonID?: string | null;
 
     @Field({ nullable: true })
-    DriverClass?: string;
-
-    @Field({ nullable: true })
-    Description?: string | null;
-
-    @Field({ nullable: true })
-    IconClass?: string | null;
-
-    @Field({ nullable: true })
-    CredentialID?: string | null;
-
-    @Field({ nullable: true })
-    Configuration?: string | null;
+    ScopeTaskID?: string | null;
 
     @Field(() => Boolean, { nullable: true })
-    SupportsTranscripts?: boolean;
+    IncludeDescendants?: boolean;
 
-    @Field(() => Boolean, { nullable: true })
-    IsDefault?: boolean;
+    @Field({ nullable: true })
+    ScopeEntityID?: string | null;
+
+    @Field({ nullable: true })
+    ScopeRecordID?: string | null;
+
+    @Field({ nullable: true })
+    EffectiveFrom?: Date | null;
+
+    @Field({ nullable: true })
+    EffectiveTo?: Date | null;
 
     @Field(() => Boolean, { nullable: true })
     IsActive?: boolean;
+
+    @Field({ nullable: true })
+    Notes?: string | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
@@ -7078,12 +8911,12 @@ export class UpdatemjBizAppsTasksVideoProviderInput {
 }
     
 //****************************************************************************
-// RESOLVER for MJ_BizApps_Tasks: Video Providers
+// RESOLVER for MJ_BizApps_Tasks: Time Approvers
 //****************************************************************************
 @ObjectType()
-export class RunmjBizAppsTasksVideoProviderViewResult {
-    @Field(() => [mjBizAppsTasksVideoProvider_])
-    Results: mjBizAppsTasksVideoProvider_[];
+export class RunmjBizAppsTasksTimeApproverViewResult {
+    @Field(() => [mjBizAppsTasksTimeApprover_])
+    Results: mjBizAppsTasksTimeApprover_[];
 
     @Field(() => String, {nullable: true})
     UserViewRunID?: string;
@@ -7104,61 +8937,1406 @@ export class RunmjBizAppsTasksVideoProviderViewResult {
     Success: boolean;
 }
 
-@Resolver(mjBizAppsTasksVideoProvider_)
-export class mjBizAppsTasksVideoProviderResolver extends ResolverBase {
-    @Query(() => RunmjBizAppsTasksVideoProviderViewResult)
-    async RunmjBizAppsTasksVideoProviderViewByID(@Arg('input', () => RunViewByIDInput) input: RunViewByIDInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+@Resolver(mjBizAppsTasksTimeApprover_)
+export class mjBizAppsTasksTimeApproverResolver extends ResolverBase {
+    @Query(() => RunmjBizAppsTasksTimeApproverViewResult)
+    async RunmjBizAppsTasksTimeApproverViewByID(@Arg('input', () => RunViewByIDInput) input: RunViewByIDInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
         const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
         return super.RunViewByIDGeneric(input, provider, userPayload, pubSub);
     }
 
-    @Query(() => RunmjBizAppsTasksVideoProviderViewResult)
-    async RunmjBizAppsTasksVideoProviderViewByName(@Arg('input', () => RunViewByNameInput) input: RunViewByNameInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+    @Query(() => RunmjBizAppsTasksTimeApproverViewResult)
+    async RunmjBizAppsTasksTimeApproverViewByName(@Arg('input', () => RunViewByNameInput) input: RunViewByNameInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
         const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
         return super.RunViewByNameGeneric(input, provider, userPayload, pubSub);
     }
 
-    @Query(() => RunmjBizAppsTasksVideoProviderViewResult)
-    async RunmjBizAppsTasksVideoProviderDynamicView(@Arg('input', () => RunDynamicViewInput) input: RunDynamicViewInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+    @Query(() => RunmjBizAppsTasksTimeApproverViewResult)
+    async RunmjBizAppsTasksTimeApproverDynamicView(@Arg('input', () => RunDynamicViewInput) input: RunDynamicViewInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
         const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
-        input.EntityName = 'MJ_BizApps_Tasks: Video Providers';
+        input.EntityName = 'MJ_BizApps_Tasks: Time Approvers';
         return super.RunDynamicViewGeneric(input, provider, userPayload, pubSub);
     }
-    @Query(() => mjBizAppsTasksVideoProvider_, { nullable: true })
-    async mjBizAppsTasksVideoProvider(@Arg('ID', () => String) ID: string, @Ctx() { userPayload, providers }: AppContext, @PubSub() pubSub: PubSubEngine): Promise<mjBizAppsTasksVideoProvider_ | null> {
-        this.CheckUserReadPermissions('MJ_BizApps_Tasks: Video Providers', userPayload);
+    @Query(() => mjBizAppsTasksTimeApprover_, { nullable: true })
+    async mjBizAppsTasksTimeApprover(@Arg('ID', () => String) ID: string, @Ctx() { userPayload, providers }: AppContext, @PubSub() pubSub: PubSubEngine): Promise<mjBizAppsTasksTimeApprover_ | null> {
+        this.CheckUserReadPermissions('MJ_BizApps_Tasks: Time Approvers', userPayload);
         const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
-        const sSQL = `SELECT * FROM ${provider.QuoteSchemaAndView('__mj_BizAppsTasks', 'vwVideoProviders')} WHERE ${provider.QuoteIdentifier('ID')}=${provider.BuildParameterPlaceholder(0)} ` + this.getRowLevelSecurityWhereClause(provider, 'MJ_BizApps_Tasks: Video Providers', userPayload, EntityPermissionType.Read, 'AND');
+        const sSQL = `SELECT * FROM ${provider.QuoteSchemaAndView('__mj_BizAppsTasks', 'vwTimeApprovers')} WHERE ${provider.QuoteIdentifier('ID')}=${provider.BuildParameterPlaceholder(0)} ` + this.getRowLevelSecurityWhereClause(provider, 'MJ_BizApps_Tasks: Time Approvers', userPayload, EntityPermissionType.Read, 'AND');
         const rows = await provider.ExecuteSQL(sSQL, [ID], undefined, this.GetUserFromPayload(userPayload));
-        const result = await this.MapFieldNamesToCodeNames('MJ_BizApps_Tasks: Video Providers', rows && rows.length > 0 ? rows[0] : null, this.GetUserFromPayload(userPayload));
+        const result = await this.MapFieldNamesToCodeNames('MJ_BizApps_Tasks: Time Approvers', rows && rows.length > 0 ? rows[0] : null, this.GetUserFromPayload(userPayload));
         return result;
     }
     
-    @Mutation(() => mjBizAppsTasksVideoProvider_)
-    async CreatemjBizAppsTasksVideoProvider(
-        @Arg('input', () => CreatemjBizAppsTasksVideoProviderInput) input: CreatemjBizAppsTasksVideoProviderInput,
+    @Mutation(() => mjBizAppsTasksTimeApprover_)
+    async CreatemjBizAppsTasksTimeApprover(
+        @Arg('input', () => CreatemjBizAppsTasksTimeApproverInput) input: CreatemjBizAppsTasksTimeApproverInput,
         @Ctx() { providers, userPayload }: AppContext,
         @PubSub() pubSub: PubSubEngine
     ) {
         const provider = GetReadWriteProvider(providers);
-        return this.CreateRecord('MJ_BizApps_Tasks: Video Providers', input, provider, userPayload, pubSub)
+        return this.CreateRecord('MJ_BizApps_Tasks: Time Approvers', input, provider, userPayload, pubSub)
     }
         
-    @Mutation(() => mjBizAppsTasksVideoProvider_)
-    async UpdatemjBizAppsTasksVideoProvider(
-        @Arg('input', () => UpdatemjBizAppsTasksVideoProviderInput) input: UpdatemjBizAppsTasksVideoProviderInput,
+    @Mutation(() => mjBizAppsTasksTimeApprover_)
+    async UpdatemjBizAppsTasksTimeApprover(
+        @Arg('input', () => UpdatemjBizAppsTasksTimeApproverInput) input: UpdatemjBizAppsTasksTimeApproverInput,
         @Ctx() { providers, userPayload }: AppContext,
         @PubSub() pubSub: PubSubEngine
     ) {
         const provider = GetReadWriteProvider(providers);
-        return this.UpdateRecord('MJ_BizApps_Tasks: Video Providers', input, provider, userPayload, pubSub);
+        return this.UpdateRecord('MJ_BizApps_Tasks: Time Approvers', input, provider, userPayload, pubSub);
     }
     
-    @Mutation(() => mjBizAppsTasksVideoProvider_)
-    async DeletemjBizAppsTasksVideoProvider(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+    @Mutation(() => mjBizAppsTasksTimeApprover_)
+    async DeletemjBizAppsTasksTimeApprover(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
         const provider = GetReadWriteProvider(providers);
         const key = new CompositeKey([{FieldName: 'ID', Value: ID}]);
-        return this.DeleteRecord('MJ_BizApps_Tasks: Video Providers', key, options, provider, userPayload, pubSub);
+        return this.DeleteRecord('MJ_BizApps_Tasks: Time Approvers', key, options, provider, userPayload, pubSub);
+    }
+    
+}
+
+//****************************************************************************
+// ENTITY CLASS for MJ_BizApps_Tasks: Timesheet Approvals
+//****************************************************************************
+@ObjectType({ description: "Per-project approval slice of a submitted timesheet, backed by a real approval Task in the Tasks inbox." })
+export class mjBizAppsTasksTimesheetApproval_ {
+    @Field({description: "Primary key for the timesheet approval part."}) 
+    @MaxLength(36)
+    ID: string;
+        
+    @Field({nullable: true, description: "The Timesheet this approval slice belongs to."}) 
+    @MaxLength(36)
+    TimesheetID?: string;
+        
+    @Field(() => Int, {nullable: true, description: "Submission round number (1 on initial submit, incremented on each resubmit)."}) 
+    SubmissionRound?: number;
+        
+    @Field({nullable: true, description: "Root project task for this approval slice, or NULL for the whole-timesheet / unassigned slice."}) 
+    @MaxLength(36)
+    ScopeTaskID?: string;
+        
+    @Field({nullable: true, description: "The approval Task created in the Tasks inbox for this slice."}) 
+    @MaxLength(36)
+    ApprovalTaskID?: string;
+        
+    @Field(() => Int, {nullable: true, description: "Total minutes in this approval slice at submission time."}) 
+    Minutes?: number;
+        
+    @Field(() => Int, {nullable: true, description: "Total billable minutes in this approval slice at submission time."}) 
+    BillableMinutes?: number;
+        
+    @Field(() => Int, {nullable: true, description: "Number of TaskTimeEntry rows included in this approval slice."}) 
+    EntryCount?: number;
+        
+    @Field({nullable: true, description: "Deterministic SHA-256 hex digest of the slice time entries, used to carry forward unchanged Approved parts across resubmissions."}) 
+    @MaxLength(64)
+    SnapshotHash?: string;
+        
+    @Field({nullable: true, description: "Current status of this approval slice: Pending, Approved, Rejected, or Canceled."}) 
+    @MaxLength(20)
+    Status?: string;
+        
+    @Field({nullable: true, description: "The Person who recorded the approval or rejection decision."}) 
+    @MaxLength(36)
+    DecidedByPersonID?: string;
+        
+    @Field({nullable: true, description: "Timestamp when the decision on this slice was recorded."}) 
+    DecidedAt?: Date;
+        
+    @Field({nullable: true, description: "Notes or feedback provided by the approver when deciding this slice."}) 
+    DecisionNotes?: string;
+        
+    @Field() 
+    _mj__CreatedAt: Date;
+        
+    @Field() 
+    _mj__UpdatedAt: Date;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    ScopeTask?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    ApprovalTask?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(250)
+    DecidedByPerson?: string;
+        
+    @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
+    ReadableFields___?: string[];
+        
+}
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Timesheet Approvals
+//****************************************************************************
+@InputType()
+export class CreatemjBizAppsTasksTimesheetApprovalInput {
+    @Field({ nullable: true })
+    ID?: string;
+
+    @Field({ nullable: true })
+    TimesheetID?: string;
+
+    @Field(() => Int, { nullable: true })
+    SubmissionRound?: number;
+
+    @Field({ nullable: true })
+    ScopeTaskID: string | null;
+
+    @Field({ nullable: true })
+    ApprovalTaskID?: string;
+
+    @Field(() => Int, { nullable: true })
+    Minutes?: number;
+
+    @Field(() => Int, { nullable: true })
+    BillableMinutes?: number;
+
+    @Field(() => Int, { nullable: true })
+    EntryCount?: number;
+
+    @Field({ nullable: true })
+    SnapshotHash?: string;
+
+    @Field({ nullable: true })
+    Status?: string;
+
+    @Field({ nullable: true })
+    DecidedByPersonID: string | null;
+
+    @Field({ nullable: true })
+    DecidedAt: Date | null;
+
+    @Field({ nullable: true })
+    DecisionNotes: string | null;
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Timesheet Approvals
+//****************************************************************************
+@InputType()
+export class UpdatemjBizAppsTasksTimesheetApprovalInput {
+    @Field()
+    ID: string;
+
+    @Field({ nullable: true })
+    TimesheetID?: string;
+
+    @Field(() => Int, { nullable: true })
+    SubmissionRound?: number;
+
+    @Field({ nullable: true })
+    ScopeTaskID?: string | null;
+
+    @Field({ nullable: true })
+    ApprovalTaskID?: string;
+
+    @Field(() => Int, { nullable: true })
+    Minutes?: number;
+
+    @Field(() => Int, { nullable: true })
+    BillableMinutes?: number;
+
+    @Field(() => Int, { nullable: true })
+    EntryCount?: number;
+
+    @Field({ nullable: true })
+    SnapshotHash?: string;
+
+    @Field({ nullable: true })
+    Status?: string;
+
+    @Field({ nullable: true })
+    DecidedByPersonID?: string | null;
+
+    @Field({ nullable: true })
+    DecidedAt?: Date | null;
+
+    @Field({ nullable: true })
+    DecisionNotes?: string | null;
+
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+//****************************************************************************
+// RESOLVER for MJ_BizApps_Tasks: Timesheet Approvals
+//****************************************************************************
+@ObjectType()
+export class RunmjBizAppsTasksTimesheetApprovalViewResult {
+    @Field(() => [mjBizAppsTasksTimesheetApproval_])
+    Results: mjBizAppsTasksTimesheetApproval_[];
+
+    @Field(() => String, {nullable: true})
+    UserViewRunID?: string;
+
+    @Field(() => Int, {nullable: true})
+    RowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    TotalRowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    ExecutionTime: number;
+
+    @Field({nullable: true})
+    ErrorMessage?: string;
+
+    @Field(() => Boolean, {nullable: false})
+    Success: boolean;
+}
+
+@Resolver(mjBizAppsTasksTimesheetApproval_)
+export class mjBizAppsTasksTimesheetApprovalResolver extends ResolverBase {
+    @Query(() => RunmjBizAppsTasksTimesheetApprovalViewResult)
+    async RunmjBizAppsTasksTimesheetApprovalViewByID(@Arg('input', () => RunViewByIDInput) input: RunViewByIDInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByIDGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksTimesheetApprovalViewResult)
+    async RunmjBizAppsTasksTimesheetApprovalViewByName(@Arg('input', () => RunViewByNameInput) input: RunViewByNameInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByNameGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksTimesheetApprovalViewResult)
+    async RunmjBizAppsTasksTimesheetApprovalDynamicView(@Arg('input', () => RunDynamicViewInput) input: RunDynamicViewInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        input.EntityName = 'MJ_BizApps_Tasks: Timesheet Approvals';
+        return super.RunDynamicViewGeneric(input, provider, userPayload, pubSub);
+    }
+    @Query(() => mjBizAppsTasksTimesheetApproval_, { nullable: true })
+    async mjBizAppsTasksTimesheetApproval(@Arg('ID', () => String) ID: string, @Ctx() { userPayload, providers }: AppContext, @PubSub() pubSub: PubSubEngine): Promise<mjBizAppsTasksTimesheetApproval_ | null> {
+        this.CheckUserReadPermissions('MJ_BizApps_Tasks: Timesheet Approvals', userPayload);
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        const sSQL = `SELECT * FROM ${provider.QuoteSchemaAndView('__mj_BizAppsTasks', 'vwTimesheetApprovals')} WHERE ${provider.QuoteIdentifier('ID')}=${provider.BuildParameterPlaceholder(0)} ` + this.getRowLevelSecurityWhereClause(provider, 'MJ_BizApps_Tasks: Timesheet Approvals', userPayload, EntityPermissionType.Read, 'AND');
+        const rows = await provider.ExecuteSQL(sSQL, [ID], undefined, this.GetUserFromPayload(userPayload));
+        const result = await this.MapFieldNamesToCodeNames('MJ_BizApps_Tasks: Timesheet Approvals', rows && rows.length > 0 ? rows[0] : null, this.GetUserFromPayload(userPayload));
+        return result;
+    }
+    
+    @Mutation(() => mjBizAppsTasksTimesheetApproval_)
+    async CreatemjBizAppsTasksTimesheetApproval(
+        @Arg('input', () => CreatemjBizAppsTasksTimesheetApprovalInput) input: CreatemjBizAppsTasksTimesheetApprovalInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Tasks: Timesheet Approvals', input, provider, userPayload, pubSub)
+    }
+        
+    @Mutation(() => mjBizAppsTasksTimesheetApproval_)
+    async UpdatemjBizAppsTasksTimesheetApproval(
+        @Arg('input', () => UpdatemjBizAppsTasksTimesheetApprovalInput) input: UpdatemjBizAppsTasksTimesheetApprovalInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Tasks: Timesheet Approvals', input, provider, userPayload, pubSub);
+    }
+    
+    @Mutation(() => mjBizAppsTasksTimesheetApproval_)
+    async DeletemjBizAppsTasksTimesheetApproval(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{FieldName: 'ID', Value: ID}]);
+        return this.DeleteRecord('MJ_BizApps_Tasks: Timesheet Approvals', key, options, provider, userPayload, pubSub);
+    }
+    
+}
+
+//****************************************************************************
+// ENTITY CLASS for MJ_BizApps_Tasks: Timesheet Links
+//****************************************************************************
+@ObjectType({ description: "Polymorphic links from a Timesheet to external records such as payroll batches, invoices, or expense reports." })
+export class mjBizAppsTasksTimesheetLink_ {
+    @Field({description: "Primary key for the timesheet link."}) 
+    @MaxLength(36)
+    ID: string;
+        
+    @Field({nullable: true, description: "The Timesheet being linked."}) 
+    @MaxLength(36)
+    TimesheetID?: string;
+        
+    @Field({nullable: true, description: "Target MemberJunction Entity ID for the linked external record."}) 
+    @MaxLength(36)
+    EntityID?: string;
+        
+    @Field({nullable: true, description: "Primary key value of the linked record in EntityID."}) 
+    @MaxLength(450)
+    RecordID?: string;
+        
+    @Field({nullable: true, description: "Semantic relationship of the linked record to the timesheet: PayrollBatch, Invoice, ExpenseReport, or Related."}) 
+    @MaxLength(30)
+    Relationship?: string;
+        
+    @Field() 
+    _mj__CreatedAt: Date;
+        
+    @Field() 
+    _mj__UpdatedAt: Date;
+        
+    @Field({nullable: true, description: "Persisted canonical UUID parsed from RecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins."}) 
+    @MaxLength(36)
+    RecordUUID?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    Entity?: string;
+        
+    @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
+    ReadableFields___?: string[];
+        
+}
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Timesheet Links
+//****************************************************************************
+@InputType()
+export class CreatemjBizAppsTasksTimesheetLinkInput {
+    @Field({ nullable: true })
+    ID?: string;
+
+    @Field({ nullable: true })
+    TimesheetID?: string;
+
+    @Field({ nullable: true })
+    EntityID?: string;
+
+    @Field({ nullable: true })
+    RecordID?: string;
+
+    @Field({ nullable: true })
+    Relationship?: string;
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Timesheet Links
+//****************************************************************************
+@InputType()
+export class UpdatemjBizAppsTasksTimesheetLinkInput {
+    @Field()
+    ID: string;
+
+    @Field({ nullable: true })
+    TimesheetID?: string;
+
+    @Field({ nullable: true })
+    EntityID?: string;
+
+    @Field({ nullable: true })
+    RecordID?: string;
+
+    @Field({ nullable: true })
+    Relationship?: string;
+
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+//****************************************************************************
+// RESOLVER for MJ_BizApps_Tasks: Timesheet Links
+//****************************************************************************
+@ObjectType()
+export class RunmjBizAppsTasksTimesheetLinkViewResult {
+    @Field(() => [mjBizAppsTasksTimesheetLink_])
+    Results: mjBizAppsTasksTimesheetLink_[];
+
+    @Field(() => String, {nullable: true})
+    UserViewRunID?: string;
+
+    @Field(() => Int, {nullable: true})
+    RowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    TotalRowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    ExecutionTime: number;
+
+    @Field({nullable: true})
+    ErrorMessage?: string;
+
+    @Field(() => Boolean, {nullable: false})
+    Success: boolean;
+}
+
+@Resolver(mjBizAppsTasksTimesheetLink_)
+export class mjBizAppsTasksTimesheetLinkResolver extends ResolverBase {
+    @Query(() => RunmjBizAppsTasksTimesheetLinkViewResult)
+    async RunmjBizAppsTasksTimesheetLinkViewByID(@Arg('input', () => RunViewByIDInput) input: RunViewByIDInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByIDGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksTimesheetLinkViewResult)
+    async RunmjBizAppsTasksTimesheetLinkViewByName(@Arg('input', () => RunViewByNameInput) input: RunViewByNameInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByNameGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksTimesheetLinkViewResult)
+    async RunmjBizAppsTasksTimesheetLinkDynamicView(@Arg('input', () => RunDynamicViewInput) input: RunDynamicViewInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        input.EntityName = 'MJ_BizApps_Tasks: Timesheet Links';
+        return super.RunDynamicViewGeneric(input, provider, userPayload, pubSub);
+    }
+    @Query(() => mjBizAppsTasksTimesheetLink_, { nullable: true })
+    async mjBizAppsTasksTimesheetLink(@Arg('ID', () => String) ID: string, @Ctx() { userPayload, providers }: AppContext, @PubSub() pubSub: PubSubEngine): Promise<mjBizAppsTasksTimesheetLink_ | null> {
+        this.CheckUserReadPermissions('MJ_BizApps_Tasks: Timesheet Links', userPayload);
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        const sSQL = `SELECT * FROM ${provider.QuoteSchemaAndView('__mj_BizAppsTasks', 'vwTimesheetLinks')} WHERE ${provider.QuoteIdentifier('ID')}=${provider.BuildParameterPlaceholder(0)} ` + this.getRowLevelSecurityWhereClause(provider, 'MJ_BizApps_Tasks: Timesheet Links', userPayload, EntityPermissionType.Read, 'AND');
+        const rows = await provider.ExecuteSQL(sSQL, [ID], undefined, this.GetUserFromPayload(userPayload));
+        const result = await this.MapFieldNamesToCodeNames('MJ_BizApps_Tasks: Timesheet Links', rows && rows.length > 0 ? rows[0] : null, this.GetUserFromPayload(userPayload));
+        return result;
+    }
+    
+    @Mutation(() => mjBizAppsTasksTimesheetLink_)
+    async CreatemjBizAppsTasksTimesheetLink(
+        @Arg('input', () => CreatemjBizAppsTasksTimesheetLinkInput) input: CreatemjBizAppsTasksTimesheetLinkInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Tasks: Timesheet Links', input, provider, userPayload, pubSub)
+    }
+        
+    @Mutation(() => mjBizAppsTasksTimesheetLink_)
+    async UpdatemjBizAppsTasksTimesheetLink(
+        @Arg('input', () => UpdatemjBizAppsTasksTimesheetLinkInput) input: UpdatemjBizAppsTasksTimesheetLinkInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Tasks: Timesheet Links', input, provider, userPayload, pubSub);
+    }
+    
+    @Mutation(() => mjBizAppsTasksTimesheetLink_)
+    async DeletemjBizAppsTasksTimesheetLink(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{FieldName: 'ID', Value: ID}]);
+        return this.DeleteRecord('MJ_BizApps_Tasks: Timesheet Links', key, options, provider, userPayload, pubSub);
+    }
+    
+}
+
+//****************************************************************************
+// ENTITY CLASS for MJ_BizApps_Tasks: Timesheet Schedules
+//****************************************************************************
+@ObjectType({ description: "Effective-dated timesheet period cadence schedule, globally or scoped to a specific Person or external entity record." })
+export class mjBizAppsTasksTimesheetSchedule_ {
+    @Field({description: "Primary key for the timesheet schedule."}) 
+    @MaxLength(36)
+    ID: string;
+        
+    @Field({nullable: true, description: "Optional Person this schedule applies to (NULL for organization/entity-scoped or global schedules)."}) 
+    @MaxLength(36)
+    PersonID?: string;
+        
+    @Field({nullable: true, description: "Optional MJ Entity ID when scoping the schedule to an organization or department record."}) 
+    @MaxLength(36)
+    ScopeEntityID?: string;
+        
+    @Field({nullable: true, description: "Companion record ID in ScopeEntityID for entity-scoped schedules."}) 
+    @MaxLength(450)
+    ScopeRecordID?: string;
+        
+    @Field({nullable: true, description: "Timesheet period cadence: Weekly, BiWeekly, SemiMonthly, or Monthly."}) 
+    @MaxLength(20)
+    Cadence?: string;
+        
+    @Field({nullable: true, description: "First day of the work week for Weekly and BiWeekly cadences: Monday, Sunday, or Saturday."}) 
+    @MaxLength(10)
+    WeekStartDay?: string;
+        
+    @Field({nullable: true, description: "Anchor date (which must fall on WeekStartDay) defining the 14-day boundary for BiWeekly cadences."}) 
+    BiWeeklyAnchorDate?: Date;
+        
+    @Field({nullable: true, description: "Inclusive start date from which this schedule is effective (must fall on a period boundary)."}) 
+    EffectiveFrom?: Date;
+        
+    @Field({nullable: true, description: "Optional inclusive end date through which this schedule is effective."}) 
+    EffectiveTo?: Date;
+        
+    @Field({nullable: true, description: "Optional notes explaining this schedule or cadence change."}) 
+    Notes?: string;
+        
+    @Field() 
+    _mj__CreatedAt: Date;
+        
+    @Field() 
+    _mj__UpdatedAt: Date;
+        
+    @Field({nullable: true, description: "Persisted canonical UUID parsed from ScopeRecordID (supporting raw UUIDs and ID|<uuid> composite keys; NULL for non-UUID composite keys) for indexed polymorphic RecordAccessGrant joins."}) 
+    @MaxLength(36)
+    ScopeRecordUUID?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(250)
+    Person?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    ScopeEntity?: string;
+        
+    @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
+    ReadableFields___?: string[];
+        
+}
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Timesheet Schedules
+//****************************************************************************
+@InputType()
+export class CreatemjBizAppsTasksTimesheetScheduleInput {
+    @Field({ nullable: true })
+    ID?: string;
+
+    @Field({ nullable: true })
+    PersonID: string | null;
+
+    @Field({ nullable: true })
+    ScopeEntityID: string | null;
+
+    @Field({ nullable: true })
+    ScopeRecordID: string | null;
+
+    @Field({ nullable: true })
+    Cadence?: string;
+
+    @Field({ nullable: true })
+    WeekStartDay?: string;
+
+    @Field({ nullable: true })
+    BiWeeklyAnchorDate?: Date;
+
+    @Field({ nullable: true })
+    EffectiveFrom?: Date;
+
+    @Field({ nullable: true })
+    EffectiveTo: Date | null;
+
+    @Field({ nullable: true })
+    Notes: string | null;
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Timesheet Schedules
+//****************************************************************************
+@InputType()
+export class UpdatemjBizAppsTasksTimesheetScheduleInput {
+    @Field()
+    ID: string;
+
+    @Field({ nullable: true })
+    PersonID?: string | null;
+
+    @Field({ nullable: true })
+    ScopeEntityID?: string | null;
+
+    @Field({ nullable: true })
+    ScopeRecordID?: string | null;
+
+    @Field({ nullable: true })
+    Cadence?: string;
+
+    @Field({ nullable: true })
+    WeekStartDay?: string;
+
+    @Field({ nullable: true })
+    BiWeeklyAnchorDate?: Date;
+
+    @Field({ nullable: true })
+    EffectiveFrom?: Date;
+
+    @Field({ nullable: true })
+    EffectiveTo?: Date | null;
+
+    @Field({ nullable: true })
+    Notes?: string | null;
+
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+//****************************************************************************
+// RESOLVER for MJ_BizApps_Tasks: Timesheet Schedules
+//****************************************************************************
+@ObjectType()
+export class RunmjBizAppsTasksTimesheetScheduleViewResult {
+    @Field(() => [mjBizAppsTasksTimesheetSchedule_])
+    Results: mjBizAppsTasksTimesheetSchedule_[];
+
+    @Field(() => String, {nullable: true})
+    UserViewRunID?: string;
+
+    @Field(() => Int, {nullable: true})
+    RowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    TotalRowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    ExecutionTime: number;
+
+    @Field({nullable: true})
+    ErrorMessage?: string;
+
+    @Field(() => Boolean, {nullable: false})
+    Success: boolean;
+}
+
+@Resolver(mjBizAppsTasksTimesheetSchedule_)
+export class mjBizAppsTasksTimesheetScheduleResolver extends ResolverBase {
+    @Query(() => RunmjBizAppsTasksTimesheetScheduleViewResult)
+    async RunmjBizAppsTasksTimesheetScheduleViewByID(@Arg('input', () => RunViewByIDInput) input: RunViewByIDInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByIDGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksTimesheetScheduleViewResult)
+    async RunmjBizAppsTasksTimesheetScheduleViewByName(@Arg('input', () => RunViewByNameInput) input: RunViewByNameInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByNameGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksTimesheetScheduleViewResult)
+    async RunmjBizAppsTasksTimesheetScheduleDynamicView(@Arg('input', () => RunDynamicViewInput) input: RunDynamicViewInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        input.EntityName = 'MJ_BizApps_Tasks: Timesheet Schedules';
+        return super.RunDynamicViewGeneric(input, provider, userPayload, pubSub);
+    }
+    @Query(() => mjBizAppsTasksTimesheetSchedule_, { nullable: true })
+    async mjBizAppsTasksTimesheetSchedule(@Arg('ID', () => String) ID: string, @Ctx() { userPayload, providers }: AppContext, @PubSub() pubSub: PubSubEngine): Promise<mjBizAppsTasksTimesheetSchedule_ | null> {
+        this.CheckUserReadPermissions('MJ_BizApps_Tasks: Timesheet Schedules', userPayload);
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        const sSQL = `SELECT * FROM ${provider.QuoteSchemaAndView('__mj_BizAppsTasks', 'vwTimesheetSchedules')} WHERE ${provider.QuoteIdentifier('ID')}=${provider.BuildParameterPlaceholder(0)} ` + this.getRowLevelSecurityWhereClause(provider, 'MJ_BizApps_Tasks: Timesheet Schedules', userPayload, EntityPermissionType.Read, 'AND');
+        const rows = await provider.ExecuteSQL(sSQL, [ID], undefined, this.GetUserFromPayload(userPayload));
+        const result = await this.MapFieldNamesToCodeNames('MJ_BizApps_Tasks: Timesheet Schedules', rows && rows.length > 0 ? rows[0] : null, this.GetUserFromPayload(userPayload));
+        return result;
+    }
+    
+    @Mutation(() => mjBizAppsTasksTimesheetSchedule_)
+    async CreatemjBizAppsTasksTimesheetSchedule(
+        @Arg('input', () => CreatemjBizAppsTasksTimesheetScheduleInput) input: CreatemjBizAppsTasksTimesheetScheduleInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Tasks: Timesheet Schedules', input, provider, userPayload, pubSub)
+    }
+        
+    @Mutation(() => mjBizAppsTasksTimesheetSchedule_)
+    async UpdatemjBizAppsTasksTimesheetSchedule(
+        @Arg('input', () => UpdatemjBizAppsTasksTimesheetScheduleInput) input: UpdatemjBizAppsTasksTimesheetScheduleInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Tasks: Timesheet Schedules', input, provider, userPayload, pubSub);
+    }
+    
+    @Mutation(() => mjBizAppsTasksTimesheetSchedule_)
+    async DeletemjBizAppsTasksTimesheetSchedule(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{FieldName: 'ID', Value: ID}]);
+        return this.DeleteRecord('MJ_BizApps_Tasks: Timesheet Schedules', key, options, provider, userPayload, pubSub);
+    }
+    
+}
+
+//****************************************************************************
+// ENTITY CLASS for MJ_BizApps_Tasks: Timesheets
+//****************************************************************************
+@ObjectType({ description: "Period timesheet header for a person, grouping task time entries across a date range for submission and approval." })
+export class mjBizAppsTasksTimesheet_ {
+    @Field({description: "Primary key for the timesheet."}) 
+    @MaxLength(36)
+    ID: string;
+        
+    @Field({nullable: true, description: "The Person whose time entries are covered by this timesheet."}) 
+    @MaxLength(36)
+    PersonID?: string;
+        
+    @Field({nullable: true, description: "Inclusive start date of the timesheet period."}) 
+    PeriodStart?: Date;
+        
+    @Field({nullable: true, description: "Inclusive end date of the timesheet period."}) 
+    PeriodEnd?: Date;
+        
+    @Field({nullable: true, description: "Lifecycle status of the timesheet: Draft, Submitted, Approved, or Rejected."}) 
+    @MaxLength(20)
+    Status?: string;
+        
+    @Field({nullable: true, description: "Timestamp when the timesheet was most recently submitted."}) 
+    SubmittedAt?: Date;
+        
+    @Field({nullable: true, description: "The MemberJunction User who submitted the timesheet."}) 
+    @MaxLength(36)
+    SubmittedByUserID?: string;
+        
+    @Field(() => Int, {nullable: true, description: "Total minutes across all time entries attached to this timesheet."}) 
+    TotalMinutes?: number;
+        
+    @Field(() => Int, {nullable: true, description: "Total billable minutes across all time entries attached to this timesheet."}) 
+    BillableMinutes?: number;
+        
+    @Field({nullable: true, description: "Worker notes or comments submitted with the timesheet."}) 
+    Notes?: string;
+        
+    @Field() 
+    _mj__CreatedAt: Date;
+        
+    @Field() 
+    _mj__UpdatedAt: Date;
+        
+    @Field({nullable: true}) 
+    @MaxLength(250)
+    Person?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(100)
+    SubmittedByUser?: string;
+        
+    @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
+    ReadableFields___?: string[];
+        
+}
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Timesheets
+//****************************************************************************
+@InputType()
+export class CreatemjBizAppsTasksTimesheetInput {
+    @Field({ nullable: true })
+    ID?: string;
+
+    @Field({ nullable: true })
+    PersonID?: string;
+
+    @Field({ nullable: true })
+    PeriodStart?: Date;
+
+    @Field({ nullable: true })
+    PeriodEnd?: Date;
+
+    @Field({ nullable: true })
+    Status?: string;
+
+    @Field({ nullable: true })
+    SubmittedAt: Date | null;
+
+    @Field({ nullable: true })
+    SubmittedByUserID: string | null;
+
+    @Field(() => Int, { nullable: true })
+    TotalMinutes?: number;
+
+    @Field(() => Int, { nullable: true })
+    BillableMinutes?: number;
+
+    @Field({ nullable: true })
+    Notes: string | null;
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Timesheets
+//****************************************************************************
+@InputType()
+export class UpdatemjBizAppsTasksTimesheetInput {
+    @Field()
+    ID: string;
+
+    @Field({ nullable: true })
+    PersonID?: string;
+
+    @Field({ nullable: true })
+    PeriodStart?: Date;
+
+    @Field({ nullable: true })
+    PeriodEnd?: Date;
+
+    @Field({ nullable: true })
+    Status?: string;
+
+    @Field({ nullable: true })
+    SubmittedAt?: Date | null;
+
+    @Field({ nullable: true })
+    SubmittedByUserID?: string | null;
+
+    @Field(() => Int, { nullable: true })
+    TotalMinutes?: number;
+
+    @Field(() => Int, { nullable: true })
+    BillableMinutes?: number;
+
+    @Field({ nullable: true })
+    Notes?: string | null;
+
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+//****************************************************************************
+// RESOLVER for MJ_BizApps_Tasks: Timesheets
+//****************************************************************************
+@ObjectType()
+export class RunmjBizAppsTasksTimesheetViewResult {
+    @Field(() => [mjBizAppsTasksTimesheet_])
+    Results: mjBizAppsTasksTimesheet_[];
+
+    @Field(() => String, {nullable: true})
+    UserViewRunID?: string;
+
+    @Field(() => Int, {nullable: true})
+    RowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    TotalRowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    ExecutionTime: number;
+
+    @Field({nullable: true})
+    ErrorMessage?: string;
+
+    @Field(() => Boolean, {nullable: false})
+    Success: boolean;
+}
+
+@Resolver(mjBizAppsTasksTimesheet_)
+export class mjBizAppsTasksTimesheetResolver extends ResolverBase {
+    @Query(() => RunmjBizAppsTasksTimesheetViewResult)
+    async RunmjBizAppsTasksTimesheetViewByID(@Arg('input', () => RunViewByIDInput) input: RunViewByIDInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByIDGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksTimesheetViewResult)
+    async RunmjBizAppsTasksTimesheetViewByName(@Arg('input', () => RunViewByNameInput) input: RunViewByNameInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByNameGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksTimesheetViewResult)
+    async RunmjBizAppsTasksTimesheetDynamicView(@Arg('input', () => RunDynamicViewInput) input: RunDynamicViewInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        input.EntityName = 'MJ_BizApps_Tasks: Timesheets';
+        return super.RunDynamicViewGeneric(input, provider, userPayload, pubSub);
+    }
+    @Query(() => mjBizAppsTasksTimesheet_, { nullable: true })
+    async mjBizAppsTasksTimesheet(@Arg('ID', () => String) ID: string, @Ctx() { userPayload, providers }: AppContext, @PubSub() pubSub: PubSubEngine): Promise<mjBizAppsTasksTimesheet_ | null> {
+        this.CheckUserReadPermissions('MJ_BizApps_Tasks: Timesheets', userPayload);
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        const sSQL = `SELECT * FROM ${provider.QuoteSchemaAndView('__mj_BizAppsTasks', 'vwTimesheets')} WHERE ${provider.QuoteIdentifier('ID')}=${provider.BuildParameterPlaceholder(0)} ` + this.getRowLevelSecurityWhereClause(provider, 'MJ_BizApps_Tasks: Timesheets', userPayload, EntityPermissionType.Read, 'AND');
+        const rows = await provider.ExecuteSQL(sSQL, [ID], undefined, this.GetUserFromPayload(userPayload));
+        const result = await this.MapFieldNamesToCodeNames('MJ_BizApps_Tasks: Timesheets', rows && rows.length > 0 ? rows[0] : null, this.GetUserFromPayload(userPayload));
+        return result;
+    }
+    
+    @Mutation(() => mjBizAppsTasksTimesheet_)
+    async CreatemjBizAppsTasksTimesheet(
+        @Arg('input', () => CreatemjBizAppsTasksTimesheetInput) input: CreatemjBizAppsTasksTimesheetInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Tasks: Timesheets', input, provider, userPayload, pubSub)
+    }
+        
+    @Mutation(() => mjBizAppsTasksTimesheet_)
+    async UpdatemjBizAppsTasksTimesheet(
+        @Arg('input', () => UpdatemjBizAppsTasksTimesheetInput) input: UpdatemjBizAppsTasksTimesheetInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Tasks: Timesheets', input, provider, userPayload, pubSub);
+    }
+    
+    @Mutation(() => mjBizAppsTasksTimesheet_)
+    async DeletemjBizAppsTasksTimesheet(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{FieldName: 'ID', Value: ID}]);
+        return this.DeleteRecord('MJ_BizApps_Tasks: Timesheets', key, options, provider, userPayload, pubSub);
+    }
+    
+}
+
+//****************************************************************************
+// ENTITY CLASS for MJ_BizApps_Tasks: Work Report Items
+//****************************************************************************
+@ObjectType({ description: "Individual line items in a WorkReport linking each accomplishment, next step, blocker, or at-risk item to its originating Task." })
+export class mjBizAppsTasksWorkReportItem_ {
+    @Field() 
+    @MaxLength(36)
+    ID: string;
+        
+    @Field({nullable: true, description: "Parent WorkReport that owns this line item."}) 
+    @MaxLength(36)
+    WorkReportID?: string;
+        
+    @Field({nullable: true, description: "Optional Task referenced by this report item."}) 
+    @MaxLength(36)
+    TaskID?: string;
+        
+    @Field({nullable: true, description: "Report section this line belongs to: Completed, InProgress, Next, Blockers, or AtRisk."}) 
+    @MaxLength(50)
+    Section?: string;
+        
+    @Field({nullable: true, description: "Concise description of the progress, next step, blocker, or risk for this line item."}) 
+    Summary?: string;
+        
+    @Field(() => Int, {nullable: true, description: "Display order within the parent WorkReport (ascending)."}) 
+    Sequence?: number;
+        
+    @Field() 
+    _mj__CreatedAt: Date;
+        
+    @Field() 
+    _mj__UpdatedAt: Date;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    WorkReport?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    Task?: string;
+        
+    @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
+    ReadableFields___?: string[];
+        
+}
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Work Report Items
+//****************************************************************************
+@InputType()
+export class CreatemjBizAppsTasksWorkReportItemInput {
+    @Field({ nullable: true })
+    ID?: string;
+
+    @Field({ nullable: true })
+    WorkReportID?: string;
+
+    @Field({ nullable: true })
+    TaskID: string | null;
+
+    @Field({ nullable: true })
+    Section?: string;
+
+    @Field({ nullable: true })
+    Summary?: string;
+
+    @Field(() => Int, { nullable: true })
+    Sequence?: number;
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Work Report Items
+//****************************************************************************
+@InputType()
+export class UpdatemjBizAppsTasksWorkReportItemInput {
+    @Field()
+    ID: string;
+
+    @Field({ nullable: true })
+    WorkReportID?: string;
+
+    @Field({ nullable: true })
+    TaskID?: string | null;
+
+    @Field({ nullable: true })
+    Section?: string;
+
+    @Field({ nullable: true })
+    Summary?: string;
+
+    @Field(() => Int, { nullable: true })
+    Sequence?: number;
+
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+//****************************************************************************
+// RESOLVER for MJ_BizApps_Tasks: Work Report Items
+//****************************************************************************
+@ObjectType()
+export class RunmjBizAppsTasksWorkReportItemViewResult {
+    @Field(() => [mjBizAppsTasksWorkReportItem_])
+    Results: mjBizAppsTasksWorkReportItem_[];
+
+    @Field(() => String, {nullable: true})
+    UserViewRunID?: string;
+
+    @Field(() => Int, {nullable: true})
+    RowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    TotalRowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    ExecutionTime: number;
+
+    @Field({nullable: true})
+    ErrorMessage?: string;
+
+    @Field(() => Boolean, {nullable: false})
+    Success: boolean;
+}
+
+@Resolver(mjBizAppsTasksWorkReportItem_)
+export class mjBizAppsTasksWorkReportItemResolver extends ResolverBase {
+    @Query(() => RunmjBizAppsTasksWorkReportItemViewResult)
+    async RunmjBizAppsTasksWorkReportItemViewByID(@Arg('input', () => RunViewByIDInput) input: RunViewByIDInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByIDGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksWorkReportItemViewResult)
+    async RunmjBizAppsTasksWorkReportItemViewByName(@Arg('input', () => RunViewByNameInput) input: RunViewByNameInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByNameGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksWorkReportItemViewResult)
+    async RunmjBizAppsTasksWorkReportItemDynamicView(@Arg('input', () => RunDynamicViewInput) input: RunDynamicViewInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        input.EntityName = 'MJ_BizApps_Tasks: Work Report Items';
+        return super.RunDynamicViewGeneric(input, provider, userPayload, pubSub);
+    }
+    @Query(() => mjBizAppsTasksWorkReportItem_, { nullable: true })
+    async mjBizAppsTasksWorkReportItem(@Arg('ID', () => String) ID: string, @Ctx() { userPayload, providers }: AppContext, @PubSub() pubSub: PubSubEngine): Promise<mjBizAppsTasksWorkReportItem_ | null> {
+        this.CheckUserReadPermissions('MJ_BizApps_Tasks: Work Report Items', userPayload);
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        const sSQL = `SELECT * FROM ${provider.QuoteSchemaAndView('__mj_BizAppsTasks', 'vwWorkReportItems')} WHERE ${provider.QuoteIdentifier('ID')}=${provider.BuildParameterPlaceholder(0)} ` + this.getRowLevelSecurityWhereClause(provider, 'MJ_BizApps_Tasks: Work Report Items', userPayload, EntityPermissionType.Read, 'AND');
+        const rows = await provider.ExecuteSQL(sSQL, [ID], undefined, this.GetUserFromPayload(userPayload));
+        const result = await this.MapFieldNamesToCodeNames('MJ_BizApps_Tasks: Work Report Items', rows && rows.length > 0 ? rows[0] : null, this.GetUserFromPayload(userPayload));
+        return result;
+    }
+    
+    @Mutation(() => mjBizAppsTasksWorkReportItem_)
+    async CreatemjBizAppsTasksWorkReportItem(
+        @Arg('input', () => CreatemjBizAppsTasksWorkReportItemInput) input: CreatemjBizAppsTasksWorkReportItemInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Tasks: Work Report Items', input, provider, userPayload, pubSub)
+    }
+        
+    @Mutation(() => mjBizAppsTasksWorkReportItem_)
+    async UpdatemjBizAppsTasksWorkReportItem(
+        @Arg('input', () => UpdatemjBizAppsTasksWorkReportItemInput) input: UpdatemjBizAppsTasksWorkReportItemInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Tasks: Work Report Items', input, provider, userPayload, pubSub);
+    }
+    
+    @Mutation(() => mjBizAppsTasksWorkReportItem_)
+    async DeletemjBizAppsTasksWorkReportItem(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{FieldName: 'ID', Value: ID}]);
+        return this.DeleteRecord('MJ_BizApps_Tasks: Work Report Items', key, options, provider, userPayload, pubSub);
+    }
+    
+}
+
+//****************************************************************************
+// ENTITY CLASS for MJ_BizApps_Tasks: Work Reports
+//****************************************************************************
+@ObjectType({ description: "Daily or periodic weekly check-in work reports summarizing what got done, what is next, blockers, and at-risk objectives for a person, drafted by their Chief of Staff and reviewed with supervisor feedback." })
+export class mjBizAppsTasksWorkReport_ {
+    @Field() 
+    @MaxLength(36)
+    ID: string;
+        
+    @Field({nullable: true, description: "The Person record whose work is summarized in this report."}) 
+    @MaxLength(36)
+    PersonID?: string;
+        
+    @Field({nullable: true, description: "Inclusive start date of the reporting window."}) 
+    PeriodStart?: Date;
+        
+    @Field({nullable: true, description: "Inclusive end date of the reporting window."}) 
+    PeriodEnd?: Date;
+        
+    @Field({nullable: true, description: "Optional concise headline for the report (e.g., Daily weekly check-in — 2026-11-09)."}) 
+    @MaxLength(255)
+    Title?: string;
+        
+    @Field({nullable: true, description: "Markdown body of the work report covering accomplishments, next priorities, blockers, and at-risk objectives."}) 
+    Body?: string;
+        
+    @Field({nullable: true, description: "Lifecycle status of the report: Draft (awaiting author approval), Submitted (approved by author, awaiting supervisor review), or Reviewed (supervisor feedback recorded)."}) 
+    @MaxLength(20)
+    Status?: string;
+        
+    @Field({nullable: true, description: "Optional AI Agent Run that drafted this work report."}) 
+    @MaxLength(36)
+    AuthoredByAgentRunID?: string;
+        
+    @Field({nullable: true, description: "Feedback drafted by the supervisor Chief of Staff and approved/edited by the supervisor."}) 
+    SupervisorFeedback?: string;
+        
+    @Field({nullable: true, description: "The supervisor Person record who reviewed and approved feedback on this report."}) 
+    @MaxLength(36)
+    ReviewedByPersonID?: string;
+        
+    @Field({nullable: true, description: "Timestamp when supervisor feedback was approved and recorded on this report."}) 
+    ReviewedAt?: Date;
+        
+    @Field() 
+    _mj__CreatedAt: Date;
+        
+    @Field() 
+    _mj__UpdatedAt: Date;
+        
+    @Field({nullable: true, description: "Optional foreign key to an MJ: Artifacts (MJ Doc) record backing this work report. Enables Category A MJ Doc authoring and versioning while preserving legacy Body for backward compatibility."}) 
+    @MaxLength(36)
+    ArtifactID?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(250)
+    Person?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    AuthoredByAgentRun?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(250)
+    ReviewedByPerson?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    Artifact?: string;
+        
+    @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
+    ReadableFields___?: string[];
+        
+}
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Work Reports
+//****************************************************************************
+@InputType()
+export class CreatemjBizAppsTasksWorkReportInput {
+    @Field({ nullable: true })
+    ID?: string;
+
+    @Field({ nullable: true })
+    PersonID?: string;
+
+    @Field({ nullable: true })
+    PeriodStart?: Date;
+
+    @Field({ nullable: true })
+    PeriodEnd?: Date;
+
+    @Field({ nullable: true })
+    Title: string | null;
+
+    @Field({ nullable: true })
+    Body?: string;
+
+    @Field({ nullable: true })
+    Status?: string;
+
+    @Field({ nullable: true })
+    AuthoredByAgentRunID: string | null;
+
+    @Field({ nullable: true })
+    SupervisorFeedback: string | null;
+
+    @Field({ nullable: true })
+    ReviewedByPersonID: string | null;
+
+    @Field({ nullable: true })
+    ReviewedAt: Date | null;
+
+    @Field({ nullable: true })
+    ArtifactID: string | null;
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+
+//****************************************************************************
+// INPUT TYPE for MJ_BizApps_Tasks: Work Reports
+//****************************************************************************
+@InputType()
+export class UpdatemjBizAppsTasksWorkReportInput {
+    @Field()
+    ID: string;
+
+    @Field({ nullable: true })
+    PersonID?: string;
+
+    @Field({ nullable: true })
+    PeriodStart?: Date;
+
+    @Field({ nullable: true })
+    PeriodEnd?: Date;
+
+    @Field({ nullable: true })
+    Title?: string | null;
+
+    @Field({ nullable: true })
+    Body?: string;
+
+    @Field({ nullable: true })
+    Status?: string;
+
+    @Field({ nullable: true })
+    AuthoredByAgentRunID?: string | null;
+
+    @Field({ nullable: true })
+    SupervisorFeedback?: string | null;
+
+    @Field({ nullable: true })
+    ReviewedByPersonID?: string | null;
+
+    @Field({ nullable: true })
+    ReviewedAt?: Date | null;
+
+    @Field({ nullable: true })
+    ArtifactID?: string | null;
+
+    @Field(() => [KeyValuePairInput], { nullable: true })
+    OldValues___?: KeyValuePairInput[];
+
+    @Field(() => RestoreContextInput, { nullable: true })
+    RestoreContext___?: RestoreContextInput;
+}
+    
+//****************************************************************************
+// RESOLVER for MJ_BizApps_Tasks: Work Reports
+//****************************************************************************
+@ObjectType()
+export class RunmjBizAppsTasksWorkReportViewResult {
+    @Field(() => [mjBizAppsTasksWorkReport_])
+    Results: mjBizAppsTasksWorkReport_[];
+
+    @Field(() => String, {nullable: true})
+    UserViewRunID?: string;
+
+    @Field(() => Int, {nullable: true})
+    RowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    TotalRowCount: number;
+
+    @Field(() => Int, {nullable: true})
+    ExecutionTime: number;
+
+    @Field({nullable: true})
+    ErrorMessage?: string;
+
+    @Field(() => Boolean, {nullable: false})
+    Success: boolean;
+}
+
+@Resolver(mjBizAppsTasksWorkReport_)
+export class mjBizAppsTasksWorkReportResolver extends ResolverBase {
+    @Query(() => RunmjBizAppsTasksWorkReportViewResult)
+    async RunmjBizAppsTasksWorkReportViewByID(@Arg('input', () => RunViewByIDInput) input: RunViewByIDInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByIDGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksWorkReportViewResult)
+    async RunmjBizAppsTasksWorkReportViewByName(@Arg('input', () => RunViewByNameInput) input: RunViewByNameInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        return super.RunViewByNameGeneric(input, provider, userPayload, pubSub);
+    }
+
+    @Query(() => RunmjBizAppsTasksWorkReportViewResult)
+    async RunmjBizAppsTasksWorkReportDynamicView(@Arg('input', () => RunDynamicViewInput) input: RunDynamicViewInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        input.EntityName = 'MJ_BizApps_Tasks: Work Reports';
+        return super.RunDynamicViewGeneric(input, provider, userPayload, pubSub);
+    }
+    @Query(() => mjBizAppsTasksWorkReport_, { nullable: true })
+    async mjBizAppsTasksWorkReport(@Arg('ID', () => String) ID: string, @Ctx() { userPayload, providers }: AppContext, @PubSub() pubSub: PubSubEngine): Promise<mjBizAppsTasksWorkReport_ | null> {
+        this.CheckUserReadPermissions('MJ_BizApps_Tasks: Work Reports', userPayload);
+        const provider = GetReadOnlyProvider(providers, { allowFallbackToReadWrite: true });
+        const sSQL = `SELECT * FROM ${provider.QuoteSchemaAndView('__mj_BizAppsTasks', 'vwWorkReports')} WHERE ${provider.QuoteIdentifier('ID')}=${provider.BuildParameterPlaceholder(0)} ` + this.getRowLevelSecurityWhereClause(provider, 'MJ_BizApps_Tasks: Work Reports', userPayload, EntityPermissionType.Read, 'AND');
+        const rows = await provider.ExecuteSQL(sSQL, [ID], undefined, this.GetUserFromPayload(userPayload));
+        const result = await this.MapFieldNamesToCodeNames('MJ_BizApps_Tasks: Work Reports', rows && rows.length > 0 ? rows[0] : null, this.GetUserFromPayload(userPayload));
+        return result;
+    }
+    
+    @Mutation(() => mjBizAppsTasksWorkReport_)
+    async CreatemjBizAppsTasksWorkReport(
+        @Arg('input', () => CreatemjBizAppsTasksWorkReportInput) input: CreatemjBizAppsTasksWorkReportInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.CreateRecord('MJ_BizApps_Tasks: Work Reports', input, provider, userPayload, pubSub)
+    }
+        
+    @Mutation(() => mjBizAppsTasksWorkReport_)
+    async UpdatemjBizAppsTasksWorkReport(
+        @Arg('input', () => UpdatemjBizAppsTasksWorkReportInput) input: UpdatemjBizAppsTasksWorkReportInput,
+        @Ctx() { providers, userPayload }: AppContext,
+        @PubSub() pubSub: PubSubEngine
+    ) {
+        const provider = GetReadWriteProvider(providers);
+        return this.UpdateRecord('MJ_BizApps_Tasks: Work Reports', input, provider, userPayload, pubSub);
+    }
+    
+    @Mutation(() => mjBizAppsTasksWorkReport_)
+    async DeletemjBizAppsTasksWorkReport(@Arg('ID', () => String) ID: string, @Arg('options___', () => DeleteOptionsInput) options: DeleteOptionsInput, @Ctx() { providers, userPayload }: AppContext, @PubSub() pubSub: PubSubEngine) {
+        const provider = GetReadWriteProvider(providers);
+        const key = new CompositeKey([{FieldName: 'ID', Value: ID}]);
+        return this.DeleteRecord('MJ_BizApps_Tasks: Work Reports', key, options, provider, userPayload, pubSub);
     }
     
 }

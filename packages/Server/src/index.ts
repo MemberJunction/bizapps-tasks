@@ -1,30 +1,79 @@
 /**
  * BizApps Tasks Server Bootstrap
  * Import this package and call LoadBizAppsTasksServer() to register
- * all Tasks entity classes, actions, and services with MJ.
+ * all Tasks entity classes, actions, remote operations, and scheduled jobs with MJ.
  */
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // Import generated packages to trigger @RegisterClass decorators
 import '@mj-biz-apps/tasks-entities';
-import '@mj-biz-apps/tasks-actions';
+import {
+    GetProjectRiskAction,
+    RequestProjectRiskReviewAction,
+    registerChiefOfStaffWakeDispatcher,
+} from '@mj-biz-apps/tasks-actions';
 
 // Import core services to trigger any class registrations
-import '@mj-biz-apps/tasks-core';
+import { ProjectRiskAnalystRegistry } from '@mj-biz-apps/tasks-core';
+import { ProjectRiskAnalystService } from './risk/ProjectRiskAnalystService.js';
 
 // Import server-side entity subclasses (priority-2 overrides with server-only
-// side-effects such as sub-task progress rollup).
+// side-effects such as sub-task progress rollup, time entry validation, and timesheet outcomes).
 import { LoadBizAppsTasksEntitiesServer } from '@mj-biz-apps/tasks-entities-server';
 
 // Import notification handler
 import { InitTaskNotificationHandler } from './event-handlers/TaskNotificationHandler.js';
+import { LoadBizAppsTasksHumanTaskProvider } from './workflow/BizAppsTasksHumanTaskProvider.js';
 
 // Import scheduled job drivers (registers via @RegisterClass for scheduling engine discovery)
-import './scheduled-jobs/OverdueTaskNotificationJob.js';
-export { OverdueTaskNotificationJob } from './scheduled-jobs/OverdueTaskNotificationJob.js';
-import './scheduled-jobs/MeetingSeriesMaterializationJob.js';
-export { MeetingSeriesMaterializationJob } from './scheduled-jobs/MeetingSeriesMaterializationJob.js';
+import { OverdueTaskNotificationJob } from './scheduled-jobs/OverdueTaskNotificationJob.js';
+import { MeetingSeriesMaterializationJob } from './scheduled-jobs/MeetingSeriesMaterializationJob.js';
+import {
+    MeetingEndedTranscriptPollJob,
+    type MeetingEndedPollDetails,
+} from './scheduled-jobs/MeetingEndedTranscriptPollJob.js';
+import {
+    ReconcileStaleTimesheetApprovals,
+    TimesheetApprovalReconcileJob,
+    type TimesheetApprovalReconcileSummary,
+} from './scheduled-jobs/TimesheetApprovalReconcileJob.js';
+
+// Import server-side Remote Operation implementations (registers via @RegisterClass(BaseRemotableOperation, ...))
+import {
+    ConvertTimerToEntriesInTransaction,
+    ResolveBusinessTimeZone,
+    StartTimerOperationServer,
+    StopTimerOperationServer,
+} from './remote-operations/TimerOperationsServer.js';
+import { GetTaskEffortOperationServer } from './remote-operations/GetTaskEffortOperationServer.js';
+import { GetTaskAssigneesOperationServer } from './remote-operations/GetTaskAssigneesOperationServer.js';
+import {
+    ReopenTimesheetOperationServer,
+    SubmitTimesheetOperationServer,
+    WithdrawTimesheetOperationServer,
+} from './remote-operations/TimesheetOperationsServer.js';
+
+export {
+    OverdueTaskNotificationJob,
+    MeetingSeriesMaterializationJob,
+    MeetingEndedTranscriptPollJob,
+    type MeetingEndedPollDetails,
+    TimesheetApprovalReconcileJob,
+    ReconcileStaleTimesheetApprovals,
+    type TimesheetApprovalReconcileSummary,
+    StartTimerOperationServer,
+    StopTimerOperationServer,
+    ConvertTimerToEntriesInTransaction,
+    ResolveBusinessTimeZone,
+    GetTaskEffortOperationServer,
+    GetTaskAssigneesOperationServer,
+    SubmitTimesheetOperationServer,
+    WithdrawTimesheetOperationServer,
+    ReopenTimesheetOperationServer,
+    GetProjectRiskAction,
+    RequestProjectRiskReviewAction,
+};
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
 
@@ -37,6 +86,22 @@ export const RESOLVER_PATHS: string[] = [
     resolve(__dirname, 'generated/*.js'),
 ];
 
+const SERVER_REGISTERED_CLASSES = [
+    OverdueTaskNotificationJob,
+    MeetingSeriesMaterializationJob,
+    MeetingEndedTranscriptPollJob,
+    TimesheetApprovalReconcileJob,
+    StartTimerOperationServer,
+    StopTimerOperationServer,
+    GetTaskEffortOperationServer,
+    GetTaskAssigneesOperationServer,
+    SubmitTimesheetOperationServer,
+    WithdrawTimesheetOperationServer,
+    ReopenTimesheetOperationServer,
+    GetProjectRiskAction,
+    RequestProjectRiskReviewAction,
+];
+
 /**
  * Bootstrap function — call this from MJAPI's index.ts to register
  * all Tasks classes and services.
@@ -45,7 +110,35 @@ export const RESOLVER_PATHS: string[] = [
  * This function exists as the entry point for DynamicPackageLoader.
  */
 export function LoadBizAppsTasksServer(): void {
+    registerChiefOfStaffWakeDispatcher();
+    const riskAnalystService = new ProjectRiskAnalystService();
+    ProjectRiskAnalystRegistry.Instance.RegisterHandler((input) =>
+        riskAnalystService.AssessProjectRisk({
+            TaskID: input.TaskID,
+            CallerContextUser: input.CallerContextUser,
+            Force: input.Force,
+            Provider: input.Provider,
+            RunViewProvider: input.RunViewProvider,
+            ExplicitOwnerUserID: input.ExplicitOwnerUserID,
+            MLBreachSignalOverride: input.MLBreachSignalOverride,
+            FreeBusyOverrides: input.FreeBusyOverrides,
+            FreeBusyProvider: input.FreeBusyProvider,
+            MLBreachScoreProvider: input.MLBreachScoreProvider
+                ? ({ RootTask, OwnerUser }) =>
+                      input.MLBreachScoreProvider!({ RootTaskID: RootTask.ID, OwnerUser })
+                : undefined,
+            Now: input.Now,
+        }),
+    );
     LoadBizAppsTasksEntitiesServer();
     InitTaskNotificationHandler();
+    LoadBizAppsTasksHumanTaskProvider();
+    if (SERVER_REGISTERED_CLASSES.length === 0) {
+        throw new Error('Unreachable: server classes missing');
+    }
     console.log('[BizAppsTasks] Server loaded');
 }
+export * from './risk/index.js';
+export * from './workflow/workflow-task-request.js';
+export * from './workflow/workflow-step-completion.js';
+export { BizAppsTasksHumanTaskProvider, RaisedTaskIDsFor, LoadBizAppsTasksHumanTaskProvider } from './workflow/BizAppsTasksHumanTaskProvider.js';

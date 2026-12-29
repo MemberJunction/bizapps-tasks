@@ -4,17 +4,37 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 const logStatus = vi.fn();
 const logError = vi.fn();
 
-vi.mock('@memberjunction/core', () => ({
+// The workflow-step completion is covered by its own tests; here it must not pull in the engine.
+vi.mock('@mj-biz-apps/tasks-entities', () => ({ mjBizAppsTasksTaskEntity: class {} }));
+vi.mock('../../workflow/workflow-step-completion.js', () => ({ SettleHumanAsksForTask: vi.fn() }));
+
+vi.mock('@memberjunction/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@memberjunction/core')>()),
   BaseEntity: class { static BaseEventCode = 'BaseEntity'; },
+  CompositeKey: class { constructor(public KeyValuePairs: unknown[]) {} },
   LogError: (...a: unknown[]) => logError(...a),
   LogStatus: (...a: unknown[]) => logStatus(...a),
   Metadata: class {},
   RunView: class { RunView() { return Promise.resolve({ Results: [] }); } },
   UserInfo: class {},
 }));
-vi.mock('@memberjunction/global', () => ({
-  MJEventType: { ComponentEvent: 'ComponentEvent' },
-  MJGlobal: { Instance: { GetGlobalObjectStore: () => ({}), GetEventListener: () => ({ subscribe: () => ({ unsubscribe() {} }) }) } },
+vi.mock('@memberjunction/global', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@memberjunction/global')>();
+  return {
+    ...actual,
+    MJEventType: { ComponentEvent: 'ComponentEvent' },
+    MJGlobal: { Instance: { GetGlobalObjectStore: () => ({}), GetEventListener: () => ({ subscribe: () => ({ unsubscribe() {} }) }) } },
+  };
+});
+vi.mock('@mj-biz-apps/common-entities', () => ({
+  ResolveUserIDForPerson: vi.fn(),
+  ResolveUserIDsForPeople: vi.fn(),
+}));
+vi.mock('@memberjunction/notifications', () => ({
+  NotificationEngine: { Instance: { Config: vi.fn(), SendNotification: vi.fn() } },
+}));
+vi.mock('@memberjunction/actions', () => ({
+  ActionEngineServer: { Instance: { Config: vi.fn(), Actions: [], RunAction: vi.fn() } },
 }));
 
 import { interpretActionHookResult } from '../TaskNotificationHandler.js';
