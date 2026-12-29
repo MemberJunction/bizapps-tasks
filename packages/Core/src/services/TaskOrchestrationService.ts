@@ -21,6 +21,22 @@ export type TaskStatus = mjBizAppsTasksTaskEntity['Status'];
 /** The closed set of task priorities, derived directly from the generated Task entity. */
 export type TaskPriority = mjBizAppsTasksTaskEntity['Priority'];
 
+/** Statuses that close a task. A closed task takes no further decisions. */
+export const ClosedTaskStatuses: readonly TaskStatus[] = ['Completed', 'Cancelled'];
+
+/** Thrown by `RecordDecision` when the task was closed before the decision arrived. */
+export class TaskClosedError extends Error {
+    constructor(public readonly TaskID: string, public readonly Status: TaskStatus) {
+        super(`This task is already ${Status}; no decision can be recorded on it.`);
+        this.name = 'TaskClosedError';
+    }
+}
+
+/** True when the task is Completed or Cancelled. */
+export function IsClosedTaskStatus(status: TaskStatus | null | undefined): boolean {
+    return status != null && ClosedTaskStatuses.includes(status);
+}
+
 /**
  * The seeded TaskDecisionOutcome rows, and what each one MEANS.
  *
@@ -235,6 +251,9 @@ export class TaskOrchestrationService {
      * a validation refusal (e.g. self-approval, cross-org, or closed-task guard) rejects the entire
      * unit with zero partial rows, and post-commit lifecycle hooks (`OnComplete` / `OnReject`)
      * observe the committed decision row cleanly.
+     *
+     * Throws {@link TaskClosedError}, before any row is written, when the task is already Completed
+     * or Cancelled: a panel or caller holding a stale view of the task must not reopen or re-close it.
      */
     async RecordDecision(
         params: RecordDecisionParams,
@@ -254,6 +273,9 @@ export class TaskOrchestrationService {
 
         const outcome = await this.resolveOutcome(params.OutcomeCode, contextUser, provider);
         const task = await this.loadTask(params.TaskID, contextUser, provider);
+        if (IsClosedTaskStatus(task.Status)) {
+            throw new TaskClosedError(params.TaskID, task.Status);
+        }
 
         const decision = await task.Decisions.Create();
         decision.OutcomeID = outcome.ID;
@@ -267,6 +289,7 @@ export class TaskOrchestrationService {
         activity.NewValue = outcome.Code;
         activity.Description = `Decision recorded: ${outcome.Name}`;
 
+        // Only terminal outcomes drive a status transition. Interim outcomes leave the task open.
         let newStatus: TaskStatus | null = null;
         if (outcome.IsTerminal) {
             newStatus = this.statusForOutcome(params.OutcomeCode);
@@ -370,6 +393,18 @@ export class TaskOrchestrationService {
         const loaded = await task.InnerLoad(new CompositeKey([{ FieldName: 'ID', Value: taskID }]));
         if (!loaded) {
             throw new Error(`Task ${taskID} not found`);
+        }
+        return task;
+    }
+
+    /** Sets and saves a loaded task's status; no-op when it already has that status. */
+    private async applyStatus(task: mjBizAppsTasksTaskEntity, newStatus: TaskStatus): Promise<mjBizAppsTasksTaskEntity> {
+        if (task.Status === newStatus) {
+            return task; // no-op; avoid a redundant save + hook fire
+        }
+        task.Status = newStatus;
+        if (!(await task.Save())) {
+            throw new Error(`Failed to transition task ${task.ID} to ${newStatus}: ${task.LatestResult?.CompleteMessage ?? 'unknown error'}`);
         }
         return task;
     }

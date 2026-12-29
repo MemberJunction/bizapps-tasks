@@ -38,7 +38,7 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
 });
 
 import { ApprovalAuthorizationError } from '../ApprovalErrors.js';
-import { TaskOrchestrationService } from '../TaskOrchestrationService.js';
+import { TaskClosedError, TaskOrchestrationService } from '../TaskOrchestrationService.js';
 
 interface FakeCollection {
   Items: FakeEntity[];
@@ -259,6 +259,29 @@ describe('TaskOrchestrationService.RecordDecision', () => {
     await expect(
       svc.RecordDecision({ TaskID: 'task-1', OutcomeCode: 'Approved' }, user),
     ).rejects.toThrow(/Self-approval not allowed/);
+  });
+
+  it.each([
+    ['Approved', 'Cancelled', 'outcome-approved', true],
+    ['Rejected', 'Completed', 'outcome-rejected', true],
+    ['Approved', 'Completed', 'outcome-interim', false],
+  ] as const)('%s on a %s task → refused before any decision row is written (terminal=%s)', async (code, status, outcomeID, isTerminal) => {
+    runViewMock.mockResolvedValueOnce({
+      Success: true,
+      Results: [{ ID: outcomeID, Name: code, Code: code, IsTerminal: isTerminal }],
+    });
+    const task = makeFakeEntity({ ID: 'task-1', Status: status });
+    getEntityObjectMock.mockResolvedValueOnce(task);
+
+    const svc = new TaskOrchestrationService();
+    const attempt = svc.RecordDecision({ TaskID: 'task-1', OutcomeCode: code }, user);
+
+    await expect(attempt).rejects.toBeInstanceOf(TaskClosedError);
+    await expect(attempt).rejects.toMatchObject({ TaskID: 'task-1', Status: status });
+    // Only the Task was loaded: no TaskDecision or activity entity was created.
+    expect(getEntityObjectMock).toHaveBeenCalledOnce();
+    expect(task.Status).toBe(status);
+    expect(task.Save).not.toHaveBeenCalled();
   });
 
   it('throws when the outcome code cannot be resolved', async () => {

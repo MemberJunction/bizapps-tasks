@@ -246,6 +246,7 @@ export interface ApprovalProjectGroup {
                     [TaskID]="SelectedApprovalID"
                     [DecidedByPersonID]="ApproverPersonID"
                     (DecisionRecorded)="onDecisionRecorded($event)"
+                    (TaskClosed)="onTaskClosed()"
                     (Cancelled)="SelectedApprovalID = null; cdr.markForCheck()">
                 </bizapps-approval-decision-panel>
             }
@@ -793,6 +794,14 @@ export class ApprovalInboxComponent implements OnInit, OnDestroy {
             TotalFormatted: FormatDurationClock(data.TotalMinutes),
         }));
         this.UngroupedApprovals = ungrouped;
+    }
+
+    /**
+     * The selected task was closed elsewhere and the panel refused the decision. Reload the
+     * list so the closed task drops out; the panel stays open showing why until dismissed.
+     */
+    onTaskClosed(): void {
+        void this.Refresh();
     }
 
     /**
