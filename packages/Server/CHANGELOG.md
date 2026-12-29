@@ -1,5 +1,255 @@
 # @mj-biz-apps/tasks-server
 
+## 7.1.0
+
+### Minor Changes
+
+- 49e5498: Assignee- and organization-scoped access for apps that do not give their users `UI`, and private assignees:
+
+  - Roles `Tasks Assignee` (the tasks assigned to the user, as their BizApps Common person or as their user; only their own assignment row), `Tasks Organization Manager` and `Tasks Organization Viewer` (tasks whose `OrganizationID` is a BizApps Common organization the user belongs to through an Active Member/Employee/Board Member/Volunteer relationship), with fourteen `Tasks: …` row filters on Tasks, Task Assignments, Task Comments, Task Activities, Task Links and Task Check Ins (create and update filtered the same way) and unfiltered read of the Task Types, Task Roles and Task Type Status catalogs. Metadata only (`metadata/security-roles`, `row-level-security-filters/.scoped-roles-rls-filters.json`, `entities/.scoped-role-permissions.json`).
+  - Migration `V202612180200__v7.1.x__TaskAssignment_Assignee_Privacy.sql`: `TaskAssignment.HideAssigneeIdentity` (default 0) and `TaskAssignment.AssigneeLabel`. A hidden assignment row is read only by its assignee and by readers allowed every assignment of the task; comments, activities and check-ins a hidden assignee wrote are withheld from the Assignee and Viewer roles.
+  - Remote Operation `BizAppsTasks.GetTaskAssignees` (`BizAppsTasksGetTaskAssigneesOperation`): a task's assignees as the caller may see them, with a hidden assignee's label (`AssigneeLabel`, else `Reviewer 2`) and no IDs for anyone but the assignee and the organization's staff. Labels and the reveal rule are `TaskAssigneePrivacy` in `@mj-biz-apps/tasks-core`.
+  - Standalone component `<bizapps-task-assignees [TaskID] [Provider]>` that shows that list and reads nothing else.
+  - Integration bundle `task-scoped-roles` (SR1–SR6); `test-harnesses/integration.mjs` now refreshes the user cache through the provider.
+
+  See `docs/scoped-roles-and-private-assignees.md`. The PostgreSQL counterparts are under `migrations-pg/`, stamped `needs-hand-rebaked` and not yet applied to PostgreSQL.
+
+### Patch Changes
+
+- 375e632: Fix `teardown/` and `teardown-pg/` `V1`/`V2` scripts so `mj app remove mj-bizapps-tasks` cleanly removes `AIAgentRhythmTemplate` rows and clears `AIAgentContextItem`/`AIAgentLearningCycleProposal` references before deleting `AISkill`, covers the `daily-work-report` rhythm template key, and nulls Action FKs on `TaskType`/`TaskTypeStatus`/`TaskNotificationConfig` before deleting `Action` rows.
+- Updated dependencies [49e5498]
+- Updated dependencies [2c5bfad]
+- Updated dependencies [fd3e1f0]
+- Updated dependencies [07af238]
+- Updated dependencies [e4a5672]
+- Updated dependencies [afa7ce7]
+- Updated dependencies [18ece3a]
+- Updated dependencies [b0a0c24]
+  - @mj-biz-apps/tasks-core@7.1.0
+  - @mj-biz-apps/tasks-entities@7.1.0
+  - @mj-biz-apps/tasks-entities-server@7.1.0
+  - @mj-biz-apps/tasks-actions@7.1.0
+
+## 7.0.0
+
+### Major Changes
+
+- 320d2c3: Breaking (6.x): Move meeting transcript storage, source drivers, and transcript parsing onto MJ Core (`MJ: Transcripts`, `MJ: Transcription Runs`, `MJ: Transcript Segments`, `@memberjunction/core-actions`), drop `Meeting.TranscriptFileID` and legacy Tasks-local transcript source/parser classes (`TranscriptSourceBase`, `ZoomTranscriptSource`, `AttachedFileTranscriptSource`, `transcript-parsing.ts`), and add the slim `MeetingTranscript` join table, `MeetingDecision` table, `Meeting` retry/notetaker columns, and `MeetingNote` private/shared scope and publish provenance. Existing non-null `Meeting.TranscriptFileID` attachments are preserved as `MeetingLink` rows (`Description = 'Migrated legacy transcript file attachment'`) pointing at `MJ: Files` and can be re-ingested into `MJ: Transcripts` via `Process Meeting Transcript` with `FileID`.
+- 79a7cf6: Release v7.0.0 for MemberJunction 6.3 (`>=6.3.0-edge.4 <6.4.0`) and `@mj-biz-apps/common-*` `7.x` (`>=7.0.0 <8.0.0`), publishing directly from `next` through `main` and transitioning the 6.2 line (`lts/6.2`) to formal LTS. Includes `V202612180100__v7.0.x__Metadata_Sync` shipping all `next`-only metadata changes since `v1.16.0`.
+
+### Minor Changes
+
+- 3233fd7: Add additive nullable `ArtifactID` foreign keys (`[__mj].[Artifact]([ID])`) and filtered non-clustered indexes (`WHERE [ArtifactID] IS NOT NULL`) to `[__mj_BizAppsTasks].[WorkReport]` (Category A MJ Doc backing) and `[__mj_BizAppsTasks].[MeetingNote]` (Category B hybrid scratchpad + publishable MJ Doc) with deterministic split-bake PostgreSQL parity, batched `ArtifactDualReadResolver` dual-read resolution, idempotent `Tasks.PublishMeetingNoteAsMJDoc` server action, and Angular `<mj-artifact-viewer-panel>` integration with legacy `Body` fallback and `'Publish as MJ Doc'` / `'Live Scratchpad'` UX.
+- 4df66bf: Chief of Staff review hardening for BizApps Tasks — `Task.Visibility` + Tasks RLS, coalesced per-user event wakes, canonical `Agent Task` non-blocking dispatch, and Meetings/Work Reports briefings:
+
+  - **Manifest version range**: Update `mj-app.json` `mjVersionRange` to `">=6.3.0-edge.1 <7.0.0"`.
+  - **`Task.Visibility` & full Tasks RLS (SQL Server + PostgreSQL)**:
+    - Add migration `V202611211100__v1.16.x__Task_Visibility.sql` adding `Visibility NVARCHAR(20) NOT NULL DEFAULT 'Standard'` (`'Standard' | 'Private'`) with CodeGen entity/schema/GraphQL/form updates.
+    - Add `Tasks: Visible Tasks` and `Tasks: Rows Of Visible Tasks` RLS filters (both SQL Server `FilterText` and PostgreSQL `PlatformVariants`) and bind `ReadRLSFilterID` to the `UI` role on `Tasks`, `Task Assignments`, `Task Check Ins`, `Task Comments`, and `Task Activities`.
+    - Wire strongly-typed `Visibility` into `Create Task`, `Update Task`, `Get Task`, and `Find Tasks` (including defense-in-depth `Scope = 'Team'` visibility filtering) and verify Private task isolation in unit tests and `TSK-09`.
+  - **Coalesced per-user event wakes (`tasks-inbox`, `meetings-transcript`)**:
+    - Replace per-task wake keys (`task-assigned-*`, `task-unblocked-*`, `agent-task-*`) with a single coalesced per-user `tasks-inbox` workstream key.
+    - Trigger coalesced `tasks-inbox` wakes post-commit from `TaskAssignmentEntityServer` (new assignment/reassignment) and `TaskEntityServer` (direct unblock & downstream dependency unblock) via `ChiefOfStaffWakeRegistry` so UI edits, `BulkUpdateTasks`, and CoS actions all coalesce cleanly without duplicate per-task wakes.
+    - Trigger coalesced `meetings-transcript` wakes post-commit from `MeetingEntityServer` (transition to `Completed` or transcript attached) and `MeetingNoteEntityServer` (transcript/note saved).
+    - Route other attendees' meeting commitments in `ProcessMeetingTranscriptAction` and `AcceptMeetingCommitmentsAction` to each attendee's Chief of Staff via `tasks-inbox`.
+  - **Canonical `Agent Task` (`AGENT_TASK`) & non-blocking execution**:
+    - Seed the canonical `Agent Task` (`Code: 'AGENT_TASK'`) task type wired to `Execute Assigned Agent` on `OnAssignActionID`.
+    - Add non-blocking `Async` dispatch mode (`ResultCode: 'DISPATCHED'`) to `ExecuteAssignedAgentAction` and pass `AgentID` + `Async: 'true'` from `TaskNotificationHandler.handleAssignmentSave` for AI Agent assignees so save hooks never stall on long-running agent runs.
+  - **Deterministic Briefing Collectors for Meetings & Work Reports**:
+    - Add `Get My Meetings Briefing` (`GetMyMeetingsBriefingAction`) and `Get My Work Reports Briefing` (`GetMyWorkReportsBriefingAction`), bind both to their respective CoS skills (`Role: 'Briefing'`, `ExposeToModel: false`), and update V2 teardown scripts.
+
+- 485f834: Implement Chief of Staff Tasks Plan Phases T1–T3 (Wave 6):
+
+  - **Phase T1 (Security & Foundations):**
+    - Remove unfiltered `Developer` and `Integration` grants across all 9 meeting entities (D5) and bind dual-dialect (SQL Server + PostgreSQL) `Tasks: Visible Meeting Notes` (Notes + Decisions) and `Tasks: Visible Meeting Transcripts` RLS filters on the `UI` role.
+    - Register `MeetingArtifactPermissionDelegate` (`BaseArtifactPermissionDelegate` for `MJ_BizApps_Tasks: Meetings`) and stamp `DelegateEntityID`/`DelegateRecordID` when publishing Shared meeting notes as MJ Docs so document visibility tracks the meeting audience.
+    - Inherit `MeetingType.DefaultVisibility` (`'Private'` for 1:1 types) in `MeetingEntityServer` so GraphQL and direct CRUD creates match `MeetingService.create`.
+    - Enforce `Scope = 'Private'` owner exclusivity in `MeetingNoteEntityServer`, front-load every authorization and target-task read check in `ProcessMeetingTranscriptAction` and `AcceptMeetingCommitmentsAction` before any external fetch or write, and redact attendee/inline emails before LLM prompt execution.
+  - **Phase T2 (Transcripts, Decisions & Notes Library):**
+    - Open `ProcessMeetingTranscript` / `MeetingNotesService.draftFromTranscript` to any meeting attendee for their own `Scope = 'Private'` notes (D8) while keeping `Scope = 'Shared'` organizer/admin only, and add `PublishMeetingNoteToSharedAction` (`Publish Meeting Note to Shared`).
+    - Chunk long transcripts across `MaxMeetingTranscriptChars` instead of rejecting them, persist structured `MeetingDecision` rows linked to `MJ: Transcript Segments` and `PassageRef`, and enable scoped search + Entity Documents for `Meeting Notes` and `Meeting Decisions`.
+    - Add `MeetingEndedTranscriptPollJob` (`ScheduledJobMeetingEndedTranscriptPoll`, shipped `Paused` by default) to mark ended meetings `Completed` and poll platform transcript providers within a bounded retry window and attempt cap before issuing a one-time notice.
+  - **Phase T3 (Self-Maintaining Tasks):**
+    - Opt `MJ_BizApps_Tasks: Tasks` into `'FIELD_SUGGESTION'` comments and add `MeetingTaskSuggestionService` + `ProposeTaskUpdatesFromTextAction` to extract task completion, due-date, and priority updates from meetings, email, SMS, and conversations into grouped `MJ: Field Suggestions` with opaque passage locators and polymorphic evidence references.
+    - Verify completion claims against caller-visible child subtasks, blocking dependencies, and linked `bizapps-tasks-github` PRs/Issues (refreshing stale `LastSyncedAt` via `Sync GitHub Repository Tasks`), refusing auto-close on contradictions and supporting full undo restoration of `PreviousValue` under D9 (auto-apply off by default).
+
+- 6c62e38: Replace app-local `VideoProvider` table and `VideoProviderBase`/`ZoomVideoProvider` with real upward foreign keys to MJ Core `MJ: Meeting Providers` (`Meeting.MeetingProviderID`, `MeetingSeries.MeetingProviderID`, `MeetingType.DefaultMeetingProviderID`) and delegate platform meeting provisioning/updates/cancellation to `@memberjunction/core-actions`'s `BaseMeetingProvider` (MJ PR #7139 Wave 8).
+
+  Requires MJ Core `>= 6.3.0-edge.4` (shipping MJ PR #7241 `MeetingProvider.MeetingDriverClass` and `BaseMeetingProvider`). Package pins and `mj-app.json` `mjVersionRange` will be bumped to `6.3.0-edge.4` alongside `pnpm-lock.yaml` once MJ publishes `6.3.0-edge.4` to npm.
+
+- ef2cc81: Distill the 9 MJ 6.3 (`next`-only) edge migrations into a single consolidated migration pair (`V202612180000__v7.0.x__MJ_6_3_Consolidated_Edge.sql` / `.pg.sql`) stamped +1 week after the latest `lts/6.2` migration (`V202612101500__v1.16.x__Metadata_Sync.sql`), fix pre-existing PG 17 SQL errors in the consolidated PostgreSQL counterpart, and port the band-aware migration timestamp watermark check to `changes.yml`.
+- 1675071: Centralize all BizApps Tasks backend runaway guards, resource guards, briefing bounds, and tuning constants behind the strongly-typed `TasksLimitsResolver` and `BriefingLimitsHelper` in `@mj-biz-apps/tasks-core`, route all Core/Actions/EntitiesServer/Server limit sites through it, add the deterministic classified limits sweep (`scripts/sweep-limits.mjs`) and static standards/limits guard (`scripts/check-standards.mjs`, `npm run check:standards`) enforced in CI, and add comprehensive Vitest unit tests covering limits override propagation and standards validation.
+- 9763345: Add additive dual-dialect SQL Server and PostgreSQL migrations for `MJ_BizApps_Tasks: Task Risk Assessments` and `Task.ForecastCompletionDate`, strongly typed `TaskRiskAssessmentEntity` and `TaskRiskAssessmentEntityServer` (atomic root task health/confidence/forecast synchronization), Angular Dual Form Registration Parity, the `Project Risk Analyst` High-tier agent metadata and `ProjectRiskAnalystService` (owner-user execution, batched RunView evidence, strict free/busy privacy guard, ML breach signal integration, and weekly-to-daily final-20% timeline cadence escalation), and typed `Get Project Risk` & `Request Project Risk Review` actions.
+- 9ab19a3: Adopt the MJ Core Record Access & Hierarchy RLS Framework (Slice 5B):
+
+  - Replace monolithic `vwPersonReportingChain` RLS SQL walls in `.row-level-security-filters.json` and `.work-report-rls-filters.json` with compact, dual-dialect `Native / Native` `RecordAccessGrant` + `vwUserEffectivePrincipals` + `RecordHierarchyClosure` predicates (including template-generated polymorphic `MeetingLink` filters supporting `Deals`, `Tasks`, and all `RecordGrant`/`Catalog` entities uniformly).
+  - Add declarative `MJ: Entity Access Policies` metadata (`metadata/entity-access-policies/.tasks-entity-access-policies.json`) and enable `MaintainClosure` (`Containment`) with `ClosureInheritanceCondition` (`Visibility <> 'Private'`) on `Task.ParentID` so `Private` subtasks suppress `Depth > 0` ancestor edges and stay hidden from parent team peers.
+  - Ship dual-DB migration (`V202612081200__v1.19.x__RecordAccess_Slice5_Triggers_ComputedUUID_And_Backfill`) adding persisted/generated `RecordUUID` / `ScopeRecordUUID` columns and covering indexes on `TaskLink`, `MeetingLink`, `TimesheetLink`, `TaskTimeEntryLink`, `TimeApprover`, and `TimesheetSchedule`, dual-DB closure/projection triggers, and atomic single-transaction backfill-before-flip (`RecordAccessModel = 'RecordGrant'`, `HasContainmentClosure = 1` on `Tasks`).
+  - Retire `MeetingArtifactPermissionDelegate` cleanly now that `MJ: Artifacts` resolves `DelegateEntityID = Meetings` natively via `__mj.RecordAccessGrant`.
+
+- c4ac4c8: Harden approval authorization across actions, entity servers, and services with typed `ApprovalAuthorizationError` and cross-organization isolation; add dual-dialect LIKE escaping (`BuildLikeClause`/`EscapeLikePattern`) and `TelemetryManager` (`RouteScrubber`-redacted) approval latency tracking; replace recurring-close text markers with an additive dual-dialect filtered unique index (`UX_Task_RecurringPlaybook_Org_Period`) registered edge-only in `release-lines.json`; seed `APPROVAL_REQUEST` approve-then-act hook metadata (`Process Approval Request Outcome`) and add automated end-to-end `AGENT_TASK` dispatch and concurrency tests.
+- dc271fc: Standardize UI components, service copy, entity metadata, READMEs, and architectural guides on domain-neutral MemberJunction terminology (replacing third-party product and methodology branding with Board, Work Reports, and 2x HiDPI labels while preserving public TypeScript APIs and `--mj-*` CSS design tokens), repair broken documentation anchors, align accessibility citations to WCAG 2.1 AA (2.4.7 Focus Visible), and enforce ongoing compliance via automated CI verification guards (`check:trademarks`, `check:doc-anchors`, `test:scripts`).
+- eeb37b7: Prepare `bizapps-tasks` for BizApps Planning's IS-A `Priority Tasks` extension: rewrite Task metric and check-in metadata descriptions and TypeScript JSDoc to document generic measurable task usage without DDL changes, configure `ExtensionEntity: "MJ_BizApps_Planning: Priority Tasks"` on the `PRIORITY` task type (`metadata/task-types-planning/`, gated by `@env:MJ_BIZAPPS_PLANNING_INSTALLED`), mark legacy `PRIORITY_OBJECTIVE` and `KEY_RESULT` task types inactive, export generic task-type filtering helpers, filter Planning-owned and inactive OKR task types out of generic Tasks creation and bulk-reassignment menus, and restore workspace links in `pnpm-lock.yaml`.
+- b133a82: Removes the unreleased, statement-free 1.15 Metadata_Sync placeholder (V202611231320). A database that already ran it keeps a history row for a file that no longer exists; Skyway still migrates it.
+
+### Patch Changes
+
+- 570ba06: Sync TypeGraphQL output/input types (`mjBizAppsTasksTask_`, `CreatemjBizAppsTasksTaskInput`, `UpdatemjBizAppsTasksTaskInput`) and generated `mjBizAppsTasksTaskEntity` / Zod schema with the `RecurrenceTemplateID`, `RecurrencePeriodKey`, and virtual `RecurrenceTemplate` fields added in `V202611230210__v1.16.x__Recurring_Playbook_Unique_Index`.
+- b976cca: Replace copied `@memberjunction/core` limits types and runtime reflection shims in `TasksLimits.ts` with direct imports of `LimitsConfigResolver`, `MJLimitsConfig`, and `MJLimitsOverride` from `@memberjunction/core@6.3.0-edge.2`, convert `TasksLimitsResolver` to extend `BaseSingleton<TasksLimitsResolver>`, bump `@memberjunction/*` pins to `6.3.0-edge.2`, and add a deterministic dual-dialect relational RLS integration test verifying Software Factory work items remain visible to the factory's `run-as` user under `Team` visibility RLS.
+- a6db1af: Expose persisted computed `RecordUUID` / `ScopeRecordUUID` read-only GraphQL fields on the 6 link/scope ObjectTypes (`TaskLink`, `MeetingLink`, `TimesheetLink`, `TaskTimeEntryLink`, `TimeApprover`, `TimesheetSchedule`) matching the `EntityField` metadata added in PR #278.
+- 52d4af0: Workflow Human steps and agents' questions can now be answered as Tasks tasks.
+
+  - **Workflow steps.** Name `provider: 'BizAppsTasks'` on a Human step and, when the workflow reaches it, Tasks raises an approval task (assignees, the record it is about, a due date) linked to the step. Deciding the task completes the step and writes the decision into the workflow payload under `approval` (`Outcome`, `Approved`, `Notes`, `DecidedByPersonID`), so the workflow can branch on it. Only a recorded decision approves; a task closed without one completes the step with `Approved: false`.
+  - **The install's default.** The provider declares `CanBeDefault`, so an install that sets `humanTasks.defaultProvider: 'BizAppsTasks'` in `mj.config.cjs` sends it every Human step that names no provider, and every agent's question (a Chat step's feedback request). Without that setting nothing changes.
+  - **Agents' questions.** The task goes to the user the request names, else the user who ran the agent, and is linked to the `MJ: AI Agent Requests` row. Deciding it answers the request through MJ (`AnswerAgentRequestFromProvider`), which resumes the agent: an approving decision approves, a rejecting one rejects, a task completed without a decision responds with its completion notes. A task cancelled without a decision leaves the question open in MJ's inbox. Answering in MJ first cancels the task.
+  - **Links.** A task can be linked to a workflow step or an agent request only by the provider that raised it.
+
+  Requires a MemberJunction release that carries human-task providers in `@memberjunction/ai-core-plus` and `AnswerAgentRequestFromProvider` in `@memberjunction/ai-agents` (6.3 edge or later).
+
+- Updated dependencies [c1c4cb0]
+- Updated dependencies [3233fd7]
+- Updated dependencies [ddc7357]
+- Updated dependencies [4df66bf]
+- Updated dependencies [320d2c3]
+- Updated dependencies [851a878]
+- Updated dependencies [485f834]
+- Updated dependencies [b016491]
+- Updated dependencies [6c62e38]
+- Updated dependencies [22da2f2]
+- Updated dependencies [1675071]
+- Updated dependencies [9763345]
+- Updated dependencies [6a3c4b5]
+- Updated dependencies [2894c07]
+- Updated dependencies [397f250]
+- Updated dependencies [3c167ff]
+- Updated dependencies [8007c11]
+- Updated dependencies [570ba06]
+- Updated dependencies [9df3ee7]
+- Updated dependencies [662b039]
+- Updated dependencies [fb688b7]
+- Updated dependencies [4b2679c]
+- Updated dependencies [37a73b8]
+- Updated dependencies [79a7cf6]
+- Updated dependencies [b976cca]
+- Updated dependencies [9ab19a3]
+- Updated dependencies [09df0ec]
+- Updated dependencies [96b578b]
+- Updated dependencies [c4ac4c8]
+- Updated dependencies [dc271fc]
+- Updated dependencies [e5a73ce]
+- Updated dependencies [eeb37b7]
+- Updated dependencies [0df595b]
+- Updated dependencies [0a7310a]
+- Updated dependencies [b133a82]
+- Updated dependencies [52d4af0]
+  - @mj-biz-apps/tasks-actions@7.0.0
+  - @mj-biz-apps/tasks-core@7.0.0
+  - @mj-biz-apps/tasks-entities@7.0.0
+  - @mj-biz-apps/tasks-entities-server@7.0.0
+
+## 1.13.0
+
+### Patch Changes
+
+- edb5663: Assignment, comment and overdue notifications find the user to notify for a Person through the user's own People link first: a user whose `LinkedEntityID` is People or an IS-A subtype of it and whose `LinkedEntityRecordID` is the Person. `People.LinkedUserID`, which bizapps-common deprecated and a platform that binds users through a People subtype leaves empty, is the fallback. Before, those Persons got no in-app notification. An assignee with no linked user, and a failed lookup, are now logged. Both use bizapps-common's shared resolver (`@mj-biz-apps/common-entities` 5.55.0+), which the tasks pages now use too to find the signed-in user's Person.
+  - @mj-biz-apps/tasks-actions@1.13.0
+  - @mj-biz-apps/tasks-core@1.13.0
+  - @mj-biz-apps/tasks-entities@1.13.0
+  - @mj-biz-apps/tasks-entities-server@1.13.0
+
+## 1.12.0
+
+### Patch Changes
+
+- Updated dependencies [7b3ea77]
+- Updated dependencies [86d0081]
+  - @mj-biz-apps/tasks-entities-server@1.12.0
+  - @mj-biz-apps/tasks-entities@1.12.0
+  - @mj-biz-apps/tasks-actions@1.12.0
+  - @mj-biz-apps/tasks-core@1.12.0
+
+## 1.11.1
+
+### Patch Changes
+
+- @mj-biz-apps/tasks-actions@1.11.1
+- @mj-biz-apps/tasks-core@1.11.1
+- @mj-biz-apps/tasks-entities@1.11.1
+- @mj-biz-apps/tasks-entities-server@1.11.1
+
+## 1.11.0
+
+### Patch Changes
+
+- Updated dependencies [bd16eee]
+- Updated dependencies [a2bab10]
+- Updated dependencies [f50bd0d]
+- Updated dependencies [55de4fa]
+  - @mj-biz-apps/tasks-entities@1.11.0
+  - @mj-biz-apps/tasks-actions@1.11.0
+  - @mj-biz-apps/tasks-core@1.11.0
+  - @mj-biz-apps/tasks-entities-server@1.11.0
+
+## 1.10.0
+
+### Minor Changes
+
+- 49b744f: Add Priority/OKR tracking columns on `Task` (`HealthStatus`, `ConfidenceScore`, `BaselineValue`, `TargetValue`, `CurrentValue`, `UnitOfMeasure`, `MetricDirection`, `RollupWeight`, `PlanningPeriod`, `CheckInCadence`, `LastCheckInAt`, `NextCheckInDueAt`), the `TaskCheckIn` entity, and weighted health/confidence rollup in `TaskCheckInEntityServer` and `TaskService`.
+
+### Patch Changes
+
+- Updated dependencies [20d8ecd]
+- Updated dependencies [3ab8698]
+- Updated dependencies [304ed58]
+- Updated dependencies [8f2cc7b]
+- Updated dependencies [86887d2]
+- Updated dependencies [49b744f]
+  - @mj-biz-apps/tasks-entities-server@1.10.0
+  - @mj-biz-apps/tasks-core@1.10.0
+  - @mj-biz-apps/tasks-entities@1.10.0
+  - @mj-biz-apps/tasks-actions@1.10.0
+
+## 1.9.0
+
+### Patch Changes
+
+- Updated dependencies [525d508]
+  - @mj-biz-apps/tasks-entities@1.9.0
+  - @mj-biz-apps/tasks-actions@1.9.0
+  - @mj-biz-apps/tasks-core@1.9.0
+  - @mj-biz-apps/tasks-entities-server@1.9.0
+
+## 1.8.0
+
+### Patch Changes
+
+- Updated dependencies [4fa9ceb]
+  - @mj-biz-apps/tasks-entities@1.8.0
+  - @mj-biz-apps/tasks-actions@1.8.0
+  - @mj-biz-apps/tasks-core@1.8.0
+  - @mj-biz-apps/tasks-entities-server@1.8.0
+
+## 1.7.2
+
+### Patch Changes
+
+- a4ad11a: The packages' dependencies on each other are caret ranges (`^1.7.1`) instead of exact versions. A host that pins or overrides one package of this app at a later compatible version no longer forces an exact-match copy of its siblings. Changesets keeps the caret and moves its floor on each release.
+- Updated dependencies [a4ad11a]
+  - @mj-biz-apps/tasks-core@1.7.2
+  - @mj-biz-apps/tasks-entities-server@1.7.2
+  - @mj-biz-apps/tasks-actions@1.7.2
+  - @mj-biz-apps/tasks-entities@1.7.2
+
+## 1.7.1
+
+### Patch Changes
+
+- Updated dependencies [cbdce43]
+  - @mj-biz-apps/tasks-entities@1.7.1
+  - @mj-biz-apps/tasks-core@1.7.1
+  - @mj-biz-apps/tasks-entities-server@1.7.1
+  - @mj-biz-apps/tasks-actions@1.7.1
+
 ## 1.7.0
 
 ### Minor Changes

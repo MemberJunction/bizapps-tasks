@@ -94,7 +94,7 @@
   },
   {
     "_comments": [
-      "Ensure Tasks.ParentID has IsHierarchy=false"
+      "Enable MaintainClosure (Containment) on Task.ParentID with ClosureInheritanceCondition (Visibility <> 'Private') so Private subtasks suppress Depth > 0 ancestor edges while retaining their Depth = 0 self-row."
     ],
     "fields": {
       "Name": "MJ_BizApps_Tasks: Tasks"
@@ -105,22 +105,59 @@
           "fields": {
             "Configuration": {
               "Hierarchy": {
-                "IsHierarchy": false
+                "IsHierarchy": true,
+                "MaintainClosure": true,
+                "ClosureInheritanceScope": "Containment",
+                "ClosureInheritanceCondition": {
+                  "Field": "Visibility",
+                  "Op": "<>",
+                  "Values": [
+                    "Private"
+                  ]
+                },
+                "MaxClosureDepth": 32
               }
             }
           },
           "primaryKey": {
             "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Tasks&Name=ParentID"
-          },
-          "sync": {
-            "lastModified": "2026-08-24T20:07:33.160Z",
-            "checksum": "d02287b3479b4e9f0cb12cdb142b5c3b8dd3fbec670867c2894acd8dc0b1e35a"
           }
         }
       ]
     },
     "primaryKey": {
       "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Tasks"
+    }
+  },
+  {
+    "_comments": [
+      "Seeds Hierarchy.IsHierarchy=true in EntityField.Configuration for MeetingAgendaItem.ParentID: an agenda is a tree of items."
+    ],
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Meeting Agenda Items"
+    },
+    "relatedEntities": {
+      "MJ: Entity Fields": [
+        {
+          "fields": {
+            "Configuration": {
+              "Hierarchy": {
+                "IsHierarchy": true
+              }
+            }
+          },
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.EntityID=@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Agenda Items&Name=ParentID"
+          },
+          "sync": {
+            "lastModified": "2026-10-14T17:06:52.531Z",
+            "checksum": "c9d7f02681366f41bfee4d9aea7fcd14c0e8d47223c47f20891c562673cfefa1"
+          }
+        }
+      ]
+    },
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Agenda Items"
     }
   }
 ]

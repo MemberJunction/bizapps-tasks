@@ -1,0 +1,34 @@
+[
+  {
+    "_comments": [
+      "The job type that extends each active meeting series' occurrences up to the horizon (the meetings plan, § 3). Its driver, ScheduledJobMeetingSeriesMaterialization, registers from @mj-biz-apps/tasks-server. Optional Configuration: { \"HorizonDays\": <number> }, default 90."
+    ],
+    "fields": {
+      "Name": "Meeting Series Materialization",
+      "Description": "Extends each active meeting series' occurrences up to the horizon: a slot with no meeting gets one, an untouched future meeting takes the series' current values, and a series whose rule has run out is marked Ended. Optional Configuration: { \"HorizonDays\": <number> }, default 90.",
+      "DriverClass": "ScheduledJobMeetingSeriesMaterialization",
+      "NotificationsAvailable": true
+    },
+    "primaryKey": {
+      "ID": "28024F60-CF1D-4168-900E-852D83E28E7B"
+    },
+    "sync": {
+      "lastModified": "2026-10-19T21:11:22.587Z",
+      "checksum": "a3cb2c1c430d4372cd6d26609d150e16bbbaec12214c1476cf449decab3f34d1"
+    }
+  },
+  {
+    "_comments": [
+      "Marks ended Scheduled/InProgress meetings as Completed and polls configured transcript providers within a bounded retry window and attempt cap (Tasks plan, Phase T2)."
+    ],
+    "fields": {
+      "Name": "Meeting Ended & Transcript Poll",
+      "Description": "Marks past-EndsAt meetings Completed and polls for platform transcripts within a bounded window (default 24h, max 6 attempts) before sending a one-time notice.",
+      "DriverClass": "ScheduledJobMeetingEndedTranscriptPoll",
+      "NotificationsAvailable": true
+    },
+    "primaryKey": {
+      "ID": "C1A8D003-4E2B-4B91-8A10-100000000001"
+    }
+  }
+]
