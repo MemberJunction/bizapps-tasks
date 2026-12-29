@@ -20,7 +20,7 @@
 import { Metadata, RunView, type IMetadataProvider, type IRunViewProvider, type RunViewParams, type UserInfo } from '@memberjunction/core';
 import { IsValidUUID, NormalizeUUID, UUIDsEqual } from '@memberjunction/global';
 import { mjBizAppsTasksTaskAssignmentEntity } from '@mj-biz-apps/tasks-entities';
-import { TasksSettings } from '../TasksSettings.js';
+import { TasksSettings } from '@mj-biz-apps/tasks-core';
 import { GuidLiteral as guid, IsPeopleEntity, PEOPLE_ENTITY, PersonIDsForUser } from '../UserPeople.js';
 import {
     ALREADY_ASSIGNED_REASON,

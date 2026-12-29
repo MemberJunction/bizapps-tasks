@@ -12,8 +12,11 @@
  */
 import { RunView, type IMetadataProvider, type IRunViewProvider, type UserInfo } from '@memberjunction/core';
 import { IsValidUUID } from '@memberjunction/global';
+import { GuidLiteral } from '@mj-biz-apps/tasks-core';
 
 export const PEOPLE_ENTITY = 'MJ_BizApps_Common: People';
+
+export { GuidLiteral };
 
 /**
  * The fields of a user that bind it to People. A signed-in `UserInfo` has them, and so does an
@@ -23,12 +26,6 @@ export interface UserPeopleLink {
     ID: string;
     LinkedEntityID?: string | number | null;
     LinkedEntityRecordID?: string | number | null;
-}
-
-/** A UUID literal for a filter, or an error: every id here reaches SQL text. */
-export function GuidLiteral(id: string, label: string): string {
-    if (!IsValidUUID(id)) throw new Error(`${label} '${id}' is not a valid ID.`);
-    return `'${id}'`;
 }
 
 /** True when the entity is People or an IS-A subtype of it. */
@@ -58,14 +55,32 @@ export function PeopleFilterForUser(provider: IMetadataProvider, user: UserPeopl
  * The one Person to record for the user: their own People link when it resolves, else the first
  * Person linked back to them. Null when the user has no Person (a service account, say).
  *
+ * `readAs` reads People as another user (the system user) when the caller may not read People
+ * themselves (a role confined to its own tasks); the filter still matches only the caller's own People.
+ *
  * @throws when the People lookup fails, so a caller recording identity can fail closed.
  */
-export async function PrimaryPersonIDForUser(
+export async function PeopleForUser(
     provider: IMetadataProvider,
     runViewProvider: IRunViewProvider | undefined,
-    user: UserInfo,
-): Promise<string | null> {
-    return (await PersonIDsForUser(provider, runViewProvider, user, user))[0] ?? null;
+    user: UserPeopleLink,
+    readAs?: UserInfo,
+): Promise<string[]> {
+    const res = await new RunView(runViewProvider).RunView<{ ID: string }>(
+        { EntityName: PEOPLE_ENTITY, ExtraFilter: PeopleFilterForUser(provider, user), Fields: ['ID'], OrderBy: 'ID', ResultType: 'simple', BypassCache: true },
+        readAs ?? (user as UserInfo),
+    );
+    if (!res?.Success) throw new Error(res?.ErrorMessage ?? 'the People lookup returned no result');
+    const ids = (res.Results ?? []).map((p) => p.ID);
+    const linked = linkedPersonID(provider, user);
+    if (linked) {
+        const primaryIdx = ids.findIndex((id) => id.toLowerCase() === linked.toLowerCase());
+        if (primaryIdx > 0) {
+            const [primary] = ids.splice(primaryIdx, 1);
+            ids.unshift(primary);
+        }
+    }
+    return ids;
 }
 
 /**
@@ -80,13 +95,15 @@ export async function PersonIDsForUser(
     user: UserPeopleLink,
     contextUser: UserInfo,
 ): Promise<string[]> {
-    const res = await new RunView(runViewProvider).RunView<{ ID: string }>(
-        { EntityName: PEOPLE_ENTITY, ExtraFilter: PeopleFilterForUser(provider, user), Fields: ['ID'], OrderBy: 'ID', ResultType: 'simple', BypassCache: true },
-        contextUser,
-    );
-    if (!res?.Success) throw new Error(res?.ErrorMessage ?? 'the People lookup returned no result');
-    const ids = (res.Results ?? []).map((p) => p.ID);
-    const linked = linkedPersonID(provider, user);
-    const primary = ids.find((id) => !!linked && id.toLowerCase() === linked.toLowerCase()) ?? ids[0];
-    return primary ? [primary, ...ids.filter((id) => id !== primary)] : [];
+    return PeopleForUser(provider, runViewProvider, user, contextUser);
+}
+
+export async function PrimaryPersonIDForUser(
+    provider: IMetadataProvider,
+    runViewProvider: IRunViewProvider | undefined,
+    user: UserInfo,
+    readAs?: UserInfo,
+): Promise<string | null> {
+    const ids = await PeopleForUser(provider, runViewProvider, user, readAs);
+    return ids[0] ?? null;
 }

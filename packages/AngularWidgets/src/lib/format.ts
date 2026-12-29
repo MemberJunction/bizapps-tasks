@@ -2,7 +2,7 @@
  * How the widgets say when a meeting is: in the meeting's own zone, and in the viewer's when that differs. Built on
  * Intl, so no library is needed in the browser.
  */
-import type { MeetingLocationType, MeetingStatus, ResponseStatus } from './types';
+import type { MeetingLocationType, MeetingStatus, ResponseStatus } from './types.js';
 
 /** The zone the browser runs in. */
 export function viewerTimeZone(): string {

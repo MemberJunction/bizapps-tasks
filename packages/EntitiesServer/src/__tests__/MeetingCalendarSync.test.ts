@@ -4,7 +4,8 @@ const runViewMock = vi.fn();
 const settingGetMock = vi.fn();
 const settingConfigMock = vi.fn();
 
-vi.mock('@memberjunction/global', () => ({
+vi.mock('@memberjunction/global', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@memberjunction/global')>()),
     RegisterClass: () => () => {},
     OptionalKeyedSpecialization: () => () => {},
 }));
@@ -12,7 +13,10 @@ vi.mock('@memberjunction/global', () => ({
 const getSystemUserMock = vi.fn().mockResolvedValue({ ID: 'sys-user' });
 const logErrorMock = vi.fn();
 
-vi.mock('@memberjunction/core', () => ({
+// The real module underneath: tasks-core now loads the generated entity classes and the remote
+// operations at import time (the time-tracking services), and they extend classes from here.
+vi.mock('@memberjunction/core', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@memberjunction/core')>()),
     CompositeKey: {
         FromID: (id: string) => ({
             ToCompactURLSegment: () => `ID|${id}`,
@@ -77,7 +81,7 @@ describe('MeetingCalendarSyncService & MeetingCalendarEventLinkHandler (T2)', ()
             LocationType: 'Virtual',
             Location: null,
             OrganizerPersonID: 'P-ADA',
-            VideoProviderID: null,
+            MeetingProviderID: null,
             VideoJoinURL: null as string | null,
             Load: vi.fn(async () => true),
             Save: vi.fn(async () => true),
@@ -260,7 +264,7 @@ describe('MeetingCalendarSyncService & MeetingCalendarEventLinkHandler (T2)', ()
             LocationType: 'Virtual',
             Location: null,
             OrganizerPersonID: 'P-ADA',
-            VideoProviderID: 'VP-ZOOM',
+            MeetingProviderID: 'VP-ZOOM',
             VideoJoinURL: 'https://zoom.us/j/999',
             DialInDetails: 'US: +1 312 626 6799',
             Load: vi.fn(async () => true),
@@ -270,8 +274,8 @@ describe('MeetingCalendarSyncService & MeetingCalendarEventLinkHandler (T2)', ()
         const provider = {
             Applications: [{ ID: 'app-tasks', Name: 'Tasks' }],
             GetEntityObject: vi.fn(async (entityName: string) => {
-                if (entityName === 'MJ_BizApps_Tasks: Video Providers') {
-                    return { ID: 'VP-ZOOM', Code: 'ZOOM', DriverClass: 'ZoomVideoProvider', Load: async () => true };
+                if (entityName === 'MJ: Meeting Providers') {
+                    return { ID: 'VP-ZOOM', Code: 'ZOOM', MeetingDriverClass: 'ZoomMeetingProvider', IsActive: true, Load: async () => true };
                 }
                 return meetingRow;
             }),

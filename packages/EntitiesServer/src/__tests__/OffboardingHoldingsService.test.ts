@@ -130,8 +130,14 @@ vi.mock('@memberjunction/core', () => {
     };
 });
 
-vi.mock('../TasksSettings.js', () => ({
+vi.mock('@mj-biz-apps/tasks-core', () => ({
     TasksSettings: { Load: vi.fn(async () => undefined), ApprovalReassignRoles: () => db.reassignRoles },
+    GuidLiteral: (id: string, label: string) => {
+        if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)) {
+            throw new Error(`${label} '${id}' is not a valid ID.`);
+        }
+        return `'${id}'`;
+    },
 }));
 
 vi.mock('@mj-biz-apps/tasks-entities', () => ({ mjBizAppsTasksTaskAssignmentEntity: class {} }));
