@@ -16,5 +16,19 @@
       "lastModified": "2026-10-19T21:11:22.587Z",
       "checksum": "a3cb2c1c430d4372cd6d26609d150e16bbbaec12214c1476cf449decab3f34d1"
     }
+  },
+  {
+    "_comments": [
+      "Marks ended Scheduled/InProgress meetings as Completed and polls configured transcript providers within a bounded retry window and attempt cap (Tasks plan, Phase T2)."
+    ],
+    "fields": {
+      "Name": "Meeting Ended & Transcript Poll",
+      "Description": "Marks past-EndsAt meetings Completed and polls for platform transcripts within a bounded window (default 24h, max 6 attempts) before sending a one-time notice.",
+      "DriverClass": "ScheduledJobMeetingEndedTranscriptPoll",
+      "NotificationsAvailable": true
+    },
+    "primaryKey": {
+      "ID": "C1A8D003-4E2B-4B91-8A10-100000000001"
+    }
   }
 ]

@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import { MJButtonDirective, MJEmptyStateComponent } from '@memberjunction/ng-ui-components';
-import { MEETING_TOKENS_CSS } from './tokens';
-import { formatDay, formatSpan, formatTime, locationLabel, viewerTimeZone, zoneAbbreviation } from './format';
-import { MeetingStatusChipComponent, ResponseChipComponent } from './meeting-chips.component';
-import { AttendeeResponseComponent } from './attendee-response.component';
-import type { MeetingRow, ResponseStatus } from './types';
+import { MEETING_TOKENS_CSS } from './tokens.js';
+import { formatDay, formatSpan, formatTime, locationLabel, viewerTimeZone, zoneAbbreviation } from './format.js';
+import { MeetingStatusChipComponent, ResponseChipComponent } from './meeting-chips.component.js';
+import { AttendeeResponseComponent } from './attendee-response.component.js';
+import type { MeetingRow, ResponseStatus } from './types.js';
 
 export interface MeetingResponseChange {
     meeting: MeetingRow;

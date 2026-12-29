@@ -1,0 +1,46 @@
+{
+  "fields": {
+    "TypeID": "@lookup:MJ: Test Types.Name=Integration Test",
+    "Name": "IT-TASKS-0002 - Task Hierarchy, Dependencies, Assignments & Scoped Roles",
+    "Description": "Exercises the core relational task bundles from test-harnesses/integration.mjs: task-hierarchy, task-dependencies, task-assignments, and task-scoped-roles (including RLS enforcement for Tasks Assignee, Tasks Organization Viewer, and Tasks Organization Manager).",
+    "InputDefinition": {},
+    "ExpectedOutcomes": {
+      "summary": "Parent-child hierarchies, FinishToStart dependencies, multi-person assignments, and scoped-role row-level filters (including masked hidden assignees via BizAppsTasks.GetTaskAssignees) all pass."
+    },
+    "Configuration": {
+      "tier": "deterministic",
+      "transport": "server",
+      "dependsOnTests": ["IT-TASKS-0001"],
+      "checks": [
+        {
+          "type": "task-hierarchy",
+          "config": {
+            "runMutationTests": true
+          }
+        },
+        {
+          "type": "task-dependencies",
+          "config": {
+            "runMutationTests": true
+          }
+        },
+        {
+          "type": "task-assignments",
+          "config": {
+            "runMutationTests": true
+          }
+        },
+        {
+          "type": "task-scoped-roles",
+          "config": {
+            "runMutationTests": true
+          }
+        }
+      ]
+    },
+    "Status": "Active"
+  },
+  "primaryKey": {
+    "ID": "67CF4774-78C1-4C6E-93E5-A5C408F2E08C"
+  }
+}

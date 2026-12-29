@@ -1,0 +1,3 @@
+Meeting Note: {{ Title or 'Untitled Note' }}{% if Meeting %} (Meeting: {{ Meeting }}){% endif %}
+Kind: {{ Kind }} | Scope: {{ Scope }} | Status: {{ Status }}{% if AuthorPerson %} | Author: {{ AuthorPerson }}{% endif %}
+{% if Body %}{{ Body }}{% endif %}

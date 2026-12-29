@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, Input } from '@angular/core';
-import { MEETING_TOKENS_CSS } from './tokens';
-import { responseLabel, statusChipClass, statusLabel } from './format';
-import type { MeetingStatus, MeetingVisibility, ResponseStatus } from './types';
+import { MEETING_TOKENS_CSS } from './tokens.js';
+import { responseLabel, statusChipClass, statusLabel } from './format.js';
+import type { MeetingStatus, MeetingVisibility, ResponseStatus } from './types.js';
 
 /** A meeting's status as a chip, with Private marked beside it when it is. */
 @Component({

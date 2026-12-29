@@ -1,8 +1,8 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
-import { MEETING_TOKENS_CSS } from './tokens';
-import { formatDay, formatSpan, locationLabel, viewerTimeZone } from './format';
-import { MeetingStatusChipComponent, ResponseChipComponent } from './meeting-chips.component';
-import type { MeetingRow } from './types';
+import { MEETING_TOKENS_CSS } from './tokens.js';
+import { formatDay, formatSpan, locationLabel, viewerTimeZone } from './format.js';
+import { MeetingStatusChipComponent, ResponseChipComponent } from './meeting-chips.component.js';
+import type { MeetingRow } from './types.js';
 
 /** A meeting as a small card: for "Coming up" strips, a space's Overview, a dashboard. Click opens it. */
 @Component({

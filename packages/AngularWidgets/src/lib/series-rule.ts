@@ -3,7 +3,7 @@
  * date or by count) written as the RRULE the server expands, and read back from one. Anything the editor does not
  * express is kept as text and shown as such.
  */
-import type { SeriesRuleDraft } from './types';
+import type { SeriesRuleDraft } from './types.js';
 
 export const WEEKDAYS: ReadonlyArray<{ code: string; label: string; short: string }> = [
     { code: 'MO', label: 'Monday', short: 'Mon' },
