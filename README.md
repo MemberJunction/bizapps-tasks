@@ -141,7 +141,8 @@ pnpm run build
 pnpm test
 pnpm run check:standards && pnpm run check:trademarks && pnpm run check:doc-anchors
 
-# Apply database migrations
+# Apply database migrations (with DB_PLATFORM=postgresql this runs migrations-pg/
+# instead of migrations/; the swap happens only when no --dir is passed)
 pnpm run mj:migrate
 
 # Seed the public-safe More Cheese (ICF) Tasks & Meetings dataset (100% idempotent)
