@@ -1,6 +1,7 @@
 import { Component, EventEmitter, Input, Output, ViewChild, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { BaseEntity } from '@memberjunction/core';
+import { BaseEntity, type IMetadataProvider } from '@memberjunction/core';
+import type { TasksInstantiateTemplateOutput } from '@mj-biz-apps/tasks-core';
 import { OpenTaskRecord } from '../../open-task-record';
 import { TaskPanelComponent, TaskViewMode } from '../task-panel/task-panel.component';
 import { TaskTemplateWizardComponent } from '../task-template-wizard/task-template-wizard.component';
@@ -44,8 +45,11 @@ type PanelMode = 'none' | 'detail' | 'edit' | 'template';
 
                 <bizapps-task-panel
                     #taskPanel
+                    [Provider]="Provider"
                     [CategoryID]="CategoryID"
                     [ExtraFilter]="ExtraFilter"
+                    [PendingSuggestionsOnly]="PendingSuggestionsOnly"
+                    (PendingSuggestionsOnlyChange)="onPendingSuggestionsOnlyChange($event)"
                     [PersonID]="PersonID"
                     [ShowDelete]="ShowDelete"
                     [AllowedViewModes]="EnabledViews"
@@ -74,7 +78,7 @@ type PanelMode = 'none' | 'detail' | 'edit' | 'template';
     styles: [`
         :host { display: block; position: relative; }
         .dashboard { height: 100%; }
-        .dashboard-main { padding: 16px; overflow: auto; }
+        .dashboard-main { padding: 16px; overflow: auto; min-width: 0; }
         .panel-backdrop {
             position: fixed; inset: 0; background: var(--mj-bg-overlay);
             z-index: 999; animation: fadeIn 0.15s ease;
@@ -97,7 +101,7 @@ type PanelMode = 'none' | 'detail' | 'edit' | 'template';
             margin: 0; font-size: 1.3rem; font-weight: var(--mj-font-semibold); color: var(--mj-text-primary);
             display: flex; align-items: center; gap: 8px;
         }
-        .toolbar-actions { display: flex; gap: 8px; align-items: center; }
+        .toolbar-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
         .btn-create {
             padding: 6px 14px; border: none; border-radius: var(--mj-radius-md);
             background: var(--mj-brand-primary); color: var(--mj-text-inverse); font-size: 0.85rem; cursor: pointer;
@@ -108,10 +112,36 @@ type PanelMode = 'none' | 'detail' | 'edit' | 'template';
             background: var(--mj-bg-surface); font-size: 0.85rem; cursor: pointer;
             display: flex; align-items: center; gap: 4px; font-family: inherit;
         }
+        @media (max-width: 640px) {
+            .dashboard-main { padding: 12px; }
+            .side-panel { width: 100%; max-width: 100%; }
+        }
     `]
 })
 export class TaskDashboardComponent implements OnInit {
     // ── Inputs ──────────────────────────────────────────────
+
+    /** Optional metadata/data provider forwarded to {@link TaskPanelComponent}. */
+    @Input() Provider: IMetadataProvider | null = null;
+
+    private _pendingSuggestionsOnly = false;
+
+    /** When true, filters inner views to tasks with unresolved Field Suggestions. */
+    @Input()
+    get PendingSuggestionsOnly(): boolean {
+        return this._pendingSuggestionsOnly;
+    }
+    set PendingSuggestionsOnly(value: boolean) {
+        this._pendingSuggestionsOnly = Boolean(value);
+    }
+
+    @Output() PendingSuggestionsOnlyChange = new EventEmitter<boolean>();
+
+    /** @internal */
+    onPendingSuggestionsOnlyChange(next: boolean): void {
+        this._pendingSuggestionsOnly = Boolean(next);
+        this.PendingSuggestionsOnlyChange.emit(this._pendingSuggestionsOnly);
+    }
 
     /**
      * Filter all views (list, kanban, gantt) to a specific category.
@@ -249,7 +279,7 @@ export class TaskDashboardComponent implements OnInit {
     }
 
     /** @internal */
-    onTemplateCreated(_tasks: BaseEntity[]): void {
+    onTemplateCreated(_result: TasksInstantiateTemplateOutput | BaseEntity[]): void {
         this.closePanel();
         this.RefreshCurrentView();
     }

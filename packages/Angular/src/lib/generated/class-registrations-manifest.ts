@@ -15,6 +15,7 @@
 import {
     TaskDependencyEntity,
     TaskEntity,
+    TaskRiskAssessmentEntity,
     mjBizAppsTasksTaskActivityEntity,
     mjBizAppsTasksTaskAssignmentEntity,
     mjBizAppsTasksTaskCategoryEntity,
@@ -24,6 +25,7 @@ import {
     mjBizAppsTasksTaskLinkEntity,
     mjBizAppsTasksTaskNotificationConfigEntity,
     mjBizAppsTasksTaskNotificationLogEntity,
+    mjBizAppsTasksTaskRiskAssessmentEntity,
     mjBizAppsTasksTaskRoleEntity,
     mjBizAppsTasksTaskTagEntity,
     mjBizAppsTasksTaskTagLinkEntity,
@@ -32,6 +34,8 @@ import {
     mjBizAppsTasksTaskTemplateItemEntity,
     mjBizAppsTasksTaskTemplateItemRoleEntity,
     mjBizAppsTasksTaskTypeEntity,
+    mjBizAppsTasksWorkReportEntity,
+    mjBizAppsTasksWorkReportItemEntity,
 } from '@mj-biz-apps/tasks-entities';
 
 /**
@@ -42,6 +46,7 @@ import {
 export const CLASS_REGISTRATIONS: any[] = [
     TaskDependencyEntity,
     TaskEntity,
+    TaskRiskAssessmentEntity,
     mjBizAppsTasksTaskActivityEntity,
     mjBizAppsTasksTaskAssignmentEntity,
     mjBizAppsTasksTaskCategoryEntity,
@@ -51,6 +56,7 @@ export const CLASS_REGISTRATIONS: any[] = [
     mjBizAppsTasksTaskLinkEntity,
     mjBizAppsTasksTaskNotificationConfigEntity,
     mjBizAppsTasksTaskNotificationLogEntity,
+    mjBizAppsTasksTaskRiskAssessmentEntity,
     mjBizAppsTasksTaskRoleEntity,
     mjBizAppsTasksTaskTagEntity,
     mjBizAppsTasksTaskTagLinkEntity,
@@ -59,13 +65,15 @@ export const CLASS_REGISTRATIONS: any[] = [
     mjBizAppsTasksTaskTemplateItemEntity,
     mjBizAppsTasksTaskTemplateItemRoleEntity,
     mjBizAppsTasksTaskTypeEntity,
+    mjBizAppsTasksWorkReportEntity,
+    mjBizAppsTasksWorkReportItemEntity,
 ];
 
 /** Marker constant indicating the manifest has been loaded. */
 export const CLASS_REGISTRATIONS_MANIFEST_LOADED = true;
 
 /** Total @RegisterClass decorated classes discovered in dependency tree */
-export const CLASS_REGISTRATIONS_COUNT = 19;
+export const CLASS_REGISTRATIONS_COUNT = 23;
 
 /** Packages imported by this manifest */
 export const CLASS_REGISTRATIONS_PACKAGES = [

@@ -1,0 +1,13 @@
+{
+  "entity": "MJ: Entity Access Policies",
+  "filePattern": "**/.*.json",
+  "pull": {
+    "createNewFileIfNotFound": true,
+    "newFileName": ".tasks-entity-access-policies.json",
+    "appendRecordsToExistingFile": true,
+    "updateExistingRecords": true,
+    "filter": "Name LIKE 'Tasks:%' OR Name LIKE 'Meetings:%' OR Name LIKE 'Meeting Series:%' OR Name LIKE 'Work Reports:%'",
+    "ignoreNullFields": true,
+    "ignoreVirtualFields": true
+  }
+}

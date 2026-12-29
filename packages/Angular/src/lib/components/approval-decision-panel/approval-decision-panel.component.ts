@@ -3,6 +3,8 @@ import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RunView } from '@memberjunction/core';
 import { TaskOrchestrationService, TaskDecisionOutcomeCode, TaskClosedError } from '@mj-biz-apps/tasks-core';
+import { HasApprovalSubjectPanelRegistration } from './base-approval-subject-panel';
+import { TimesheetPartApprovalPanelComponent } from './timesheet-part-approval-panel.component';
 
 /** A selectable decision outcome loaded from the TaskDecisionOutcome lookup. */
 export interface DecisionOutcomeOption {
@@ -48,7 +50,7 @@ export interface DecisionRecordedEvent {
     selector: 'bizapps-approval-decision-panel',
     standalone: true,
     changeDetection: ChangeDetectionStrategy.OnPush,
-    imports: [CommonModule, FormsModule],
+    imports: [CommonModule, FormsModule, TimesheetPartApprovalPanelComponent],
     template: `
         <div class="decision-panel">
             @if (Loading) {
@@ -57,6 +59,13 @@ export interface DecisionRecordedEvent {
                 <div class="decision-error">{{ LoadError }}</div>
             } @else {
                 <h3 class="decision-title">{{ TaskName || 'Approval Decision' }}</h3>
+
+                @if (SubjectLink && SubjectLink.LinkedEntity === 'MJ_BizApps_Tasks: Timesheet Approvals') {
+                    <bizapps-timesheet-part-approval-panel
+                        [SubjectRecordID]="SubjectLink.LinkedRecordID"
+                        [ApprovalTaskID]="TaskID">
+                    </bizapps-timesheet-part-approval-panel>
+                }
 
                 <div class="field">
                     <label class="field-label" for="outcome">Outcome</label>
@@ -95,7 +104,7 @@ export interface DecisionRecordedEvent {
             background: var(--mj-bg-surface);
             border: 1px solid var(--mj-border-default);
             border-radius: var(--mj-radius-lg, 12px);
-            box-shadow: var(--mj-shadow-sm, 0 1px 2px 0 rgba(0,0,0,0.05));
+            box-shadow: var(--mj-shadow-sm);
         }
         .decision-title { margin: 0; font-size: var(--mj-text-lg, 1.125rem); font-weight: var(--mj-font-semibold, 600); color: var(--mj-text-primary); }
         .decision-loading { color: var(--mj-text-muted); padding: var(--mj-space-3, 12px) 0; }
@@ -135,8 +144,8 @@ export interface DecisionRecordedEvent {
         }
         .mj-btn:disabled { opacity: 0.5; cursor: not-allowed; }
         .mj-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--mj-brand-primary) 25%, transparent); }
-        .mj-btn--primary { background: var(--mj-brand-primary); color: var(--mj-brand-on-primary, #fff); border-color: var(--mj-brand-primary); }
-        .mj-btn--primary:hover:not(:disabled) { background: var(--mj-brand-primary-hover); border-color: var(--mj-brand-primary-hover); transform: translateY(-1px); box-shadow: var(--mj-shadow-md, 0 4px 6px -1px rgba(0,0,0,0.1)); }
+        .mj-btn--primary { background: var(--mj-brand-primary); color: var(--mj-text-inverse); border-color: var(--mj-brand-primary); }
+        .mj-btn--primary:hover:not(:disabled) { background: var(--mj-brand-primary-hover); border-color: var(--mj-brand-primary-hover); transform: translateY(-1px); box-shadow: var(--mj-shadow-md); }
         .mj-btn--secondary { background: var(--mj-bg-surface-sunken); color: var(--mj-text-primary); border-color: var(--mj-border-default); }
         .mj-btn--secondary:hover:not(:disabled) { background: var(--mj-bg-surface-hover); border-color: var(--mj-border-strong); }
     `]
@@ -188,6 +197,19 @@ export class ApprovalDecisionPanelComponent implements OnInit {
     public Outcomes: DecisionOutcomeOption[] = [];
     public SelectedOutcomeCode = '';
     public Notes = '';
+    public SubjectLink: { LinkedEntity: string; LinkedRecordID: string } | null = null;
+
+    /**
+     * Prefills the outcome selector from keyboard shortcuts (`A` / `R`) without silently
+     * auto-committing, satisfying WCAG 2.1.4 character-key shortcut safety.
+     */
+    public PrefillOutcome(outcomeCode: string): void {
+        const match = this.Outcomes.find((o) => o.Code.toLowerCase() === outcomeCode.toLowerCase());
+        if (match) {
+            this.SelectedOutcomeCode = match.Code;
+            this.cdr.markForCheck();
+        }
+    }
 
     async ngOnInit(): Promise<void> {
         if (this._taskID) {
@@ -200,15 +222,34 @@ export class ApprovalDecisionPanelComponent implements OnInit {
     private async load(): Promise<void> {
         this.Loading = true;
         this.LoadError = null;
-        this.cdr.detectChanges();
+        this.cdr.markForCheck();
         try {
-            await Promise.all([this.loadTaskName(), this.loadOutcomes()]);
+            await Promise.all([this.loadTaskName(), this.loadOutcomes(), this.loadSubjectLinks()]);
         } catch (err) {
             this.LoadError = err instanceof Error ? err.message : String(err);
         } finally {
             this.Loading = false;
-            this.cdr.detectChanges();
+            this.cdr.markForCheck();
         }
+    }
+
+    private async loadSubjectLinks(): Promise<void> {
+        if (!this._taskID) {
+            this.SubjectLink = null;
+            return;
+        }
+        const result = await new RunView().RunView<{ LinkedEntity: string | null; LinkedRecordID: string }>({
+            EntityName: 'MJ_BizApps_Tasks: Task Links',
+            ExtraFilter: `TaskID = '${this._taskID}'`,
+            Fields: ['LinkedEntity', 'LinkedRecordID'],
+            ResultType: 'simple',
+        });
+        const match = (result?.Results ?? []).find(
+            (link) => !!link.LinkedEntity && HasApprovalSubjectPanelRegistration(link.LinkedEntity),
+        );
+        this.SubjectLink = match && match.LinkedEntity
+            ? { LinkedEntity: match.LinkedEntity, LinkedRecordID: match.LinkedRecordID }
+            : null;
     }
 
     private async loadTaskName(): Promise<void> {
@@ -246,7 +287,7 @@ export class ApprovalDecisionPanelComponent implements OnInit {
 
         this.Saving = true;
         this.SaveError = null;
-        this.cdr.detectChanges();
+        this.cdr.markForCheck();
         try {
             // Delegate to the shared orchestration service so the decision row,
             // the DecisionRecorded activity log, and the status transition all
@@ -273,7 +314,7 @@ export class ApprovalDecisionPanelComponent implements OnInit {
             }
         } finally {
             this.Saving = false;
-            this.cdr.detectChanges();
+            this.cdr.markForCheck();
         }
     }
 }

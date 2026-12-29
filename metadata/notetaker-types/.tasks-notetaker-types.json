@@ -1,0 +1,17 @@
+[
+  {
+    "fields": {
+      "Code": "TaskMeeting",
+      "Name": "Task Meeting Notetaker",
+      "Description": "BizApps Tasks notetaker plugin linking core transcripts to Meetings, mirroring private enhanced notes, and waking Chief of Staff for decision and commitment extraction.",
+      "DriverClass": "TaskMeetingNotetaker",
+      "TargetEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meetings",
+      "EnhancementPromptID": "@lookup:MJ: AI Prompts.Name=Tasks: Enhance Notetaker Meeting Notes",
+      "DefaultConfiguration": "{}",
+      "IsActive": true
+    },
+    "primaryKey": {
+      "ID": "8E3F2C4A-6B1D-4E9A-9C7F-3A5D8B1E2C90"
+    }
+  }
+]

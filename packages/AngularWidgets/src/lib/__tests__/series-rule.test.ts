@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildRecurrenceRule, describeRecurrenceRule, parseRecurrenceRuleDraft } from '../series-rule';
+import { buildRecurrenceRule, describeRecurrenceRule, parseRecurrenceRuleDraft } from '../series-rule.js';
 
 describe('the series editor\'s rule', () => {
     it('writes a weekly rule on days, with an interval and a count', () => {

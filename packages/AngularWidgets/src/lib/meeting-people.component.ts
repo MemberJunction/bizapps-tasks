@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MJButtonDirective } from '@memberjunction/ng-ui-components';
-import { MEETING_TOKENS_CSS } from './tokens';
-import { ResponseChipComponent } from './meeting-chips.component';
-import { settleSubmittedDraft } from './meeting-live.component';
-import type { AttendanceStatus, AttendeeModel, PersonOption } from './types';
+import { MEETING_TOKENS_CSS } from './tokens.js';
+import { ResponseChipComponent } from './meeting-chips.component.js';
+import { settleSubmittedDraft } from './meeting-live.component.js';
+import type { AttendanceStatus, AttendeeModel, PersonOption } from './types.js';
 
 export interface InviteRequest {
     personId: string | null;

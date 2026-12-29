@@ -1,9 +1,17 @@
 import { BaseEntity, ValidationResult, ValidationErrorInfo, ValidationErrorType } from "@memberjunction/core";
 import { RegisterClass } from "@memberjunction/global";
 import { mjBizAppsTasksTaskEntity } from "../generated/entity_subclasses.js";
+import { TASK_ENTITY_NAMES } from "./TaskEntityNames.js";
 
 /**
  * Custom entity subclass for MJ_BizApps_Tasks: Tasks.
+ *
+ * Supports generic measurable task tracking via inherited strongly-typed properties
+ * (`BaselineValue`, `TargetValue`, `CurrentValue`, `UnitOfMeasure`, `MetricDirection`,
+ * `PlanningPeriod`, `HealthStatus`, `ConfidenceScore`, `RollupWeight`, `CheckInCadence`,
+ * `LastCheckInAt`, `NextCheckInDueAt`) and the `CheckIns` related-record collection
+ * (`MJ_BizApps_Tasks: Task Check Ins`), as well as declarative IS-A subtype extensions
+ * resolved via `TypeID.ExtensionEntity`.
  *
  * Client-safe logic ONLY: field validation and in-record status-transition
  * side-effects (StartedAt/CompletedAt/PercentComplete). Server-only side-effects
@@ -13,7 +21,7 @@ import { mjBizAppsTasksTaskEntity } from "../generated/entity_subclasses.js";
  * field accessors are inherited; registered without an explicit priority so
  * `ClassFactory` auto-increments above the generated base class's priority 1.
  */
-@RegisterClass(BaseEntity, 'MJ_BizApps_Tasks: Tasks')
+@RegisterClass(BaseEntity, TASK_ENTITY_NAMES.Task)
 export class TaskEntity extends mjBizAppsTasksTaskEntity {
 
     // ---------------------------------------------------------------
