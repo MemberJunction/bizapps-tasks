@@ -102,7 +102,10 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
     };
 });
 
-vi.mock('@mj-biz-apps/tasks-entities', () => ({
+vi.mock('@mj-biz-apps/tasks-entities', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@mj-biz-apps/tasks-entities')>();
+    return {
+    TASK_ENTITY_NAMES: actual.TASK_ENTITY_NAMES,
     mjBizAppsTasksTaskDecisionEntity: class {
         ID = '10000000-0000-0000-0000-000000000001';
         TaskID = TASK_ID;
@@ -118,7 +121,8 @@ vi.mock('@mj-biz-apps/tasks-entities', () => ({
             return { Success: true, Errors: [] as Array<{ Message: string }> };
         }
     },
-}));
+    };
+});
 
 const { TaskDecisionEntityServer } = await import('../TaskDecisionEntityServer.js');
 
