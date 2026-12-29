@@ -243,4 +243,11 @@ describe('a series\' occurrences', () => {
         expect(first.created + second.created).toBe(3);
         expect(meetings()).toHaveLength(3);
     });
+
+    it('reject a series whose recurrence rule has a non-positive INTERVAL instead of hanging', async () => {
+        stores.get(SERIES)![0].RecurrenceRule = 'FREQ=DAILY;INTERVAL=-1';
+        await expect(new MeetingSeriesService(provider as never).materialize('S1', user as never, options)).rejects.toThrow(/INTERVAL/i);
+        stores.get(SERIES)![0].RecurrenceRule = 'FREQ=DAILY;INTERVAL=0';
+        await expect(new MeetingSeriesService(provider as never).materialize('S1', user as never, options)).rejects.toThrow(/INTERVAL/i);
+    });
 });

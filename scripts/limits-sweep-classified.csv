@@ -280,7 +280,7 @@ packages/Core/src/meetings/person-user.ts,57,ResourceGuards.DefaultLookupSingleR
 packages/Core/src/meetings/person-user.ts,68,ResourceGuards.DefaultLookupSingleRow,TasksLimitsResolver,userIdForPerson,ResourceGuard,routed:TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow
 packages/Core/src/meetings/proposed-tasks.ts,93,Tuning.ProposedTaskClaimTtlMs,TasksLimitsResolver,<module>,Tuning,routed:TasksLimitsResolver.Instance.GetCurrentLimits().Tuning.ProposedTaskClaimTtlMs
 packages/Core/src/meetings/proposed-tasks.ts,103,Tuning.ProposedTaskClaimTtlMs,TasksLimitsResolver,isActiveProposedTaskClaim,Tuning,routed:TasksLimitsResolver.Instance.GetCurrentLimits().Tuning.ProposedTaskClaimTtlMs
-packages/Core/src/meetings/recurrence.ts,97,RunawayGuards.MaxSeriesOccurrences,TasksLimitsResolver,expandOccurrences,RunawayGuard,routed:TasksLimitsResolver.Instance.GetCurrentLimits().RunawayGuards.MaxSeriesOccurrences
+packages/Core/src/meetings/recurrence.ts,106,RunawayGuards.MaxSeriesOccurrences,TasksLimitsResolver,expandOccurrences,RunawayGuard,routed:TasksLimitsResolver.Instance.GetCurrentLimits().RunawayGuards.MaxSeriesOccurrences
 packages/Core/src/meetings/task-similarity.ts,183,options.minScore_Fallback,0.35,rankSimilarTasks,ProtocolLimit,retained-protocol-limit
 packages/Core/src/meetings/task-similarity.ts,184,Tuning.DefaultTaskSimilarityLimit,TasksLimitsResolver,rankSimilarTasks,Tuning,routed:TasksLimitsResolver.Instance.GetCurrentLimits().Tuning.DefaultTaskSimilarityLimit
 packages/Core/src/meetings/task-similarity.ts,260,options.duplicateThreshold_Fallback,0.55,deduplicateCommitmentsAgainstTasks,ProtocolLimit,retained-protocol-limit
