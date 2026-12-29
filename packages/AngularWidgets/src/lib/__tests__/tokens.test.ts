@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { MEETING_TOKENS_CSS } from '../tokens';
+import { MEETING_TOKENS_CSS } from '../tokens.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TOKENS_ALLOWLIST_PATH = resolve(HERE, '../../../../../scripts/mj-tokens.json');
