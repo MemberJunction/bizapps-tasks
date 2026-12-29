@@ -22,6 +22,7 @@ import type { MJAccessControlRuleEntity } from '@memberjunction/core-entities';
 import { IsValidUUID, RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import { ActionEngineServer } from '@memberjunction/actions';
 import {
+    TASK_ENTITY_NAMES,
     TaskEntity,
     mjBizAppsTasksTaskActivityEntity,
     mjBizAppsTasksTaskCheckInEntity,
@@ -167,7 +168,7 @@ const NO_CLOSING_STANDING: ClosingStanding = { ActorMayDecide: false, ActorIsTas
  *
  * Compiler/import order ensures this server subclass takes effect.
  */
-@RegisterClass(BaseEntity, 'MJ_BizApps_Tasks: Tasks')
+@RegisterClass(BaseEntity, TASK_ENTITY_NAMES.Task)
 export class TaskEntityServer extends TaskEntity {
     private _rollupHandlerRegistered = false;
     private creatorOnBehalfAuthorized = false;
@@ -240,7 +241,7 @@ export class TaskEntityServer extends TaskEntity {
             return plan;
         }
         const decisionSaveNodes = plan.Nodes.filter(
-            (n) => n.Operation === 'Save' && n.Entity.EntityInfo?.Name === 'MJ_BizApps_Tasks: Task Decisions',
+            (n) => n.Operation === 'Save' && n.Entity.EntityInfo?.Name === TASK_ENTITY_NAMES.TaskDecision,
         );
         if (decisionSaveNodes.length === 0) {
             return plan;
@@ -424,7 +425,7 @@ export class TaskEntityServer extends TaskEntity {
         const rv = new RunView(this.RunViewProviderToUse);
         const safeID = this.ID.replace(/'/g, "''");
         const res = await rv.RunView<mjBizAppsTasksTaskTimeEntryEntity>({
-            EntityName: 'MJ_BizApps_Tasks: Task Time Entries',
+            EntityName: TASK_ENTITY_NAMES.TaskTimeEntry,
             ExtraFilter: `TaskID='${safeID}'`,
             Fields: ['ID'],
             ResultType: 'simple',
@@ -672,7 +673,7 @@ export class TaskEntityServer extends TaskEntity {
         const ids = typeIDs.filter((id): id is string => !!id);
         if (ids.length === 0) return [];
         const rows = await this.readRuleRows<{ ID: string; IsApproval: boolean }>(
-            'MJ_BizApps_Tasks: Task Types',
+            TASK_ENTITY_NAMES.TaskType,
             `ID IN (${ids.map((id) => GuidLiteral(id, 'TypeID')).join(', ')})`,
             ['ID', 'IsApproval'],
         );
@@ -725,7 +726,7 @@ export class TaskEntityServer extends TaskEntity {
         const outcomeID = pendingOutcomeID ?? (this.IsSaved ? await this.latestRecordedOutcomeID() : null);
         if (!outcomeID) return null;
         const outcomes = await this.readRuleRows<{ Code: string | null }>(
-            'MJ_BizApps_Tasks: Task Decision Outcomes',
+            TASK_ENTITY_NAMES.TaskDecisionOutcome,
             `ID = ${GuidLiteral(outcomeID, 'OutcomeID')}`,
             ['ID', 'Code'],
         );
@@ -736,7 +737,7 @@ export class TaskEntityServer extends TaskEntity {
     /** The outcome of the latest decision recorded on this task, or null when it has none. */
     private async latestRecordedOutcomeID(): Promise<string | null> {
         const rows = await this.readRuleRows<{ OutcomeID: string | null }>(
-            'MJ_BizApps_Tasks: Task Decisions',
+            TASK_ENTITY_NAMES.TaskDecision,
             `TaskID = ${GuidLiteral(this.ID, 'TaskID')}`,
             ['ID', 'OutcomeID'],
             { OrderBy: 'DecidedAt DESC, __mj_CreatedAt DESC', MaxRows: TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow },
@@ -799,7 +800,7 @@ export class TaskEntityServer extends TaskEntity {
     /** This task's assignments, in every status. */
     private assignmentRows(): Promise<DecisionAssignmentFact[]> {
         return this.readRuleRows<DecisionAssignmentFact>(
-            'MJ_BizApps_Tasks: Task Assignments',
+            TASK_ENTITY_NAMES.TaskAssignment,
             `TaskID = ${GuidLiteral(this.ID, 'TaskID')}`,
             ['ID', 'AssigneeEntityID', 'AssigneeRecordID', 'Status'],
         );
@@ -873,7 +874,7 @@ export class TaskEntityServer extends TaskEntity {
             const rv = new RunView(this.RunViewProviderToUse);
             const res = await rv.RunView<{ OrganizationID: string | null }>(
                 {
-                    EntityName: 'MJ_BizApps_Tasks: Tasks',
+                    EntityName: TASK_ENTITY_NAMES.Task,
                     ExtraFilter: `ID = '${this.ParentID}'`,
                     Fields: ['OrganizationID'],
                     MaxRows: TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow,
@@ -1082,7 +1083,7 @@ export class TaskEntityServer extends TaskEntity {
         newValue?: string,
     ): Promise<void> {
         const activity = await this.saveProvider.GetEntityObject<mjBizAppsTasksTaskActivityEntity>(
-            'MJ_BizApps_Tasks: Task Activities',
+            TASK_ENTITY_NAMES.TaskActivity,
             this.ContextCurrentUser
         );
         activity.NewRecord();
@@ -1334,7 +1335,7 @@ export class TaskEntityServer extends TaskEntity {
         const singleRowMax = TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow;
         const rv = new RunView(this.RunViewProviderToUse);
         const outcomeResult = await rv.RunView<{ ID: string }>({
-            EntityName: 'MJ_BizApps_Tasks: Task Decision Outcomes',
+            EntityName: TASK_ENTITY_NAMES.TaskDecisionOutcome,
             ExtraFilter: `Code = 'Rejected'`,
             Fields: ['ID'],
             ResultType: 'simple',
@@ -1348,7 +1349,7 @@ export class TaskEntityServer extends TaskEntity {
         if (!rejectedOutcomeID) return false;
 
         const result = await rv.RunView<{ ID: string }>({
-            EntityName: 'MJ_BizApps_Tasks: Task Decisions',
+            EntityName: TASK_ENTITY_NAMES.TaskDecision,
             ExtraFilter: `TaskID = ${GuidLiteral(this.ID, 'TaskID')} AND OutcomeID = ${GuidLiteral(rejectedOutcomeID, 'OutcomeID')}`,
             Fields: ['ID'],
             ResultType: 'simple',
@@ -1366,7 +1367,7 @@ export class TaskEntityServer extends TaskEntity {
      */
     protected async loadTaskTypeStatus(statusID: string): Promise<mjBizAppsTasksTaskTypeStatusEntity | null> {
         const statusEntity = await this.saveProvider.GetEntityObject<mjBizAppsTasksTaskTypeStatusEntity>(
-            'MJ_BizApps_Tasks: Task Type Status',
+            TASK_ENTITY_NAMES.TaskTypeStatus,
             this.ContextCurrentUser
         );
         const loaded = await statusEntity.Load(statusID);
@@ -1448,7 +1449,7 @@ export class TaskEntityServer extends TaskEntity {
         const typeLiteral = GuidLiteral(typeID, 'TypeID');
         const rv = new RunView(this.RunViewProviderToUse);
         const result = await rv.RunView<mjBizAppsTasksTaskTypeStatusEntity>({
-            EntityName: 'MJ_BizApps_Tasks: Task Type Status',
+            EntityName: TASK_ENTITY_NAMES.TaskTypeStatus,
             ExtraFilter: `TaskTypeID=${typeLiteral} AND IsDefault=1 AND IsActive=1`,
             ResultType: 'entity_object',
             MaxRows: TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow,
@@ -1461,7 +1462,7 @@ export class TaskEntityServer extends TaskEntity {
      */
     protected async loadTaskType(typeID: string): Promise<mjBizAppsTasksTaskTypeEntity | null> {
         const typeEntity = await this.saveProvider.GetEntityObject<mjBizAppsTasksTaskTypeEntity>(
-            'MJ_BizApps_Tasks: Task Types',
+            TASK_ENTITY_NAMES.TaskType,
             this.ContextCurrentUser
         );
         const loaded = await typeEntity.Load(typeID);

@@ -24,3 +24,6 @@ metadata/sql_logging/
 docs/screenshots/**/staff-session.json
 # A screen that failed its assertions; the runner writes it for the person reading the failure, never for the repo
 docs/screenshots/**/*-FAILED.png
+
+# Generated Release Fortress world manifests at repo root (committed fixtures live under __tests__/fixtures/)
+/world-manifest.*.json

@@ -2,9 +2,9 @@ import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from 
 import { DatePipe } from '@angular/common';
 import { MJEmptyStateComponent, MJProgressBarComponent } from '@memberjunction/ng-ui-components';
 import { GroupTasksIntoMilestones, type MilestoneBucket } from '@mj-biz-apps/tasks-core';
-import { TaskCompletionRingComponent } from './task-completion-ring.component';
-import { TASKS_WIDGET_TOKENS_CSS } from './task-tokens';
-import type { TaskStatusValue, TaskWidgetItem } from './task-models';
+import { TaskCompletionRingComponent } from './task-completion-ring.component.js';
+import { TASKS_WIDGET_TOKENS_CSS } from './task-tokens.js';
+import type { TaskStatusValue, TaskWidgetItem } from './task-models.js';
 
 /**
  * Mobile Milestone Stack (L1 presentational widget).

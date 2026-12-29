@@ -24,7 +24,7 @@ import {
     MJRowTrailingDirective,
 } from '@memberjunction/ui-primitives-core/angular';
 import type { TasksGetMyDayInput, TasksGetMyDayTaskItem } from '@mj-biz-apps/tasks-core';
-import { TASKS_WIDGET_TOKENS_CSS } from '../task-tokens';
+import { TASKS_WIDGET_TOKENS_CSS } from '../task-tokens.js';
 import {
     BuildTaskApproveActionEvent,
     BuildTaskOpenActionEvent,
@@ -46,11 +46,11 @@ import {
     type TaskWidgetRecordOpenEvent,
     type TaskWidgetSizeClass,
     type TaskWidgetSurfaceKind,
-} from './task-widget-contract';
+} from './task-widget-contract.js';
 import {
     TasksMyDayWidgetDataService,
     type TasksMyDayWidgetSnapshot,
-} from './tasks-my-day-widget-data.service';
+} from './tasks-my-day-widget-data.service.js';
 
 /** Registered ClassFactory key for {@link TaskApprovalsWaitingWidgetComponent}. */
 export const TASK_APPROVALS_WAITING_WIDGET_KEY = 'BizAppsTasks.ApprovalsWaitingWidget';

@@ -2,8 +2,8 @@ import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from 
 import { FormsModule } from '@angular/forms';
 import { MJButtonDirective } from '@memberjunction/ng-ui-components';
 import { ParseQuickTaskInput, type ParsedQuickTask } from '@mj-biz-apps/tasks-core';
-import { TASKS_WIDGET_TOKENS_CSS } from './task-tokens';
-import type { TaskQuickCaptureSubmitEvent, TaskWidgetLinkedRecord } from './task-models';
+import { TASKS_WIDGET_TOKENS_CSS } from './task-tokens.js';
+import type { TaskQuickCaptureSubmitEvent, TaskWidgetLinkedRecord } from './task-models.js';
 
 /**
  * Natural-language Quick-Capture bar (L1 presentational widget).

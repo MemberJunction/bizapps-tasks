@@ -150,7 +150,8 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
     };
 });
 
-vi.mock('@mj-biz-apps/tasks-entities', async () => {
+vi.mock('@mj-biz-apps/tasks-entities', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@mj-biz-apps/tasks-entities')>();
     const core = await import('@memberjunction/core');
 
     class FakeEntity {
@@ -255,6 +256,7 @@ vi.mock('@mj-biz-apps/tasks-entities', async () => {
     }
 
     return {
+        TASK_ENTITY_NAMES: actual.TASK_ENTITY_NAMES,
         TaskEntity: FakeTask,
         TaskDependencyEntity: FakeTaskDependency,
         mjBizAppsTasksTaskEntity: FakeTask,

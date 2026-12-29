@@ -24,7 +24,7 @@ import type {
     TasksGetMyDayInput,
     TasksGetMyDayUrgencyCounts,
 } from '@mj-biz-apps/tasks-core';
-import { TASKS_WIDGET_TOKENS_CSS } from '../task-tokens';
+import { TASKS_WIDGET_TOKENS_CSS } from '../task-tokens.js';
 import {
     IsCompactTaskWidgetSurface,
     TASK_DASHBOARD_WIDGET_BASE_CSS,
@@ -34,11 +34,11 @@ import {
     type TaskWidgetHostContext,
     type TaskWidgetSizeClass,
     type TaskWidgetSurfaceKind,
-} from './task-widget-contract';
+} from './task-widget-contract.js';
 import {
     TasksMyDayWidgetDataService,
     type TasksMyDayWidgetSnapshot,
-} from './tasks-my-day-widget-data.service';
+} from './tasks-my-day-widget-data.service.js';
 
 /** Registered ClassFactory key for {@link TaskUrgencyStripWidgetComponent}. */
 export const TASK_URGENCY_STRIP_WIDGET_KEY = 'BizAppsTasks.UrgencyStripWidget';

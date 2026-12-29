@@ -26,7 +26,7 @@ import {
     IsCompactTaskWidgetSurface,
     type TaskWidgetActionEvent,
     type TaskWidgetRecordOpenEvent,
-} from '../tasks/index';
+} from '../tasks/index.js';
 
 function makeTaskItem(overrides: Partial<TasksGetMyDayTaskItem> = {}): TasksGetMyDayTaskItem {
     return {

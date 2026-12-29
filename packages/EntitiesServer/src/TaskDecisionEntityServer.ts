@@ -30,16 +30,16 @@ import {
 } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
 import { GuidLiteral as guid, TasksLimitsResolver, TasksSettings } from '@mj-biz-apps/tasks-core';
-import { mjBizAppsTasksTaskDecisionEntity } from '@mj-biz-apps/tasks-entities';
+import { mjBizAppsTasksTaskDecisionEntity, TASK_ENTITY_NAMES } from '@mj-biz-apps/tasks-entities';
 import { TaskDecisionRefusal, type DecisionAssignmentFact, type TaskDecisionFacts } from './TaskDecisionAuthority.js';
 import { ApprovalActor, IsSystemActor } from './ApprovalActor.js';
 import { IsPeopleEntity as isPeopleEntity, PEOPLE_ENTITY, PeopleFilterForUser } from './UserPeople.js';
 import { CheckTaskChildAccess, RecordEntityDeleteRefusal } from './TaskAccessGuard.js';
 
-export const TASK_DECISION_ENTITY = 'MJ_BizApps_Tasks: Task Decisions';
-const TASK_ENTITY = 'MJ_BizApps_Tasks: Tasks';
-const TASK_TYPE_ENTITY = 'MJ_BizApps_Tasks: Task Types';
-const TASK_ASSIGNMENT_ENTITY = 'MJ_BizApps_Tasks: Task Assignments';
+export const TASK_DECISION_ENTITY = TASK_ENTITY_NAMES.TaskDecision;
+const TASK_ENTITY = TASK_ENTITY_NAMES.Task;
+const TASK_TYPE_ENTITY = TASK_ENTITY_NAMES.TaskType;
+const TASK_ASSIGNMENT_ENTITY = TASK_ENTITY_NAMES.TaskAssignment;
 const USERS_ENTITY = 'MJ: Users';
 const ROLES_ENTITY = 'MJ: Roles';
 const USER_ROLES_ENTITY = 'MJ: User Roles';
