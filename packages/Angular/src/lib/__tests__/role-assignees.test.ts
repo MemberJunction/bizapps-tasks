@@ -7,8 +7,10 @@ import {
     ChunkTaskIDs,
     CurrentUserRoleIDs,
     LoadAssignedTaskIDs,
+    LoadMyWorkTaskIDs,
     RoleAssigneeName,
     TASK_ASSIGNMENTS_ENTITY,
+    TASKS_ENTITY_NAME,
 } from '../role-assignees';
 
 const ROLES_ENTITY_ID = 'A0000000-0000-0000-0000-000000000003';
@@ -92,6 +94,135 @@ describe('LoadAssignedTaskIDs', () => {
             Success: false,
             TaskIDs: [],
             ErrorMessage: 'Permission denied on Task Assignments',
+        });
+    });
+});
+
+describe('LoadMyWorkTaskIDs', () => {
+    it('includes unassigned self-created tasks even when Task Assignments returns 0 rows', async () => {
+        const personId = '11111111-1111-4111-8111-111111111111';
+        const createdTaskA = 'AAAA0001-0000-4000-8000-000000000001';
+        const createdTaskB = 'AAAA0002-0000-4000-8000-000000000002';
+
+        const runViewSpy = vi.fn().mockImplementation(async (params: RunViewParams) => {
+            if (params.EntityName === TASK_ASSIGNMENTS_ENTITY) {
+                return { Success: true, Results: [] };
+            }
+            if (params.EntityName === TASKS_ENTITY_NAME) {
+                expect(params.ExtraFilter).toContain(`CreatedByPersonID = '${personId}'`);
+                expect(params.ExtraFilter).toContain(`Status <> 'Cancelled'`);
+                return {
+                    Success: true,
+                    Results: [{ ID: createdTaskA }, { ID: createdTaskB }],
+                };
+            }
+            return { Success: true, Results: [] };
+        });
+
+        const mockProvider = {
+            EntityByName: (name: string) => (name === 'MJ: Roles' ? { ID: ROLES_ENTITY_ID } : undefined),
+            RunView: runViewSpy,
+            RunViews: (batch: RunViewParams[]) => Promise.all(batch.map((p) => runViewSpy(p))),
+        } as unknown as IMetadataProvider & IRunViewProvider;
+
+        const res = await LoadMyWorkTaskIDs(personId, [], mockProvider, true);
+
+        expect(res).toEqual({
+            Success: true,
+            TaskIDs: [createdTaskA, createdTaskB],
+        });
+        for (const [call] of runViewSpy.mock.calls) {
+            expect((call as RunViewParams).ExtraFilter).not.toContain('vwTaskAssignments');
+        }
+    });
+
+    it('excludes self-created tasks that are explicitly delegated to someone else while keeping assigned tasks deduplicated', async () => {
+        const personId = '11111111-1111-4111-8111-111111111111';
+        const assignedAndCreated = 'AAAA0001-0000-4000-8000-000000000001';
+        const assignedOnly = 'AAAA0002-0000-4000-8000-000000000002';
+        const createdUnassigned = 'AAAA0003-0000-4000-8000-000000000003';
+        const createdDelegated = 'AAAA0004-0000-4000-8000-000000000004';
+
+        const runViewSpy = vi.fn().mockImplementation(async (params: RunViewParams) => {
+            const filter = typeof params.ExtraFilter === 'string' ? params.ExtraFilter : '';
+            if (params.EntityName === TASK_ASSIGNMENTS_ENTITY && filter.includes('AssigneeRecordID')) {
+                return {
+                    Success: true,
+                    Results: [
+                        { TaskID: assignedAndCreated.toUpperCase() },
+                        { TaskID: assignedAndCreated.toLowerCase() },
+                        { TaskID: assignedOnly },
+                    ],
+                };
+            }
+            if (params.EntityName === TASKS_ENTITY_NAME) {
+                return {
+                    Success: true,
+                    Results: [
+                        { ID: assignedAndCreated.toLowerCase() },
+                        { ID: createdUnassigned },
+                        { ID: createdDelegated },
+                    ],
+                };
+            }
+            if (params.EntityName === TASK_ASSIGNMENTS_ENTITY && filter.includes('TaskID IN')) {
+                // Only createdDelegated has an assignment row (to someone else)
+                expect(filter).toContain(createdUnassigned);
+                expect(filter).toContain(createdDelegated);
+                expect(filter).not.toContain(assignedAndCreated.toLowerCase());
+                return {
+                    Success: true,
+                    Results: [{ TaskID: createdDelegated.toLowerCase() }],
+                };
+            }
+            return { Success: true, Results: [] };
+        });
+
+        const mockProvider = {
+            EntityByName: (name: string) => (name === 'MJ: Roles' ? { ID: ROLES_ENTITY_ID } : undefined),
+            RunView: runViewSpy,
+            RunViews: (batch: RunViewParams[]) => Promise.all(batch.map((p) => runViewSpy(p))),
+        } as unknown as IMetadataProvider & IRunViewProvider;
+
+        const res = await LoadMyWorkTaskIDs(personId, [FINANCE], mockProvider, true);
+
+        expect(res).toEqual({
+            Success: true,
+            TaskIDs: [assignedAndCreated.toUpperCase(), assignedOnly, createdUnassigned],
+        });
+    });
+
+    it('returns empty TaskIDs with zero queries when personID is empty', async () => {
+        const runViewSpy = vi.fn();
+        const mockProvider = {
+            EntityByName: () => undefined,
+            RunView: runViewSpy,
+            RunViews: vi.fn(),
+        } as unknown as IMetadataProvider & IRunViewProvider;
+
+        const res = await LoadMyWorkTaskIDs('', [FINANCE], mockProvider);
+        expect(res).toEqual({ Success: true, TaskIDs: [] });
+        expect(runViewSpy).not.toHaveBeenCalled();
+    });
+
+    it('surfaces server errors when loading created tasks fails', async () => {
+        const runViewSpy = vi.fn().mockImplementation(async (params: RunViewParams) => {
+            if (params.EntityName === TASK_ASSIGNMENTS_ENTITY) {
+                return { Success: true, Results: [] };
+            }
+            return { Success: false, ErrorMessage: 'Tasks query failed', Results: [] };
+        });
+        const mockProvider = {
+            EntityByName: () => undefined,
+            RunView: runViewSpy,
+            RunViews: (batch: RunViewParams[]) => Promise.all(batch.map((p) => runViewSpy(p))),
+        } as unknown as IMetadataProvider & IRunViewProvider;
+
+        const res = await LoadMyWorkTaskIDs('person-1', [], mockProvider);
+        expect(res).toEqual({
+            Success: false,
+            TaskIDs: [],
+            ErrorMessage: 'Tasks query failed',
         });
     });
 });

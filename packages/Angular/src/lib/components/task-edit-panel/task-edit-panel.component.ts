@@ -168,7 +168,7 @@ export class BeforeTaskSaveEvent {
                             </div>
                         }
 
-                        <!-- 2. Primary Title & Description (WCAG 3.3.2 persistent visible labels) -->
+                        <!-- 2. Primary Title (WCAG 3.3.2 persistent visible label) -->
                         <div class="mjt-ep-hero-fields">
                             <div class="mjt-ep-field">
                                 <label for="mjtEpTitle">Task title <span class="mjt-req" aria-hidden="true">*</span></label>
@@ -182,20 +182,9 @@ export class BeforeTaskSaveEvent {
                                     required
                                     placeholder="What needs to get done?" />
                             </div>
-                            <div class="mjt-ep-field">
-                                <label for="mjtEpDesc">Description (optional)</label>
-                                <textarea
-                                    id="mjtEpDesc"
-                                    name="desc"
-                                    rows="2"
-                                    class="mjt-ep-desc-input"
-                                    [(ngModel)]="form.Description"
-                                    [disabled]="ReadOnly"
-                                    placeholder="Add context, links, or acceptance criteria..."></textarea>
-                            </div>
                         </div>
 
-                        <!-- 3. Quick Metadata Strip (When / Priority / Category / Status) -->
+                        <!-- 3. Quick Metadata Strip (Due Date / Priority / Category / Status / Organization) -->
                         <div class="mjt-ep-quick-grid">
                             <div class="mjt-ep-field">
                                 <label for="mjtEpDue">Due date</label>
@@ -242,38 +231,11 @@ export class BeforeTaskSaveEvent {
                             }
                         </div>
 
-                        <!-- 4. Connected Business Records (Task Links) -->
-                        <div class="mjt-ep-section">
-                            <div class="mjt-ep-section-head">
-                                <span class="mjt-ep-label">Connected Business Records</span>
-                                @if (!ReadOnly) {
-                                    <button type="button" mjButton variant="flat" size="sm" (click)="showLinkPicker = true">
-                                        <i class="fa-solid fa-link" aria-hidden="true"></i> Link Record
-                                    </button>
-                                }
-                            </div>
-                            @if (linkedRecords.length > 0) {
-                                <div class="mjt-chip-row">
-                                    @for (rec of linkedRecords; track rec.EntityName + ':' + rec.RecordID; let i = $index) {
-                                        <span class="mjt-link-pill">
-                                            <i [class]="rec.IconClass || 'fa-solid fa-link'" aria-hidden="true"></i>
-                                            <span>{{ rec.DisplayName }}</span>
-                                            @if (!ReadOnly) {
-                                                <button type="button" class="mjt-chip-x" aria-label="Remove linked record" (click)="removeLinkedRecord(i)">
-                                                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
-                                                </button>
-                                            }
-                                        </span>
-                                    }
-                                </div>
-                            }
-                        </div>
-
-                        <!-- 5. Assignees (Supports BOTH People AND MJ Roles) -->
-                        <div class="mjt-ep-section">
+                        <!-- 4. Assigned To (Promoted to top of Details alongside Title / Status / Priority / Due Date; supports BOTH People AND MJ Roles) -->
+                        <div class="mjt-ep-section" data-section="assigned-to">
                             <div class="mjt-ep-section-head">
                                 <span class="mjt-ep-label">
-                                    {{ ActiveArchetype === 'approval' ? 'Approvers (Person or MJ Role)' : 'Assignees' }}
+                                    {{ ActiveArchetype === 'approval' ? 'Approvers (Person or MJ Role)' : 'Assigned To' }}
                                 </span>
                                 @if (!ReadOnly) {
                                     <div class="mjt-ep-btn-pair">
@@ -319,6 +281,46 @@ export class BeforeTaskSaveEvent {
                                         <button type="button" class="mjt-icon-btn" aria-label="Remove assignee" (click)="removeAssignee(i)">
                                             <i class="fa-solid fa-xmark" aria-hidden="true"></i>
                                         </button>
+                                    }
+                                </div>
+                            }
+                        </div>
+
+                        <!-- 5. Description -->
+                        <div class="mjt-ep-field">
+                            <label for="mjtEpDesc">Description (optional)</label>
+                            <textarea
+                                id="mjtEpDesc"
+                                name="desc"
+                                rows="2"
+                                class="mjt-ep-desc-input"
+                                [(ngModel)]="form.Description"
+                                [disabled]="ReadOnly"
+                                placeholder="Add context, links, or acceptance criteria..."></textarea>
+                        </div>
+
+                        <!-- 6. Connected Business Records (Task Links) -->
+                        <div class="mjt-ep-section">
+                            <div class="mjt-ep-section-head">
+                                <span class="mjt-ep-label">Connected Business Records</span>
+                                @if (!ReadOnly) {
+                                    <button type="button" mjButton variant="flat" size="sm" (click)="showLinkPicker = true">
+                                        <i class="fa-solid fa-link" aria-hidden="true"></i> Link Record
+                                    </button>
+                                }
+                            </div>
+                            @if (linkedRecords.length > 0) {
+                                <div class="mjt-chip-row">
+                                    @for (rec of linkedRecords; track rec.EntityName + ':' + rec.RecordID; let i = $index) {
+                                        <span class="mjt-link-pill">
+                                            <i [class]="rec.IconClass || 'fa-solid fa-link'" aria-hidden="true"></i>
+                                            <span>{{ rec.DisplayName }}</span>
+                                            @if (!ReadOnly) {
+                                                <button type="button" class="mjt-chip-x" aria-label="Remove linked record" (click)="removeLinkedRecord(i)">
+                                                    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+                                                </button>
+                                            }
+                                        </span>
                                     }
                                 </div>
                             }

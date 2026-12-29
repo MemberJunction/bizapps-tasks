@@ -14,7 +14,7 @@
     <mj-collapsible-panel
         SectionKey="taskDetails"
         SectionName="Task Details"
-        Icon="fa fa-align-left"
+        Icon="fa-solid fa-align-left"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -72,7 +72,64 @@
         <mj-form-field 
             [Record]="record"
             [ShowLabel]="true"
+            FieldName="Visibility"
+            Type="select"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
+            FieldName="RecurrenceTemplateID"
+            Type="textbox"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+            LinkType="Record"
+        ></mj-form-field>
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
+            FieldName="RecurrencePeriodKey"
+            Type="textbox"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
             FieldName="RootParentID"
+            Type="textbox"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
+            FieldName="ParentIDDepth"
+            Type="textbox"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
+            FieldName="ParentIDPath"
+            Type="textbox"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
+            FieldName="ParentIDIsLeaf"
+            Type="textbox"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
+            FieldName="ParentIDChildCount"
             Type="textbox"
             [EditMode]="EditMode"
             [FormContext]="formContext"
@@ -100,7 +157,7 @@
     <mj-collapsible-panel
         SectionKey="statusAndPriority"
         SectionName="Status and Priority"
-        Icon="fa fa-flag"
+        Icon="fa-solid fa-flag"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -135,7 +192,7 @@
     <mj-collapsible-panel
         SectionKey="timelineAndProgress"
         SectionName="Timeline and Progress"
-        Icon="fa fa-calendar"
+        Icon="fa-solid fa-calendar-days"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -150,14 +207,6 @@
             [Record]="record"
             [ShowLabel]="true"
             FieldName="DueAt"
-            Type="datepicker"
-            [EditMode]="EditMode"
-            [FormContext]="formContext"
-        ></mj-form-field>
-        <mj-form-field 
-            [Record]="record"
-            [ShowLabel]="true"
-            FieldName="ForecastCompletionDate"
             Type="datepicker"
             [EditMode]="EditMode"
             [FormContext]="formContext"
@@ -229,7 +278,23 @@
         <mj-form-field 
             [Record]="record"
             [ShowLabel]="true"
+            FieldName="ForecastCompletionDate"
+            Type="datepicker"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
             FieldName="LeadDays"
+            Type="textbox"
+            [EditMode]="EditMode"
+            [FormContext]="formContext"
+        ></mj-form-field>
+        <mj-form-field 
+            [Record]="record"
+            [ShowLabel]="true"
+            FieldName="LoggedMinutes"
             Type="textbox"
             [EditMode]="EditMode"
             [FormContext]="formContext"
@@ -241,7 +306,7 @@
     <mj-collapsible-panel
         SectionKey="ownershipAndAudit"
         SectionName="Ownership and Audit"
-        Icon="fa fa-truck"
+        Icon="fa-solid fa-truck"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -260,7 +325,7 @@
     <mj-collapsible-panel
         SectionKey="predictiveSLAMetrics"
         SectionName="Predictive SLA Metrics"
-        Icon="fa fa-info-circle"
+        Icon="fa-solid fa-circle-info"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -302,7 +367,7 @@
     <mj-collapsible-panel
         SectionKey="performanceAndMetrics"
         SectionName="Performance and Metrics"
-        Icon="fa fa-chart-line"
+        Icon="fa-solid fa-chart-line"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -404,29 +469,13 @@
 
     </mj-collapsible-panel>
 
-    <!-- Details Section -->
+    <!-- AI and Automation Section -->
     <mj-collapsible-panel
-        SectionKey="details"
-        SectionName="Details"
-        Icon="fa fa-align-left"
+        SectionKey="aIAndAutomation"
+        SectionName="AI and Automation"
+        Icon="fa-solid fa-robot"
         [Form]="this"
         [FormContext]="formContext">
-        <mj-form-field 
-            [Record]="record"
-            [ShowLabel]="true"
-            FieldName="Visibility"
-            Type="select"
-            [EditMode]="EditMode"
-            [FormContext]="formContext"
-        ></mj-form-field>
-        <mj-form-field 
-            [Record]="record"
-            [ShowLabel]="true"
-            FieldName="LoggedMinutes"
-            Type="textbox"
-            [EditMode]="EditMode"
-            [FormContext]="formContext"
-        ></mj-form-field>
         <mj-form-field 
             [Record]="record"
             [ShowLabel]="true"
@@ -458,7 +507,7 @@
     <mj-collapsible-panel
         SectionKey="systemMetadata"
         SectionName="System Metadata"
-        Icon="fa fa-cog"
+        Icon="fa-solid fa-gear"
         [Form]="this"
         [FormContext]="formContext">
         <mj-form-field 
@@ -490,7 +539,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksTaskDependenciesDependsOnTaskID"
         SectionName="Task Dependencies (Depends On Task ID)"
-        Icon="fa fa-project-diagram"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -515,7 +564,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksTaskDependenciesTaskID"
         SectionName="Task Dependencies (Task ID)"
-        Icon="fa fa-project-diagram"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -540,7 +589,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksTasks"
         SectionName="Sub-tasks"
-        Icon="fa fa-tasks"
+        Icon="fa-solid fa-tasks"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -565,7 +614,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksTaskAssignments"
         SectionName="Task Assignments"
-        Icon="fa fa-tasks"
+        Icon="fa-solid fa-tasks"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -590,7 +639,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksTaskLinks"
         SectionName="Task Links"
-        Icon="fa fa-table"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -615,7 +664,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksTaskComments"
         SectionName="Task Comments"
-        Icon="fa fa-table"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -640,7 +689,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksTaskActivities"
         SectionName="Task Activities"
-        Icon="fa fa-tasks"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -665,7 +714,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksTaskTagLinks"
         SectionName="Task Tag Links"
-        Icon="fa fa-table"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -690,7 +739,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksTaskNotificationLogs"
         SectionName="Task Notification Logs"
-        Icon="fa fa-bell"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -715,7 +764,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksTaskDecisions"
         SectionName="Task Decisions"
-        Icon="fa fa-table"
+        Icon="fa-solid fa-check-circle"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -740,7 +789,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksTaskCheckIns"
         SectionName="Task Check Ins"
-        Icon="fa fa-tasks"
+        Icon="fa-solid fa-tasks"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -765,7 +814,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksTaskAgentRuns"
         SectionName="Task Agent Runs"
-        Icon="fa fa-table"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -790,7 +839,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksTaskTimers"
         SectionName="Task Timers"
-        Icon="fa fa-table"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -815,7 +864,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksTimesheetApprovalsScopeTaskID"
         SectionName="Timesheet Approvals (Scope Task ID)"
-        Icon="fa fa-table"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -840,7 +889,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksTimesheetApprovalsApprovalTaskID"
         SectionName="Timesheet Approvals (Approval Task ID)"
-        Icon="fa fa-table"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -865,7 +914,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksTaskTimeEntries"
         SectionName="Task Time Entries"
-        Icon="fa fa-table"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -890,7 +939,7 @@
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksWorkReportItems"
         SectionName="Work Report Items"
-        Icon="fa fa-tasks"
+        Icon="fa-solid fa-tasks"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"
@@ -911,11 +960,36 @@
         }
     </mj-collapsible-panel>
 
+    <!-- Task Risk Assessments Section -->
+    <mj-collapsible-panel
+        SectionKey="mJBizAppsTasksTaskRiskAssessments"
+        SectionName="Task Risk Assessments"
+        Icon="fa-solid fa-table"
+        Variant="related-entity"
+        [Form]="this"
+        [FormContext]="formContext"
+        [BadgeCount]="GetSectionRowCount('mJBizAppsTasksTaskRiskAssessments')"
+        [DefaultExpanded]="false">
+        @if (record.IsSaved) {
+        <div>
+            <mj-explorer-entity-data-grid
+                [Params]="BuildRelationshipViewParamsByEntityName('MJ_BizApps_Tasks: Task Risk Assessments','TaskID')"
+                [NewRecordValues]="NewRecordValues('MJ_BizApps_Tasks: Task Risk Assessments','TaskID')"
+                [AllowLoad]="IsSectionExpanded('mJBizAppsTasksTaskRiskAssessments')"
+                [ShowToolbar]="true"
+                (Navigate)="OnFormNavigate($event)"
+                (AfterDataLoad)="SetSectionRowCount('mJBizAppsTasksTaskRiskAssessments', $event.totalRowCount)"
+                >
+            </mj-explorer-entity-data-grid>
+        </div>
+        }
+    </mj-collapsible-panel>
+
     <!-- Time Approvers Section -->
     <mj-collapsible-panel
         SectionKey="mJBizAppsTasksTimeApprovers"
         SectionName="Time Approvers"
-        Icon="fa fa-table"
+        Icon="fa-solid fa-table"
         Variant="related-entity"
         [Form]="this"
         [FormContext]="formContext"

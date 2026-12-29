@@ -61,6 +61,9 @@ jobs:
       - name: Check documentation and HTML sidebar anchors
         run: npm run check:doc-anchors
 
+      - name: Check --mj-* CSS tokens against MemberJunction allowlist
+        run: npm run check:mj-tokens
+
       - name: Run repository guard script tests
         run: npm run test:scripts
 
@@ -72,6 +75,11 @@ jobs:
             MB=$(git merge-base FETCH_HEAD HEAD)
             node ./.github/scripts/check-pg-provenance.mjs "$MB" HEAD
           fi
+
+      - name: Check PostgreSQL stored query & SQL filter parity
+        run: |
+          node ./.github/scripts/check-pg-query-parity.mjs --self-test
+          node ./.github/scripts/check-pg-query-parity.mjs
 
   standards-guard:
     name: 'repo: standards & limits'

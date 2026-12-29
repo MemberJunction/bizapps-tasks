@@ -1,6 +1,7 @@
 import { BaseEntity, RunView, ValidationResult, ValidationErrorInfo, ValidationErrorType } from "@memberjunction/core";
 import { IsValidUUID, RegisterClass, UUIDsEqual } from "@memberjunction/global";
 import { mjBizAppsTasksTaskDependencyEntity } from "../generated/entity_subclasses.js";
+import { TASK_ENTITY_NAMES } from "./TaskEntityNames.js";
 
 /**
  * Custom entity subclass for MJ_BizApps_Tasks: Task Dependencies.
@@ -11,7 +12,7 @@ import { mjBizAppsTasksTaskDependencyEntity } from "../generated/entity_subclass
  * field accessors are inherited; registered without an explicit priority so
  * `ClassFactory` auto-increments above the generated base class's priority 1.
  */
-@RegisterClass(BaseEntity, 'MJ_BizApps_Tasks: Task Dependencies')
+@RegisterClass(BaseEntity, TASK_ENTITY_NAMES.TaskDependency)
 export class TaskDependencyEntity extends mjBizAppsTasksTaskDependencyEntity {
 
     public override Validate(): ValidationResult {
@@ -108,7 +109,7 @@ export class TaskDependencyEntity extends mjBizAppsTasksTaskDependencyEntity {
 
             // Load all tasks that `current` depends on using the entity's own provider & user context
             const upstream = await rv.RunView<{ DependsOnTaskID: string }>({
-                EntityName: 'MJ_BizApps_Tasks: Task Dependencies',
+                EntityName: TASK_ENTITY_NAMES.TaskDependency,
                 ExtraFilter: `TaskID = '${current.trim()}'`,
                 Fields: ['DependsOnTaskID'],
                 ResultType: 'simple',

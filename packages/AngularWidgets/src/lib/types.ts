@@ -181,7 +181,7 @@ export interface PersonOption {
     email: string | null;
 }
 
-export interface VideoProviderOption {
+export interface MeetingProviderOption {
     id: string;
     name: string;
     code: string;
@@ -205,7 +205,7 @@ export interface NewMeetingDraft {
     timeZone: string;
     locationType: MeetingLocationType;
     location: string;
-    videoProviderId: string | null;
+    meetingProviderId: string | null;
     joinUrl: string;
     visibility: MeetingVisibility;
     description: string;

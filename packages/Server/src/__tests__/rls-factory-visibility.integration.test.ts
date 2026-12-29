@@ -83,11 +83,11 @@ const FACTORY_ADMIN_ROLE_ID = '8f4e29b1-5301-4b8e-9d1a-7c64e8a31099';
 const LOOKUP_PREFIX = '@lookup:MJ: Row Level Security Filters.Name=';
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// Entity IDs
-const ENTITY_PEOPLE_ID = '00000000-0000-4000-8000-000000000201';
-const ENTITY_USERS_ID = '00000000-0000-4000-8000-000000000202';
-const ENTITY_ROLES_ID = '00000000-0000-4000-8000-000000000203';
-const ENTITY_TASKS_ID = '00000000-0000-4000-8000-000000000204';
+// Entity IDs (canonical MJ UUIDs matching Native RecordAccessGrant filters)
+const ENTITY_PEOPLE_ID = '7a94ada9-7880-4fae-97d8-db0e934c3f5f';
+const ENTITY_USERS_ID = 'e1238f34-2837-ef11-86d4-6045bdee16e6';
+const ENTITY_ROLES_ID = 'da238f34-2837-ef11-86d4-6045bdee16e6';
+const ENTITY_TASKS_ID = 'b348ffa2-b1a7-4ac2-b6fd-f4e0c0697466';
 
 const FACTORY_GOVERNED_ENTITIES: ReadonlyArray<GovernedEntityDescriptor> = [
     {
@@ -279,7 +279,9 @@ function replaceBalancedFunctionCall(
 
 function adaptPredicateForSqlite(whereClause: string, dialect: SqlDialect): string {
     if (dialect === 'sqlserver') {
-        const withoutNationalPrefix = whereClause.replace(/\bN'/g, "'");
+        const withoutNationalPrefix = whereClause
+            .replace(/\bN'/g, "'")
+            .replace(/\bGETUTCDATE\s*\(\s*\)/gi, "datetime('now')");
         return replaceBalancedFunctionCall(withoutNationalPrefix, /\bTRY_CAST\s*\(/i, (inner) => {
             const asIdx = inner.search(/\s+AS\s+UNIQUEIDENTIFIER\b/i);
             if (asIdx < 0) {
@@ -290,7 +292,8 @@ function adaptPredicateForSqlite(whereClause: string, dialect: SqlDialect): stri
         });
     }
 
-    let pgSql = whereClause.replace(
+    let pgSql = whereClause.replace(/\bNOW\s*\(\s*\)/gi, "datetime('now')");
+    pgSql = pgSql.replace(
         /([A-Za-z_][A-Za-z0-9_]*\."[A-Za-z0-9_]+"|"[A-Za-z0-9_]+")\s*~\*\s*'((?:''|[^'])*)'/g,
         "mj_regex_imatch($1, '$2')",
     );
@@ -298,10 +301,12 @@ function adaptPredicateForSqlite(whereClause: string, dialect: SqlDialect): stri
         /NULLIF\s*\(\s*'([^']*)'\s*,\s*''\s*\)::uuid/gi,
         "mj_try_uuid(NULLIF('$1', ''))",
     );
+    pgSql = pgSql.replace(/'([^']*)'::uuid\b/gi, "'$1'");
     pgSql = pgSql.replace(
         /([A-Za-z_][A-Za-z0-9_]*\."[A-Za-z0-9_]+"|"[A-Za-z0-9_]+")::uuid\b/gi,
         'mj_try_uuid($1)',
     );
+    pgSql = pgSql.replace(/::(uuid|text|boolean)\b/gi, '');
     return pgSql;
 }
 
@@ -324,69 +329,94 @@ function createSqliteDb(): SqliteDatabase {
 
     db.exec(`
         CREATE TABLE __mj."User" (
-            "ID" TEXT PRIMARY KEY,
+            "ID" TEXT COLLATE NOCASE PRIMARY KEY,
             "Name" TEXT NOT NULL,
             "Email" TEXT,
             "Type" TEXT NOT NULL,
             "IsActive" INTEGER NOT NULL,
-            "EmployeeID" TEXT,
-            "LinkedEntityID" TEXT,
-            "LinkedEntityRecordID" TEXT
+            "EmployeeID" TEXT COLLATE NOCASE,
+            "LinkedEntityID" TEXT COLLATE NOCASE,
+            "LinkedEntityRecordID" TEXT COLLATE NOCASE
         );
 
         CREATE TABLE __mj."Employee" (
-            "ID" TEXT PRIMARY KEY,
-            "CompanyID" TEXT NOT NULL,
+            "ID" TEXT COLLATE NOCASE PRIMARY KEY,
+            "CompanyID" TEXT COLLATE NOCASE NOT NULL,
             "Email" TEXT,
-            "SupervisorID" TEXT,
+            "SupervisorID" TEXT COLLATE NOCASE,
             "Active" INTEGER NOT NULL
         );
 
         CREATE TABLE __mj."Entity" (
-            "ID" TEXT PRIMARY KEY,
-            "Name" TEXT NOT NULL
+            "ID" TEXT COLLATE NOCASE PRIMARY KEY,
+            "Name" TEXT NOT NULL,
+            "RecordAccessModel" TEXT NOT NULL DEFAULT 'None',
+            "HasContainmentClosure" INTEGER NOT NULL DEFAULT 0
+        );
+
+        CREATE TABLE __mj."RecordAccessGrant" (
+            "ID" TEXT COLLATE NOCASE PRIMARY KEY,
+            "EntityID" TEXT COLLATE NOCASE NOT NULL,
+            "RecordUUID" TEXT COLLATE NOCASE,
+            "PrincipalType" TEXT NOT NULL,
+            "PrincipalID" TEXT COLLATE NOCASE NOT NULL,
+            "CanRead" INTEGER NOT NULL DEFAULT 1,
+            "CanUpdate" INTEGER NOT NULL DEFAULT 0,
+            "CanDelete" INTEGER NOT NULL DEFAULT 0,
+            "InheritUpHierarchy" INTEGER NOT NULL DEFAULT 1,
+            "PropagatesToLinked" INTEGER NOT NULL DEFAULT 1,
+            "MaxVisibilityTier" INTEGER NOT NULL DEFAULT 1,
+            "ExpiresAt" TEXT
+        );
+
+        CREATE TABLE __mj."RecordHierarchyClosure" (
+            "EntityID" TEXT COLLATE NOCASE NOT NULL,
+            "AncestorUUID" TEXT COLLATE NOCASE NOT NULL,
+            "DescendantUUID" TEXT COLLATE NOCASE NOT NULL,
+            "Depth" INTEGER NOT NULL,
+            "InheritanceScope" TEXT NOT NULL
         );
 
         CREATE TABLE __mj."Role" (
-            "ID" TEXT PRIMARY KEY,
+            "ID" TEXT COLLATE NOCASE PRIMARY KEY,
             "Name" TEXT NOT NULL
         );
 
         CREATE TABLE __mj."UserRole" (
-            "ID" TEXT PRIMARY KEY,
-            "UserID" TEXT NOT NULL,
-            "RoleID" TEXT NOT NULL
+            "ID" TEXT COLLATE NOCASE PRIMARY KEY,
+            "UserID" TEXT COLLATE NOCASE NOT NULL,
+            "RoleID" TEXT COLLATE NOCASE NOT NULL
         );
 
         CREATE TABLE __mj_BizAppsCommon."Organization" (
-            "ID" TEXT PRIMARY KEY,
+            "ID" TEXT COLLATE NOCASE PRIMARY KEY,
             "Name" TEXT NOT NULL,
-            "LinkedCompanyID" TEXT
+            "LinkedCompanyID" TEXT COLLATE NOCASE
         );
 
         CREATE TABLE __mj_BizAppsCommon."Person" (
-            "ID" TEXT PRIMARY KEY,
+            "ID" TEXT COLLATE NOCASE PRIMARY KEY,
             "FirstName" TEXT NOT NULL,
             "LastName" TEXT NOT NULL,
             "Email" TEXT,
-            "LinkedUserID" TEXT,
-            "SupervisorPersonID" TEXT,
+            "LinkedUserID" TEXT COLLATE NOCASE,
+            "SupervisorPersonID" TEXT COLLATE NOCASE,
             "Status" TEXT NOT NULL
         );
 
         CREATE TABLE __mj_BizAppsCommon."RelationshipType" (
-            "ID" TEXT PRIMARY KEY,
+            "ID" TEXT COLLATE NOCASE PRIMARY KEY,
             "Name" TEXT NOT NULL,
             "Category" TEXT NOT NULL
         );
 
         CREATE TABLE __mj_BizAppsCommon."Relationship" (
-            "ID" TEXT PRIMARY KEY,
-            "RelationshipTypeID" TEXT NOT NULL,
-            "FromPersonID" TEXT,
-            "ToPersonID" TEXT,
-            "FromOrganizationID" TEXT,
-            "ToOrganizationID" TEXT,
+            "ID" TEXT COLLATE NOCASE PRIMARY KEY,
+            "RelationshipTypeID" TEXT COLLATE NOCASE NOT NULL,
+            "FromPersonID" TEXT COLLATE NOCASE,
+            "ToPersonID" TEXT COLLATE NOCASE,
+            "FromOrganizationID" TEXT COLLATE NOCASE,
+            "ToOrganizationID" TEXT COLLATE NOCASE,
             "Status" TEXT NOT NULL
         );
 
@@ -416,60 +446,68 @@ function createSqliteDb(): SqliteDatabase {
         SELECT "PersonID", "SupervisorPersonID", "Depth"
         FROM "ReportingChain";
 
+        CREATE TABLE __mj."vwUserEffectivePrincipals" (
+            "UserID" TEXT COLLATE NOCASE NOT NULL,
+            "PrincipalType" TEXT NOT NULL,
+            "PrincipalID" TEXT COLLATE NOCASE NOT NULL,
+            "ViaHierarchy" INTEGER NOT NULL DEFAULT 0,
+            "MaxVisibilityTier" INTEGER NOT NULL DEFAULT 1
+        );
+
         CREATE TABLE __mj_BizAppsTasks."Task" (
-            "ID" TEXT PRIMARY KEY,
+            "ID" TEXT COLLATE NOCASE PRIMARY KEY,
             "Name" TEXT NOT NULL,
-            "ParentID" TEXT,
-            "RootParentID" TEXT,
+            "ParentID" TEXT COLLATE NOCASE,
+            "RootParentID" TEXT COLLATE NOCASE,
             "Visibility" TEXT NOT NULL,
-            "CreatedByPersonID" TEXT,
-            "OrganizationID" TEXT
+            "CreatedByPersonID" TEXT COLLATE NOCASE,
+            "OrganizationID" TEXT COLLATE NOCASE
         );
 
         CREATE VIEW __mj_BizAppsTasks."vwTasks" AS
         SELECT * FROM __mj_BizAppsTasks."Task";
 
         CREATE TABLE __mj_BizAppsTasks."TaskAssignment" (
-            "ID" TEXT PRIMARY KEY,
-            "TaskID" TEXT NOT NULL,
-            "AssigneeEntityID" TEXT NOT NULL,
-            "AssigneeRecordID" TEXT NOT NULL
+            "ID" TEXT COLLATE NOCASE PRIMARY KEY,
+            "TaskID" TEXT COLLATE NOCASE NOT NULL,
+            "AssigneeEntityID" TEXT COLLATE NOCASE NOT NULL,
+            "AssigneeRecordID" TEXT COLLATE NOCASE NOT NULL
         );
 
         CREATE TABLE __mj_BizAppsTasks."TaskDependency" (
-            "ID" TEXT PRIMARY KEY,
-            "TaskID" TEXT NOT NULL,
-            "DependsOnTaskID" TEXT NOT NULL
+            "ID" TEXT COLLATE NOCASE PRIMARY KEY,
+            "TaskID" TEXT COLLATE NOCASE NOT NULL,
+            "DependsOnTaskID" TEXT COLLATE NOCASE NOT NULL
         );
 
         CREATE TABLE __mj_BizAppsTasks."TaskCheckIn" (
-            "ID" TEXT PRIMARY KEY,
-            "TaskID" TEXT NOT NULL,
+            "ID" TEXT COLLATE NOCASE PRIMARY KEY,
+            "TaskID" TEXT COLLATE NOCASE NOT NULL,
             "Summary" TEXT NOT NULL
         );
 
         CREATE TABLE __mj_BizAppsTasks."TaskComment" (
-            "ID" TEXT PRIMARY KEY,
-            "TaskID" TEXT NOT NULL,
+            "ID" TEXT COLLATE NOCASE PRIMARY KEY,
+            "TaskID" TEXT COLLATE NOCASE NOT NULL,
             "Body" TEXT NOT NULL
         );
 
         CREATE TABLE __mj_BizAppsTasks."TaskLink" (
-            "ID" TEXT PRIMARY KEY,
-            "TaskID" TEXT NOT NULL,
-            "EntityID" TEXT NOT NULL,
-            "RecordID" TEXT NOT NULL
+            "ID" TEXT COLLATE NOCASE PRIMARY KEY,
+            "TaskID" TEXT COLLATE NOCASE NOT NULL,
+            "EntityID" TEXT COLLATE NOCASE NOT NULL,
+            "RecordID" TEXT COLLATE NOCASE NOT NULL
         );
 
         CREATE TABLE __mj_BizAppsTasks."TaskActivity" (
-            "ID" TEXT PRIMARY KEY,
-            "TaskID" TEXT NOT NULL,
+            "ID" TEXT COLLATE NOCASE PRIMARY KEY,
+            "TaskID" TEXT COLLATE NOCASE NOT NULL,
             "Description" TEXT NOT NULL
         );
 
         CREATE TABLE __mj_BizAppsTasks."TaskRiskAssessment" (
-            "ID" TEXT PRIMARY KEY,
-            "TaskID" TEXT NOT NULL,
+            "ID" TEXT COLLATE NOCASE PRIMARY KEY,
+            "TaskID" TEXT COLLATE NOCASE NOT NULL,
             "HealthStatus" TEXT NOT NULL
         );
     `);
@@ -576,6 +614,74 @@ function seedFactoryVisibilityFixture(db: SqliteDatabase): void {
             ('${RISK_SF_OWNED_SLICE_ID}', '${TASK_SF_OWNED_SLICE_BY_HUMAN_ID}', 'OnTrack'),
             ('${RISK_SF_USER_SLICE_ID}', '${TASK_SF_USER_ASSIGNED_SLICE_ID}', 'OnTrack'),
             ('${RISK_SF_ROLE_SLICE_ID}', '${TASK_SF_ROLE_ASSIGNED_SLICE_ID}', 'OnTrack');
+
+        -- Materialize __mj.vwUserEffectivePrincipals
+        INSERT INTO __mj."vwUserEffectivePrincipals" ("UserID", "PrincipalType", "PrincipalID", "ViaHierarchy", "MaxVisibilityTier")
+        SELECT u."ID", 'User', u."ID", 0, 1 FROM __mj."User" u WHERE u."IsActive" = 1
+        UNION ALL
+        SELECT ur."UserID", 'Role', ur."RoleID", 0, 1
+        FROM __mj."UserRole" ur INNER JOIN __mj."User" u ON u."ID" = ur."UserID" WHERE u."IsActive" = 1
+        UNION ALL
+        SELECT u."ID", 'Person', p."ID", 0, 1
+        FROM __mj."User" u
+        INNER JOIN __mj_BizAppsCommon."Person" p
+            ON p."LinkedUserID" = u."ID"
+            OR (u."LinkedEntityID" = '${ENTITY_PEOPLE_ID}' AND u."LinkedEntityRecordID" = p."ID")
+        WHERE u."IsActive" = 1
+        UNION ALL
+        SELECT supU."ID", 'Person', rc."PersonID", 1, 1
+        FROM __mj_BizAppsCommon."vwPersonReportingChain" rc
+        INNER JOIN __mj_BizAppsCommon."Person" supP ON supP."ID" = rc."SupervisorPersonID"
+        INNER JOIN __mj."User" supU
+            ON supP."LinkedUserID" = supU."ID"
+            OR (supU."LinkedEntityID" = '${ENTITY_PEOPLE_ID}' AND supU."LinkedEntityRecordID" = supP."ID")
+        WHERE supU."IsActive" = 1
+        UNION ALL
+        SELECT u."ID", 'Organization', rel."ToOrganizationID", 0, 1
+        FROM __mj."User" u
+        INNER JOIN __mj_BizAppsCommon."Person" p
+            ON p."LinkedUserID" = u."ID"
+            OR (u."LinkedEntityID" = '${ENTITY_PEOPLE_ID}' AND u."LinkedEntityRecordID" = p."ID")
+        INNER JOIN __mj_BizAppsCommon."Relationship" rel
+            ON rel."FromPersonID" = p."ID" AND rel."Status" = 'Active' AND rel."ToOrganizationID" IS NOT NULL
+        INNER JOIN __mj_BizAppsCommon."RelationshipType" rt
+            ON rt."ID" = rel."RelationshipTypeID" AND rt."Category" = 'PersonToOrganization'
+        WHERE u."IsActive" = 1;
+
+        -- Slice 5B RecordHierarchyClosure (Containment, Visibility <> 'Private')
+        WITH RECURSIVE "TaskClosure"("AncestorUUID", "DescendantUUID", "Depth") AS (
+            SELECT t."ID", t."ID", 0 FROM __mj_BizAppsTasks."Task" t
+            UNION ALL
+            SELECT tc."AncestorUUID", c."ID", tc."Depth" + 1
+            FROM "TaskClosure" tc
+            INNER JOIN __mj_BizAppsTasks."Task" c ON c."ParentID" = tc."DescendantUUID"
+            WHERE c."Visibility" <> 'Private' AND tc."Depth" < 32
+        )
+        INSERT INTO __mj."RecordHierarchyClosure" ("EntityID", "AncestorUUID", "DescendantUUID", "Depth", "InheritanceScope")
+        SELECT '${ENTITY_TASKS_ID}', "AncestorUUID", "DescendantUUID", "Depth", 'Containment'
+        FROM "TaskClosure";
+
+        -- Slice 5B RecordAccessGrant projection
+        INSERT INTO __mj."RecordAccessGrant" ("ID", "EntityID", "RecordUUID", "PrincipalType", "PrincipalID", "CanRead", "CanUpdate", "CanDelete", "InheritUpHierarchy", "PropagatesToLinked", "MaxVisibilityTier")
+        SELECT 'rag-t-cre-' || t."ID", '${ENTITY_TASKS_ID}', t."ID", 'Person', t."CreatedByPersonID", 1, 1, 1,
+               CASE WHEN t."Visibility" = 'Private' THEN 0 ELSE 1 END, 1, 1
+        FROM __mj_BizAppsTasks."Task" t WHERE t."CreatedByPersonID" IS NOT NULL;
+
+        INSERT INTO __mj."RecordAccessGrant" ("ID", "EntityID", "RecordUUID", "PrincipalType", "PrincipalID", "CanRead", "CanUpdate", "CanDelete", "InheritUpHierarchy", "PropagatesToLinked", "MaxVisibilityTier")
+        SELECT 'rag-t-org-' || t."ID", '${ENTITY_TASKS_ID}', t."ID", 'Organization', t."OrganizationID", 1, 0, 0, 1, 1, 1
+        FROM __mj_BizAppsTasks."Task" t WHERE t."OrganizationID" IS NOT NULL AND t."Visibility" = 'Organization';
+
+        INSERT INTO __mj."RecordAccessGrant" ("ID", "EntityID", "RecordUUID", "PrincipalType", "PrincipalID", "CanRead", "CanUpdate", "CanDelete", "InheritUpHierarchy", "PropagatesToLinked", "MaxVisibilityTier")
+        SELECT 'rag-ta-' || ta."ID", '${ENTITY_TASKS_ID}', ta."TaskID",
+               CASE ta."AssigneeEntityID"
+                   WHEN '${ENTITY_PEOPLE_ID}' THEN 'Person'
+                   WHEN '${ENTITY_USERS_ID}' THEN 'User'
+                   WHEN '${ENTITY_ROLES_ID}' THEN 'Role'
+               END,
+               ta."AssigneeRecordID", 1, 1, 0,
+               CASE WHEN t."Visibility" = 'Private' THEN 0 ELSE 1 END, 1, 1
+        FROM __mj_BizAppsTasks."TaskAssignment" ta
+        INNER JOIN __mj_BizAppsTasks."Task" t ON t."ID" = ta."TaskID";
     `);
 }
 

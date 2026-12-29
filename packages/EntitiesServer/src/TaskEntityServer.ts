@@ -16,10 +16,13 @@ import {
     ValidationErrorInfo,
     ValidationErrorType,
     ValidationResult,
+    WellKnownUserSource,
 } from '@memberjunction/core';
-import { RegisterClass, UUIDsEqual } from '@memberjunction/global';
+import type { MJAccessControlRuleEntity } from '@memberjunction/core-entities';
+import { IsValidUUID, RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import { ActionEngineServer } from '@memberjunction/actions';
 import {
+    TASK_ENTITY_NAMES,
     TaskEntity,
     mjBizAppsTasksTaskActivityEntity,
     mjBizAppsTasksTaskCheckInEntity,
@@ -39,12 +42,16 @@ import {
 } from './ApprovalTaskAuthority.js';
 import { ACTIVE_ASSIGNMENT_STATUSES, TaskDecisionRefusal, type DecisionAssignmentFact } from './TaskDecisionAuthority.js';
 import { IsPeopleEntity, PrimaryPersonIDForUser } from './UserPeople.js';
+import { MayUpdateAcrossOrganizations, MetadataProviderOf } from './OrganizationScope.js';
 import {
     ApplyTimesheetApprovalOutcomeForTask,
     TIMESHEET_APPROVAL_TASK_TYPE_CODE,
 } from './TimesheetApprovalOutcome.js';
-import { EnterTaskCheckInGraphScope } from './composite-graph-scope.js';
+import { EnterTaskCheckInGraphScope, EnterTaskGraphChildScope, EnterTaskGraphScope } from './composite-graph-scope.js';
 import { wakeAssigneesForTaskUnblock } from './cos-wake-helpers.js';
+import { RecordEntityDeleteRefusal, TASK_ENTITY_NAME, VerifyTasksReadable } from './TaskAccessGuard.js';
+
+const ACCESS_CONTROL_RULE_ENTITY = 'MJ: Access Control Rules';
 
 /**
  * Action hook trigger types supported on TaskType and TaskTypeStatus.
@@ -66,6 +73,9 @@ export type TaskActionHookType =
  * OnReject/OnCancel routing even when no TaskDecision row was recorded.
  */
 export const REJECTED_STAGE_CODE = 'REJECTED';
+
+export const ORGANIZATION_CHANGE_REFUSAL = "You cannot change this task's organization: that needs permission to manage the tasks of both organizations.";
+const ORGANIZATION_CHANGE_NO_USER_REFUSAL = "A task's organization cannot be changed without a signed-in user.";
 
 /**
  * Lifecycle snapshot captured pre-save to drive post-save audit logging and action triggers.
@@ -158,7 +168,7 @@ const NO_CLOSING_STANDING: ClosingStanding = { ActorMayDecide: false, ActorIsTas
  *
  * Compiler/import order ensures this server subclass takes effect.
  */
-@RegisterClass(BaseEntity, 'MJ_BizApps_Tasks: Tasks')
+@RegisterClass(BaseEntity, TASK_ENTITY_NAMES.Task)
 export class TaskEntityServer extends TaskEntity {
     private _rollupHandlerRegistered = false;
     private creatorOnBehalfAuthorized = false;
@@ -231,7 +241,7 @@ export class TaskEntityServer extends TaskEntity {
             return plan;
         }
         const decisionSaveNodes = plan.Nodes.filter(
-            (n) => n.Operation === 'Save' && n.Entity.EntityInfo?.Name === 'MJ_BizApps_Tasks: Task Decisions',
+            (n) => n.Operation === 'Save' && n.Entity.EntityInfo?.Name === TASK_ENTITY_NAMES.TaskDecision,
         );
         if (decisionSaveNodes.length === 0) {
             return plan;
@@ -276,15 +286,27 @@ export class TaskEntityServer extends TaskEntity {
         // 2. Snapshot dirty flags and old values BEFORE super.Save resets them
         const lifecycleContext = this.captureLifecycleContext();
 
-        // 3. Persist record (with composite check-in scope active so child CheckIn saves skip recursive Task.Save)
+        // 3. Persist record (enter composite task scope only for brand-new unsaved tasks so new
+        //    children in this graph validate cleanly without bypassing DB access checks on saved tasks;
+        //    CheckIn scope skips recursive Task.Save)
+        const exitTaskScope = !this.IsSaved ? EnterTaskGraphScope(this) : () => {};
         const exitCheckInScope = EnterTaskCheckInGraphScope(this.ID, pendingCheckIns);
         let result: boolean;
         try {
             result = await super.Save(options);
         } finally {
             exitCheckInScope();
+            exitTaskScope();
         }
         if (!result) return false;
+
+        // 3b. Creator access grant for users/service principals with no linked Person
+        try {
+            await this.ensureCreatorAccessGrant(lifecycleContext);
+        } catch (e) {
+            const msg = e instanceof Error ? e.message : String(e);
+            LogError(`TaskEntityServer: creator access grant failed for task ${this.ID}: ${msg}`);
+        }
 
         // 4. Activity logging — server-only audit trail
         try {
@@ -352,6 +374,26 @@ export class TaskEntityServer extends TaskEntity {
      */
     public override async Delete(options?: EntityDeleteOptions): Promise<boolean> {
         if (this.ID) {
+            try {
+                const accessRefusal = await VerifyTasksReadable({
+                    TaskIDs: [this.ID],
+                    User: this.ContextCurrentUser,
+                    RunViewProvider: this.RunViewProviderToUse,
+                    OperationLabel: 'delete',
+                });
+                if (accessRefusal) {
+                    return RecordEntityDeleteRefusal(this, 'TaskEntityServer.Delete', accessRefusal);
+                }
+            } catch (e) {
+                const msg = e instanceof Error ? e.message : String(e);
+                LogError(`TaskEntityServer: checking who may delete task ${this.ID} failed: ${msg}`);
+                return RecordEntityDeleteRefusal(
+                    this,
+                    'TaskEntityServer.Delete',
+                    `The task was not deleted: whether this change is allowed could not be checked (${msg}).`,
+                );
+            }
+
             const entryCount = await this.countLoggedTimeEntries();
             if (entryCount > 0) {
                 const noun = entryCount === 1 ? 'time entry' : 'time entries';
@@ -383,7 +425,7 @@ export class TaskEntityServer extends TaskEntity {
         const rv = new RunView(this.RunViewProviderToUse);
         const safeID = this.ID.replace(/'/g, "''");
         const res = await rv.RunView<mjBizAppsTasksTaskTimeEntryEntity>({
-            EntityName: 'MJ_BizApps_Tasks: Task Time Entries',
+            EntityName: TASK_ENTITY_NAMES.TaskTimeEntry,
             ExtraFilter: `TaskID='${safeID}'`,
             Fields: ['ID'],
             ResultType: 'simple',
@@ -424,6 +466,35 @@ export class TaskEntityServer extends TaskEntity {
         );
     }
 
+    /**
+     * Why this task's organization change must not be saved, or null (it is not changing, or may).
+     *
+     * Refuses a holder of a scoped Tasks role moving a saved task to another organization (or out of
+     * one) unless they hold an organization-wide update: an unfiltered update grant on Tasks, or Tasks
+     * Organization Manager over both the old and the new organization. A caller who holds no scoped role
+     * is not refused here; their own roles' row filters decide the update. Tasks Assignee's update filter is the caller's assignment,
+     * which says nothing about the organization, so without this an assignee could move their task
+     * into any organization. Fails closed when the check cannot be completed.
+     */
+    private async organizationChangeRefusal(): Promise<string | null> {
+        const field = this.Fields.find((f) => f.CodeName === 'OrganizationID');
+        const oldOrganizationID = (field?.OldValue as string | null | undefined) ?? null;
+        if (!this.IsSaved || !field?.Dirty || UUIDsEqual(oldOrganizationID, this.OrganizationID)) return null;
+        const user = this.ContextCurrentUser;
+        if (!user) return ORGANIZATION_CHANGE_NO_USER_REFUSAL;
+        try {
+            const may = await MayUpdateAcrossOrganizations(
+                { Entity: this.EntityInfo, User: user, Provider: MetadataProviderOf(this.ProviderToUse), RunViewProvider: this.RunViewProviderToUse },
+                async () => [oldOrganizationID, this.OrganizationID],
+            );
+            return may ? null : ORGANIZATION_CHANGE_REFUSAL;
+        } catch (e: unknown) {
+            const msg = e instanceof Error ? e.message : String(e);
+            LogError(`TaskEntityServer: checking the organization change of task ${this.ID} failed: ${msg}`);
+            return `The task was not saved: whether you may change its organization could not be checked (${msg}).`;
+        }
+    }
+
     /** Refuses changing a recorded creator, on top of the client-safe field rules. */
     public override Validate(): ValidationResult {
         const result = super.Validate();
@@ -441,13 +512,25 @@ export class TaskEntityServer extends TaskEntity {
     }
 
     /**
-     * The rules that need a read: who a task's creator may be, and how an approval task may close
-     * (./ApprovalTaskAuthority.ts). Runs after the status sync in {@link Save}, so it sees the status
-     * the task will be saved with. A check that cannot be completed refuses the save.
+     * The rules that need a read: who a task's creator may be, how an approval task may close
+     * (./ApprovalTaskAuthority.ts), and who may move a task across organizations
+     * ({@link organizationChangeRefusal}). Runs after the status sync in {@link Save}, so it sees the
+     * status the task will be saved with. A check that cannot be completed refuses the save.
      */
     public override async ValidateAsync(): Promise<ValidationResult> {
-        const result = await super.ValidateAsync();
+        const exitTaskScope = !this.IsSaved ? EnterTaskGraphScope(this) : () => {};
+        let result: ValidationResult;
         try {
+            result = await super.ValidateAsync();
+        } finally {
+            exitTaskScope();
+        }
+        try {
+            const accessRefusal = await this.taskAccessRefusal();
+            if (accessRefusal) {
+                this.addRefusal(result, accessRefusal);
+                return result;
+            }
             const refusals = [await this.creatorRefusal(), ...(await this.approvalRefusals())];
             for (const refusal of refusals) {
                 if (refusal) this.addRefusal(result, refusal);
@@ -457,7 +540,53 @@ export class TaskEntityServer extends TaskEntity {
             LogError(`TaskEntityServer: checking who may save task ${this.ID ?? '(new)'} failed: ${msg}`);
             this.addRefusal(result, `The task was not saved: whether this change is allowed could not be checked (${msg}).`);
         }
+        const organizationRefusal = await this.organizationChangeRefusal();
+        if (organizationRefusal) {
+            result.Success = false;
+            result.Errors.push(new ValidationErrorInfo('OrganizationID', organizationRefusal, this.OrganizationID, ValidationErrorType.Failure));
+        }
         return result;
+    }
+
+    /**
+     * Enforces row-level write authorization on `Tasks`:
+     * - On update (`this.IsSaved`): the acting user must be able to read `this.ID` under
+     *   `MJ_BizApps_Tasks: Tasks` RLS (preventing blind cross-user updates even when `UpdateRLSFilterID`
+     *   is unset or `OldValues___` is supplied). If `ParentID` is dirty and non-empty, also verifies
+     *   the acting user can read the new parent task.
+     * - On create (`!this.IsSaved`): if `ParentID` is set, verifies the acting user can read the parent
+     *   task (unless this task is attached to that parent's in-flight `SubTasks` composite graph),
+     *   preventing unauthorized subtask attachment and parent progress-rollup tampering.
+     */
+    private async taskAccessRefusal(): Promise<string | null> {
+        const user = this.ContextCurrentUser;
+        if (IsSystemActor(user)) {
+            return null;
+        }
+        if (this.IsSaved) {
+            const taskIds: Array<string | null | undefined> = [this.ID];
+            const parentField = this.Fields.find((f) => f.CodeName === 'ParentID');
+            if (parentField?.Dirty && this.ParentID) {
+                taskIds.push(this.ParentID);
+            }
+            return VerifyTasksReadable({
+                TaskIDs: taskIds,
+                User: user,
+                RunViewProvider: this.RunViewProviderToUse,
+                OperationLabel: 'update',
+            });
+        }
+        if (this.ParentID) {
+            return VerifyTasksReadable({
+                TaskIDs: [this.ParentID],
+                User: user,
+                RunViewProvider: this.RunViewProviderToUse,
+                ChildEntity: this,
+                TransactionGroup: this.TransactionGroup,
+                OperationLabel: 'create',
+            });
+        }
+        return null;
     }
 
     private addRefusal(result: ValidationResult, message: string): void {
@@ -544,7 +673,7 @@ export class TaskEntityServer extends TaskEntity {
         const ids = typeIDs.filter((id): id is string => !!id);
         if (ids.length === 0) return [];
         const rows = await this.readRuleRows<{ ID: string; IsApproval: boolean }>(
-            'MJ_BizApps_Tasks: Task Types',
+            TASK_ENTITY_NAMES.TaskType,
             `ID IN (${ids.map((id) => GuidLiteral(id, 'TypeID')).join(', ')})`,
             ['ID', 'IsApproval'],
         );
@@ -597,7 +726,7 @@ export class TaskEntityServer extends TaskEntity {
         const outcomeID = pendingOutcomeID ?? (this.IsSaved ? await this.latestRecordedOutcomeID() : null);
         if (!outcomeID) return null;
         const outcomes = await this.readRuleRows<{ Code: string | null }>(
-            'MJ_BizApps_Tasks: Task Decision Outcomes',
+            TASK_ENTITY_NAMES.TaskDecisionOutcome,
             `ID = ${GuidLiteral(outcomeID, 'OutcomeID')}`,
             ['ID', 'Code'],
         );
@@ -608,7 +737,7 @@ export class TaskEntityServer extends TaskEntity {
     /** The outcome of the latest decision recorded on this task, or null when it has none. */
     private async latestRecordedOutcomeID(): Promise<string | null> {
         const rows = await this.readRuleRows<{ OutcomeID: string | null }>(
-            'MJ_BizApps_Tasks: Task Decisions',
+            TASK_ENTITY_NAMES.TaskDecision,
             `TaskID = ${GuidLiteral(this.ID, 'TaskID')}`,
             ['ID', 'OutcomeID'],
             { OrderBy: 'DecidedAt DESC, __mj_CreatedAt DESC', MaxRows: TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow },
@@ -671,7 +800,7 @@ export class TaskEntityServer extends TaskEntity {
     /** This task's assignments, in every status. */
     private assignmentRows(): Promise<DecisionAssignmentFact[]> {
         return this.readRuleRows<DecisionAssignmentFact>(
-            'MJ_BizApps_Tasks: Task Assignments',
+            TASK_ENTITY_NAMES.TaskAssignment,
             `TaskID = ${GuidLiteral(this.ID, 'TaskID')}`,
             ['ID', 'AssigneeEntityID', 'AssigneeRecordID', 'Status'],
         );
@@ -713,16 +842,16 @@ export class TaskEntityServer extends TaskEntity {
         // Server code that vouched for the creator decided it, an empty one included.
         if (this.IsSaved || this.CreatedByPersonID || !user || this.creatorOnBehalfAuthorized) return;
         try {
-            const candidate = this.ProviderToUse as Partial<IMetadataProvider> | undefined;
-            const metadataProvider = typeof candidate?.EntityByID === 'function'
-                ? (candidate as IMetadataProvider)
-                : Metadata.Provider;
-            const personID = await PrimaryPersonIDForUser(metadataProvider, this.RunViewProviderToUse, user);
+            const metadataProvider = MetadataProviderOf(this.ProviderToUse);
+            // The People read runs as the system user: a role confined to its own tasks (Tasks Organization
+            // Manager, Tasks Assignee) holds no read on People, and the filter names only the caller's own People.
+            const system = await WellKnownUserSource.Instance.GetSystemUser(metadataProvider);
+            const personID = await PrimaryPersonIDForUser(metadataProvider, this.RunViewProviderToUse, user, system ?? undefined);
             if (personID) {
                 this.CreatedByPersonID = personID;
                 this.stampedCreatorPersonID = personID;
             }
-        } catch (e) {
+        } catch (e: unknown) {
             const msg = e instanceof Error ? e.message : String(e);
             LogError(`TaskEntityServer: could not record the creator of task "${this.Name}": ${msg}`);
             throw new Error(`The task was not created: its creator could not be recorded (${msg}).`);
@@ -745,7 +874,7 @@ export class TaskEntityServer extends TaskEntity {
             const rv = new RunView(this.RunViewProviderToUse);
             const res = await rv.RunView<{ OrganizationID: string | null }>(
                 {
-                    EntityName: 'MJ_BizApps_Tasks: Tasks',
+                    EntityName: TASK_ENTITY_NAMES.Task,
                     ExtraFilter: `ID = '${this.ParentID}'`,
                     Fields: ['OrganizationID'],
                     MaxRows: TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow,
@@ -833,6 +962,61 @@ export class TaskEntityServer extends TaskEntity {
     }
 
     /**
+     * Grants direct `User` access to the creating non-System user when the task has no
+     * `CreatedByPersonID`, so MJ Core projects a `RecordAccessGrant` for creators without a
+     * linked `Person` record.
+     */
+    private async ensureCreatorAccessGrant(ctx: TaskLifecycleContext): Promise<void> {
+        if (!ctx.isNew || this.CreatedByPersonID) {
+            return;
+        }
+        const actingUser = this.ContextCurrentUser;
+        if (!actingUser?.ID || !IsValidUUID(actingUser.ID) || IsSystemActor(actingUser)) {
+            return;
+        }
+        const taskID = this.ID?.trim();
+        if (!taskID) {
+            return;
+        }
+        const taskEntityID =
+            this.EntityInfo?.ID ?? this.ruleMetadataProvider.EntityByName?.(TASK_ENTITY_NAME)?.ID ?? null;
+        if (!taskEntityID) {
+            return;
+        }
+
+        const systemUser =
+            typeof WellKnownUserSource.Instance?.GetSystemUser === 'function'
+                ? await WellKnownUserSource.Instance.GetSystemUser(this.ruleMetadataProvider)
+                : null;
+        const grantSaveUser = systemUser ?? actingUser;
+
+        const rule = await this.saveProvider.GetEntityObject<MJAccessControlRuleEntity>(
+            ACCESS_CONTROL_RULE_ENTITY,
+            grantSaveUser,
+        );
+        rule.NewRecord();
+        rule.EntityID = taskEntityID;
+        rule.RecordID = taskID;
+        rule.GranteeType = 'User';
+        rule.GranteeID = actingUser.ID;
+        rule.CanRead = true;
+        rule.CanCreate = false;
+        rule.CanUpdate = true;
+        rule.CanDelete = true;
+        rule.CanShare = true;
+        rule.GrantedByUserID = actingUser.ID;
+        if (this.TransactionGroup) {
+            rule.TransactionGroup = this.TransactionGroup;
+        }
+        const saved = await rule.Save();
+        if (!saved) {
+            LogError(
+                `TaskEntityServer: failed to save creator AccessControlRule for task ${taskID}: ${rule.LatestResult?.CompleteMessage ?? 'unknown error'}`,
+            );
+        }
+    }
+
+    /**
      * Writes server-side audit log entries for task mutations.
      */
     private async logActivities(ctx: TaskLifecycleContext): Promise<void> {
@@ -899,7 +1083,7 @@ export class TaskEntityServer extends TaskEntity {
         newValue?: string,
     ): Promise<void> {
         const activity = await this.saveProvider.GetEntityObject<mjBizAppsTasksTaskActivityEntity>(
-            'MJ_BizApps_Tasks: Task Activities',
+            TASK_ENTITY_NAMES.TaskActivity,
             this.ContextCurrentUser
         );
         activity.NewRecord();
@@ -914,7 +1098,13 @@ export class TaskEntityServer extends TaskEntity {
         if (this.TransactionGroup) {
             activity.TransactionGroup = this.TransactionGroup;
         }
-        const saved = await activity.Save();
+        const exitChildScope = EnterTaskGraphChildScope(taskID, activity);
+        let saved: boolean;
+        try {
+            saved = await activity.Save();
+        } finally {
+            exitChildScope();
+        }
         if (!saved) {
             LogError(`TaskEntityServer: failed to save TaskActivity (${activityType}) for task ${taskID}: ${activity.LatestResult?.CompleteMessage ?? 'unknown error'}`);
         }
@@ -1145,7 +1335,7 @@ export class TaskEntityServer extends TaskEntity {
         const singleRowMax = TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow;
         const rv = new RunView(this.RunViewProviderToUse);
         const outcomeResult = await rv.RunView<{ ID: string }>({
-            EntityName: 'MJ_BizApps_Tasks: Task Decision Outcomes',
+            EntityName: TASK_ENTITY_NAMES.TaskDecisionOutcome,
             ExtraFilter: `Code = 'Rejected'`,
             Fields: ['ID'],
             ResultType: 'simple',
@@ -1159,7 +1349,7 @@ export class TaskEntityServer extends TaskEntity {
         if (!rejectedOutcomeID) return false;
 
         const result = await rv.RunView<{ ID: string }>({
-            EntityName: 'MJ_BizApps_Tasks: Task Decisions',
+            EntityName: TASK_ENTITY_NAMES.TaskDecision,
             ExtraFilter: `TaskID = ${GuidLiteral(this.ID, 'TaskID')} AND OutcomeID = ${GuidLiteral(rejectedOutcomeID, 'OutcomeID')}`,
             Fields: ['ID'],
             ResultType: 'simple',
@@ -1177,7 +1367,7 @@ export class TaskEntityServer extends TaskEntity {
      */
     protected async loadTaskTypeStatus(statusID: string): Promise<mjBizAppsTasksTaskTypeStatusEntity | null> {
         const statusEntity = await this.saveProvider.GetEntityObject<mjBizAppsTasksTaskTypeStatusEntity>(
-            'MJ_BizApps_Tasks: Task Type Status',
+            TASK_ENTITY_NAMES.TaskTypeStatus,
             this.ContextCurrentUser
         );
         const loaded = await statusEntity.Load(statusID);
@@ -1259,7 +1449,7 @@ export class TaskEntityServer extends TaskEntity {
         const typeLiteral = GuidLiteral(typeID, 'TypeID');
         const rv = new RunView(this.RunViewProviderToUse);
         const result = await rv.RunView<mjBizAppsTasksTaskTypeStatusEntity>({
-            EntityName: 'MJ_BizApps_Tasks: Task Type Status',
+            EntityName: TASK_ENTITY_NAMES.TaskTypeStatus,
             ExtraFilter: `TaskTypeID=${typeLiteral} AND IsDefault=1 AND IsActive=1`,
             ResultType: 'entity_object',
             MaxRows: TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow,
@@ -1272,7 +1462,7 @@ export class TaskEntityServer extends TaskEntity {
      */
     protected async loadTaskType(typeID: string): Promise<mjBizAppsTasksTaskTypeEntity | null> {
         const typeEntity = await this.saveProvider.GetEntityObject<mjBizAppsTasksTaskTypeEntity>(
-            'MJ_BizApps_Tasks: Task Types',
+            TASK_ENTITY_NAMES.TaskType,
             this.ContextCurrentUser
         );
         const loaded = await typeEntity.Load(typeID);

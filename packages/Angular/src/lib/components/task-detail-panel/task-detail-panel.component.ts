@@ -28,12 +28,10 @@ import {
     FormatTaskStatusLabel,
     ResolveTaskUiArchetype,
     TaskOrchestrationService,
-    TaskService,
     TasksEngineBase,
 } from '@mj-biz-apps/tasks-core';
 import type {
     mjBizAppsTasksTaskAssignmentEntity,
-    mjBizAppsTasksTaskCheckInEntity,
     mjBizAppsTasksTaskCommentEntity,
     mjBizAppsTasksTaskDependencyEntity,
     mjBizAppsTasksTaskEntity,
@@ -52,6 +50,7 @@ import {
     type TaskWidgetLinkedRecord,
     type TaskWidgetTypeStatus,
 } from '@mj-biz-apps/tasks-ng-widgets';
+import { SaveTaskCheckIn } from '../../save-task-check-in';
 import { OpenTaskRecord } from '../../open-task-record';
 import { RoleAssigneeName } from '../../role-assignees';
 import { LoadTaskRecordLinks, ResolveTaskRecordLinksFromRows, type TaskLinkRow, type TaskRecordLink } from '../../task-record-links';
@@ -302,6 +301,44 @@ export interface TaskDetailTopExtensionContext {
                         }
                     </div>
 
+                    <!-- Assigned To (promoted alongside Status / Priority / Due Date at top of primary details) -->
+                    <div class="mjt-block" data-section="assigned-to">
+                        <span class="mjt-block-label">Assigned To</span>
+                        @if (assignees.length === 0) {
+                            <span class="mjt-muted">Unassigned</span>
+                        } @else {
+                            <div class="mjt-assignee-list">
+                                @for (a of assignees; track a.AssignmentID) {
+                                    <div class="mjt-assignee-row">
+                                        <span
+                                            class="mjt-assignee-name"
+                                            mjRecordLink
+                                            [EntityName]="a.AssigneeEntityName"
+                                            [RecordID]="a.AssigneeRecordID"
+                                            [DisplayName]="a.DisplayName"
+                                            [Provider]="ProviderToUse">
+                                            {{ a.DisplayName }}
+                                        </span>
+                                        @if (a.RoleName) {
+                                            <span class="mjt-role-tag">{{ a.RoleName }}</span>
+                                        }
+                                        <button
+                                            type="button"
+                                            class="mjt-assignee-status-pill"
+                                            [class]="'mjt-status-pill--' + a.Status.toLowerCase()"
+                                            [disabled]="ReadOnly || busy"
+                                            [title]="'Assignee status: ' + formatStatus(a.Status) + ' — click to cycle'"
+                                            (click)="cycleAssigneeStatus(a)">
+                                            <span class="mjt-status-dot" aria-hidden="true"></span>
+                                            <span>{{ formatStatus(a.Status) }}</span>
+                                            <i class="fa-solid fa-caret-down mjt-status-caret" aria-hidden="true"></i>
+                                        </button>
+                                    </div>
+                                }
+                            </div>
+                        }
+                    </div>
+
                     <!-- Adaptive Spotlight (0px on simple General tasks!) -->
                     <mjt-adaptive-spotlight
                         [Data]="spotlightData"
@@ -376,43 +413,6 @@ export interface TaskDetailTopExtensionContext {
                                         <i [class]="rec.IconClass || 'fa-solid fa-arrow-up-right-from-square'" aria-hidden="true"></i>
                                         <span>{{ rec.DisplayName }}</span>
                                     </button>
-                                }
-                            </div>
-                        }
-                    </div>
-
-                    <!-- Assignees with Tappable Status Pill (32px desktop / 34px mobile) -->
-                    <div class="mjt-block">
-                        <span class="mjt-block-label">Assignees</span>
-                        @if (assignees.length === 0) {
-                            <span class="mjt-muted">Unassigned</span>
-                        } @else {
-                            <div class="mjt-assignee-list">
-                                @for (a of assignees; track a.AssignmentID) {
-                                    <div class="mjt-assignee-row">
-                                        <span
-                                            class="mjt-assignee-name"
-                                            mjRecordLink
-                                            [EntityName]="a.AssigneeEntityName"
-                                            [RecordID]="a.AssigneeRecordID"
-                                            [DisplayName]="a.DisplayName">
-                                            {{ a.DisplayName }}
-                                        </span>
-                                        @if (a.RoleName) {
-                                            <span class="mjt-role-tag">{{ a.RoleName }}</span>
-                                        }
-                                        <button
-                                            type="button"
-                                            class="mjt-assignee-status-pill"
-                                            [class]="'mjt-status-pill--' + a.Status.toLowerCase()"
-                                            [disabled]="ReadOnly || busy"
-                                            [title]="'Assignee status: ' + formatStatus(a.Status) + ' — click to cycle'"
-                                            (click)="cycleAssigneeStatus(a)">
-                                            <span class="mjt-status-dot" aria-hidden="true"></span>
-                                            <span>{{ formatStatus(a.Status) }}</span>
-                                            <i class="fa-solid fa-caret-down mjt-status-caret" aria-hidden="true"></i>
-                                        </button>
-                                    </div>
                                 }
                             </div>
                         }
@@ -1186,7 +1186,7 @@ export class TaskDetailPanelComponent implements OnChanges {
                     AssigneeRecordID: a.AssigneeRecordID,
                     DisplayName:
                         personMap.get(a.AssigneeRecordID.toLowerCase()) ??
-                        RoleAssigneeName(a.AssigneeEntityID, a.AssigneeRecordID) ??
+                        RoleAssigneeName(a.AssigneeEntityID, a.AssigneeRecordID, p) ??
                         a.AssigneeRecordID,
                     RoleName: a.RoleID ? (engine.TaskRoleById(a.RoleID)?.Name ?? '') : '',
                     Status: a.Status ?? 'Pending',
@@ -1620,27 +1620,7 @@ export class TaskDetailPanelComponent implements OnChanges {
         this.busy = true;
         this.cdr.markForCheck();
         try {
-            const ci = await this.ProviderToUse.GetEntityObject<mjBizAppsTasksTaskCheckInEntity>('MJ_BizApps_Tasks: Task Check Ins');
-            ci.NewRecord();
-            ci.TaskID = event.TaskID;
-            ci.AuthorPersonID = this.PersonID;
-            ci.AuthorUserID = this.ProviderToUse.CurrentUser?.ID ?? null;
-            ci.CheckInAt = new Date();
-            ci.HealthStatus = event.HealthStatus;
-            ci.ConfidenceScore = event.ConfidenceScore;
-            ci.PreviousValue = this.taskEntity.CurrentValue;
-            ci.NewValue = event.NewValue;
-            const computedPct = TaskService.computeQuantitativePercentComplete(
-                this.taskEntity.BaselineValue,
-                this.taskEntity.TargetValue,
-                event.NewValue,
-                this.taskEntity.MetricDirection,
-            );
-            ci.PercentComplete = computedPct ?? this.taskEntity.PercentComplete;
-            ci.Summary = event.Summary;
-            ci.Blockers = event.Blockers;
-            ci.NextSteps = event.NextSteps;
-            const saved = await ci.Save();
+            const saved = await SaveTaskCheckIn(this.ProviderToUse, this.PersonID, this.taskEntity, event);
             if (saved) {
                 // Server-side TaskCheckIn save updates the parent Task metrics & check-in timestamps.
                 // Reload fresh state rather than double-saving a stale entity instance.

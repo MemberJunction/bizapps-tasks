@@ -19,6 +19,7 @@
  */
 import {
     BaseEntity,
+    EntityDeleteOptions,
     LogError,
     Metadata,
     RunView,
@@ -29,15 +30,16 @@ import {
 } from '@memberjunction/core';
 import { RegisterClass } from '@memberjunction/global';
 import { GuidLiteral as guid, TasksLimitsResolver, TasksSettings } from '@mj-biz-apps/tasks-core';
-import { mjBizAppsTasksTaskDecisionEntity } from '@mj-biz-apps/tasks-entities';
+import { mjBizAppsTasksTaskDecisionEntity, TASK_ENTITY_NAMES } from '@mj-biz-apps/tasks-entities';
 import { TaskDecisionRefusal, type DecisionAssignmentFact, type TaskDecisionFacts } from './TaskDecisionAuthority.js';
 import { ApprovalActor, IsSystemActor } from './ApprovalActor.js';
 import { IsPeopleEntity as isPeopleEntity, PEOPLE_ENTITY, PeopleFilterForUser } from './UserPeople.js';
+import { CheckTaskChildAccess, RecordEntityDeleteRefusal } from './TaskAccessGuard.js';
 
-export const TASK_DECISION_ENTITY = 'MJ_BizApps_Tasks: Task Decisions';
-const TASK_ENTITY = 'MJ_BizApps_Tasks: Tasks';
-const TASK_TYPE_ENTITY = 'MJ_BizApps_Tasks: Task Types';
-const TASK_ASSIGNMENT_ENTITY = 'MJ_BizApps_Tasks: Task Assignments';
+export const TASK_DECISION_ENTITY = TASK_ENTITY_NAMES.TaskDecision;
+const TASK_ENTITY = TASK_ENTITY_NAMES.Task;
+const TASK_TYPE_ENTITY = TASK_ENTITY_NAMES.TaskType;
+const TASK_ASSIGNMENT_ENTITY = TASK_ENTITY_NAMES.TaskAssignment;
 const USERS_ENTITY = 'MJ: Users';
 const ROLES_ENTITY = 'MJ: Roles';
 const USER_ROLES_ENTITY = 'MJ: User Roles';
@@ -55,6 +57,17 @@ export class TaskDecisionEntityServer extends mjBizAppsTasksTaskDecisionEntity {
 
     public override async ValidateAsync(): Promise<ValidationResult> {
         const result = await super.ValidateAsync();
+        const accessRefusal = await CheckTaskChildAccess({
+            Entity: this,
+            ChildEntityName: TASK_DECISION_ENTITY,
+            Operation: this.IsSaved ? 'update' : 'create',
+            Source: SOURCE,
+        });
+        if (accessRefusal) {
+            result.Success = false;
+            result.Errors.push(new ValidationErrorInfo(SOURCE, accessRefusal, null));
+            return result;
+        }
         if (this.IsSaved && !CHECKED_FIELDS.some((name) => this.GetFieldByName(name)?.Dirty)) return result;
         try {
             const refusal = await this.refusal();
@@ -70,6 +83,21 @@ export class TaskDecisionEntityServer extends mjBizAppsTasksTaskDecisionEntity {
             result.Errors.push(new ValidationErrorInfo(SOURCE, `The decision was not recorded: who may decide this task could not be checked (${msg}).`, null));
         }
         return result;
+    }
+
+    public override async Delete(options?: EntityDeleteOptions): Promise<boolean> {
+        const refusal = this.IsSaved
+            ? await CheckTaskChildAccess({
+                  Entity: this,
+                  ChildEntityName: TASK_DECISION_ENTITY,
+                  Operation: 'delete',
+                  Source: 'TaskDecisionEntityServer.Delete',
+              })
+            : null;
+        if (refusal) {
+            return RecordEntityDeleteRefusal(this, 'TaskDecisionEntityServer.Delete', refusal);
+        }
+        return super.Delete(options);
     }
 
     /** Why this decision must not be saved, or null. */

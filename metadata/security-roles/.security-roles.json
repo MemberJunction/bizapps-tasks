@@ -1,0 +1,32 @@
+[
+  {
+    "primaryKey": {
+      "ID": "40DDF6B1-4448-4018-A624-35848A1D562D"
+    },
+    "fields": {
+      "Name": "Tasks Assignee",
+      "Description": "Works the tasks assigned to them (as their BizApps Common person or as their user): reads and updates those tasks and their own assignment, reads the tasks' links, comments, activities and check-ins (except those of another assignee whose identity is hidden), and writes comments, activities and check-ins on them. Never reads another assignee's assignment. Every grant is row-filtered; holds no dependency on UI.",
+      "SQLName": null
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "9311A434-7FFA-4772-956C-AD00A2F14512"
+    },
+    "fields": {
+      "Name": "Tasks Organization Manager",
+      "Description": "Manages the tasks of the BizApps Common organizations the user belongs to (Task.OrganizationID; an Active Member, Employee, Board Member or Volunteer relationship of their person): create, read, update and delete those tasks and their assignments (hidden assignees included), comments, activities, links and check-ins. Every grant is row-filtered.",
+      "SQLName": null
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "E850AD0A-98B9-4727-8044-0BBED475830E"
+    },
+    "fields": {
+      "Name": "Tasks Organization Viewer",
+      "Description": "Reads the tasks of the BizApps Common organizations the user belongs to, their links, and their assignments, comments, activities and check-ins except those of an assignee whose identity is hidden (the user sees that assignee's label through BizAppsTasks.GetTaskAssignees). Every grant is row-filtered.",
+      "SQLName": null
+    }
+  }
+]

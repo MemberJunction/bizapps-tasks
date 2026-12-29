@@ -30,6 +30,10 @@ import { LoadBizAppsTasksHumanTaskProvider } from './workflow/BizAppsTasksHumanT
 import { OverdueTaskNotificationJob } from './scheduled-jobs/OverdueTaskNotificationJob.js';
 import { MeetingSeriesMaterializationJob } from './scheduled-jobs/MeetingSeriesMaterializationJob.js';
 import {
+    MeetingEndedTranscriptPollJob,
+    type MeetingEndedPollDetails,
+} from './scheduled-jobs/MeetingEndedTranscriptPollJob.js';
+import {
     ReconcileStaleTimesheetApprovals,
     TimesheetApprovalReconcileJob,
     type TimesheetApprovalReconcileSummary,
@@ -43,6 +47,7 @@ import {
     StopTimerOperationServer,
 } from './remote-operations/TimerOperationsServer.js';
 import { GetTaskEffortOperationServer } from './remote-operations/GetTaskEffortOperationServer.js';
+import { GetTaskAssigneesOperationServer } from './remote-operations/GetTaskAssigneesOperationServer.js';
 import {
     ReopenTimesheetOperationServer,
     SubmitTimesheetOperationServer,
@@ -52,6 +57,8 @@ import {
 export {
     OverdueTaskNotificationJob,
     MeetingSeriesMaterializationJob,
+    MeetingEndedTranscriptPollJob,
+    type MeetingEndedPollDetails,
     TimesheetApprovalReconcileJob,
     ReconcileStaleTimesheetApprovals,
     type TimesheetApprovalReconcileSummary,
@@ -60,6 +67,7 @@ export {
     ConvertTimerToEntriesInTransaction,
     ResolveBusinessTimeZone,
     GetTaskEffortOperationServer,
+    GetTaskAssigneesOperationServer,
     SubmitTimesheetOperationServer,
     WithdrawTimesheetOperationServer,
     ReopenTimesheetOperationServer,
@@ -81,10 +89,12 @@ export const RESOLVER_PATHS: string[] = [
 const SERVER_REGISTERED_CLASSES = [
     OverdueTaskNotificationJob,
     MeetingSeriesMaterializationJob,
+    MeetingEndedTranscriptPollJob,
     TimesheetApprovalReconcileJob,
     StartTimerOperationServer,
     StopTimerOperationServer,
     GetTaskEffortOperationServer,
+    GetTaskAssigneesOperationServer,
     SubmitTimesheetOperationServer,
     WithdrawTimesheetOperationServer,
     ReopenTimesheetOperationServer,

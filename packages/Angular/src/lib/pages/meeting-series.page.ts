@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { LogError } from '@memberjunction/core';
+import { LogError, type IMetadataProvider } from '@memberjunction/core';
 import { MJButtonDirective, MJDialogComponent, MJEmptyStateComponent } from '@memberjunction/ng-ui-components';
 import {
     MeetingSeriesEditorComponent,
@@ -15,10 +15,16 @@ import {
     type MeetingTypeOption,
     type SeriesDraft,
     type SeriesModel,
-    type VideoProviderOption,
+    type MeetingProviderOption,
 } from '@mj-biz-apps/tasks-ng-widgets';
 import { MeetingData } from '../meetings/meeting-data';
 import { MEETINGS_PAGE_CSS, OpenSeriesRecord } from './meetings-shared';
+import {
+    ApplyMeetingSeriesQueryParams,
+    DefaultMeetingSeriesPreferences,
+    type MeetingSeriesPreferences,
+} from '../preferences/tasks-user-preferences';
+import { TasksUserPreferencesService } from '../preferences/tasks-user-preferences.service';
 
 /** Recurring meetings: each series with its rule in words, how many occurrences exist and the next one; a new series through the editor. */
 @Component({
@@ -64,7 +70,7 @@ import { MEETINGS_PAGE_CSS, OpenSeriesRecord } from './meetings-shared';
         </div>
         <mj-dialog [Visible]="newOpen" Title="New series" Size="lg" (Close)="newOpen = false">
             <div class="mjt-dialog-body">
-                <bizapps-meeting-series-editor [Value]="draft" [Types]="types" [VideoProviders]="providers" [Busy]="saving" [ErrorMessage]="saveError" (SaveRequested)="create($event)" (CancelRequested)="newOpen = false"></bizapps-meeting-series-editor>
+                <bizapps-meeting-series-editor [Value]="draft" [Types]="types" [MeetingProviders]="providers" [Busy]="saving" [ErrorMessage]="saveError" (SaveRequested)="create($event)" (CancelRequested)="newOpen = false"></bizapps-meeting-series-editor>
             </div>
         </mj-dialog>
     `,
@@ -80,8 +86,12 @@ import { MEETINGS_PAGE_CSS, OpenSeriesRecord } from './meetings-shared';
         .chip.ok { background: var(--mj-status-success-bg, #ecfdf5); color: var(--mj-status-success-text, #047857); border-color: transparent; }
     `],
 })
-export class MeetingSeriesPageComponent implements OnInit {
+export class MeetingSeriesPageComponent implements OnInit, OnDestroy {
+    @Input() Provider: IMetadataProvider | null = null;
+    @Input() InitialQueryParams: Record<string, string> | null = null;
     private readonly cdr = inject(ChangeDetectorRef);
+    private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
+    private savedPrefs: MeetingSeriesPreferences = DefaultMeetingSeriesPreferences();
     private readonly data = new MeetingData();
     protected series: SeriesModel[] = [];
     protected loading = true;
@@ -92,11 +102,29 @@ export class MeetingSeriesPageComponent implements OnInit {
     protected saveError = '';
     protected draft: SeriesDraft = emptySeriesDraft(viewerTimeZone(), null);
     protected types: MeetingTypeOption[] = [];
-    public providers: VideoProviderOption[] = [];
+    public providers: MeetingProviderOption[] = [];
     public readonly formatMinutes = formatMinutes;
 
     async ngOnInit(): Promise<void> {
+        await this.userPrefs.EnsureReady(this.Provider);
+        this.savedPrefs = this.userPrefs.LoadMeetingSeries(this.Provider);
+        const resolved = ApplyMeetingSeriesQueryParams(this.savedPrefs, this.InitialQueryParams);
+        this.status = resolved.Prefs.Status;
         await this.load();
+    }
+
+    public ngOnDestroy(): void {
+        this.userPrefs.FlushPending(this.Provider);
+    }
+
+    public ApplyQueryParams(params: Record<string, string>): void {
+        const resolved = ApplyMeetingSeriesQueryParams(this.savedPrefs, params);
+        const changed = resolved.Prefs.Status !== this.status;
+        this.status = resolved.Prefs.Status;
+        this.cdr.markForCheck();
+        if (changed) {
+            void this.load();
+        }
     }
 
     protected async load(): Promise<void> {
@@ -117,6 +145,8 @@ export class MeetingSeriesPageComponent implements OnInit {
     protected setStatus(status: 'Active' | 'all'): void {
         if (this.status === status) return;
         this.status = status;
+        this.savedPrefs = { Status: status };
+        this.userPrefs.SaveMeetingSeries(this.savedPrefs, this.Provider);
         void this.load();
     }
 
@@ -147,7 +177,7 @@ export class MeetingSeriesPageComponent implements OnInit {
         this.newOpen = true;
         this.cdr.markForCheck();
         try {
-            [this.types, this.providers] = await Promise.all([this.data.LoadTypes(), this.data.LoadVideoProviders()]);
+            [this.types, this.providers] = await Promise.all([this.data.LoadTypes(), this.data.LoadMeetingProviders()]);
         } catch (e) {
             this.saveError = `The form's choices could not be read: ${MeetingData.Message(e)}`;
         }

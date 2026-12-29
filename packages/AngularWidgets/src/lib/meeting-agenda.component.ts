@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Output, SimpleChanges } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MJButtonDirective } from '@memberjunction/ng-ui-components';
-import { MEETING_TOKENS_CSS } from './tokens';
-import { formatMinutes } from './format';
-import { settleSubmittedDraft } from './meeting-live.component';
-import type { AgendaItemDraft, AgendaItemModel, AgendaItemTypeOption, PersonOption } from './types';
+import { MEETING_TOKENS_CSS } from './tokens.js';
+import { formatMinutes } from './format.js';
+import { settleSubmittedDraft } from './meeting-live.component.js';
+import type { AgendaItemDraft, AgendaItemModel, AgendaItemTypeOption, PersonOption } from './types.js';
 
 export interface AgendaReorder {
     /** The item ids of one parent, in their new order. */

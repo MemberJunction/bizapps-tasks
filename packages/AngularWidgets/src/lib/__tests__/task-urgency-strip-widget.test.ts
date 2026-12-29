@@ -25,7 +25,7 @@ import {
     TasksMyDayWidgetDataService,
     type TaskUrgencyStripActionEvent,
     type TaskUrgencyStripBucketKey,
-} from '../tasks/index';
+} from '../tasks/index.js';
 
 interface DomGlobalsBackup {
     window?: unknown;

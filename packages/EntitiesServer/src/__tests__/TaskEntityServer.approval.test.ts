@@ -49,6 +49,8 @@ const db = {
     fail: null as string | null,
 };
 const filtersSeen: string[] = [];
+/** The user each view ran as, keyed `entity: user ID`. */
+const readsAs: string[] = [];
 const written = vi.fn(async () => true);
 const applyTimesheetOutcome = vi.hoisted(() => vi.fn(async () => ({ Applied: true })));
 
@@ -68,6 +70,7 @@ function viewResult(entityName: string, filter: string): { Success: boolean; Res
     if (db.fail === entityName) return { Success: false, Results: [], ErrorMessage: 'database unavailable' };
     const mentioned = <T extends { ID: string }>(rows: T[]): T[] => rows.filter((r) => filter.toUpperCase().includes(r.ID));
     switch (entityName) {
+        case 'MJ_BizApps_Tasks: Tasks': return { Success: true, Results: [{ ID: TASK_ID }] };
         case 'MJ_BizApps_Common: People': return { Success: true, Results: db.people };
         case 'MJ_BizApps_Tasks: Task Types': return { Success: true, Results: mentioned(TYPES) };
         case 'MJ_BizApps_Tasks: Task Decisions': return { Success: true, Results: db.latestOutcomeID ? [{ ID: 'decision-1', OutcomeID: db.latestOutcomeID }] : [] };
@@ -157,14 +160,21 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
             public async GetEntityObject(entityName?: string) { return loadable(entityName); }
         },
         RunView: class {
-            public async RunView(p: { EntityName: string; ExtraFilter?: string }) {
+            public async RunView(p: { EntityName: string; ExtraFilter?: string }, user?: { ID: string }) {
+                readsAs.push(`${p.EntityName}: ${user?.ID ?? '(none)'}`);
                 return viewResult(p.EntityName, p.ExtraFilter ?? '');
             }
         },
         UserInfo: class {},
         ValidationErrorInfo,
         ValidationErrorType: { Failure: 'Failure', Warning: 'Warning' },
-        WellKnownUserSource: { Instance: { IsSystemUser: () => db.systemUser } },
+        WellKnownUserSource: {
+            Instance: {
+                IsSystemUser: () => db.systemUser,
+                // The creator stamp reads People as the system user (scoped roles hold no read on People).
+                GetSystemUser: async () => ({ ID: 'B0000000-0000-0000-0000-0000000000FF', UserRoles: [] }),
+            },
+        },
     };
 });
 
@@ -236,6 +246,7 @@ beforeEach(() => {
     db.systemUser = false;
     db.fail = null;
     filtersSeen.length = 0;
+    readsAs.length = 0;
     written.mockClear();
     applyTimesheetOutcome.mockClear();
 });
@@ -459,7 +470,7 @@ describe('TaskEntityServer — who may cancel an approval task that nobody rejec
     it('refuses a cancel with nobody signed in', async () => {
         const t = moveTo(approvalTask(), 'Cancelled');
         t.ContextCurrentUser = null;
-        expect(await refusalOf(t)).toBe(WITHDRAW_NO_USER_REFUSAL);
+        expect(await refusalOf(t)).toMatch(/without a signed-in user/);
     });
 
     it('treats cancelling an approved task as a withdrawal: the approval does not license it', async () => {
@@ -479,28 +490,31 @@ describe('TaskEntityServer — who may cancel an approval task that nobody rejec
 });
 
 describe('TaskEntityServer — ordinary tasks and ordinary saves are left alone', () => {
-    it('lets anyone complete or cancel a task that is not an approval, reading only its type', async () => {
+    it('lets anyone complete or cancel a task that is not an approval, reading only task access and its type', async () => {
         db.settings.set('ApprovalReassignRoles', 'Finance Admin');
         for (const status of ['Completed', 'Cancelled'] as const) {
             filtersSeen.length = 0;
             expect(await moveTo(approvalTask(ORDINARY_TYPE), status).Save()).toBe(true);
-            expect(filtersSeen).toEqual([`MJ_BizApps_Tasks: Task Types: ID IN ('${ORDINARY_TYPE}')`]);
+            expect(filtersSeen).toEqual([
+                `MJ_BizApps_Tasks: Tasks: ID IN ('${TASK_ID}')`,
+                `MJ_BizApps_Tasks: Task Types: ID IN ('${ORDINARY_TYPE}')`,
+            ]);
         }
     });
 
-    it('reads nothing for a save that neither closes the task nor changes its type', async () => {
+    it('reads only task access (no approval lookups) for a save that neither closes the task nor changes its type', async () => {
         const t = moveTo(approvalTask(), 'InProgress');
         change(t, 'Priority', 'Medium', 'High');
         expect(await t.Save()).toBe(true);
-        expect(filtersSeen).toEqual([]);
+        expect(filtersSeen).toEqual([`MJ_BizApps_Tasks: Tasks: ID IN ('${TASK_ID}')`]);
     });
 
-    it('does not check a closed approval task again when something else on it is edited', async () => {
+    it('does not re-run approval checks on a closed approval task when something else on it is edited', async () => {
         const t = approvalTask();
         t.Status = 'Completed';
         change(t, 'Description', null, 'typo fix');
         expect(await t.Save()).toBe(true);
-        expect(filtersSeen).toEqual([]);
+        expect(filtersSeen).toEqual([`MJ_BizApps_Tasks: Tasks: ID IN ('${TASK_ID}')`]);
     });
 });
 
@@ -549,6 +563,12 @@ describe('TaskEntityServer — a task is created as its creator', () => {
     it('accepts a caller naming one of their own People', async () => {
         db.people = [{ ID: MY_PERSON }, { ID: REQUESTER.toLowerCase() }];
         expect(await newTask(REQUESTER).Save()).toBe(true);
+    });
+
+    it('reads the caller\'s People as the system user to record the creator', async () => {
+        // A scoped role holds no read on People, so a read as the caller would find no one to record.
+        expect(await newTask().Save()).toBe(true);
+        expect(readsAs.filter((r) => r.startsWith('MJ_BizApps_Common: People'))).toEqual(['MJ_BizApps_Common: People: B0000000-0000-0000-0000-0000000000FF']);
     });
 
     it('does not look the creator up again when this class recorded it', async () => {

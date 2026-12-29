@@ -340,19 +340,27 @@ describe('Generic creatable TaskType filter predicates', () => {
 describe('Dual-dialect legacy OKR TaskType deactivation migrations (AC-1)', () => {
     const tsqlMigrationPath = resolve(
         repoRoot,
-        'migrations/V202611221800__v1.16.x__Deactivate_Legacy_OKR_TaskTypes.sql',
+        'migrations/V202612180000__v7.0.x__MJ_6_3_Consolidated_Edge.sql',
     );
     const pgMigrationPath = resolve(
         repoRoot,
-        'migrations-pg/V202611221800__v1.16.x__Deactivate_Legacy_OKR_TaskTypes.pg.sql',
+        'migrations-pg/V202612180000__v7.0.x__MJ_6_3_Consolidated_Edge.pg.sql',
     );
 
     it('ships paired T-SQL and PostgreSQL migrations marking PRIORITY_OBJECTIVE and KEY_RESULT inactive idempotently', () => {
         expect(existsSync(tsqlMigrationPath)).toBe(true);
         expect(existsSync(pgMigrationPath)).toBe(true);
 
-        const tsql = readFileSync(tsqlMigrationPath, 'utf8');
-        const pg = readFileSync(pgMigrationPath, 'utf8');
+        const extractSection = (sqlText: string): string => {
+            const marker = '-- Section: V202611221800__v1.16.x__Deactivate_Legacy_OKR_TaskTypes.';
+            const startIdx = sqlText.indexOf(marker);
+            if (startIdx < 0) return sqlText;
+            const nextIdx = sqlText.indexOf('\n-- Section: ', startIdx + marker.length);
+            return nextIdx < 0 ? sqlText.slice(startIdx) : sqlText.slice(startIdx, nextIdx);
+        };
+
+        const tsql = extractSection(readFileSync(tsqlMigrationPath, 'utf8'));
+        const pg = extractSection(readFileSync(pgMigrationPath, 'utf8'));
 
         // Both dialects target canonical IDs and codes for PRIORITY_OBJECTIVE and KEY_RESULT
         for (const token of [

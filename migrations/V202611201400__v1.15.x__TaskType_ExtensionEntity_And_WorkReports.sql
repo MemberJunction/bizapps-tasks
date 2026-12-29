@@ -1893,266 +1893,143 @@ EXEC [${mjSchema}].[spUpdateExistingEntityFieldsFromSchema] @ExcludedSchemaNames
 /* SQL text to set default column width where needed */
 EXEC [${mjSchema}].[spSetDefaultColumnWidthWhereNeeded] @ExcludedSchemaNames='', @IncludedSchemaNames='${flyway:defaultSchema}';
 
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='635846E8-E8F9-4BE2-9E6B-AD783BAE05CF';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='C95BF1FD-38AA-476A-86C4-CCE1DAA7AB65';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='B6C11250-D2DB-4B0F-9594-BCD9271DBB8B';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='3A40307F-EF27-4079-8FB3-D9C0403A1199';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='9E75F106-9F72-4F58-9181-4A08E8BB577C';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='26D52813-85CA-44A2-A09C-BA320EE6AA40';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='BC167D9F-E496-4FC3-BFDE-13A7CFB9DA2A';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='653E807F-F0DD-40EE-8E35-DD04B64231DC';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='DD2E1A2D-4EEB-4ECC-AA52-A6A79D339C88';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='A325C453-D9B9-4B5F-9DBE-549E27243C40';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='0E2761D2-AD6B-4E31-B4E8-885BF5B34B68';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='DFC7A14D-DA67-403E-A80D-C84390EA33BC';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='CEDC7F50-5CB2-4311-B0D4-737303E70A60';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='8AEEE5EF-4A5E-418A-BE44-325D7A5A68D9';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='A8D56409-368D-46E1-A251-91DFCC3DF4C8';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='D067FAB6-3C26-4846-966A-44C2F03EAF6E';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='641DC25E-83F6-410D-84D4-2BD3190094FF';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='5544F182-AA03-4855-8232-A8D3C4CCECA4';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='047AA982-23F2-4BD6-B2AB-6C4E6B314E00';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='FB2E3A35-BCA9-40E9-8001-860BE1445992';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='5D642C95-B90D-497E-BC37-A1924FFD9F28';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='B063068F-8B10-4A2D-B9E6-0D24C52EE804';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='0122031C-E04A-4782-9F96-11E014325A3A';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='7369BFD9-A4A7-4B57-A06B-14F2F58ECE68';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='2D1DA61D-CAAE-490A-B3C5-9B9EEEA3E98B';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='0E381E48-B41D-49DC-8C77-2A3E2412F240';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='A35BD3A6-B328-4B8B-87A4-1D7B2F68588D';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='78BD5BE3-62E9-4254-8119-D5BDF1025CF3';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='F3B28978-4D13-43B7-92CF-9C50CDB97C82';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='71809B6D-BFFF-494A-A139-BF7569CFFBE6';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='F3E5AD4A-7F3A-40BC-86E8-EB996023D911';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='EF71A1BC-8503-4807-85C6-4236A4DD4935';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='E73100EA-6879-482C-9C65-8E395393E188';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='98AA8D90-4FA6-4C4D-9B8E-89D51989AB37';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='A48F70E4-69BA-4206-B424-9DEE180A251E';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='E092392B-F130-4856-ABE2-3D060E590282';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='0E6A25C1-3213-4DAE-9686-F8D688AF2102';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='50D54B01-1DF3-4D74-BD73-438708EF0548';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='7826FB29-771D-46B1-96B3-05499A302D17';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='CA573315-A0A0-471E-92DF-D504D37DC9EB';
-
 /* SQL text to insert entity field value with ID d4fe7213-fdfd-47b3-867f-9b5e8a564d49 */
 INSERT INTO [${mjSchema}].[EntityFieldValue]
-                                       ([ID], [EntityFieldID], [Sequence], [Value], [Code], [Source], [__mj_CreatedAt], [__mj_UpdatedAt])
+                                       ([ID], [EntityFieldID], [Sequence], [Value], [Code], [__mj_CreatedAt], [__mj_UpdatedAt])
                                     VALUES
-                                       ('d4fe7213-fdfd-47b3-867f-9b5e8a564d49', '5C7FC965-777E-4B95-8C42-D7372122849B', 1, 'Draft', 'Draft', 'Check', GETUTCDATE(), GETUTCDATE());
+                                       ('d4fe7213-fdfd-47b3-867f-9b5e8a564d49', '5C7FC965-777E-4B95-8C42-D7372122849B', 1, 'Draft', 'Draft', GETUTCDATE(), GETUTCDATE());
 
 /* SQL text to insert entity field value with ID 2cf8b583-d07b-454a-ba2c-ba60b8758851 */
 INSERT INTO [${mjSchema}].[EntityFieldValue]
-                                       ([ID], [EntityFieldID], [Sequence], [Value], [Code], [Source], [__mj_CreatedAt], [__mj_UpdatedAt])
+                                       ([ID], [EntityFieldID], [Sequence], [Value], [Code], [__mj_CreatedAt], [__mj_UpdatedAt])
                                     VALUES
-                                       ('2cf8b583-d07b-454a-ba2c-ba60b8758851', '5C7FC965-777E-4B95-8C42-D7372122849B', 2, 'Reviewed', 'Reviewed', 'Check', GETUTCDATE(), GETUTCDATE());
+                                       ('2cf8b583-d07b-454a-ba2c-ba60b8758851', '5C7FC965-777E-4B95-8C42-D7372122849B', 2, 'Reviewed', 'Reviewed', GETUTCDATE(), GETUTCDATE());
 
 /* SQL text to insert entity field value with ID 1f579f9f-99d0-4cda-b4a1-cba567399c6b */
 INSERT INTO [${mjSchema}].[EntityFieldValue]
-                                       ([ID], [EntityFieldID], [Sequence], [Value], [Code], [Source], [__mj_CreatedAt], [__mj_UpdatedAt])
+                                       ([ID], [EntityFieldID], [Sequence], [Value], [Code], [__mj_CreatedAt], [__mj_UpdatedAt])
                                     VALUES
-                                       ('1f579f9f-99d0-4cda-b4a1-cba567399c6b', '5C7FC965-777E-4B95-8C42-D7372122849B', 3, 'Submitted', 'Submitted', 'Check', GETUTCDATE(), GETUTCDATE());
+                                       ('1f579f9f-99d0-4cda-b4a1-cba567399c6b', '5C7FC965-777E-4B95-8C42-D7372122849B', 3, 'Submitted', 'Submitted', GETUTCDATE(), GETUTCDATE());
 
 /* SQL text to update ValueListType for entity field ID 5C7FC965-777E-4B95-8C42-D7372122849B */
 UPDATE [${mjSchema}].[EntityField] SET ValueListType='List' WHERE ID='5C7FC965-777E-4B95-8C42-D7372122849B';
 
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='0509C923-75C4-422C-A0B0-A45C5977D773';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='3634DD1F-E2B1-4D25-AA82-5EDDF33FB266';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='F0595906-74AA-4EFD-83E9-C7297878277B';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='71DA79A8-C0ED-4FC5-B9B1-1166A4A038C9';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='7EC8681C-C3C2-468D-925E-27293A06A4BD';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='B4FBA07D-5070-427E-A751-236B0A8FFE51';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='2AFC33BF-FB39-445D-8610-0867D4997923';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='7A9742F5-DE77-4A89-9A95-413B357FC6E4';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='8491ECCC-82E1-4449-A675-BC8036D461D1';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='8AE2A9C0-E952-4271-A1C2-3853347BF37B';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='3B04B519-5C74-45B1-BA4B-94372125B7E5';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='F0EC7C9E-9646-491F-929E-165449D8929E';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='F86D7D4F-2042-4A2B-A984-6C6C073D1CB1';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='40B53F38-2CE5-41B1-8116-D2340BF0B78B';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='DD9E09D4-FF5D-44DC-8AC4-7554FEEE32FB';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='20257078-873D-4C95-9DD9-078E4E856FCB';
-
 /* SQL text to insert entity field value with ID 7d6b0ea8-61bc-449d-9d66-933ec097f08f */
 INSERT INTO [${mjSchema}].[EntityFieldValue]
-                                       ([ID], [EntityFieldID], [Sequence], [Value], [Code], [Source], [__mj_CreatedAt], [__mj_UpdatedAt])
+                                       ([ID], [EntityFieldID], [Sequence], [Value], [Code], [__mj_CreatedAt], [__mj_UpdatedAt])
                                     VALUES
-                                       ('7d6b0ea8-61bc-449d-9d66-933ec097f08f', 'EAF8CC4F-CD1E-4D53-95DB-325D1584929F', 1, 'AtRisk', 'AtRisk', 'Check', GETUTCDATE(), GETUTCDATE());
+                                       ('7d6b0ea8-61bc-449d-9d66-933ec097f08f', 'EAF8CC4F-CD1E-4D53-95DB-325D1584929F', 1, 'AtRisk', 'AtRisk', GETUTCDATE(), GETUTCDATE());
 
 /* SQL text to insert entity field value with ID c33b4665-bfde-42f2-b45d-863ec4a03057 */
 INSERT INTO [${mjSchema}].[EntityFieldValue]
-                                       ([ID], [EntityFieldID], [Sequence], [Value], [Code], [Source], [__mj_CreatedAt], [__mj_UpdatedAt])
+                                       ([ID], [EntityFieldID], [Sequence], [Value], [Code], [__mj_CreatedAt], [__mj_UpdatedAt])
                                     VALUES
-                                       ('c33b4665-bfde-42f2-b45d-863ec4a03057', 'EAF8CC4F-CD1E-4D53-95DB-325D1584929F', 2, 'Blockers', 'Blockers', 'Check', GETUTCDATE(), GETUTCDATE());
+                                       ('c33b4665-bfde-42f2-b45d-863ec4a03057', 'EAF8CC4F-CD1E-4D53-95DB-325D1584929F', 2, 'Blockers', 'Blockers', GETUTCDATE(), GETUTCDATE());
 
 /* SQL text to insert entity field value with ID 8abe5288-4591-4bb3-94c2-aefe5ef9f2de */
 INSERT INTO [${mjSchema}].[EntityFieldValue]
-                                       ([ID], [EntityFieldID], [Sequence], [Value], [Code], [Source], [__mj_CreatedAt], [__mj_UpdatedAt])
+                                       ([ID], [EntityFieldID], [Sequence], [Value], [Code], [__mj_CreatedAt], [__mj_UpdatedAt])
                                     VALUES
-                                       ('8abe5288-4591-4bb3-94c2-aefe5ef9f2de', 'EAF8CC4F-CD1E-4D53-95DB-325D1584929F', 3, 'Completed', 'Completed', 'Check', GETUTCDATE(), GETUTCDATE());
+                                       ('8abe5288-4591-4bb3-94c2-aefe5ef9f2de', 'EAF8CC4F-CD1E-4D53-95DB-325D1584929F', 3, 'Completed', 'Completed', GETUTCDATE(), GETUTCDATE());
 
 /* SQL text to insert entity field value with ID 76211948-6f13-414f-a2fa-7b7563bd292e */
 INSERT INTO [${mjSchema}].[EntityFieldValue]
-                                       ([ID], [EntityFieldID], [Sequence], [Value], [Code], [Source], [__mj_CreatedAt], [__mj_UpdatedAt])
+                                       ([ID], [EntityFieldID], [Sequence], [Value], [Code], [__mj_CreatedAt], [__mj_UpdatedAt])
                                     VALUES
-                                       ('76211948-6f13-414f-a2fa-7b7563bd292e', 'EAF8CC4F-CD1E-4D53-95DB-325D1584929F', 4, 'InProgress', 'InProgress', 'Check', GETUTCDATE(), GETUTCDATE());
+                                       ('76211948-6f13-414f-a2fa-7b7563bd292e', 'EAF8CC4F-CD1E-4D53-95DB-325D1584929F', 4, 'InProgress', 'InProgress', GETUTCDATE(), GETUTCDATE());
 
 /* SQL text to insert entity field value with ID 979b9c63-5900-472a-a015-7a7da1db7d74 */
 INSERT INTO [${mjSchema}].[EntityFieldValue]
-                                       ([ID], [EntityFieldID], [Sequence], [Value], [Code], [Source], [__mj_CreatedAt], [__mj_UpdatedAt])
+                                       ([ID], [EntityFieldID], [Sequence], [Value], [Code], [__mj_CreatedAt], [__mj_UpdatedAt])
                                     VALUES
-                                       ('979b9c63-5900-472a-a015-7a7da1db7d74', 'EAF8CC4F-CD1E-4D53-95DB-325D1584929F', 5, 'Next', 'Next', 'Check', GETUTCDATE(), GETUTCDATE());
+                                       ('979b9c63-5900-472a-a015-7a7da1db7d74', 'EAF8CC4F-CD1E-4D53-95DB-325D1584929F', 5, 'Next', 'Next', GETUTCDATE(), GETUTCDATE());
 
 /* SQL text to update ValueListType for entity field ID EAF8CC4F-CD1E-4D53-95DB-325D1584929F */
 UPDATE [${mjSchema}].[EntityField] SET ValueListType='List' WHERE ID='EAF8CC4F-CD1E-4D53-95DB-325D1584929F';
 
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='A94D176F-BD81-4959-8D4D-2EEDBF74DD0F';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='5E16D4B6-4F90-46BD-BDA7-0650BCADBFAC';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='33EB2FB9-CF45-4958-8C5A-7703E4C3D33B';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='C101D7BC-C32D-4521-9B6A-567E5ADD230B';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='14F84226-72F3-48D0-B3CA-F9DE97F016AF';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='D250809F-E070-4321-BBA9-4ADAD00F6766';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='19A8398A-E441-459E-9A81-F02E6EFF6778';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='83614E4E-617C-4AAC-8A72-48C8BCA3E243';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='5409B332-98F9-404E-98FE-A3351B7C168C';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='4D30381D-494D-4522-9888-C6AD0C7F6B55';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='05D117F8-7CB2-401E-80F3-28023880E81B';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='BA7566D8-67DB-49AA-BF82-D68E54551D29';
-
-/* SQL text to update entity field value sequence and source */
-UPDATE [${mjSchema}].[EntityFieldValue] SET [Source]='Check' WHERE ID='5DF92809-95D3-45A6-934E-730F6A38E5FF';
+/* Guarded Source update for MJ 6.3+ (EntityFieldValue.[Source] does not exist on MJ 6.2) */
+IF COL_LENGTH(N'[${mjSchema}].[EntityFieldValue]', N'Source') IS NOT NULL
+BEGIN
+    EXEC(N'UPDATE [${mjSchema}].[EntityFieldValue] SET [Source] = ''Check'' WHERE [ID] IN (
+    ''635846E8-E8F9-4BE2-9E6B-AD783BAE05CF'',
+    ''C95BF1FD-38AA-476A-86C4-CCE1DAA7AB65'',
+    ''B6C11250-D2DB-4B0F-9594-BCD9271DBB8B'',
+    ''3A40307F-EF27-4079-8FB3-D9C0403A1199'',
+    ''9E75F106-9F72-4F58-9181-4A08E8BB577C'',
+    ''26D52813-85CA-44A2-A09C-BA320EE6AA40'',
+    ''BC167D9F-E496-4FC3-BFDE-13A7CFB9DA2A'',
+    ''653E807F-F0DD-40EE-8E35-DD04B64231DC'',
+    ''DD2E1A2D-4EEB-4ECC-AA52-A6A79D339C88'',
+    ''A325C453-D9B9-4B5F-9DBE-549E27243C40'',
+    ''0E2761D2-AD6B-4E31-B4E8-885BF5B34B68'',
+    ''DFC7A14D-DA67-403E-A80D-C84390EA33BC'',
+    ''CEDC7F50-5CB2-4311-B0D4-737303E70A60'',
+    ''8AEEE5EF-4A5E-418A-BE44-325D7A5A68D9'',
+    ''A8D56409-368D-46E1-A251-91DFCC3DF4C8'',
+    ''D067FAB6-3C26-4846-966A-44C2F03EAF6E'',
+    ''641DC25E-83F6-410D-84D4-2BD3190094FF'',
+    ''5544F182-AA03-4855-8232-A8D3C4CCECA4'',
+    ''047AA982-23F2-4BD6-B2AB-6C4E6B314E00'',
+    ''FB2E3A35-BCA9-40E9-8001-860BE1445992'',
+    ''5D642C95-B90D-497E-BC37-A1924FFD9F28'',
+    ''B063068F-8B10-4A2D-B9E6-0D24C52EE804'',
+    ''0122031C-E04A-4782-9F96-11E014325A3A'',
+    ''7369BFD9-A4A7-4B57-A06B-14F2F58ECE68'',
+    ''2D1DA61D-CAAE-490A-B3C5-9B9EEEA3E98B'',
+    ''0E381E48-B41D-49DC-8C77-2A3E2412F240'',
+    ''A35BD3A6-B328-4B8B-87A4-1D7B2F68588D'',
+    ''78BD5BE3-62E9-4254-8119-D5BDF1025CF3'',
+    ''F3B28978-4D13-43B7-92CF-9C50CDB97C82'',
+    ''71809B6D-BFFF-494A-A139-BF7569CFFBE6'',
+    ''F3E5AD4A-7F3A-40BC-86E8-EB996023D911'',
+    ''EF71A1BC-8503-4807-85C6-4236A4DD4935'',
+    ''E73100EA-6879-482C-9C65-8E395393E188'',
+    ''98AA8D90-4FA6-4C4D-9B8E-89D51989AB37'',
+    ''A48F70E4-69BA-4206-B424-9DEE180A251E'',
+    ''E092392B-F130-4856-ABE2-3D060E590282'',
+    ''0E6A25C1-3213-4DAE-9686-F8D688AF2102'',
+    ''50D54B01-1DF3-4D74-BD73-438708EF0548'',
+    ''7826FB29-771D-46B1-96B3-05499A302D17'',
+    ''CA573315-A0A0-471E-92DF-D504D37DC9EB'',
+    ''0509C923-75C4-422C-A0B0-A45C5977D773'',
+    ''3634DD1F-E2B1-4D25-AA82-5EDDF33FB266'',
+    ''F0595906-74AA-4EFD-83E9-C7297878277B'',
+    ''71DA79A8-C0ED-4FC5-B9B1-1166A4A038C9'',
+    ''7EC8681C-C3C2-468D-925E-27293A06A4BD'',
+    ''B4FBA07D-5070-427E-A751-236B0A8FFE51'',
+    ''2AFC33BF-FB39-445D-8610-0867D4997923'',
+    ''7A9742F5-DE77-4A89-9A95-413B357FC6E4'',
+    ''8491ECCC-82E1-4449-A675-BC8036D461D1'',
+    ''8AE2A9C0-E952-4271-A1C2-3853347BF37B'',
+    ''3B04B519-5C74-45B1-BA4B-94372125B7E5'',
+    ''F0EC7C9E-9646-491F-929E-165449D8929E'',
+    ''F86D7D4F-2042-4A2B-A984-6C6C073D1CB1'',
+    ''40B53F38-2CE5-41B1-8116-D2340BF0B78B'',
+    ''DD9E09D4-FF5D-44DC-8AC4-7554FEEE32FB'',
+    ''20257078-873D-4C95-9DD9-078E4E856FCB'',
+    ''A94D176F-BD81-4959-8D4D-2EEDBF74DD0F'',
+    ''5E16D4B6-4F90-46BD-BDA7-0650BCADBFAC'',
+    ''33EB2FB9-CF45-4958-8C5A-7703E4C3D33B'',
+    ''C101D7BC-C32D-4521-9B6A-567E5ADD230B'',
+    ''14F84226-72F3-48D0-B3CA-F9DE97F016AF'',
+    ''D250809F-E070-4321-BBA9-4ADAD00F6766'',
+    ''19A8398A-E441-459E-9A81-F02E6EFF6778'',
+    ''83614E4E-617C-4AAC-8A72-48C8BCA3E243'',
+    ''5409B332-98F9-404E-98FE-A3351B7C168C'',
+    ''4D30381D-494D-4522-9888-C6AD0C7F6B55'',
+    ''05D117F8-7CB2-401E-80F3-28023880E81B'',
+    ''BA7566D8-67DB-49AA-BF82-D68E54551D29'',
+    ''5DF92809-95D3-45A6-934E-730F6A38E5FF'',
+    ''d4fe7213-fdfd-47b3-867f-9b5e8a564d49'',
+    ''2cf8b583-d07b-454a-ba2c-ba60b8758851'',
+    ''1f579f9f-99d0-4cda-b4a1-cba567399c6b'',
+    ''7d6b0ea8-61bc-449d-9d66-933ec097f08f'',
+    ''c33b4665-bfde-42f2-b45d-863ec4a03057'',
+    ''8abe5288-4591-4bb3-94c2-aefe5ef9f2de'',
+    ''76211948-6f13-414f-a2fa-7b7563bd292e'',
+    ''979b9c63-5900-472a-a015-7a7da1db7d74''
+);');
+END;
 
 /* Deterministic search-flag hygiene — seed name fields */
 

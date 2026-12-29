@@ -1,11 +1,11 @@
 import '@angular/compiler';
 import { describe, it, expect } from 'vitest';
-import { agendaMinutes, agendaTree } from '../meeting-agenda.component';
-import { elapsedSince, resolveLiveSelection, settleSubmittedDraft, shouldClearSubmittedDraft } from '../meeting-live.component';
-import { canDraftNotesWithAI, canManageNoteProposals } from '../meeting-notes.component';
-import { buildRecurrenceRule, describeRecurrenceRule, parseRecurrenceRuleDraft } from '../series-rule';
-import { groupMeetingsByDay } from '../meeting-list.component';
-import type { AgendaItemModel, MeetingRow } from '../types';
+import { agendaMinutes, agendaTree } from '../meeting-agenda.component.js';
+import { elapsedSince, resolveLiveSelection, settleSubmittedDraft, shouldClearSubmittedDraft } from '../meeting-live.component.js';
+import { canDraftNotesWithAI, canManageNoteProposals } from '../meeting-notes.component.js';
+import { buildRecurrenceRule, describeRecurrenceRule, parseRecurrenceRuleDraft } from '../series-rule.js';
+import { groupMeetingsByDay } from '../meeting-list.component.js';
+import type { AgendaItemModel, MeetingRow } from '../types.js';
 
 const item = (id: string, parentId: string | null, sequence: number, durationMinutes: number | null): AgendaItemModel => ({ id, parentId, sequence, name: id, description: null, typeId: null, typeName: null, typeCode: null, presenterPersonId: null, presenterName: null, durationMinutes, status: 'Planned', outcome: null, startedAt: null, endedAt: null });
 

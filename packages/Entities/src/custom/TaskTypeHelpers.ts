@@ -1,4 +1,5 @@
 import { UUIDsEqual } from '@memberjunction/global';
+import { TASK_ENTITY_NAMES } from './TaskEntityNames.js';
 
 /**
  * Helpers for classifying `MJ_BizApps_Tasks: Task Types` records, resolving
@@ -226,7 +227,7 @@ export function FilterGenericCreatableTaskTypes<T extends TaskTypeClassification
 export function IsTaskTypeExtensionEntityAvailable(
     taskType: Pick<TaskTypeClassificationInput, 'ExtensionEntity'> | null | undefined,
     registry: EntityRegistryLike | null | undefined,
-    parentEntityName: string = 'MJ_BizApps_Tasks: Tasks',
+    parentEntityName: string = TASK_ENTITY_NAMES.Task,
 ): boolean {
     const extName = NormalizeTaskTypeExtensionEntity(taskType?.ExtensionEntity);
     if (!extName) {

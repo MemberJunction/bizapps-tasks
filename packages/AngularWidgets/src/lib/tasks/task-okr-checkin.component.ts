@@ -2,12 +2,12 @@ import { ChangeDetectionStrategy, Component, EventEmitter, Input, OnChanges, Out
 import { DatePipe } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { MJButtonDirective, MJProgressBarComponent } from '@memberjunction/ng-ui-components';
-import { TASKS_WIDGET_TOKENS_CSS } from './task-tokens';
+import { TASKS_WIDGET_TOKENS_CSS } from './task-tokens.js';
 import type {
     TaskCheckInHealthValue,
     TaskOkrCheckInSubmitEvent,
     TaskOkrMetricSnapshot,
-} from './task-models';
+} from './task-models.js';
 
 /**
  * OKR / Key Result Metric & Inline Check-In Widget (L1 presentational widget).

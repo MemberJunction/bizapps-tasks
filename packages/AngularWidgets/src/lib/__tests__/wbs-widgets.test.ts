@@ -6,7 +6,7 @@ import {
     TaskWbsTreeComponent,
     type TaskWbsGroup,
     type TaskWidgetItem,
-} from '../tasks/index';
+} from '../tasks/index.js';
 
 function createWbsTree(): TaskWbsTreeComponent {
     const cdr: ChangeDetectorRef = {

@@ -4,8 +4,10 @@
     "autoCreateMissingRecords": true
   },
   "directoryOrder": [
+    "security-roles",
     "row-level-security-filters",
     "entities",
+    "entity-access-policies",
     "entity-documents",
     "templates",
     "notification-types",
@@ -27,14 +29,16 @@
     "queries",
     "prompts",
     "agents",
+    "notetaker-types",
     "meeting-agenda-item-types",
     "meeting-types",
-    "video-providers",
     "scheduled-job-types",
     "scheduled-jobs",
     "chief-of-staff-skills",
     "rhythm-templates",
-    "chief-of-staff-nav-items"
+    "chief-of-staff-nav-items",
+    "user-views",
+    "resource-permissions"
   ],
   "emitSyncNotes": false,
   "sqlLogging": {

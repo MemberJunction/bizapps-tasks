@@ -207,7 +207,7 @@ export class MeetingPeoplePanel extends MeetingSectionPanel {
     template: `
         <mj-collapsible-panel SectionKey="notes" SectionName="Notes" Icon="fa-solid fa-note-sticky">
             @if (detail; as d) {
-                <bizapps-meeting-notes [Notes]="d.notes" [AgendaItems]="d.agenda" [People]="people" [CanWrite]="d.permissions.canWriteNotes" [CanEditAll]="d.permissions.canEdit" [TranscriptFileID]="d.transcriptFileId" [TranscriptFileName]="d.transcriptFileName" [Busy]="busy" [PublishingNoteID]="publishingNoteId" [ErrorMessage]="error"
+                <bizapps-meeting-notes [Notes]="d.notes" [AgendaItems]="d.agenda" [People]="people" [CanWrite]="d.permissions.canWriteNotes" [CanEditAll]="d.permissions.canEdit" [TranscriptID]="d.transcriptId" [TranscriptTitle]="d.transcriptTitle" [Busy]="busy" [PublishingNoteID]="publishingNoteId" [ErrorMessage]="error"
                     (SaveRequested)="save($event)" (DeleteRequested)="remove($event)" (TranscriptDraftRequested)="draftFromTranscript($event)" (AcceptProposalRequested)="acceptProposal($event)" (DismissProposalRequested)="dismissProposal($event)" (OpenTaskRequested)="openTask($event)" (PublishAsMJDocRequested)="publishAsMJDoc($event)" (OpenArtifactRequested)="openArtifactPreview($event)"></bizapps-meeting-notes>
                 @if (previewNote; as activeNote) {
                     @if (activeNote.artifactId) {

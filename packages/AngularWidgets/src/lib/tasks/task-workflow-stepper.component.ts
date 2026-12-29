@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
-import { TASKS_WIDGET_TOKENS_CSS } from './task-tokens';
-import type { TaskWidgetTypeStatus } from './task-models';
+import { TASKS_WIDGET_TOKENS_CSS } from './task-tokens.js';
+import type { TaskWidgetTypeStatus } from './task-models.js';
 
 /**
  * Clickable `TaskTypeStatus` workflow stepper (L1 presentational widget).

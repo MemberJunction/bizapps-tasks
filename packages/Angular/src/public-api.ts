@@ -50,6 +50,7 @@ export * from './lib/components/task-assignee-list/task-assignee-list.component.
 export * from './lib/components/task-bulk-actions-bar/task-bulk-actions-bar.component.js';
 export * from './lib/components/task-list/task-list.component.js';
 export * from './lib/components/my-tasks/my-tasks.component.js';
+export * from './lib/components/task-assignees/task-assignees.component.js';
 export * from './lib/components/task-detail-panel/task-detail-panel.component.js';
 export * from './lib/components/task-detail-panel/task-detail-contributions-slot.component.js';
 export * from './lib/components/task-edit-panel/task-edit-panel.component.js';
@@ -75,6 +76,8 @@ export * from './lib/components/task-time-effort/task-time-effort.component.js';
 export * from './lib/components/time-approvers/time-approvers.component.js';
 export * from './lib/components/my-time/my-time.component.js';
 export * from './lib/components/task-overview/task-overview.component.js';
+export * from './lib/form-panels/task-assignees.helper.js';
+export * from './lib/form-panels/task-assigned-to.panel.js';
 export * from './lib/form-panels/task-overview.panel.js';
 export * from './lib/form-panels/task-time.panel.js';
 export * from './lib/form-panels/task-header.panel.js';
@@ -98,6 +101,8 @@ export * from './lib/chief-of-staff/chief-of-staff-work-reports.component.js';
 // Cross-version helpers
 export * from './lib/task-field-suggestions.helper.js';
 export * from './lib/task-type-filter.helper.js';
+export * from './lib/preferences/tasks-user-preferences.js';
+export * from './lib/preferences/tasks-user-preferences.service.js';
 
 // Meetings (the meetings plan, § 5)
 export * from './lib/meetings/meeting-data.js';
@@ -110,5 +115,5 @@ export * from './lib/form-panels/meeting-hero.panel.js';
 export * from './lib/form-panels/meeting-sections.panels.js';
 export * from './lib/form-panels/meeting-forms.module.js';
 
-// Compiled Dashboard Widget Parts (BaseDashboardPart host wrappers)
+// Compiled Tasks and Meetings dashboard parts, discovery keys and bootstrap loader.
 export * from './lib/widgets/index.js';

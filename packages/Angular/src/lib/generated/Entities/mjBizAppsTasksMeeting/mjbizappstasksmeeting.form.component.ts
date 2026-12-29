@@ -16,18 +16,14 @@ export class mjBizAppsTasksMeetingFormComponent extends BaseFormComponent {
     override async ngOnInit() {
         await super.ngOnInit();
         this.initSections([
-            { sectionKey: 'meetingDetails', sectionName: 'Meeting Details', isExpanded: true },
-            { sectionKey: 'recurrence', sectionName: 'Recurrence', isExpanded: true },
-            { sectionKey: 'statusAndTiming', sectionName: 'Status and Timing', isExpanded: true },
-            { sectionKey: 'locationAndVirtual', sectionName: 'Location and Virtual', isExpanded: true },
-            { sectionKey: 'peopleAndAccess', sectionName: 'People and Access', isExpanded: true },
-            { sectionKey: 'notesAndRecording', sectionName: 'Notes and Recording', isExpanded: true },
-            { sectionKey: 'systemMetadata', sectionName: 'System Metadata', isExpanded: false },
+            { sectionKey: 'details', sectionName: 'Details', isExpanded: true },
             { sectionKey: 'mJBizAppsTasksMeetingAgendaItemsMeetingID', sectionName: 'Meeting Agenda Items (Meeting ID)', isExpanded: false },
             { sectionKey: 'mJBizAppsTasksMeetingAgendaItemsDeferredToMeetingID', sectionName: 'Meeting Agenda Items (Deferred To Meeting ID)', isExpanded: false },
             { sectionKey: 'mJBizAppsTasksMeetingAttendees', sectionName: 'Meeting Attendees', isExpanded: false },
             { sectionKey: 'mJBizAppsTasksMeetingNotes', sectionName: 'Meeting Notes', isExpanded: false },
-            { sectionKey: 'mJBizAppsTasksMeetingLinks', sectionName: 'Meeting Links', isExpanded: false }
+            { sectionKey: 'mJBizAppsTasksMeetingLinks', sectionName: 'Meeting Links', isExpanded: false },
+            { sectionKey: 'mJBizAppsTasksMeetingDecisions', sectionName: 'Meeting Decisions', isExpanded: false },
+            { sectionKey: 'mJBizAppsTasksMeetingTranscripts', sectionName: 'Meeting Transcripts', isExpanded: false }
         ]);
     }
 }

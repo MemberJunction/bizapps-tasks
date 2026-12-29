@@ -40,6 +40,7 @@ vi.mock('@memberjunction/global', async (importOriginal) => {
             Instance: {
                 ClassFactory: {
                     GetAllRegistrations: () => [],
+                    CreateInstance: () => null,
                 },
             },
         },
@@ -124,6 +125,10 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
         ],
         EntityByID: (id: string) =>
             id === PEOPLE_ID ? { Name: 'MJ_BizApps_Common: People', ParentChain: [] } : null,
+        GetEntityObject: async () => ({
+            Load: vi.fn(async () => true),
+            Delete: deleteDescendantSpy,
+        }),
     };
     return { ...(await importOriginal<typeof import('@memberjunction/core')>()),
         BaseEntity: class {},
@@ -162,6 +167,8 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
                         return { Success: true, Results: fakeDb.agentRuns };
                     case 'MJ_BizApps_Tasks: Task Agent Runs':
                         return { Success: true, Results: fakeDb.taskAgentRuns };
+                    case 'MJ_BizApps_Tasks: Task Timers':
+                        return { Success: true, Results: [{ ID: 'E0000000-0000-0000-0000-000000000001', TaskID: TASK_ID }] };
                     default:
                         return { Success: true, Results: [] };
                 }
@@ -170,6 +177,7 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
         ValidationResult,
         ValidationErrorInfo,
         ValidationErrorType: { Failure: 'Failure' },
+        WellKnownUserSource: { Instance: { IsSystemUser: () => false } },
     };
 });
 

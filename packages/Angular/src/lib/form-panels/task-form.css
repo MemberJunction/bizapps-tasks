@@ -167,6 +167,26 @@
     margin-top: 2px;
 }
 
+.mjt-hero__assigned {
+    display: inline-flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 4px;
+}
+
+.mjt-hero__assignee-link {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    color: var(--mj-text-link);
+    cursor: pointer;
+}
+
+.mjt-hero__unassigned {
+    color: var(--mj-text-muted);
+    font-style: italic;
+}
+
 .mjt-hero__stats {
     display: grid;
     grid-template-columns: repeat(auto-fit, minmax(8.5rem, 1fr));

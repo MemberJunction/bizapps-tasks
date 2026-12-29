@@ -5,16 +5,46 @@ const FORM_VERSION_ENTITY_ID = 'A0000000-0000-0000-0000-000000000002';
 const STEP_ID = 'C0000000-0000-0000-0000-000000000001';
 const AGENT_REQUEST_ENTITY_ID = 'A0000000-0000-0000-0000-000000000003';
 
-vi.mock('@memberjunction/global', () => ({
+vi.mock('@memberjunction/global', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@memberjunction/global')>()),
     RegisterClass: () => () => {},
-    UUIDsEqual: (a: string, b: string) => a.toLowerCase() === b.toLowerCase(),
 }));
 
-vi.mock('@memberjunction/core', () => {
+vi.mock('@memberjunction/core', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@memberjunction/core')>();
     class ValidationResult { Success = true; Errors: Array<{ Message: string }> = []; }
     class ValidationErrorInfo { constructor(public Source: string, public Message: string, public Value: unknown) {} }
+    class BaseEntityResult {
+        public Success = true;
+        public Type = '';
+        public Message = '';
+        public StartedAt: Date | null = null;
+        public EndedAt: Date | null = null;
+        public Errors: ValidationErrorInfo[] = [];
+        public MessageIncludesErrors = false;
+        constructor(success?: boolean, message?: string, type?: string) {
+            if (success !== undefined) this.Success = success;
+            if (message !== undefined) this.Message = message;
+            if (type !== undefined) this.Type = type;
+        }
+    }
     return {
+        ...actual,
         BaseEntity: class {},
+        BaseEntityResult,
+        LogError: vi.fn(),
+        RunView: class {
+            async RunView(params: { EntityName: string }) {
+                if (params.EntityName === 'MJ_BizApps_Tasks: Tasks') {
+                    return { Success: true, Results: [{ ID: 'D0000000-0000-0000-0000-000000000001' }] };
+                }
+                if (params.EntityName === 'MJ_BizApps_Tasks: Task Links') {
+                    return { Success: true, Results: [{ ID: 'D1000000-0000-0000-0000-000000000001', TaskID: 'D0000000-0000-0000-0000-000000000001' }] };
+                }
+                return { Success: true, Results: [] };
+            }
+        },
+        WellKnownUserSource: { Instance: { IsSystemUser: () => false } },
         ValidationResult,
         ValidationErrorInfo,
         ValidationErrorType: { Failure: 'Failure' },
@@ -31,20 +61,31 @@ vi.mock('@memberjunction/core', () => {
 vi.mock('@mj-biz-apps/tasks-entities', async () => {
     const { ValidationResult } = await import('@memberjunction/core');
     class FakeTaskLink {
+        public ID = 'D1000000-0000-0000-0000-000000000001';
+        public TaskID = 'D0000000-0000-0000-0000-000000000001';
         public EntityID = '';
         public RecordID = '';
         public IsSaved = false;
+        public ContextCurrentUser = { ID: 'B0000000-0000-0000-0000-000000000001' };
+        public RunViewProviderToUse = {};
         public Original: { EntityID: string; RecordID: string } | null = null;
         public SaveCalls = 0;
-        public GetFieldByName(name: 'EntityID' | 'RecordID') {
+        public GetFieldByName(name: 'EntityID' | 'RecordID' | 'TaskID') {
+            if (name === 'TaskID') {
+                return { CodeName: 'TaskID', Dirty: false, OldValue: this.TaskID, Value: this.TaskID };
+            }
             const current = this[name];
             const old = this.Original?.[name] ?? null;
-            return { Dirty: this.IsSaved && old !== current, OldValue: old };
+            return { CodeName: name, Dirty: this.IsSaved && old !== current, OldValue: old, Value: current };
         }
         public Validate() { return new ValidationResult(); }
+        public async ValidateAsync() { return new ValidationResult(); }
         public async Save(): Promise<boolean> {
             this.SaveCalls++;
             return this.Validate().Success;
+        }
+        public async Delete(): Promise<boolean> {
+            return true;
         }
     }
     return { mjBizAppsTasksTaskLinkEntity: FakeTaskLink };

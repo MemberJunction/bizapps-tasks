@@ -2,6 +2,16 @@
 
 Strongly-typed entity models and validation classes for BizApps Tasks.
 
+## Entity Name Constants
+
+Import `TASK_ENTITY_NAMES` (and the derived `TaskEntityKey` / `TaskEntityName` types) from `@mj-biz-apps/tasks-entities` instead of hard-coding `'MJ_BizApps_Tasks: ...'` string literals:
+
+```ts
+import { TASK_ENTITY_NAMES } from '@mj-biz-apps/tasks-entities';
+
+const entityName = TASK_ENTITY_NAMES.Task; // 'MJ_BizApps_Tasks: Tasks'
+```
+
 ## Entities
 
 ### Core Task & Workflow Entities

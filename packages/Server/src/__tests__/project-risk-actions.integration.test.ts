@@ -404,8 +404,18 @@ function executeWorldRunView<T>(params: RunViewParams, contextUser?: UserInfo): 
     };
 }
 
-vi.mock('@memberjunction/actions-base', () => ({}));
+vi.mock('@memberjunction/actions-base', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@memberjunction/actions-base')>();
+    return {
+        ...actual,
+    };
+});
 vi.mock('@memberjunction/actions', () => ({ BaseAction: class {} }));
+vi.mock('@memberjunction/meeting-providers', () => ({
+    ExtractDecisionsFromText: vi.fn(() => []),
+    NormalizeTranscriptText: vi.fn((text: string) => ({ Format: 'text', PlainText: text, Speakers: [], Segments: [] })),
+    RetrieveMeetingTranscript: vi.fn(),
+}));
 vi.mock('@memberjunction/global', async (importOriginal) => {
     const actual = await importOriginal<typeof import('@memberjunction/global')>();
     return {
@@ -425,12 +435,16 @@ vi.mock('@memberjunction/ai-core-plus', async (importOriginal) => {
         AgentUserPolicyEngine: {
             Instance: {
                 GetEffectivePolicyAgentChain: () => [],
+                RegisterExecutingAgentContextStore: vi.fn(),
             },
         },
     };
 });
-vi.mock('@memberjunction/ai-agents', () => ({
-    AgentRunner: class {
+vi.mock('@memberjunction/ai-agents', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@memberjunction/ai-agents')>();
+    return {
+        ...actual,
+        AgentRunner: class {
         public async RunAgent(params: {
             contextUser: UserInfo;
             configurationId?: string;
@@ -465,7 +479,8 @@ vi.mock('@memberjunction/ai-agents', () => ({
         }
     },
     AgentWakeTriggerService: { Instance: { TriggerWakeForWorkstream: vi.fn() } },
-}));
+    };
+});
 vi.mock('@memberjunction/generic-database-provider', () => ({
     UserCache: { Instance: { GetSystemUser: vi.fn() } },
 }));

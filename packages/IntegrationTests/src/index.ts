@@ -23,6 +23,8 @@ if (process.env.MJ_IT_LOAD_ENTITIES_SERVER === '1') {
 export * from './entity-names.js';
 export * from './wire.js';
 export * from './world/world.js';
+export * from './world/canonical-ids.js';
+export * from './world/export-world-manifest.js';
 export * from './world/load-world.js';
 export * from './world/meeting-world.js';
 export * from './world/artifact-convergence-world.js';
@@ -32,6 +34,7 @@ export * from './checks/task-world.checks.js';
 export * from './checks/task-hierarchy.checks.js';
 export * from './checks/task-dependencies.checks.js';
 export * from './checks/task-assignments.checks.js';
+export * from './checks/task-scoped-roles.checks.js';
 export * from './checks/task-decisions.checks.js';
 export * from './checks/task-templates.checks.js';
 export * from './checks/task-statuses.checks.js';

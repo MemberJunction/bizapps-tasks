@@ -79,7 +79,7 @@ const user = { ID: 'U-ADA' };
 // after daylight saving ends on 2026-11-01 (9:00 CST is 15:00Z)
 const series = (values: Row = {}): Row => ({
     ID: 'S1', Name: 'Staff sync', Description: null, TypeID: null, OrganizerPersonID: 'P-ADA', RecurrenceRule: 'FREQ=WEEKLY;BYDAY=TU', TimeZone: 'America/Chicago',
-    FirstStartsAt: new Date('2026-10-20T14:00:00Z'), DurationMinutes: 30, LocationType: 'Virtual', Location: null, VideoProviderID: null, Visibility: 'Standard', Status: 'Active',
+    FirstStartsAt: new Date('2026-10-20T14:00:00Z'), DurationMinutes: 30, LocationType: 'Virtual', Location: null, MeetingProviderID: null, Visibility: 'Standard', Status: 'Active',
     MaterializedThrough: null, CreatedByPersonID: null, ...values,
 });
 const slot = (iso: string): Date => new Date(iso);
@@ -242,5 +242,12 @@ describe('a series\' occurrences', () => {
         const [first, second] = await Promise.all([service.materialize('S1', user as never, options), service.materialize('S1', user as never, options)]);
         expect(first.created + second.created).toBe(3);
         expect(meetings()).toHaveLength(3);
+    });
+
+    it('reject a series whose recurrence rule has a non-positive INTERVAL instead of hanging', async () => {
+        stores.get(SERIES)![0].RecurrenceRule = 'FREQ=DAILY;INTERVAL=-1';
+        await expect(new MeetingSeriesService(provider as never).materialize('S1', user as never, options)).rejects.toThrow(/INTERVAL/i);
+        stores.get(SERIES)![0].RecurrenceRule = 'FREQ=DAILY;INTERVAL=0';
+        await expect(new MeetingSeriesService(provider as never).materialize('S1', user as never, options)).rejects.toThrow(/INTERVAL/i);
     });
 });

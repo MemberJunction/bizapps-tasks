@@ -514,6 +514,7 @@ interface RecentAgentRunOption {
             display: flex;
             flex-direction: column;
             gap: 14px;
+            min-width: 0;
         }
         .te-header {
             display: flex;
@@ -558,6 +559,7 @@ interface RecentAgentRunOption {
         .te-actions {
             display: flex;
             align-items: center;
+            flex-wrap: wrap;
             gap: 6px;
         }
         .btn-te {
@@ -653,12 +655,15 @@ interface RecentAgentRunOption {
         }
         .te-dialog-actions {
             display: flex;
+            flex-wrap: wrap;
             gap: 8px;
         }
         .effort-table-wrap {
             border: 1px solid var(--mj-border-default);
             border-radius: var(--mj-radius-md);
-            overflow: hidden;
+            overflow-x: auto;
+            max-width: 100%;
+            -webkit-overflow-scrolling: touch;
         }
         .effort-table {
             width: 100%;
@@ -704,6 +709,8 @@ interface RecentAgentRunOption {
             display: flex;
             justify-content: space-between;
             align-items: center;
+            flex-wrap: wrap;
+            gap: 8px;
         }
         .te-subsection-title {
             font-size: 12px;
@@ -878,6 +885,30 @@ interface RecentAgentRunOption {
         .btn-secondary {
             background: var(--mj-bg-surface);
             color: var(--mj-text-secondary);
+        }
+        @media (max-width: 640px) {
+            .te-form-row {
+                flex-direction: column;
+            }
+            .te-field {
+                min-width: 0;
+                width: 100%;
+            }
+            .te-input {
+                width: 100%;
+                box-sizing: border-box;
+            }
+            .effort-table th,
+            .effort-table td {
+                padding: 7px 8px;
+            }
+            .entry-row {
+                flex-wrap: wrap;
+            }
+            .entry-actions {
+                width: 100%;
+                justify-content: flex-end;
+            }
         }
     `],
 })

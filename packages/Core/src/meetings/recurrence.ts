@@ -5,7 +5,7 @@ type RRuleModule = typeof import('rrule');
 // Node loads rrule's CommonJS main, whose named exports its ESM loader cannot see (they sit on the default export);
 // bundlers load the ES build, which has them by name. Take them from wherever they are.
 const rruleExports: RRuleModule = 'RRule' in rruleModule && rruleModule.RRule ? rruleModule : (rruleModule as unknown as { default: RRuleModule }).default;
-const { RRule, rrulestr } = rruleExports;
+const { RRule, RRuleSet, rrulestr } = rruleExports;
 import { isValidTimeZone } from './meeting-times.js';
 import { TasksLimitsResolver } from '../config/TasksLimits.js';
 
@@ -44,9 +44,10 @@ export function normalizeRecurrenceRule(rule: string): string {
 }
 
 const ALLOWED_FREQS = new Set(['DAILY', 'WEEKLY', 'MONTHLY', 'YEARLY']);
+const ALLOWED_PARSED_FREQS = new Set([RRule.DAILY, RRule.WEEKLY, RRule.MONTHLY, RRule.YEARLY]);
 const SUB_DAILY_PARTS = /(^|;)\s*(BYHOUR|BYMINUTE|BYSECOND)\s*=/i;
 
-/** What is wrong with a rule, or null when it parses and names a frequency. */
+/** What is wrong with a rule, or null when it parses and names a valid frequency and interval. */
 export function recurrenceRuleProblem(rule: string | null | undefined): string | null {
     if (!rule || !rule.trim()) return 'A series needs a recurrence rule, such as FREQ=WEEKLY;BYDAY=TU.';
     const value = normalizeRecurrenceRule(rule);
@@ -59,7 +60,15 @@ export function recurrenceRuleProblem(rule: string | null | undefined): string |
     }
     try {
         const parsed = rrulestr(`RRULE:${value}`);
-        if (!(parsed instanceof RRule)) return 'A series takes one RRULE, not a set.';
+        if (!(parsed instanceof RRule) || parsed instanceof RRuleSet) {
+            return 'A series takes one RRULE, not a set.';
+        }
+        if (!ALLOWED_PARSED_FREQS.has(parsed.options.freq)) {
+            return 'A recurrence rule names its frequency: FREQ=DAILY, WEEKLY, MONTHLY or YEARLY.';
+        }
+        if (!Number.isSafeInteger(parsed.options.interval) || parsed.options.interval < 1) {
+            return 'A recurrence rule\'s INTERVAL must be a whole number of 1 or more.';
+        }
         return null;
     } catch (error) {
         return `The recurrence rule could not be read: ${error instanceof Error ? error.message : String(error)}`;
@@ -118,6 +127,9 @@ export function expandOccurrences(
 
 /** Whether a rule has run out by an instant: an UNTIL or COUNT reached, read in the series' zone. */
 export function seriesHasEnded(series: SeriesRecurrence, at: Date): boolean {
+    const problem = recurrenceRuleProblem(series.rule);
+    if (problem) throw new Error(problem);
+    if (!isValidTimeZone(series.timeZone)) throw new Error(`"${series.timeZone}" is not a time zone.`);
     const options = RRule.parseString(normalizeRecurrenceRule(series.rule));
     const rule = new RRule({ ...options, dtstart: toFloating(series.firstStartsAt, series.timeZone) });
     return rule.after(toFloating(at, series.timeZone), false) === null;

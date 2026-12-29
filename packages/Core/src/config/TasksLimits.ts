@@ -108,6 +108,8 @@ export interface TasksRunawayGuardsConfig {
     FindSimilarTasksMaxWindowDays: number;
     /** Hard upper bound on `Limit` for Find Similar Tasks. */
     FindSimilarTasksMaxLimit: number;
+    /** Maximum number of chunks allowed when splitting a long meeting transcript for LLM drafting. */
+    MaxMeetingTranscriptChunks: number;
 }
 
 /**
@@ -164,8 +166,10 @@ export interface TasksResourceGuardsConfig {
     SqlInClauseChunkSize: number;
     /** Maximum saved task filter views persisted per user in `UserInfoEngine`. */
     MaxSavedTaskViews: number;
-    /** Maximum transcript character count accepted by `MeetingNotesService`. */
+    /** Maximum transcript character count per chunk accepted by `MeetingNotesService`. */
     MaxMeetingTranscriptChars: number;
+    /** Maximum characters persisted on `MeetingNote.Body` when merging multi-chunk AI summaries. */
+    MaxMeetingNoteBodyChars: number;
     /** HTTP timeout in milliseconds for Zoom REST/OAuth calls. */
     ZoomApiTimeoutMs: number;
     /** HTTP timeout in milliseconds for Teams webhook delivery. */
@@ -244,6 +248,24 @@ export interface TasksTuningConfig {
     RiskAnalystNoteExcerptMaxChars: number;
     /** Default prompt effort level (1-100) for High-tier Project Risk Analyst agent runs. */
     RiskAnalystDefaultEffortLevel: number;
+    /** Staleness threshold in milliseconds for refreshing GitHub PR/Issue sync before task completion evidence checks. */
+    GitHubSyncStaleMs: number;
+    /** Prefix character count used when matching decision/update lines to normalized transcript segments. */
+    TranscriptSegmentMatchPrefixChars: number;
+    /** Maximum characters stored on `MeetingDecision.Title` (matches NVARCHAR(255) with ellipsis headroom). */
+    MeetingDecisionTitleMaxChars: number;
+    /** Minimum character floor for chunking long meeting transcripts. */
+    TranscriptChunkMinChars: number;
+    /** Default lookback window in hours for `MeetingEndedTranscriptPollJob`. */
+    TranscriptPollDefaultWindowHours: number;
+    /** Upper safety cap in hours for `MeetingEndedTranscriptPollJob` `WindowHours` config. */
+    TranscriptPollMaxWindowHours: number;
+    /** Default maximum retry attempts per meeting for `MeetingEndedTranscriptPollJob`. */
+    TranscriptPollDefaultMaxAttempts: number;
+    /** Upper safety cap on retry attempts per meeting for `MeetingEndedTranscriptPollJob`. */
+    TranscriptPollMaxAttemptsCeiling: number;
+    /** Minimum spacing in milliseconds between transcript poll retries for a single meeting. */
+    TranscriptPollMinSpacingMs: number;
 }
 
 /**
@@ -375,6 +397,7 @@ export const CODE_FALLBACK_TASKS_LIMITS: Readonly<TasksLimitsConfig> = {
         FindMeetingsMaxLimit: 50,
         FindSimilarTasksMaxWindowDays: 365,
         FindSimilarTasksMaxLimit: 25,
+        MaxMeetingTranscriptChunks: 10,
     },
     ResourceGuards: {
         DefaultLookupSingleRow: 1,
@@ -403,6 +426,7 @@ export const CODE_FALLBACK_TASKS_LIMITS: Readonly<TasksLimitsConfig> = {
         SqlInClauseChunkSize: 100,
         MaxSavedTaskViews: 25,
         MaxMeetingTranscriptChars: 100_000,
+        MaxMeetingNoteBodyChars: 200_000,
         ZoomApiTimeoutMs: 15_000,
         TeamsWebhookTimeoutMs: 15_000,
     },
@@ -440,6 +464,15 @@ export const CODE_FALLBACK_TASKS_LIMITS: Readonly<TasksLimitsConfig> = {
         RiskAnalystFreeBusyLookaheadDays: 14,
         RiskAnalystNoteExcerptMaxChars: 400,
         RiskAnalystDefaultEffortLevel: 85,
+        GitHubSyncStaleMs: 900_000,
+        TranscriptSegmentMatchPrefixChars: 60,
+        MeetingDecisionTitleMaxChars: 250,
+        TranscriptChunkMinChars: 500,
+        TranscriptPollDefaultWindowHours: 24,
+        TranscriptPollMaxWindowHours: 72,
+        TranscriptPollDefaultMaxAttempts: 6,
+        TranscriptPollMaxAttemptsCeiling: 24,
+        TranscriptPollMinSpacingMs: 60_000,
     },
 };
 
@@ -463,6 +496,7 @@ export const TASKS_LIMIT_SAFETY_BOUNDS: Readonly<Record<TasksLimitsKeyPath, Task
     'RunawayGuards.FindMeetingsMaxLimit': { min: 1, max: 500 },
     'RunawayGuards.FindSimilarTasksMaxWindowDays': { min: 1, max: 3_650 },
     'RunawayGuards.FindSimilarTasksMaxLimit': { min: 1, max: 200 },
+    'RunawayGuards.MaxMeetingTranscriptChunks': { min: 1, max: 50 },
     'ResourceGuards.DefaultLookupSingleRow': { min: 1, max: 100 },
     'ResourceGuards.AmbiguousLookupMaxRows': { min: 1, max: 100 },
     'ResourceGuards.RecentLinksMaxRows': { min: 1, max: 100 },
@@ -489,6 +523,7 @@ export const TASKS_LIMIT_SAFETY_BOUNDS: Readonly<Record<TasksLimitsKeyPath, Task
     'ResourceGuards.SqlInClauseChunkSize': { min: 1, max: 2_500 },
     'ResourceGuards.MaxSavedTaskViews': { min: 1, max: 500 },
     'ResourceGuards.MaxMeetingTranscriptChars': { min: 100, max: 10_000_000 },
+    'ResourceGuards.MaxMeetingNoteBodyChars': { min: 1_000, max: 2_000_000 },
     'ResourceGuards.ZoomApiTimeoutMs': { min: 100, max: 300_000 },
     'ResourceGuards.TeamsWebhookTimeoutMs': { min: 100, max: 300_000 },
     'Briefing.ContributorTimeoutMs': { min: 100, max: 300_000 },
@@ -522,6 +557,15 @@ export const TASKS_LIMIT_SAFETY_BOUNDS: Readonly<Record<TasksLimitsKeyPath, Task
     'Tuning.RiskAnalystFreeBusyLookaheadDays': { min: 1, max: 90 },
     'Tuning.RiskAnalystNoteExcerptMaxChars': { min: 50, max: 5_000 },
     'Tuning.RiskAnalystDefaultEffortLevel': { min: 1, max: 100 },
+    'Tuning.GitHubSyncStaleMs': { min: 60_000, max: 86_400_000 },
+    'Tuning.TranscriptSegmentMatchPrefixChars': { min: 10, max: 500 },
+    'Tuning.MeetingDecisionTitleMaxChars': { min: 50, max: 255 },
+    'Tuning.TranscriptChunkMinChars': { min: 100, max: 50_000 },
+    'Tuning.TranscriptPollDefaultWindowHours': { min: 1, max: 72 },
+    'Tuning.TranscriptPollMaxWindowHours': { min: 1, max: 168 },
+    'Tuning.TranscriptPollDefaultMaxAttempts': { min: 1, max: 24 },
+    'Tuning.TranscriptPollMaxAttemptsCeiling': { min: 1, max: 100 },
+    'Tuning.TranscriptPollMinSpacingMs': { min: 1_000, max: 3_600_000 },
 };
 
 const RUNAWAY_GUARD_KEYS: readonly TasksRunawayGuardKey[] = [
@@ -540,6 +584,7 @@ const RUNAWAY_GUARD_KEYS: readonly TasksRunawayGuardKey[] = [
     'FindMeetingsMaxLimit',
     'FindSimilarTasksMaxWindowDays',
     'FindSimilarTasksMaxLimit',
+    'MaxMeetingTranscriptChunks',
 ];
 
 const RESOURCE_GUARD_KEYS: readonly TasksResourceGuardKey[] = [
@@ -569,6 +614,7 @@ const RESOURCE_GUARD_KEYS: readonly TasksResourceGuardKey[] = [
     'SqlInClauseChunkSize',
     'MaxSavedTaskViews',
     'MaxMeetingTranscriptChars',
+    'MaxMeetingNoteBodyChars',
     'ZoomApiTimeoutMs',
     'TeamsWebhookTimeoutMs',
 ];
@@ -608,6 +654,15 @@ const TUNING_KEYS: readonly TasksTuningKey[] = [
     'RiskAnalystFreeBusyLookaheadDays',
     'RiskAnalystNoteExcerptMaxChars',
     'RiskAnalystDefaultEffortLevel',
+    'GitHubSyncStaleMs',
+    'TranscriptSegmentMatchPrefixChars',
+    'MeetingDecisionTitleMaxChars',
+    'TranscriptChunkMinChars',
+    'TranscriptPollDefaultWindowHours',
+    'TranscriptPollMaxWindowHours',
+    'TranscriptPollDefaultMaxAttempts',
+    'TranscriptPollMaxAttemptsCeiling',
+    'TranscriptPollMinSpacingMs',
 ];
 
 /** Ordered list of every canonical {@link TasksLimitsKeyPath}. */
