@@ -2,11 +2,17 @@ import '@angular/compiler';
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { ChangeDetectorRef, Injector, runInInjectionContext } from '@angular/core';
 
-const { runView } = vi.hoisted(() => ({ runView: vi.fn() }));
+const { runView, entityByName } = vi.hoisted(() => ({
+    runView: vi.fn(),
+    entityByName: vi.fn((name: string) => ({ SchemaName: '__mj_bizappstasks', BaseView: `vw${name.split(': ')[1].replace(/ /g, '')}` })),
+}));
 vi.mock('@memberjunction/core', async (importOriginal) => ({
     ...(await importOriginal<typeof import('@memberjunction/core')>()),
     RunView: class {
         RunView = runView;
+    },
+    Metadata: class {
+        static Provider = { EntityByName: entityByName };
     },
 }));
 
@@ -50,7 +56,8 @@ describe('ApprovalInboxComponent filter', () => {
         const { assignmentFilter, tasksFilter } = await filterFor();
 
         expect(assignmentFilter).toContain(`AssigneeRecordID = 'person-1'`);
-        expect(tasksFilter).toContain('vwTaskTypes WHERE IsApproval = 1');
+        expect(tasksFilter).toContain('[__mj_bizappstasks].[vwTaskTypes] WHERE CAST([IsApproval] AS INT) = 1');
+        expect(tasksFilter).toContain('CAST([o].[IsTerminal] AS INT) = 1');
         expect(tasksFilter).not.toContain('Approval Request');
         expect(tasksFilter).toContain(`ID IN ('${TASK}')`);
         expect(tasksFilter).not.toContain('vwTaskAssignments');
@@ -59,7 +66,7 @@ describe('ApprovalInboxComponent filter', () => {
     it('lists only the named type when ApprovalTypeName is set', async () => {
         const { tasksFilter } = await filterFor('Concession Approval');
 
-        expect(tasksFilter).toContain(`vwTaskTypes WHERE Name = 'Concession Approval'`);
+        expect(tasksFilter).toContain(`[vwTaskTypes] WHERE [Name] = 'Concession Approval'`);
         expect(tasksFilter).not.toContain('IsApproval');
         expect(tasksFilter).not.toContain('vwTaskAssignments');
     });

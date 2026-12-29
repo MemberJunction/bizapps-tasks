@@ -5,7 +5,14 @@ import { CompositeKey, RunView, type IMetadataProvider } from '@memberjunction/c
 import { SharedService } from '@memberjunction/ng-shared';
 import { FormatDurationClock, TaskOrchestrationService } from '@mj-biz-apps/tasks-core';
 import { ApprovalDecisionPanelComponent, DecisionRecordedEvent } from '../approval-decision-panel/approval-decision-panel.component';
-import { ApprovalTypePredicate } from './approval-type-predicate';
+import {
+    ApprovalTypePredicate,
+    EntityViewRef,
+    IsTrue,
+    TASK_DECISIONS_ENTITY,
+    TASK_DECISION_OUTCOMES_ENTITY,
+    TASK_TYPES_ENTITY,
+} from '../../task-filters';
 import {
     ComputeApprovalLatencyIndicator,
     DefaultApprovalInboxPreferences,
@@ -794,17 +801,19 @@ export class ApprovalInboxComponent implements OnInit, OnDestroy {
         }));
         this.UngroupedApprovals = ungrouped;
     }
-
     /**
-     * Builds the RLS-safe ExtraFilter for pending approvals: tasks of an approval TaskType,
-     * pre-resolved from `MJ_BizApps_Tasks: Task Assignments`, still open, and without any terminal decision yet.
+     * Builds the RLS-safe, SQL Server & PostgreSQL portable ExtraFilter for pending approvals:
+     * tasks of an approval TaskType, pre-resolved from `MJ_BizApps_Tasks: Task Assignments`,
+     * still open, and without any terminal decision yet.
      */
     private buildPendingFilter(assignedTaskIDs: readonly string[]): string {
+        const decisions = EntityViewRef(TASK_DECISIONS_ENTITY);
+        const outcomes = EntityViewRef(TASK_DECISION_OUTCOMES_ENTITY);
         const clauses = [
-            `TypeID IN (SELECT ID FROM __mj_BizAppsTasks.vwTaskTypes WHERE ${ApprovalTypePredicate(this.ApprovalTypeName)})`,
-            `Status NOT IN ('Completed', 'Cancelled')`,
+            `[TypeID] IN (SELECT [ID] FROM ${EntityViewRef(TASK_TYPES_ENTITY)} WHERE ${ApprovalTypePredicate(this.ApprovalTypeName)})`,
+            `[Status] NOT IN ('Completed', 'Cancelled')`,
             BuildTaskIDsInFilter(assignedTaskIDs),
-            `ID NOT IN (SELECT d.TaskID FROM __mj_BizAppsTasks.vwTaskDecisions d INNER JOIN __mj_BizAppsTasks.vwTaskDecisionOutcomes o ON d.OutcomeID = o.ID WHERE o.IsTerminal = 1)`,
+            `[ID] NOT IN (SELECT [d].[TaskID] FROM ${decisions} [d] INNER JOIN ${outcomes} [o] ON [d].[OutcomeID] = [o].[ID] WHERE ${IsTrue('[o].[IsTerminal]')})`,
         ];
         return clauses.join(' AND ');
     }
