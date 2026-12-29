@@ -150,6 +150,15 @@ export {
     wakeAssigneesForTaskUnblock,
     wakeMeetingParticipantsForTranscript,
 } from './cos-wake-helpers.js';
+export * from './offboarding/OffboardingRules.js';
+export {
+    OffboardingHoldingsService,
+    ACCOUNTING_COMPANY_PROFILES_ENTITY,
+    type LeaverIdentity,
+    type HoldingsListing,
+    type ReassignOutcome,
+    type ReassignResultCode,
+} from './offboarding/OffboardingHoldingsService.js';
 
 /**
  * Bootstrap / anti-tree-shaking anchor. Call once from MJAPI bootstrap.

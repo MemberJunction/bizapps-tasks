@@ -60,6 +60,7 @@ vi.mock('@mj-biz-apps/tasks-entities', () => ({
     mjBizAppsTasksTaskTimeEntryEntity: class {},
 }));
 vi.mock('@memberjunction/credentials', () => ({ CredentialEngine: class {} }));
+vi.mock('@mj-biz-apps/tasks-entities-server', () => ({ OffboardingHoldingsService: class {}, ParseStringArray: () => null }));
 
 describe('@mj-biz-apps/tasks-actions', () => {
     it('imports the package entry point without error and exports all typed actions and transcript plugins', async () => {
