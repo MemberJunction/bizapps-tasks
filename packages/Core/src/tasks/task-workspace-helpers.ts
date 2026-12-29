@@ -71,37 +71,12 @@ function startOfLocalDay(d: Date): Date {
     return new Date(d.getFullYear(), d.getMonth(), d.getDate(), 0, 0, 0, 0);
 }
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
-
-/**
- * True when a Date represents exact UTC midnight (00:00:00.000Z), which is how
- * date-only task due dates (e.g. `2026-10-05T00:00:00.000Z`) are stored.
- */
-export function IsUtcMidnightDate(d: Date): boolean {
-    return (
-        d.getUTCHours() === 0 &&
-        d.getUTCMinutes() === 0 &&
-        d.getUTCSeconds() === 0 &&
-        d.getUTCMilliseconds() === 0
-    );
-}
-
-/**
- * Returns the effective overdue deadline timestamp (ms since epoch) for a task's `DueAt`.
- * Date-only due dates stored at UTC midnight are due through the end of that UTC calendar
- * day (`due + 24h`) so they do not flip overdue the evening before in US time zones.
- * Tasks with an explicit time-of-day keep their exact timestamp.
- */
-export function EffectiveTaskDueTimestamp(due: Date): number {
-    return IsUtcMidnightDate(due) ? due.getTime() + MS_PER_DAY : due.getTime();
-}
-
 /** True when a task is open/active (neither Completed nor Cancelled). */
 export function IsTaskActive(status: mjBizAppsTasksTaskEntity['Status']): boolean {
     return status !== 'Completed' && status !== 'Cancelled';
 }
 
-/** True when an active task is past its effective DueAt deadline. */
+/** True when an active task is past its DueAt timestamp. */
 export function IsTaskOverdue(
     dueAt: Date | string | null | undefined,
     status: mjBizAppsTasksTaskEntity['Status'],
@@ -109,7 +84,7 @@ export function IsTaskOverdue(
 ): boolean {
     if (!IsTaskActive(status)) return false;
     const due = toDate(dueAt);
-    return due != null && EffectiveTaskDueTimestamp(due) <= now.getTime();
+    return due != null && due.getTime() < now.getTime();
 }
 
 /** True when an active task is flagged High or Critical SLA breach risk. */

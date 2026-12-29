@@ -1,12 +1,23 @@
 // @vitest-environment jsdom
 import '@angular/compiler';
+import { readFileSync } from 'node:fs';
+import { dirname, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { provideZonelessChangeDetection, type Type } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { BrowserTestingModule, platformBrowserTesting } from '@angular/platform-browser/testing';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import * as Widgets from '../widgets';
-import { LiveWidgetPart } from '../widgets/live-widget-part';
+import { LiveWidgetPart, WIDGET_STYLES } from '../widgets/live-widget-part';
 import { IdFilters } from '../widgets/widget-reader';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const TOKENS_ALLOWLIST_PATH = resolve(HERE, '../../../../../scripts/mj-tokens.json');
+
+interface MjTokensAllowlist {
+    mjVersion: string;
+    tokens: string[];
+}
 
 const exportsToCheck: object[] = Object.values(Widgets).filter(value => typeof value === 'function');
 const parts = exportsToCheck.filter((value): value is Type<LiveWidgetPart<object>> =>
@@ -50,5 +61,17 @@ describe('Standalone widget host states', () => {
     it('does not widen empty scopes and rejects non-UUID filters', () => {
         expect(IdFilters('ID', [])).toEqual([]);
         expect(() => IdFilters('ID', ['invalid'])).toThrow();
+    });
+
+    it('uses only MemberJunction-defined --mj-* tokens in WIDGET_STYLES', () => {
+        const allowlist = JSON.parse(readFileSync(TOKENS_ALLOWLIST_PATH, 'utf8')) as MjTokensAllowlist;
+        const known = new Set(allowlist.tokens);
+        const referenced = [...WIDGET_STYLES.matchAll(/var\(\s*(--mj-[a-z0-9-]+)/g)].map((m) => m[1]);
+        const unknown = referenced.filter((token) => !known.has(token));
+
+        expect(referenced.length).toBeGreaterThan(0);
+        expect(unknown).toEqual([]);
+        expect(WIDGET_STYLES).not.toContain('--mj-text-md');
+        expect(WIDGET_STYLES).toContain('--mj-text-base');
     });
 });

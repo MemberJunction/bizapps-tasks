@@ -187,7 +187,7 @@ interface PersonOption {
                                         <span class="mjt-preview-name">{{ item.Name }}</span>
                                         <bizapps-task-priority-badge [Priority]="item.Priority"></bizapps-task-priority-badge>
                                         @if (item.DueAt) {
-                                            <span class="mjt-preview-due">{{ item.DueAt | date:'MMM d':'UTC' }}</span>
+                                            <span class="mjt-preview-due">{{ item.DueAt | date:'MMM d' }}</span>
                                         }
                                     </div>
                                 }

@@ -280,7 +280,7 @@ export function BuildApprovalsPendingFilter(
                                                                             @if (item.DueAt) {
                                                                                 <span class="mjt-queue-due">
                                                                                     <i class="fa-regular fa-calendar" aria-hidden="true"></i>
-                                                                                    Due {{ item.DueAt | date:'MMM d':'UTC' }}
+                                                                                    Due {{ item.DueAt | date:'MMM d' }}
                                                                                 </span>
                                                                             }
                                                                         </div>
@@ -353,7 +353,7 @@ export function BuildApprovalsPendingFilter(
                                                             @if (item.DueAt) {
                                                                 <span class="mjt-queue-due">
                                                                     <i class="fa-regular fa-calendar" aria-hidden="true"></i>
-                                                                    Due {{ item.DueAt | date:'MMM d':'UTC' }}
+                                                                    Due {{ item.DueAt | date:'MMM d' }}
                                                                 </span>
                                                             }
                                                         </div>

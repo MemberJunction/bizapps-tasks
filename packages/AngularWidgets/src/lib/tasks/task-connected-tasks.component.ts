@@ -165,7 +165,7 @@ import type {
                                 @if (task.DueAt) {
                                     <span class="mjt-due" [class.is-overdue]="isOverdue(task)">
                                         <i class="fa-regular fa-calendar" aria-hidden="true"></i>
-                                        {{ task.DueAt | date:'MMM d':'UTC' }}
+                                        {{ task.DueAt | date:'MMM d' }}
                                     </span>
                                 }
 

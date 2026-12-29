@@ -73,7 +73,7 @@ import type {
                         <span>Last check-in: {{ Snapshot.LastCheckInAt | date:'MMM d, y' }}</span>
                     }
                     @if (Snapshot.NextCheckInDueAt) {
-                        <span>Next due: {{ Snapshot.NextCheckInDueAt | date:'MMM d, y':'UTC' }}</span>
+                        <span>Next due: {{ Snapshot.NextCheckInDueAt | date:'MMM d, y' }}</span>
                     }
                 </div>
             </div>

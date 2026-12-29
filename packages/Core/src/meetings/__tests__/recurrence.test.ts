@@ -20,16 +20,34 @@ describe('a series\' rule', () => {
         expect(recurrenceRuleProblem('FREQ=DAILY;BYHOUR=9,10')).toMatch(/cannot repeat by hour, minute or second/);
         expect(recurrenceRuleProblem('FREQ=DAILY;BYMINUTE=0,30')).toMatch(/cannot repeat by hour, minute or second/);
         expect(recurrenceRuleProblem('FREQ=DAILY;BYSECOND=0')).toMatch(/cannot repeat by hour, minute or second/);
+        expect(recurrenceRuleProblem('FREQ=DAILY;FREQ=HOURLY')).toMatch(/names its frequency/);
         expect(recurrenceRuleProblem('FREQ=YEARLY')).toBeNull();
     });
 
-    it('rejects a zero, negative, or non-integer INTERVAL (#233)', () => {
-        expect(recurrenceRuleProblem('FREQ=DAILY;INTERVAL=0')).toMatch(/interval must be a whole number of at least 1/);
-        expect(recurrenceRuleProblem('FREQ=DAILY;INTERVAL=-1')).toMatch(/interval must be a whole number of at least 1/);
-        expect(recurrenceRuleProblem('FREQ=WEEKLY;INTERVAL=-5;BYDAY=TU')).toMatch(/interval must be a whole number of at least 1/);
-        expect(recurrenceRuleProblem('FREQ=DAILY;INTERVAL=1.5')).toMatch(/interval must be a whole number of at least 1/);
+    it('rejects a non-positive, non-integer, or malformed INTERVAL, and accepts positive integer intervals', () => {
         expect(recurrenceRuleProblem('FREQ=DAILY;INTERVAL=1')).toBeNull();
         expect(recurrenceRuleProblem('FREQ=WEEKLY;INTERVAL=2;BYDAY=TU')).toBeNull();
+        expect(recurrenceRuleProblem('FREQ=DAILY;INTERVAL=0')).toMatch(/INTERVAL/i);
+        expect(recurrenceRuleProblem('FREQ=DAILY;INTERVAL=-1')).toMatch(/INTERVAL/i);
+        expect(recurrenceRuleProblem('FREQ=DAILY;INTERVAL=-5')).toMatch(/INTERVAL/i);
+        expect(recurrenceRuleProblem('FREQ=WEEKLY;INTERVAL=-1')).toMatch(/INTERVAL/i);
+        expect(recurrenceRuleProblem('FREQ=MONTHLY;INTERVAL=-1')).toMatch(/INTERVAL/i);
+        expect(recurrenceRuleProblem('FREQ=YEARLY;INTERVAL=-1')).toMatch(/INTERVAL/i);
+        expect(recurrenceRuleProblem('RRULE:FREQ=DAILY;INTERVAL=-1')).toMatch(/INTERVAL/i);
+        expect(recurrenceRuleProblem('FREQ=DAILY;interval=-1')).toMatch(/INTERVAL/i);
+        expect(recurrenceRuleProblem('FREQ=DAILY;INTERVAL=-0')).toMatch(/INTERVAL/i);
+        expect(recurrenceRuleProblem('FREQ=DAILY;INTERVAL=1.5')).toMatch(/INTERVAL/i);
+        expect(recurrenceRuleProblem('FREQ=DAILY;INTERVAL=abc')).toMatch(/INTERVAL/i);
+        expect(recurrenceRuleProblem('FREQ=DAILY;INTERVAL=')).toMatch(/INTERVAL/i);
+        expect(recurrenceRuleProblem('FREQ=DAILY;INTERVAL=1,2')).toMatch(/INTERVAL/i);
+        expect(recurrenceRuleProblem('FREQ=DAILY;INTERVAL=999999999999999999999999')).toMatch(/INTERVAL/i);
+        expect(recurrenceRuleProblem('FREQ=DAILY;INTERVAL=1;INTERVAL=-1')).toMatch(/INTERVAL/i);
+    });
+
+    it('rejects multi-line rule sets rather than treating an RRuleSet as a single RRule', () => {
+        expect(recurrenceRuleProblem('FREQ=DAILY\nINTERVAL=-1')).toMatch(/not a set/);
+        expect(recurrenceRuleProblem('FREQ=DAILY\nRRULE:FREQ=DAILY;INTERVAL=-1')).toMatch(/not a set/);
+        expect(recurrenceRuleProblem('FREQ=DAILY\nEXDATE:20261021T090000Z')).toMatch(/not a set/);
     });
 });
 
@@ -68,9 +86,13 @@ describe('a series\' occurrences', () => {
 
     it('refuse a bad rule, zone or duration before expanding', () => {
         expect(() => expandOccurrences({ ...weekly, rule: 'BYDAY=TU' }, { from: new Date(), through: new Date() })).toThrow(/frequency/);
-        expect(() => expandOccurrences({ ...weekly, rule: 'FREQ=DAILY;INTERVAL=-1' }, { from: new Date(), through: new Date() })).toThrow(/interval/);
-        expect(() => expandOccurrences({ ...weekly, rule: 'FREQ=DAILY;INTERVAL=0' }, { from: new Date(), through: new Date() })).toThrow(/interval/);
-        expect(() => seriesHasEnded({ ...weekly, rule: 'FREQ=DAILY;INTERVAL=-1' }, new Date())).toThrow(/interval/);
+        expect(() => expandOccurrences({ ...weekly, rule: 'FREQ=DAILY;INTERVAL=-1' }, { from: new Date('2026-10-20T00:00:00Z'), through: new Date('2027-01-18T00:00:00Z') })).toThrow(/INTERVAL/i);
+        expect(() => expandOccurrences({ ...weekly, rule: 'FREQ=DAILY;INTERVAL=0' }, { from: new Date('2026-10-20T00:00:00Z'), through: new Date('2027-01-18T00:00:00Z') })).toThrow(/INTERVAL/i);
+        expect(() => expandOccurrences({ ...weekly, rule: 'FREQ=DAILY;INTERVAL=abc' }, { from: new Date('2026-10-20T00:00:00Z'), through: new Date('2027-01-18T00:00:00Z') })).toThrow(/INTERVAL/i);
+        expect(() => expandOccurrences({ ...weekly, rule: 'FREQ=DAILY;INTERVAL=1,2' }, { from: new Date('2026-10-20T00:00:00Z'), through: new Date('2027-01-18T00:00:00Z') })).toThrow(/INTERVAL/i);
+        expect(() => expandOccurrences({ ...weekly, rule: 'FREQ=DAILY\nINTERVAL=-1' }, { from: new Date('2026-10-20T00:00:00Z'), through: new Date('2027-01-18T00:00:00Z') })).toThrow(/not a set/);
+        expect(() => seriesHasEnded({ ...weekly, rule: 'FREQ=DAILY;INTERVAL=-1' }, new Date('2026-11-01T00:00:00Z'))).toThrow(/INTERVAL/i);
+        expect(() => seriesHasEnded({ ...weekly, timeZone: 'Central' }, new Date('2026-11-01T00:00:00Z'))).toThrow(/not a time zone/);
         expect(() => expandOccurrences({ ...weekly, timeZone: 'Central' }, { from: new Date(), through: new Date() })).toThrow(/not a time zone/);
         expect(() => expandOccurrences({ ...weekly, durationMinutes: 0 }, { from: new Date(), through: new Date() })).toThrow(/more than 0/);
     });

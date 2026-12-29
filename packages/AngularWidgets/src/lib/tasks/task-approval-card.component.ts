@@ -39,7 +39,7 @@ import type { TaskApprovalActionEvent, TaskWidgetItem, TaskWidgetLinkedRecord } 
                         @if (Task.DueAt) {
                             <span class="mjt-meta-item">
                                 <i class="fa-regular fa-calendar" aria-hidden="true"></i>
-                                Due {{ Task.DueAt | date:'MMM d':'UTC' }}
+                                Due {{ Task.DueAt | date:'MMM d' }}
                             </span>
                         }
                         @if (Task.LinkedRecords && Task.LinkedRecords.length > 0) {

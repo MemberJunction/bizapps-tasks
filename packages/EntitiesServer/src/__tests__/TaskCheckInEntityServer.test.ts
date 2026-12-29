@@ -74,7 +74,10 @@ vi.mock('@memberjunction/core-entities', () => ({
   ApplicationSettingEngine: { Instance: {} },
 }));
 
-vi.mock('@mj-biz-apps/tasks-entities', () => ({
+vi.mock('@mj-biz-apps/tasks-entities', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('@mj-biz-apps/tasks-entities')>();
+  return {
+  TASK_ENTITY_NAMES: actual.TASK_ENTITY_NAMES,
   mjBizAppsTasksTaskEntity: class {},
   mjBizAppsTasksTaskCheckInEntity: class {
     ID = 'checkin-1';
@@ -94,7 +97,8 @@ vi.mock('@mj-biz-apps/tasks-entities', () => ({
       return baseSaveMock();
     }
   },
-}));
+  };
+});
 
 import { TaskCheckInEntityServer } from '../TaskCheckInEntityServer.js';
 

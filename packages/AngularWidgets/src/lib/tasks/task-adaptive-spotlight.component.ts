@@ -104,7 +104,7 @@ import type {
                                     </div>
                                     @if (Data.DueAt) {
                                         <p class="mjt-spot-copy">
-                                            Target due date: <strong>{{ Data.DueAt | date:'MMM d, y':'UTC' }}</strong>
+                                            Target due date: <strong>{{ Data.DueAt | date:'MMM d, y' }}</strong>
                                         </p>
                                     }
                                 </div>

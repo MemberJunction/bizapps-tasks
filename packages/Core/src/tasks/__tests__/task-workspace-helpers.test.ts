@@ -4,10 +4,7 @@ import {
     ComputeChildRollups,
     ComputeCriticalPathTaskIds,
     ComputeTaskUrgencyCounts,
-    EffectiveTaskDueTimestamp,
     GroupTasksIntoMilestones,
-    IsTaskOverdue,
-    IsUtcMidnightDate,
     MatchesAssigneeFilter,
     MatchesDueDateFilter,
     type TaskWorkspaceSummary,
@@ -138,19 +135,5 @@ describe('task-workspace-helpers', () => {
         expect(MatchesAssigneeFilter(assignees, 'person:p-alice', null)).toBe(true);
         expect(MatchesAssigneeFilter(assignees, 'role:r-finance', null)).toBe(true);
         expect(MatchesAssigneeFilter(assignees, 'person:p-bob', null)).toBe(false);
-    });
-
-    it('treats UTC-midnight date-only DueAt as due through the end of that UTC day (#129)', () => {
-        const dueOct5 = '2026-10-05T00:00:00.000Z';
-        expect(IsUtcMidnightDate(new Date(dueOct5))).toBe(true);
-        expect(IsUtcMidnightDate(new Date('2026-10-05T17:00:00.000Z'))).toBe(false);
-        expect(EffectiveTaskDueTimestamp(new Date(dueOct5))).toBe(Date.parse('2026-10-06T00:00:00.000Z'));
-
-        // Not overdue on Oct 4 evening or during Oct 5
-        expect(IsTaskOverdue(dueOct5, 'Open', new Date('2026-10-05T00:01:00.000Z'))).toBe(false);
-        expect(IsTaskOverdue(dueOct5, 'Open', new Date('2026-10-05T23:59:59.000Z'))).toBe(false);
-        // Overdue starting Oct 6 00:00:00Z
-        expect(IsTaskOverdue(dueOct5, 'Open', new Date('2026-10-06T00:00:00.000Z'))).toBe(true);
-        expect(IsTaskOverdue(dueOct5, 'Completed', new Date('2026-10-06T00:00:00.000Z'))).toBe(false);
     });
 });

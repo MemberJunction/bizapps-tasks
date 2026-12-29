@@ -56,7 +56,7 @@ import type { TaskStatusValue, TaskWidgetItem } from './task-models.js';
                                                 @if (task.StartedAt || task.DueAt) {
                                                     <span class="mjt-mono">
                                                         @if (task.StartedAt) { {{ task.StartedAt | date:'MMM d' }} → }
-                                                        {{ task.DueAt ? (task.DueAt | date:'MMM d':'UTC') : 'No due date' }}
+                                                        {{ task.DueAt ? (task.DueAt | date:'MMM d') : 'No due date' }}
                                                     </span>
                                                 }
                                                 @if (task.TaskTypeStatusName) {

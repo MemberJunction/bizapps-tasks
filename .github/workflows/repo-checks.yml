@@ -61,6 +61,9 @@ jobs:
       - name: Check documentation and HTML sidebar anchors
         run: npm run check:doc-anchors
 
+      - name: Check --mj-* CSS tokens against MemberJunction allowlist
+        run: npm run check:mj-tokens
+
       - name: Run repository guard script tests
         run: npm run test:scripts
 
