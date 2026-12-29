@@ -129,6 +129,10 @@ jobs:
             DIFF_BASE=$(git describe --tags --abbrev=0 "origin/$BRANCH" 2>/dev/null || true)
           fi
           if [ -n "$INCLUDE_FOLDERS" ]; then
+            if ! [[ "$INCLUDE_FOLDERS" =~ ^[A-Za-z0-9._,-]+$ ]]; then
+              echo "::error::include_folders contains invalid characters (got '$INCLUDE_FOLDERS')."
+              exit 1
+            fi
             FOLDERS="$INCLUDE_FOLDERS"
           elif [ -n "$DIFF_BASE" ]; then
             FOLDERS=$(git diff --name-only "$DIFF_BASE" "origin/$BRANCH" -- metadata/ | awk -F/ 'NF>=3 {print $2}' | sort -u | paste -sd, - || true)
@@ -436,7 +440,7 @@ jobs:
             -e 's/\${mjSchema}/__mj/g' \
             -e "s/\\\${flyway:defaultSchema}/${APP_SCHEMA}/g" \
             "$TSQL_OUT" > "$EXPANDED_SQL"
-          "$SQLCMD" -S localhost,1433 -U "$MIG_USER" -P "$MIG_PASS" -C -b -d MJ_Sync_Verify -i "$EXPANDED_SQL"
+          "$SQLCMD" -S localhost,1433 -U "$MIG_USER" -P "$MIG_PASS" -C -b -x -d MJ_Sync_Verify -i "$EXPANDED_SQL"
 
           # 5. Convert T-SQL to PostgreSQL counterpart via MJ CLI + deterministic pg-finalize pass
           mkdir -p "${GITHUB_WORKSPACE}/migrations-pg"
@@ -446,7 +450,7 @@ jobs:
             --schema "$APP_SCHEMA" \
             --file "${MIG_STEM}.sql"
           if [ -f "${GITHUB_WORKSPACE}/scripts/pg-finalize.mjs" ]; then
-            PG_FINALIZE_DIR="${GITHUB_WORKSPACE}/migrations-pg" node "${GITHUB_WORKSPACE}/scripts/pg-finalize.mjs"
+            node "${GITHUB_WORKSPACE}/scripts/pg-finalize.mjs"
           fi
           if [ ! -s "$PG_OUT" ]; then
             echo "::error::PostgreSQL conversion did not produce ${PG_OUT}."
@@ -484,6 +488,8 @@ jobs:
         with:
           client-id: ${{ vars.APP_CLIENT_ID }}
           private-key: ${{ secrets.APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
 
       - name: Open PR against next with backport labels
         if: steps.line.outputs.needed == 'true' && steps.gen.outputs.empty != 'true' && github.event.inputs.dry_run != 'true'
