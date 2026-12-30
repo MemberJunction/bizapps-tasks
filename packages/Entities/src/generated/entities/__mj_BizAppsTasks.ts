@@ -8302,6 +8302,40 @@ export class mjBizAppsTasksTaskTypeEntity extends BaseEntity<mjBizAppsTasksTaskT
 }
 
 
+export type mjBizAppsTasksTaskEntity_TaskJsonValue =
+    | string
+    | number
+    | boolean
+    | null
+    | mjBizAppsTasksTaskEntity_TaskJsonValue[]
+    | { [key: string]: mjBizAppsTasksTaskEntity_TaskJsonValue };
+
+export interface mjBizAppsTasksTaskEntity_TaskConfigurationChecklistItem {
+    ID: string;
+    Title: string;
+    Completed: boolean;
+    CompletedAt?: string | null;
+    CompletedByPersonID?: string | null;
+    Sequence?: number;
+    Notes?: string | null;
+}
+
+export interface mjBizAppsTasksTaskEntity_TaskConfigurationDisplayOptions {
+    ShowStandardFieldsToggle?: boolean;
+    HideDescription?: boolean;
+    HideSubtasks?: boolean;
+    HideTimeEffort?: boolean;
+    AccentIcon?: string | null;
+    SummaryLabel?: string | null;
+}
+
+export interface mjBizAppsTasksTaskEntity_TaskConfiguration {
+    SchemaVersion?: number;
+    TypeAttributes?: Record<string, mjBizAppsTasksTaskEntity_TaskJsonValue>;
+    Checklist?: mjBizAppsTasksTaskEntity_TaskConfigurationChecklistItem[];
+    DisplayOptions?: mjBizAppsTasksTaskEntity_TaskConfigurationDisplayOptions;
+}
+
 /**
  * MJ_BizApps_Tasks: Tasks - strongly typed entity sub-class
  * * Schema: __mj_BizAppsTasks
@@ -9329,6 +9363,35 @@ export class mjBizAppsTasksTaskEntity extends BaseEntity<mjBizAppsTasksTaskEntit
     */
     get AgentTokens(): number {
         return this.Get('AgentTokens');
+    }
+
+    /**
+    * * Field Name: Configuration
+    * * Display Name: Configuration
+    * * SQL Data Type: nvarchar(MAX)
+    * * JSON Type: mjBizAppsTasksTaskEntity_TaskConfiguration
+    * * Description: Optional JSON configuration document storing lightweight type-specific attributes (TypeAttributes), structured checklist items (Checklist), and task detail display options (DisplayOptions).
+    */
+    get Configuration(): string | null {
+        return this.Get('Configuration');
+    }
+    set Configuration(value: string | null) {
+        this.Set('Configuration', value);
+    }
+
+    /**
+    * Typed accessor for Configuration — a live view of the parsed JSON as mjBizAppsTasksTaskEntity_TaskConfiguration.
+    * Edits made through it, at any depth (`obj.a.b = 1`, `arr.push(x)`, `delete obj.k`), update the
+    * underlying Configuration field, so it becomes dirty and Save() persists them. If the raw value changes by
+    * any other route (Load, Set, revert) the next read re-parses, and objects obtained earlier are
+    * detached: writing through one throws. To clone, structuredClone or postMessage the value use
+    * ToPlainJSON() from @memberjunction/core.
+    */
+    get ConfigurationObject(): mjBizAppsTasksTaskEntity_TaskConfiguration | null {
+        return this.GetJSONFieldObject<mjBizAppsTasksTaskEntity_TaskConfiguration>('Configuration');
+    }
+    set ConfigurationObject(value: mjBizAppsTasksTaskEntity_TaskConfiguration | null) {
+        this.SetJSONFieldObject<mjBizAppsTasksTaskEntity_TaskConfiguration>('Configuration', value);
     }
 }
 

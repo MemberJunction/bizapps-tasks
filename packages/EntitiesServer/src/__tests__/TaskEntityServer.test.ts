@@ -902,5 +902,30 @@ describe('TaskEntityServer', () => {
       const hookCalls = runAfterCommit.mock.calls.filter(([, d]) => d === 'Task lifecycle action hooks');
       expect(hookCalls).toHaveLength(1);
     });
+
+    it('preserves and persists Task.Configuration through TaskEntityServer Save() and typed accessors', async () => {
+      const server = new TaskEntityServer();
+      server.ID = TASK_UUID;
+      server.Name = 'Configured Task';
+      server.TypeID = TYPE_UUID;
+      vi.spyOn(server, 'dispatchLifecycleActionHooks').mockResolvedValue(undefined);
+
+      server.SetParsedConfiguration({
+        SchemaVersion: 1,
+        TypeAttributes: { approvalTier: 'director', amount: 4200 },
+        Checklist: [{ ID: 'step-1', Title: 'Verify supporting docs', Completed: true }],
+        DisplayOptions: { ShowStandardFieldsToggle: true },
+      });
+
+      expect(typeof server.Configuration).toBe('string');
+      const saved = await server.Save();
+      expect(saved).toBe(true);
+
+      const parsed = server.GetParsedConfiguration();
+      expect(parsed.SchemaVersion).toBe(1);
+      expect(parsed.TypeAttributes).toEqual({ approvalTier: 'director', amount: 4200 });
+      expect(parsed.Checklist).toEqual([{ ID: 'step-1', Title: 'Verify supporting docs', Completed: true }]);
+      expect(parsed.DisplayOptions).toEqual({ ShowStandardFieldsToggle: true });
+    });
   });
 });

@@ -3438,6 +3438,12 @@ export const mjBizAppsTasksTaskSchema = z.object({
         * * Field Name: AgentTokens
         * * Display Name: Agent Tokens
         * * SQL Data Type: int`),
+    Configuration: z.any().nullable().describe(`
+        * * Field Name: Configuration
+        * * Display Name: Configuration
+        * * SQL Data Type: nvarchar(MAX)
+        * * JSON Type: mjBizAppsTasksTaskEntity_TaskConfiguration
+        * * Description: Optional JSON configuration document storing lightweight type-specific attributes (TypeAttributes), structured checklist items (Checklist), and task detail display options (DisplayOptions).`),
 });
 
 export type mjBizAppsTasksTaskEntityType = z.infer<typeof mjBizAppsTasksTaskSchema>;

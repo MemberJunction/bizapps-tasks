@@ -26,9 +26,13 @@ import {
 import {
     FormatTaskActivityTypeLabel,
     FormatTaskStatusLabel,
+    MergeTaskConfiguration,
+    ParseTaskConfiguration,
     ResolveTaskUiArchetype,
+    SerializeTaskConfiguration,
     TaskOrchestrationService,
     TasksEngineBase,
+    type TaskConfiguration,
 } from '@mj-biz-apps/tasks-core';
 import type {
     mjBizAppsTasksTaskAssignmentEntity,
@@ -189,6 +193,18 @@ export interface TaskDetailTopExtensionContext {
                                     <span>{{ autoSaveState === 'saving' ? 'Saving...' : 'Auto-saved' }}</span>
                                 </span>
                             }
+                            @if (showStandardFieldsToggle) {
+                                <button
+                                    type="button"
+                                    mjButton
+                                    variant="flat"
+                                    size="sm"
+                                    data-testid="toggle-standard-fields"
+                                    (click)="toggleStandardBodyView()">
+                                    <i class="fa-solid" [class.fa-sliders]="!showStandardBodyOverride" [class.fa-layer-group]="showStandardBodyOverride" aria-hidden="true"></i>
+                                    <span>{{ showStandardBodyOverride ? 'Show custom view' : 'Show standard fields' }}</span>
+                                </button>
+                            }
                             @if (ShowOpenForm) {
                                 <button type="button" mjButton variant="outline" size="sm" (click)="onOpenFullRecord()" title="Open full Task record">
                                     <i class="fa-solid fa-arrow-up-right-from-square" aria-hidden="true"></i>
@@ -301,216 +317,246 @@ export interface TaskDetailTopExtensionContext {
                         }
                     </div>
 
-                    <!-- Assigned To (promoted alongside Status / Priority / Due Date at top of primary details) -->
-                    <div class="mjt-block" data-section="assigned-to">
-                        <span class="mjt-block-label">Assigned To</span>
-                        @if (assignees.length === 0) {
-                            <span class="mjt-muted">Unassigned</span>
-                        } @else {
-                            <div class="mjt-assignee-list">
-                                @for (a of assignees; track a.AssignmentID) {
-                                    <div class="mjt-assignee-row">
-                                        <span
-                                            class="mjt-assignee-name"
-                                            mjRecordLink
-                                            [EntityName]="a.AssigneeEntityName"
-                                            [RecordID]="a.AssigneeRecordID"
-                                            [DisplayName]="a.DisplayName"
-                                            [Provider]="ProviderToUse">
-                                            {{ a.DisplayName }}
-                                        </span>
-                                        @if (a.RoleName) {
-                                            <span class="mjt-role-tag">{{ a.RoleName }}</span>
+                    <!-- Body Takeover Plugin Slot (mode: 'replace-body' — 0px when no replacement matches) -->
+                    <div
+                        class="mjt-body-replacement"
+                        data-section="body-replacement"
+                        [hidden]="!bodyReplacementMounted || showStandardBodyOverride">
+                        <bizapps-task-detail-contributions
+                            ModeFilter="replace-body"
+                            [TaskID]="TaskID"
+                            [TaskEntity]="taskEntity"
+                            [TaskLinks]="contributionLinks"
+                            [TaskTypeCode]="taskTypeCode"
+                            [TaskConfiguration]="parsedTaskConfiguration"
+                            [SaveTaskConfiguration]="saveTaskConfiguration"
+                            [Provider]="ProviderToUse"
+                            [ReadOnly]="ReadOnly"
+                            [OpenEntityRecord]="openEntityRecordByName"
+                            (MountedCountChange)="onBodyReplacementMountedCountChange($event)">
+                        </bizapps-task-detail-contributions>
+                    </div>
+
+                    @if (showStandardBody) {
+                        <!-- Assigned To (promoted alongside Status / Priority / Due Date at top of primary details) -->
+                        <div class="mjt-block" data-section="assigned-to">
+                            <span class="mjt-block-label">Assigned To</span>
+                            @if (assignees.length === 0) {
+                                <span class="mjt-muted">Unassigned</span>
+                            } @else {
+                                <div class="mjt-assignee-list">
+                                    @for (a of assignees; track a.AssignmentID) {
+                                        <div class="mjt-assignee-row">
+                                            <span
+                                                class="mjt-assignee-name"
+                                                mjRecordLink
+                                                [EntityName]="a.AssigneeEntityName"
+                                                [RecordID]="a.AssigneeRecordID"
+                                                [DisplayName]="a.DisplayName"
+                                                [Provider]="ProviderToUse">
+                                                {{ a.DisplayName }}
+                                            </span>
+                                            @if (a.RoleName) {
+                                                <span class="mjt-role-tag">{{ a.RoleName }}</span>
+                                            }
+                                            <button
+                                                type="button"
+                                                class="mjt-assignee-status-pill"
+                                                [class]="'mjt-status-pill--' + a.Status.toLowerCase()"
+                                                [disabled]="ReadOnly || busy"
+                                                [title]="'Assignee status: ' + formatStatus(a.Status) + ' — click to cycle'"
+                                                (click)="cycleAssigneeStatus(a)">
+                                                <span class="mjt-status-dot" aria-hidden="true"></span>
+                                                <span>{{ formatStatus(a.Status) }}</span>
+                                                <i class="fa-solid fa-caret-down mjt-status-caret" aria-hidden="true"></i>
+                                            </button>
+                                        </div>
+                                    }
+                                </div>
+                            }
+                        </div>
+
+                        <!-- Adaptive Spotlight (0px on simple General tasks!) -->
+                        <mjt-adaptive-spotlight
+                            [Data]="spotlightData"
+                            [Busy]="busy"
+                            [ReadOnly]="ReadOnly"
+                            (ApprovalSubmitted)="onApprovalSubmitted($event)"
+                            (CheckInSubmitted)="onCheckInSubmitted($event)"
+                            (LinkedRecordClicked)="openLinkedRecord($event)">
+                        </mjt-adaptive-spotlight>
+
+                        <!-- Pending AI / Ambient Field Suggestions -->
+                        @if (pendingSuggestionSummary && pendingSuggestionSummary.pendingCount > 0) {
+                            <div class="mjt-suggestions-banner" [attr.title]="pendingSuggestionTooltip">
+                                <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+                                <div class="mjt-suggestions-body">
+                                    <strong>{{ pendingSuggestionTooltip }}</strong>
+                                    @if (pendingSuggestionSummary.topPreviewLabel) {
+                                        <p>{{ pendingSuggestionSummary.topPreviewLabel }}</p>
+                                    }
+                                </div>
+                                @if (ShowOpenForm) {
+                                    <button type="button" mjButton variant="outline" size="sm" (click)="onOpenFullRecord()">
+                                        Review
+                                    </button>
+                                }
+                            </div>
+                        }
+
+                        <!-- Inline Editable Description -->
+                        @if (!parsedTaskConfiguration.DisplayOptions?.HideDescription) {
+                            <div class="mjt-block">
+                                <label class="mjt-block-label" for="mjtInspDesc">Description</label>
+                                @if (ReadOnly) {
+                                    <p class="mjt-desc">{{ taskEntity.Description || 'No description yet.' }}</p>
+                                } @else {
+                                    <textarea
+                                        id="mjtInspDesc"
+                                        rows="3"
+                                        class="mjt-desc-input"
+                                        [(ngModel)]="draftDescription"
+                                        [disabled]="busy"
+                                        placeholder="Add context, links, or acceptance criteria..."
+                                        (blur)="saveInlineDescription()"></textarea>
+                                }
+                            </div>
+                        }
+
+                        <!-- Connected Business Records -->
+                        <div class="mjt-block">
+                            <div class="mjt-block-head">
+                                <span class="mjt-block-label">Connected Business Records</span>
+                                @if (!ReadOnly) {
+                                    <button type="button" mjButton variant="flat" size="sm" (click)="showLinkPicker = true">
+                                        <i class="fa-solid fa-link" aria-hidden="true"></i> Link
+                                    </button>
+                                }
+                            </div>
+                            @if (linkedRecords.length === 0) {
+                                <span class="mjt-muted">No connected records yet.</span>
+                            } @else {
+                                <div class="mjt-links-wrap">
+                                    @for (rec of linkedRecords; track rec.EntityName + ':' + rec.RecordID) {
+                                        <button type="button" class="mjt-rec-chip" (click)="openLinkedRecord(rec)">
+                                            <i [class]="rec.IconClass || 'fa-solid fa-arrow-up-right-from-square'" aria-hidden="true"></i>
+                                            <span>{{ rec.DisplayName }}</span>
+                                        </button>
+                                    }
+                                </div>
+                            }
+                        </div>
+
+                        <!-- Time & Effort -->
+                        @if (ShowTimeEffort && !parsedTaskConfiguration.DisplayOptions?.HideTimeEffort) {
+                            <bizapps-task-time-effort
+                                [TaskID]="TaskID"
+                                [PersonID]="PersonID"
+                                [ReadOnly]="ReadOnly">
+                            </bizapps-task-time-effort>
+                        }
+
+                        <!-- Work Breakdown (Sub-tasks) -->
+                        @if (!parsedTaskConfiguration.DisplayOptions?.HideSubtasks) {
+                            <div class="mjt-block">
+                                <div class="mjt-block-head">
+                                    <span class="mjt-block-label">Sub-tasks ({{ completedSubtasksCount }}/{{ subtasks.length }})</span>
+                                </div>
+                                @if (subtasks.length > 0) {
+                                    <mj-progress-bar [Value]="subtasksPercent"></mj-progress-bar>
+                                    <div class="mjt-sub-list">
+                                        @for (child of subtasks; track child.ID) {
+                                            <div class="mjt-sub-row">
+                                                <mjt-completion-ring
+                                                    [Status]="child.Status"
+                                                    [TaskName]="child.Name"
+                                                    [Disabled]="ReadOnly || busy"
+                                                    (Toggled)="toggleSubtaskComplete(child, $event)">
+                                                </mjt-completion-ring>
+                                                <span
+                                                    class="mjt-sub-name"
+                                                    [class.is-done]="child.Status === 'Completed'"
+                                                    (click)="openSubtask(child.ID)">
+                                                    {{ child.Name }}
+                                                </span>
+                                            </div>
                                         }
-                                        <button
-                                            type="button"
-                                            class="mjt-assignee-status-pill"
-                                            [class]="'mjt-status-pill--' + a.Status.toLowerCase()"
-                                            [disabled]="ReadOnly || busy"
-                                            [title]="'Assignee status: ' + formatStatus(a.Status) + ' — click to cycle'"
-                                            (click)="cycleAssigneeStatus(a)">
-                                            <span class="mjt-status-dot" aria-hidden="true"></span>
-                                            <span>{{ formatStatus(a.Status) }}</span>
-                                            <i class="fa-solid fa-caret-down mjt-status-caret" aria-hidden="true"></i>
+                                    </div>
+                                }
+                                @if (!ReadOnly) {
+                                    <div class="mjt-inline-add">
+                                        <input
+                                            type="text"
+                                            class="mjt-inline-inp"
+                                            [(ngModel)]="newSubtaskTitle"
+                                            placeholder="Break down into a sub-task..."
+                                            aria-label="New sub-task title"
+                                            (keydown.enter)="addSubtask()" />
+                                        <button type="button" mjButton variant="outline" size="sm" [disabled]="!newSubtaskTitle.trim() || busy" (click)="addSubtask()">
+                                            Add
                                         </button>
                                     </div>
                                 }
                             </div>
                         }
-                    </div>
 
-                    <!-- Adaptive Spotlight (0px on simple General tasks!) -->
-                    <mjt-adaptive-spotlight
-                        [Data]="spotlightData"
-                        [Busy]="busy"
-                        [ReadOnly]="ReadOnly"
-                        (ApprovalSubmitted)="onApprovalSubmitted($event)"
-                        (CheckInSubmitted)="onCheckInSubmitted($event)"
-                        (LinkedRecordClicked)="openLinkedRecord($event)">
-                    </mjt-adaptive-spotlight>
+                        <!-- Tabbed Comments | Activity Stream -->
+                        <div class="mjt-block">
+                            <mj-tab-nav
+                                [Tabs]="streamTabs"
+                                [ActiveKey]="activeStreamTab"
+                                (TabChange)="activeStreamTab = $event">
+                            </mj-tab-nav>
 
-                    <!-- Dynamic Downstream App Contributions (0px when no contributions match) -->
+                            @if (activeStreamTab === 'comments' && !ReadOnly) {
+                                <div class="mjt-inline-add">
+                                    <input
+                                        type="text"
+                                        class="mjt-inline-inp"
+                                        [(ngModel)]="newComment"
+                                        placeholder="Write a comment..."
+                                        (keydown.enter)="PostComment()" />
+                                    <button type="button" mjButton variant="primary" size="sm" [disabled]="!newComment.trim()" (click)="PostComment()">
+                                        Post
+                                    </button>
+                                </div>
+                                @if (commentError) {
+                                    <div class="mjt-err" role="alert">{{ commentError }}</div>
+                                }
+                            }
+
+                            <div class="mjt-stream">
+                                @for (entry of filteredTimeline; track entry.Timestamp.getTime() + entry.Content) {
+                                    <div class="mjt-stream-item" [class.is-comment]="entry.Type === 'comment'">
+                                        <div class="mjt-stream-meta">
+                                            <span class="mjt-stream-who">{{ entry.PersonName || 'System' }}</span>
+                                            <span class="mjt-stream-when">{{ entry.Timestamp | date:'MMM d, h:mm a' }}</span>
+                                        </div>
+                                        <div class="mjt-stream-text">{{ entry.Content }}</div>
+                                    </div>
+                                }
+                                @if (filteredTimeline.length === 0) {
+                                    <span class="mjt-muted">
+                                        {{ activeStreamTab === 'comments' ? 'No comments yet.' : 'No activity logged yet.' }}
+                                    </span>
+                                }
+                            </div>
+                        </div>
+                    }
+
+                    <!-- Dynamic Downstream App Contributions (mode: 'append' — rendered below body; 0px when no contributions match) -->
                     <bizapps-task-detail-contributions
+                        ModeFilter="append"
                         [TaskID]="TaskID"
                         [TaskEntity]="taskEntity"
                         [TaskLinks]="contributionLinks"
+                        [TaskTypeCode]="taskTypeCode"
+                        [TaskConfiguration]="parsedTaskConfiguration"
+                        [SaveTaskConfiguration]="saveTaskConfiguration"
                         [Provider]="ProviderToUse"
                         [ReadOnly]="ReadOnly"
                         [OpenEntityRecord]="openEntityRecordByName">
                     </bizapps-task-detail-contributions>
-
-                    <!-- Pending AI / Ambient Field Suggestions -->
-                    @if (pendingSuggestionSummary && pendingSuggestionSummary.pendingCount > 0) {
-                        <div class="mjt-suggestions-banner" [attr.title]="pendingSuggestionTooltip">
-                            <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
-                            <div class="mjt-suggestions-body">
-                                <strong>{{ pendingSuggestionTooltip }}</strong>
-                                @if (pendingSuggestionSummary.topPreviewLabel) {
-                                    <p>{{ pendingSuggestionSummary.topPreviewLabel }}</p>
-                                }
-                            </div>
-                            @if (ShowOpenForm) {
-                                <button type="button" mjButton variant="outline" size="sm" (click)="onOpenFullRecord()">
-                                    Review
-                                </button>
-                            }
-                        </div>
-                    }
-
-                    <!-- Inline Editable Description -->
-                    <div class="mjt-block">
-                        <label class="mjt-block-label" for="mjtInspDesc">Description</label>
-                        @if (ReadOnly) {
-                            <p class="mjt-desc">{{ taskEntity.Description || 'No description yet.' }}</p>
-                        } @else {
-                            <textarea
-                                id="mjtInspDesc"
-                                rows="3"
-                                class="mjt-desc-input"
-                                [(ngModel)]="draftDescription"
-                                [disabled]="busy"
-                                placeholder="Add context, links, or acceptance criteria..."
-                                (blur)="saveInlineDescription()"></textarea>
-                        }
-                    </div>
-
-                    <!-- Connected Business Records -->
-                    <div class="mjt-block">
-                        <div class="mjt-block-head">
-                            <span class="mjt-block-label">Connected Business Records</span>
-                            @if (!ReadOnly) {
-                                <button type="button" mjButton variant="flat" size="sm" (click)="showLinkPicker = true">
-                                    <i class="fa-solid fa-link" aria-hidden="true"></i> Link
-                                </button>
-                            }
-                        </div>
-                        @if (linkedRecords.length === 0) {
-                            <span class="mjt-muted">No connected records yet.</span>
-                        } @else {
-                            <div class="mjt-links-wrap">
-                                @for (rec of linkedRecords; track rec.EntityName + ':' + rec.RecordID) {
-                                    <button type="button" class="mjt-rec-chip" (click)="openLinkedRecord(rec)">
-                                        <i [class]="rec.IconClass || 'fa-solid fa-arrow-up-right-from-square'" aria-hidden="true"></i>
-                                        <span>{{ rec.DisplayName }}</span>
-                                    </button>
-                                }
-                            </div>
-                        }
-                    </div>
-
-                    <!-- Time & Effort -->
-                    @if (ShowTimeEffort) {
-                        <bizapps-task-time-effort
-                            [TaskID]="TaskID"
-                            [PersonID]="PersonID"
-                            [ReadOnly]="ReadOnly">
-                        </bizapps-task-time-effort>
-                    }
-
-                    <!-- Work Breakdown (Sub-tasks) -->
-                    <div class="mjt-block">
-                        <div class="mjt-block-head">
-                            <span class="mjt-block-label">Sub-tasks ({{ completedSubtasksCount }}/{{ subtasks.length }})</span>
-                        </div>
-                        @if (subtasks.length > 0) {
-                            <mj-progress-bar [Value]="subtasksPercent"></mj-progress-bar>
-                            <div class="mjt-sub-list">
-                                @for (child of subtasks; track child.ID) {
-                                    <div class="mjt-sub-row">
-                                        <mjt-completion-ring
-                                            [Status]="child.Status"
-                                            [TaskName]="child.Name"
-                                            [Disabled]="ReadOnly || busy"
-                                            (Toggled)="toggleSubtaskComplete(child, $event)">
-                                        </mjt-completion-ring>
-                                        <span
-                                            class="mjt-sub-name"
-                                            [class.is-done]="child.Status === 'Completed'"
-                                            (click)="openSubtask(child.ID)">
-                                            {{ child.Name }}
-                                        </span>
-                                    </div>
-                                }
-                            </div>
-                        }
-                        @if (!ReadOnly) {
-                            <div class="mjt-inline-add">
-                                <input
-                                    type="text"
-                                    class="mjt-inline-inp"
-                                    [(ngModel)]="newSubtaskTitle"
-                                    placeholder="Break down into a sub-task..."
-                                    aria-label="New sub-task title"
-                                    (keydown.enter)="addSubtask()" />
-                                <button type="button" mjButton variant="outline" size="sm" [disabled]="!newSubtaskTitle.trim() || busy" (click)="addSubtask()">
-                                    Add
-                                </button>
-                            </div>
-                        }
-                    </div>
-
-                    <!-- Tabbed Comments | Activity Stream -->
-                    <div class="mjt-block">
-                        <mj-tab-nav
-                            [Tabs]="streamTabs"
-                            [ActiveKey]="activeStreamTab"
-                            (TabChange)="activeStreamTab = $event">
-                        </mj-tab-nav>
-
-                        @if (activeStreamTab === 'comments' && !ReadOnly) {
-                            <div class="mjt-inline-add">
-                                <input
-                                    type="text"
-                                    class="mjt-inline-inp"
-                                    [(ngModel)]="newComment"
-                                    placeholder="Write a comment..."
-                                    (keydown.enter)="PostComment()" />
-                                <button type="button" mjButton variant="primary" size="sm" [disabled]="!newComment.trim()" (click)="PostComment()">
-                                    Post
-                                </button>
-                            </div>
-                            @if (commentError) {
-                                <div class="mjt-err" role="alert">{{ commentError }}</div>
-                            }
-                        }
-
-                        <div class="mjt-stream">
-                            @for (entry of filteredTimeline; track entry.Timestamp.getTime() + entry.Content) {
-                                <div class="mjt-stream-item" [class.is-comment]="entry.Type === 'comment'">
-                                    <div class="mjt-stream-meta">
-                                        <span class="mjt-stream-who">{{ entry.PersonName || 'System' }}</span>
-                                        <span class="mjt-stream-when">{{ entry.Timestamp | date:'MMM d, h:mm a' }}</span>
-                                    </div>
-                                    <div class="mjt-stream-text">{{ entry.Content }}</div>
-                                </div>
-                            }
-                            @if (filteredTimeline.length === 0) {
-                                <span class="mjt-muted">
-                                    {{ activeStreamTab === 'comments' ? 'No comments yet.' : 'No activity logged yet.' }}
-                                </span>
-                            }
-                        </div>
-                    </div>
                 }
 
                 <bizapps-record-link-picker-dialog
@@ -881,6 +927,14 @@ export interface TaskDetailTopExtensionContext {
             color: var(--mj-text-primary);
             line-height: 1.45;
         }
+        .mjt-body-replacement {
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+        }
+        .mjt-body-replacement[hidden] {
+            display: none;
+        }
         .mjt-err {
             padding: 8px 10px;
             border-radius: var(--mj-radius-sm, 4px);
@@ -930,6 +984,10 @@ export class TaskDetailPanelComponent implements OnChanges {
     public assignees: InspectorAssigneeRow[] = [];
     public linkedRecords: TaskWidgetLinkedRecord[] = [];
     public contributionLinks: TaskDetailContributionLink[] = [];
+    public taskTypeCode: string | null = null;
+    public parsedTaskConfiguration: TaskConfiguration = {};
+    public bodyReplacementMounted = false;
+    public showStandardBodyOverride = false;
     public subtasks: ChildSubtaskRow[] = [];
     public organizations: { ID: string; Name: string; LinkedCompanyID: string | null }[] = [];
     public typeStatuses: TaskWidgetTypeStatus[] = [];
@@ -952,6 +1010,82 @@ export class TaskDetailPanelComponent implements OnChanges {
 
     private orchestration = new TaskOrchestrationService();
     private cdr = inject(ChangeDetectorRef);
+    private configSaveQueue: Promise<boolean> = Promise.resolve(true);
+
+    public get showStandardBody(): boolean {
+        return !this.bodyReplacementMounted || this.showStandardBodyOverride;
+    }
+
+    public get showStandardFieldsToggle(): boolean {
+        return (
+            this.bodyReplacementMounted &&
+            this.parsedTaskConfiguration.DisplayOptions?.ShowStandardFieldsToggle !== false
+        );
+    }
+
+    public onBodyReplacementMountedCountChange(count: number): void {
+        const nextMounted = count > 0;
+        if (this.bodyReplacementMounted !== nextMounted) {
+            this.bodyReplacementMounted = nextMounted;
+            if (!nextMounted) {
+                this.showStandardBodyOverride = false;
+            }
+            this.cdr.markForCheck();
+        }
+    }
+
+    public toggleStandardBodyView(): void {
+        this.showStandardBodyOverride = !this.showStandardBodyOverride;
+        this.cdr.markForCheck();
+    }
+
+    public readonly saveTaskConfiguration = (patch: Partial<TaskConfiguration>): Promise<boolean> => {
+        if (this.ReadOnly || !this.taskEntity) {
+            return Promise.resolve(false);
+        }
+        const targetTaskId = this.taskEntity.ID;
+        const run = this.configSaveQueue.then(async (): Promise<boolean> => {
+            if (this.ReadOnly || !this.taskEntity || !UUIDsEqual(this.taskEntity.ID, targetTaskId)) {
+                return false;
+            }
+            const configField = this.taskEntity.Fields?.find((f) => f.CodeName === 'Configuration');
+            if (configField?.ReadOnly) {
+                return false;
+            }
+
+            const previousRaw = this.taskEntity.Configuration;
+            const currentConfig = ParseTaskConfiguration(previousRaw);
+            const nextConfig = MergeTaskConfiguration(currentConfig, patch);
+            const nextRaw = SerializeTaskConfiguration(nextConfig);
+
+            this.autoSaveState = 'saving';
+            this.cdr.markForCheck();
+            try {
+                this.taskEntity.Configuration = nextRaw;
+                const saved = await this.taskEntity.Save();
+                if (!saved) {
+                    this.taskEntity.Configuration = previousRaw;
+                    this.autoSaveState = 'saved';
+                    this.cdr.markForCheck();
+                    return false;
+                }
+                this.parsedTaskConfiguration = nextConfig;
+                this.autoSaveState = 'saved';
+                this.TaskMutated.emit(this.taskEntity.ID);
+                this.cdr.markForCheck();
+                return true;
+            } catch {
+                if (this.taskEntity && UUIDsEqual(this.taskEntity.ID, targetTaskId)) {
+                    this.taskEntity.Configuration = previousRaw;
+                }
+                this.autoSaveState = 'saved';
+                this.cdr.markForCheck();
+                return false;
+            }
+        });
+        this.configSaveQueue = run.catch(() => false);
+        return run;
+    };
 
     public get dueDateInput(): string {
         if (!this.taskEntity?.DueAt) return '';
@@ -1005,6 +1139,9 @@ export class TaskDetailPanelComponent implements OnChanges {
         if (!this.TaskID) return;
         this.loading = true;
         this.confirmingDelete = false;
+        this.showStandardBodyOverride = false;
+        this.taskTypeCode = null;
+        this.parsedTaskConfiguration = {};
         this.pendingSuggestionSummary = null;
         this.pendingSuggestionTooltip = '';
         this.cdr.markForCheck();
@@ -1018,6 +1155,7 @@ export class TaskDetailPanelComponent implements OnChanges {
                         this.taskEntity = entity;
                         this.draftTitle = entity.Name ?? '';
                         this.draftDescription = entity.Description ?? '';
+                        this.parsedTaskConfiguration = ParseTaskConfiguration(entity.Configuration);
                         this.autoSaveState = 'saved';
                     }
                 }
@@ -1213,11 +1351,13 @@ export class TaskDetailPanelComponent implements OnChanges {
 
     private buildTypeAndSpotlight(engine: TasksEngineBase, deps: readonly DetailDependencyRow[]): void {
         if (!this.taskEntity) {
+            this.taskTypeCode = null;
             this.typeStatuses = [];
             this.spotlightData = null;
             return;
         }
         const tt = engine.TaskTypeById(this.taskEntity.TypeID);
+        this.taskTypeCode = tt?.Code ?? null;
         this.typeStatuses = MapTaskTypeStatusesToWidget(engine.StatusesForType(this.taskEntity.TypeID, true));
 
         const archetype = ResolveTaskUiArchetype(

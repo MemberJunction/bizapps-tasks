@@ -8394,6 +8394,9 @@ export class mjBizAppsTasksTask_ {
     @Field(() => Int, {nullable: true}) 
     AgentTokens?: number;
         
+    @Field({nullable: true, description: "Optional JSON configuration document storing lightweight type-specific attributes (TypeAttributes), structured checklist items (Checklist), and task detail display options (DisplayOptions)."}) 
+    Configuration?: string;
+        
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
         
@@ -8524,6 +8527,9 @@ export class CreatemjBizAppsTasksTaskInput {
     @Field({ nullable: true })
     RecurrencePeriodKey: string | null;
 
+    @Field({ nullable: true })
+    Configuration: string | null;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -8653,6 +8659,9 @@ export class UpdatemjBizAppsTasksTaskInput {
 
     @Field({ nullable: true })
     RecurrencePeriodKey?: string | null;
+
+    @Field({ nullable: true })
+    Configuration?: string | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];

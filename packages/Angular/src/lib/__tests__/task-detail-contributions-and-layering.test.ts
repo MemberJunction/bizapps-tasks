@@ -5,18 +5,25 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import {
     ChangeDetectionStrategy,
+    ChangeDetectorRef,
     Component,
+    EnvironmentInjector,
     SimpleChange,
     ViewContainerRef,
+    createEnvironmentInjector,
+    runInInjectionContext,
 } from '@angular/core';
 import type { IMetadataProvider } from '@memberjunction/core';
 import { MJGlobal, RegisterClassEx } from '@memberjunction/global';
 import { BaseFormPanel } from '@memberjunction/ng-base-forms';
+import type { TaskConfiguration } from '@mj-biz-apps/tasks-core';
 import type { mjBizAppsTasksTaskEntity } from '@mj-biz-apps/tasks-entities';
 import {
     BaseTaskDetailContribution,
     DiscoverTaskDetailContributions,
     MatchesTaskDetailContributionLinks,
+    MatchesTaskDetailContributionTypeCode,
+    ResolveTaskDetailContributionPlan,
     TASK_DETAIL_CONTRIBUTION_SURFACE,
     type TaskDetailContributionContext,
     type TaskDetailContributionLink,
@@ -119,6 +126,158 @@ class TestOverrideWinnerContribution extends BaseFormPanel<mjBizAppsTasksTaskEnt
     template: '',
 })
 class TestOverrideLoserContribution extends BaseFormPanel<mjBizAppsTasksTaskEntity> {}
+
+@RegisterClassEx(BaseTaskDetailContribution, {
+    key: 'BizAppsTasks:TaskDetailContribution:TestCustomApprovalReplaceLow',
+    priority: 20,
+    skipNullKeyWarning: true,
+    metadata: {
+        surface: TASK_DETAIL_CONTRIBUTION_SURFACE,
+        taskTypeCodes: ['CUSTOM_APPROVAL_WORKFLOW'],
+        mode: 'replace-body',
+        sortKey: 10,
+    },
+})
+@Component({
+    standalone: true,
+    selector: 'test-custom-approval-replace-low',
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: '',
+})
+class TestCustomApprovalReplaceLowContribution extends BaseTaskDetailContribution {
+    public LastContext: TaskDetailContributionContext | null = null;
+    public override OnTaskContextChanged(context: TaskDetailContributionContext): void {
+        this.LastContext = context;
+    }
+}
+
+@RegisterClassEx(BaseTaskDetailContribution, {
+    key: 'BizAppsTasks:TaskDetailContribution:TestCustomApprovalReplaceWinner',
+    priority: 30,
+    skipNullKeyWarning: true,
+    metadata: {
+        surface: TASK_DETAIL_CONTRIBUTION_SURFACE,
+        taskTypeCodes: ['custom_approval_workflow'],
+        mode: 'replace-body',
+        sortKey: 50,
+    },
+})
+@Component({
+    standalone: true,
+    selector: 'test-custom-approval-replace-winner',
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: '',
+})
+class TestCustomApprovalReplaceWinnerContribution extends BaseTaskDetailContribution {
+    public LastContext: TaskDetailContributionContext | null = null;
+    public override OnTaskContextChanged(context: TaskDetailContributionContext): void {
+        this.LastContext = context;
+    }
+}
+
+@RegisterClassEx(BaseTaskDetailContribution, {
+    key: 'BizAppsTasks:TaskDetailContribution:TestCustomApprovalAppend',
+    priority: 15,
+    skipNullKeyWarning: true,
+    metadata: {
+        surface: TASK_DETAIL_CONTRIBUTION_SURFACE,
+        taskTypeCodes: ['CUSTOM_APPROVAL_WORKFLOW'],
+        mode: 'append',
+        sortKey: 25,
+    },
+})
+@Component({
+    standalone: true,
+    selector: 'test-custom-approval-append',
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: '',
+})
+class TestCustomApprovalAppendContribution extends BaseTaskDetailContribution {
+    public LastContext: TaskDetailContributionContext | null = null;
+    public override OnTaskContextChanged(context: TaskDetailContributionContext): void {
+        this.LastContext = context;
+    }
+}
+
+@RegisterClassEx(BaseTaskDetailContribution, {
+    key: 'BizAppsTasks:TaskDetailContribution:TestCombinedTypeAndLink',
+    priority: 10,
+    skipNullKeyWarning: true,
+    metadata: {
+        surface: TASK_DETAIL_CONTRIBUTION_SURFACE,
+        taskTypeCodes: ['FULFILLMENT_REVIEW'],
+        linkedEntities: ['MJ_BizApps_TestOrders: Order Headers'],
+        sortKey: 15,
+    },
+})
+@Component({
+    standalone: true,
+    selector: 'test-combined-type-and-link',
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: '',
+})
+class TestCombinedTypeAndLinkContribution extends BaseTaskDetailContribution {}
+
+@RegisterClassEx(BaseTaskDetailContribution, {
+    key: 'BizAppsTasks:TaskDetailContribution:TestPriorityTieBreakWinner',
+    priority: 80,
+    skipNullKeyWarning: true,
+    metadata: {
+        surface: TASK_DETAIL_CONTRIBUTION_SURFACE,
+        taskTypeCodes: ['PRIORITY_TIE_WORKFLOW'],
+        mode: 'replace-body',
+        sortKey: 40,
+    },
+})
+@Component({
+    standalone: true,
+    selector: 'test-priority-tie-winner',
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: '',
+})
+class TestPriorityTieBreakWinnerContribution extends BaseTaskDetailContribution {}
+
+@RegisterClassEx(BaseTaskDetailContribution, {
+    key: 'BizAppsTasks:TaskDetailContribution:TestPriorityTieBreakLoser',
+    priority: 20,
+    skipNullKeyWarning: true,
+    metadata: {
+        surface: TASK_DETAIL_CONTRIBUTION_SURFACE,
+        taskTypeCodes: ['PRIORITY_TIE_WORKFLOW'],
+        mode: 'replace-body',
+        sortKey: 40,
+    },
+})
+@Component({
+    standalone: true,
+    selector: 'test-priority-tie-loser',
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: '',
+})
+class TestPriorityTieBreakLoserContribution extends BaseTaskDetailContribution {}
+
+@RegisterClassEx(BaseTaskDetailContribution, {
+    key: 'BizAppsTasks:TaskDetailContribution:TestFailingReplaceBody',
+    priority: 10,
+    skipNullKeyWarning: true,
+    metadata: {
+        surface: TASK_DETAIL_CONTRIBUTION_SURFACE,
+        taskTypeCodes: ['BROKEN_PLUGIN_WORKFLOW'],
+        mode: 'replace-body',
+        sortKey: 100,
+    },
+})
+@Component({
+    standalone: true,
+    selector: 'test-failing-replace-body',
+    changeDetection: ChangeDetectionStrategy.OnPush,
+    template: '',
+})
+class TestFailingReplaceBodyContribution extends BaseTaskDetailContribution {
+    public override OnTaskContextChanged(): void {
+        throw new Error('Simulated plugin render failure');
+    }
+}
 
 describe('BizApps Tasks Upstream/Downstream Layering Enforcement', () => {
     it('TasksDashboardPageComponent has zero OKRs & Help button, help drawer mode, or hardcoded BizApps Planning references', () => {
@@ -303,5 +462,255 @@ describe('Generic Task Detail Contribution Discovery & Mounting', () => {
 
     it('TaskDetailPanelComponent exposes openEntityRecordByName and contributionLinks without any downstream coupling', () => {
         expect(typeof TaskDetailPanelComponent).toBe('function');
+    });
+});
+
+describe('Custom Task Type UI Takeover Plugins (taskTypeCodes & mode: replace-body)', () => {
+    it('MatchesTaskDetailContributionTypeCode matches case-insensitively and excludes non-matches', () => {
+        const meta = {
+            surface: TASK_DETAIL_CONTRIBUTION_SURFACE,
+            taskTypeCodes: ['CUSTOM_APPROVAL_WORKFLOW', 'FULFILLMENT_REVIEW'],
+        };
+
+        expect(MatchesTaskDetailContributionTypeCode(meta, 'CUSTOM_APPROVAL_WORKFLOW')).toBe(true);
+        expect(MatchesTaskDetailContributionTypeCode(meta, '  custom_approval_workflow  ')).toBe(true);
+        expect(MatchesTaskDetailContributionTypeCode(meta, 'fulfillment_review')).toBe(true);
+        expect(MatchesTaskDetailContributionTypeCode(meta, 'GENERAL')).toBe(false);
+        expect(MatchesTaskDetailContributionTypeCode(meta, '')).toBe(false);
+        expect(MatchesTaskDetailContributionTypeCode(meta, null)).toBe(false);
+        expect(MatchesTaskDetailContributionTypeCode(meta, undefined)).toBe(false);
+    });
+
+    it('enforces AND semantics when both taskTypeCodes and linkedEntities are declared', () => {
+        const orderLink: TaskDetailContributionLink = {
+            EntityName: 'MJ_BizApps_TestOrders: Order Headers',
+            RecordID: 'ord-1',
+            DisplayName: 'Order #1',
+        };
+
+        // Matching type WITHOUT matching link -> excluded
+        expect(
+            DiscoverTaskDetailContributions([], { TaskTypeCode: 'FULFILLMENT_REVIEW' }).map((c) => c.ComponentType),
+        ).not.toContain(TestCombinedTypeAndLinkContribution);
+
+        // Matching link WITHOUT matching type -> excluded
+        expect(
+            DiscoverTaskDetailContributions([orderLink], { TaskTypeCode: 'GENERAL' }).map((c) => c.ComponentType),
+        ).not.toContain(TestCombinedTypeAndLinkContribution);
+
+        // Both match -> included
+        const both = DiscoverTaskDetailContributions([orderLink], { TaskTypeCode: 'fulfillment_review' });
+        expect(both.map((c) => c.ComponentType)).toContain(TestCombinedTypeAndLinkContribution);
+    });
+
+    it('ResolveTaskDetailContributionPlan partitions replace-body winner by sortKey then Priority while keeping append contributions', () => {
+        const plan = ResolveTaskDetailContributionPlan([], { TaskTypeCode: 'CUSTOM_APPROVAL_WORKFLOW' });
+
+        expect(plan.BodyReplacement?.ComponentType).toBe(TestCustomApprovalReplaceWinnerContribution);
+        expect(plan.BodyReplacementCandidates.map((c) => c.ComponentType)).toEqual([
+            TestCustomApprovalReplaceWinnerContribution,
+            TestCustomApprovalReplaceLowContribution,
+        ]);
+        expect(plan.AppendContributions.map((c) => c.ComponentType)).toEqual([
+            TestCustomApprovalAppendContribution,
+        ]);
+
+        // Tie on sortKey breaks by highest Priority
+        const tiePlan = ResolveTaskDetailContributionPlan([], { TaskTypeCode: 'PRIORITY_TIE_WORKFLOW' });
+        expect(tiePlan.BodyReplacement?.ComponentType).toBe(TestPriorityTieBreakWinnerContribution);
+        expect(tiePlan.AppendContributions).toEqual([]);
+    });
+
+    it('TaskDetailContributionsSlotComponent mounts replace-body winner with TaskTypeCode, TaskConfiguration, and SaveTaskConfiguration, and keeps append slot separate', async () => {
+        const makeFakeAnchor = () => {
+            const created: Array<{ instance: BaseTaskDetailContribution; markForCheck: ReturnType<typeof vi.fn>; destroy: ReturnType<typeof vi.fn> }> = [];
+            const anchor = {
+                clear: vi.fn(),
+                createComponent: vi.fn((componentType: new () => BaseTaskDetailContribution) => {
+                    const instance = new componentType();
+                    const markForCheck = vi.fn();
+                    const destroy = vi.fn();
+                    created.push({ instance, markForCheck, destroy });
+                    return {
+                        instance,
+                        destroy,
+                        changeDetectorRef: { markForCheck },
+                    };
+                }),
+            } as unknown as ViewContainerRef;
+            return { anchor, created };
+        };
+
+        const replaceSlot = new TaskDetailContributionsSlotComponent();
+        replaceSlot.ModeFilter = 'replace-body';
+        const replaceAnchor = makeFakeAnchor();
+        Object.defineProperty(replaceSlot, 'anchor', { value: replaceAnchor.anchor, writable: true });
+
+        const appendSlot = new TaskDetailContributionsSlotComponent();
+        appendSlot.ModeFilter = 'append';
+        const appendAnchor = makeFakeAnchor();
+        Object.defineProperty(appendSlot, 'anchor', { value: appendAnchor.anchor, writable: true });
+
+        const mountedCounts: number[] = [];
+        replaceSlot.MountedCountChange.subscribe((count) => mountedCounts.push(count));
+
+        const saveConfigSpy = vi.fn(async () => true);
+        const config: TaskConfiguration = {
+            SchemaVersion: 1,
+            TypeAttributes: { approvalLevel: 2 },
+            Checklist: [{ ID: 'c1', Title: 'Review', Completed: false }],
+        };
+        const providerStub = { Entities: [] } as unknown as IMetadataProvider;
+        const taskEntityStub = { ID: 'task-custom-1', Name: 'Approval Task' } as unknown as mjBizAppsTasksTaskEntity;
+
+        for (const slot of [replaceSlot, appendSlot]) {
+            slot.TaskID = 'task-custom-1';
+            slot.TaskEntity = taskEntityStub;
+            slot.TaskLinks = [];
+            slot.TaskTypeCode = 'CUSTOM_APPROVAL_WORKFLOW';
+            slot.TaskConfiguration = config;
+            slot.SaveTaskConfiguration = saveConfigSpy;
+            slot.Provider = providerStub;
+            slot.ReadOnly = false;
+            slot.ngOnChanges({ TaskTypeCode: new SimpleChange(null, 'CUSTOM_APPROVAL_WORKFLOW', true) });
+        }
+
+        // Replace slot mounts ONLY the single highest-precedence replace-body winner
+        expect(replaceSlot.mounted).toHaveLength(1);
+        expect(replaceSlot.mounted[0].Contribution.ComponentType).toBe(TestCustomApprovalReplaceWinnerContribution);
+        expect(mountedCounts).toEqual([1]);
+
+        const winnerInstance = replaceAnchor.created[0].instance as TestCustomApprovalReplaceWinnerContribution;
+        expect(winnerInstance.TaskTypeCode).toBe('CUSTOM_APPROVAL_WORKFLOW');
+        expect(winnerInstance.TaskConfiguration).toEqual(config);
+        expect(winnerInstance.LastContext?.TaskTypeCode).toBe('CUSTOM_APPROVAL_WORKFLOW');
+        expect(winnerInstance.LastContext?.TaskConfiguration).toEqual(config);
+
+        const saved = await winnerInstance.SaveTaskConfiguration?.({ TypeAttributes: { approvalLevel: 3 } });
+        expect(saved).toBe(true);
+        expect(saveConfigSpy).toHaveBeenCalledWith({ TypeAttributes: { approvalLevel: 3 } });
+
+        // Append slot independently mounts the matching append contribution
+        expect(appendSlot.mounted).toHaveLength(1);
+        expect(appendSlot.mounted[0].Contribution.ComponentType).toBe(TestCustomApprovalAppendContribution);
+    });
+
+    it('gracefully falls back to 0 mounted (standard task body) when a replace-body plugin throws during mount', () => {
+        const replaceSlot = new TaskDetailContributionsSlotComponent();
+        replaceSlot.ModeFilter = 'replace-body';
+        const destroySpy = vi.fn();
+        const fakeAnchor = {
+            clear: vi.fn(),
+            createComponent: vi.fn((componentType: new () => BaseTaskDetailContribution) => ({
+                instance: new componentType(),
+                destroy: destroySpy,
+                changeDetectorRef: { markForCheck: vi.fn() },
+            })),
+        } as unknown as ViewContainerRef;
+        Object.defineProperty(replaceSlot, 'anchor', { value: fakeAnchor, writable: true });
+
+        const counts: number[] = [];
+        replaceSlot.MountedCountChange.subscribe((c) => counts.push(c));
+
+        replaceSlot.TaskID = 'task-broken-1';
+        replaceSlot.TaskTypeCode = 'BROKEN_PLUGIN_WORKFLOW';
+        replaceSlot.Provider = { Entities: [] } as unknown as IMetadataProvider;
+        replaceSlot.ngOnChanges({ TaskTypeCode: new SimpleChange(null, 'BROKEN_PLUGIN_WORKFLOW', true) });
+
+        expect(replaceSlot.mounted).toHaveLength(0);
+        expect(destroySpy).toHaveBeenCalledTimes(1);
+        expect(counts).toEqual([]);
+    });
+
+    it('TaskDetailPanelComponent toggles body takeover, preserves header/append slots, and persists Task.Configuration patches safely', async () => {
+        const detailSrc = readFileSync(
+            join(ANGULAR_LIB_DIR, 'components/task-detail-panel/task-detail-panel.component.ts'),
+            'utf8',
+        );
+        expect(detailSrc).toContain('ModeFilter="replace-body"');
+        expect(detailSrc).toContain('ModeFilter="append"');
+        expect(detailSrc).toContain('[TaskTypeCode]="taskTypeCode"');
+        expect(detailSrc).toContain('[TaskConfiguration]="parsedTaskConfiguration"');
+        expect(detailSrc).toContain('[SaveTaskConfiguration]="saveTaskConfiguration"');
+        expect(detailSrc).toContain('data-testid="toggle-standard-fields"');
+
+        const markForCheck = vi.fn();
+        const injector = createEnvironmentInjector(
+            [{ provide: ChangeDetectorRef, useValue: { markForCheck } }],
+            null as unknown as EnvironmentInjector,
+        );
+        const panel = runInInjectionContext(injector, () => new TaskDetailPanelComponent());
+
+        // Initially standard body is active and toggle is hidden
+        expect(panel.showStandardBody).toBe(true);
+        expect(panel.showStandardFieldsToggle).toBe(false);
+
+        // When replace-body plugin mounts -> standard body hides & toggle appears
+        panel.onBodyReplacementMountedCountChange(1);
+        expect(panel.showStandardBody).toBe(false);
+        expect(panel.showStandardFieldsToggle).toBe(true);
+
+        // User toggles "Show standard fields" -> standard body visible, then toggles back
+        panel.toggleStandardBodyView();
+        expect(panel.showStandardBody).toBe(true);
+        panel.toggleStandardBodyView();
+        expect(panel.showStandardBody).toBe(false);
+
+        // DisplayOptions.ShowStandardFieldsToggle = false hides the toggle
+        panel.parsedTaskConfiguration = { DisplayOptions: { ShowStandardFieldsToggle: false } };
+        expect(panel.showStandardFieldsToggle).toBe(false);
+
+        // Fallback when replace-body unmounts (e.g. switch task or mount error)
+        panel.onBodyReplacementMountedCountChange(0);
+        expect(panel.showStandardBody).toBe(true);
+        expect(panel.showStandardBodyOverride).toBe(false);
+
+        // SaveTaskConfiguration merges immutably, persists via entity.Save(), and emits TaskMutated
+        const mutatedIds: string[] = [];
+        panel.TaskMutated.subscribe((id) => mutatedIds.push(id));
+
+        const saveMock = vi.fn(async () => true);
+        const taskStub = {
+            ID: '11111111-1111-4111-8111-111111111111',
+            Configuration: JSON.stringify({ SchemaVersion: 1, TypeAttributes: { step: 'draft', owner: 'ops' } }),
+            Fields: [{ CodeName: 'Configuration', ReadOnly: false }],
+            Save: saveMock,
+        };
+        panel.taskEntity = taskStub as unknown as mjBizAppsTasksTaskEntity;
+        panel.ReadOnly = false;
+
+        const ok = await panel.saveTaskConfiguration({
+            TypeAttributes: { step: 'approved' },
+            Checklist: [{ ID: 'chk-1', Title: 'Signed', Completed: true }],
+        });
+        expect(ok).toBe(true);
+        expect(saveMock).toHaveBeenCalledTimes(1);
+        expect(JSON.parse(taskStub.Configuration)).toEqual({
+            SchemaVersion: 1,
+            TypeAttributes: { step: 'approved', owner: 'ops' },
+            Checklist: [{ ID: 'chk-1', Title: 'Signed', Completed: true }],
+        });
+        expect(panel.parsedTaskConfiguration.TypeAttributes).toEqual({ step: 'approved', owner: 'ops' });
+        expect(mutatedIds).toEqual(['11111111-1111-4111-8111-111111111111']);
+
+        // Respects ReadOnly on panel
+        panel.ReadOnly = true;
+        expect(await panel.saveTaskConfiguration({ TypeAttributes: { step: 'blocked' } })).toBe(false);
+        expect(saveMock).toHaveBeenCalledTimes(1);
+
+        // Respects field-level ReadOnly (mj-field-security)
+        panel.ReadOnly = false;
+        taskStub.Fields[0].ReadOnly = true;
+        expect(await panel.saveTaskConfiguration({ TypeAttributes: { step: 'blocked' } })).toBe(false);
+        expect(saveMock).toHaveBeenCalledTimes(1);
+
+        // Rolls back Configuration on failed Save()
+        taskStub.Fields[0].ReadOnly = false;
+        const beforeFail = taskStub.Configuration;
+        saveMock.mockResolvedValueOnce(false);
+        expect(await panel.saveTaskConfiguration({ TypeAttributes: { step: 'failed-save' } })).toBe(false);
+        expect(taskStub.Configuration).toBe(beforeFail);
+
+        injector.destroy();
     });
 });

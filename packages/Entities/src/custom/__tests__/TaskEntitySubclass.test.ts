@@ -163,6 +163,37 @@ describe('TaskEntity.Validate — status transition side-effects', () => {
   });
 });
 
+describe('TaskEntity — Task.Configuration typed accessors', () => {
+  it('GetParsedConfiguration returns {} for null, blank, or malformed JSON without throwing', () => {
+    expect(makeTask({ Configuration: null }).GetParsedConfiguration()).toEqual({});
+    expect(makeTask({ Configuration: '' }).GetParsedConfiguration()).toEqual({});
+    expect(makeTask({ Configuration: '{invalid-json' }).GetParsedConfiguration()).toEqual({});
+    expect(makeTask({ Configuration: '[1,2,3]' }).GetParsedConfiguration()).toEqual({});
+  });
+
+  it('SetParsedConfiguration and GetParsedConfiguration round-trip strongly-typed TaskConfiguration', () => {
+    const t = makeTask({ Configuration: null });
+    t.SetParsedConfiguration({
+      SchemaVersion: 1,
+      TypeAttributes: { workflowStage: 'review', score: 92, active: true },
+      Checklist: [{ ID: 'item-1', Title: 'Complete review', Completed: true, Sequence: 1 }],
+      DisplayOptions: { ShowStandardFieldsToggle: true, SummaryLabel: 'Review' },
+    });
+
+    expect(typeof t.Get('Configuration')).toBe('string');
+    expect(t.GetParsedConfiguration()).toEqual({
+      SchemaVersion: 1,
+      TypeAttributes: { workflowStage: 'review', score: 92, active: true },
+      Checklist: [{ ID: 'item-1', Title: 'Complete review', Completed: true, Sequence: 1 }],
+      DisplayOptions: { ShowStandardFieldsToggle: true, SummaryLabel: 'Review' },
+    });
+
+    t.SetParsedConfiguration(null);
+    expect(t.Get('Configuration')).toBeNull();
+    expect(t.GetParsedConfiguration()).toEqual({});
+  });
+});
+
 // NOTE: Activity logging and sub-task progress rollup were moved OUT of this
 // client-safe TaskEntity subclass into the server-only TaskEntityServer
 // (tasks-entities-server) so they run once on the server, never duplicated in
