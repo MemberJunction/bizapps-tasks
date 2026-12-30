@@ -75,6 +75,8 @@ const RUNAWAY_KEYS = new Set([
     'FindMeetingsMaxLimit',
     'FindSimilarTasksMaxWindowDays',
     'FindSimilarTasksMaxLimit',
+    'MaxLifecycleHookDepth',
+    'MaxHookArtifactsPerInvocation',
     'ContributorTimeoutMs',
     'MaxContributorChars',
 ]);
@@ -145,6 +147,7 @@ const TUNING_KEYS = new Set([
     'RiskAnalystFreeBusyLookaheadDays',
     'RiskAnalystNoteExcerptMaxChars',
     'RiskAnalystDefaultEffortLevel',
+    'TaskLinkDescriptionMaxChars',
 ]);
 
 const LIMITS_SECTIONS = new Map([
@@ -331,7 +334,7 @@ function extractHitFromNode(node, sf, fnStack, relFile) {
             RESOURCE_GUARD_KEYS.has(prop) ||
             (/^(Depth|depth)$/.test(prop) && valCandidate !== null && valCandidate > 0) ||
             /^(MaxRows|maxRows|Limit|limit|MaxConcurrentTasks|maxConcurrent|WidthPx|Timeout|timeout|TimeoutMs|timeoutMs|Retries|retries|MaxRetries|BatchSize|ChunkSize|HorizonDays|LookbackDays|WindowDays|DurationMinutes)$/i.test(prop) ||
-            /^(ContributorTimeoutMs|MaxContributorChars|DefaultBriefing|DefaultMeetings|DefaultWorkReports|MeetingNoteExcerpt|NotificationPreview|TranscriptExcerpt|DefaultSeries|DefaultMeeting|DefaultAgenda|DefaultTask|TranscriptDedup|FindSimilar|FindMeetings|ProposedTask|ZoomToken|HttpErrorDetail|CompletionNotes|FailureNotes)/.test(prop);
+            /^(ContributorTimeoutMs|MaxContributorChars|DefaultBriefing|DefaultMeetings|DefaultWorkReports|MeetingNoteExcerpt|NotificationPreview|TranscriptExcerpt|DefaultSeries|DefaultMeeting|DefaultAgenda|DefaultTask|TranscriptDedup|FindSimilar|FindMeetings|ProposedTask|ZoomToken|HttpErrorDetail|CompletionNotes|FailureNotes|TaskLinkDescription)/.test(prop);
         if (isInterestingProp) {
             name = prop;
         }

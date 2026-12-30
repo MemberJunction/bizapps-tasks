@@ -53,7 +53,45 @@ import {
 
 registerMeetingServerAIRuntime();
 
-export { TaskEntityServer, REJECTED_STAGE_CODE, type TaskActionHookType, type TaskLifecycleContext, type TaskActionHookResult } from './TaskEntityServer.js';
+export {
+    TaskEntityServer,
+    REJECTED_STAGE_CODE,
+    type TaskActionHookType,
+    type TaskLifecycleContext,
+    type TaskActionHookResult,
+    type TaskLifecycleHookOptions,
+} from './TaskEntityServer.js';
+export {
+    TaskLifecycleHookEngine,
+    TaskLifecycleHookError,
+    CaptureImmutableTaskHookSnapshot,
+    NextTaskLogicalEventID,
+    ShouldFireOnCreateHook,
+    ShouldFireOnCompleteHook,
+    ShouldFireOnCancelOrRejectHook,
+    type TaskFieldValueBag,
+    type TaskHookFailMode,
+    type TaskHookFailureCategory,
+    type TaskHookSkipReason,
+    type TaskHookSubject,
+    type InvokeTaskLifecycleHookParams,
+} from './TaskLifecycleHookEngine.js';
+export {
+    ExtractArtifactsDetailedFromActionResult,
+    ExtractArtifactsFromActionResult,
+    DeduplicateArtifactSpecs,
+    LinkArtifactsToTask,
+    GetTaskLinkedArtifacts,
+    type TaskArtifactLinkProvider,
+    type TaskHookActionParam,
+    type TaskHookActionResultPayload,
+    type TaskHookArtifactExtractionResult,
+    type TaskHookArtifactSpec,
+    type TaskLinkedArtifactRecord,
+    type TaskArtifactLinkResult,
+    type LinkArtifactsToTaskParams,
+    type GetTaskLinkedArtifactsParams,
+} from './TaskArtifactLinkHelper.js';
 export { TaskCheckInEntityServer } from './TaskCheckInEntityServer.js';
 export { TaskCommentEntityServer, TASK_COMMENT_ENTITY } from './TaskCommentEntityServer.js';
 export { TaskDependencyEntityServer, TASK_DEPENDENCY_ENTITY } from './TaskDependencyEntityServer.js';

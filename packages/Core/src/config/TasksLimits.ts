@@ -110,6 +110,10 @@ export interface TasksRunawayGuardsConfig {
     FindSimilarTasksMaxLimit: number;
     /** Maximum number of chunks allowed when splitting a long meeting transcript for LLM drafting. */
     MaxMeetingTranscriptChunks: number;
+    /** Maximum nested task lifecycle hook execution depth allowed across chained task saves. */
+    MaxLifecycleHookDepth: number;
+    /** Maximum generated artifacts automatically linked per single lifecycle hook invocation. */
+    MaxHookArtifactsPerInvocation: number;
 }
 
 /**
@@ -266,6 +270,8 @@ export interface TasksTuningConfig {
     TranscriptPollMaxAttemptsCeiling: number;
     /** Minimum spacing in milliseconds between transcript poll retries for a single meeting. */
     TranscriptPollMinSpacingMs: number;
+    /** Maximum characters stored on `TaskLink.Description` (matches NVARCHAR(500)). */
+    TaskLinkDescriptionMaxChars: number;
 }
 
 /**
@@ -398,6 +404,8 @@ export const CODE_FALLBACK_TASKS_LIMITS: Readonly<TasksLimitsConfig> = {
         FindSimilarTasksMaxWindowDays: 365,
         FindSimilarTasksMaxLimit: 25,
         MaxMeetingTranscriptChunks: 10,
+        MaxLifecycleHookDepth: 4,
+        MaxHookArtifactsPerInvocation: 25,
     },
     ResourceGuards: {
         DefaultLookupSingleRow: 1,
@@ -473,6 +481,7 @@ export const CODE_FALLBACK_TASKS_LIMITS: Readonly<TasksLimitsConfig> = {
         TranscriptPollDefaultMaxAttempts: 6,
         TranscriptPollMaxAttemptsCeiling: 24,
         TranscriptPollMinSpacingMs: 60_000,
+        TaskLinkDescriptionMaxChars: 500,
     },
 };
 
@@ -497,6 +506,8 @@ export const TASKS_LIMIT_SAFETY_BOUNDS: Readonly<Record<TasksLimitsKeyPath, Task
     'RunawayGuards.FindSimilarTasksMaxWindowDays': { min: 1, max: 3_650 },
     'RunawayGuards.FindSimilarTasksMaxLimit': { min: 1, max: 200 },
     'RunawayGuards.MaxMeetingTranscriptChunks': { min: 1, max: 50 },
+    'RunawayGuards.MaxLifecycleHookDepth': { min: 1, max: 32 },
+    'RunawayGuards.MaxHookArtifactsPerInvocation': { min: 1, max: 100 },
     'ResourceGuards.DefaultLookupSingleRow': { min: 1, max: 100 },
     'ResourceGuards.AmbiguousLookupMaxRows': { min: 1, max: 100 },
     'ResourceGuards.RecentLinksMaxRows': { min: 1, max: 100 },
@@ -566,6 +577,7 @@ export const TASKS_LIMIT_SAFETY_BOUNDS: Readonly<Record<TasksLimitsKeyPath, Task
     'Tuning.TranscriptPollDefaultMaxAttempts': { min: 1, max: 24 },
     'Tuning.TranscriptPollMaxAttemptsCeiling': { min: 1, max: 100 },
     'Tuning.TranscriptPollMinSpacingMs': { min: 1_000, max: 3_600_000 },
+    'Tuning.TaskLinkDescriptionMaxChars': { min: 50, max: 500 },
 };
 
 const RUNAWAY_GUARD_KEYS: readonly TasksRunawayGuardKey[] = [
@@ -585,6 +597,8 @@ const RUNAWAY_GUARD_KEYS: readonly TasksRunawayGuardKey[] = [
     'FindSimilarTasksMaxWindowDays',
     'FindSimilarTasksMaxLimit',
     'MaxMeetingTranscriptChunks',
+    'MaxLifecycleHookDepth',
+    'MaxHookArtifactsPerInvocation',
 ];
 
 const RESOURCE_GUARD_KEYS: readonly TasksResourceGuardKey[] = [
@@ -663,6 +677,7 @@ const TUNING_KEYS: readonly TasksTuningKey[] = [
     'TranscriptPollDefaultMaxAttempts',
     'TranscriptPollMaxAttemptsCeiling',
     'TranscriptPollMinSpacingMs',
+    'TaskLinkDescriptionMaxChars',
 ];
 
 /** Ordered list of every canonical {@link TasksLimitsKeyPath}. */

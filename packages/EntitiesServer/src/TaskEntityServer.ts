@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks';
 import {
     BaseEntity,
     BaseEntityEvent,
@@ -9,9 +10,9 @@ import {
     IMetadataProvider,
     IRunViewProvider,
     LogError,
-    LogStatus,
     Metadata,
     RunView,
+    TransactionGroupBase,
     UserInfo,
     ValidationErrorInfo,
     ValidationErrorType,
@@ -20,7 +21,6 @@ import {
 } from '@memberjunction/core';
 import type { MJAccessControlRuleEntity } from '@memberjunction/core-entities';
 import { IsValidUUID, RegisterClass, UUIDsEqual } from '@memberjunction/global';
-import { ActionEngineServer } from '@memberjunction/actions';
 import {
     TASK_ENTITY_NAMES,
     TaskEntity,
@@ -50,21 +50,40 @@ import {
 import { EnterTaskCheckInGraphScope, EnterTaskGraphChildScope, EnterTaskGraphScope } from './composite-graph-scope.js';
 import { wakeAssigneesForTaskUnblock } from './cos-wake-helpers.js';
 import { RecordEntityDeleteRefusal, TASK_ENTITY_NAME, VerifyTasksReadable } from './TaskAccessGuard.js';
+import {
+    CaptureImmutableTaskHookSnapshot,
+    NextTaskLogicalEventID,
+    ShouldFireOnCancelOrRejectHook,
+    ShouldFireOnCompleteHook,
+    ShouldFireOnCreateHook,
+    TaskLifecycleHookEngine,
+    type TaskActionHookResult,
+    type TaskActionHookType,
+    type TaskHookSubject,
+    type TaskLifecycleContext,
+    type TaskLifecycleHookOptions,
+} from './TaskLifecycleHookEngine.js';
+
+export type { TaskActionHookResult, TaskActionHookType, TaskLifecycleContext, TaskLifecycleHookOptions };
+
+interface CommittedHookInvocation {
+    readonly Owner: TaskEntityServer;
+    readonly Snapshot: TaskHookSubject;
+    readonly ContextUser: UserInfo | null;
+    readonly Provider: TaskSaveProvider;
+    readonly RunViewProvider: IRunViewProvider;
+}
+
+interface PendingTransactionGroupDispatch {
+    readonly Group: TransactionGroupBase;
+    readonly Dispatch: () => void;
+    readonly UsesNotificationsObservable: boolean;
+    readonly Unsubscribe?: () => void;
+}
+
+const committedDispatchContext = new AsyncLocalStorage<CommittedHookInvocation>();
 
 const ACCESS_CONTROL_RULE_ENTITY = 'MJ: Access Control Rules';
-
-/**
- * Action hook trigger types supported on TaskType and TaskTypeStatus.
- */
-export type TaskActionHookType =
-    | 'OnCreate'
-    | 'OnStatusChange'
-    | 'OnEnterStatus'
-    | 'OnExitStatus'
-    | 'OnComplete'
-    | 'OnCancel'
-    | 'OnReject'
-    | 'OnPercentChange';
 
 /**
  * Conventional TaskTypeStatus.Code for a task type's "rejected" stage (a convention deployments
@@ -76,38 +95,6 @@ export const REJECTED_STAGE_CODE = 'REJECTED';
 
 export const ORGANIZATION_CHANGE_REFUSAL = "You cannot change this task's organization: that needs permission to manage the tasks of both organizations.";
 const ORGANIZATION_CHANGE_NO_USER_REFUSAL = "A task's organization cannot be changed without a signed-in user.";
-
-/**
- * Lifecycle snapshot captured pre-save to drive post-save audit logging and action triggers.
- */
-export interface TaskLifecycleContext {
-    isNew: boolean;
-    statusChanged: boolean;
-    typeStatusChanged: boolean;
-    pctChanged: boolean;
-    priorityChanged: boolean;
-    dueChanged: boolean;
-    oldStatus: mjBizAppsTasksTaskEntity['Status'] | null;
-    newStatus: mjBizAppsTasksTaskEntity['Status'];
-    oldTypeStatusID: string | null;
-    newTypeStatusID: string | null;
-    oldPct: number | null;
-    newPct: number | null;
-    oldPriority: mjBizAppsTasksTaskEntity['Priority'] | null;
-    newPriority: mjBizAppsTasksTaskEntity['Priority'];
-    oldDue: Date | null;
-    newDue: Date | null;
-    typeID: string | null;
-}
-
-/**
- * Result of an action hook invocation.
- */
-export interface TaskActionHookResult {
-    Invoked: boolean;
-    Success?: boolean;
-    Message?: string;
-}
 
 /**
  * A provider that can create entities and run views: what every server-side MJ data provider is.
@@ -175,6 +162,10 @@ export class TaskEntityServer extends TaskEntity {
     private approvalWithdrawalAuthorized = false;
     /** The creator this class recorded itself on this object, which needs no second look. */
     private stampedCreatorPersonID: string | null = null;
+    /** Tracks active super.Save() persistence nesting/debounce so IS-A re-entry or concurrent debounced saves dispatch once without suppressing subsequent saves. */
+    private activePersistDepth = 0;
+    /** Pending lifecycle hook dispatches bound to their originating TransactionGroup until commit. */
+    private pendingTxGroupDispatches: PendingTransactionGroupDispatch[] = [];
 
     /**
      * Lets the next save record the creator exactly as the caller left it: someone other than the
@@ -264,6 +255,19 @@ export class TaskEntityServer extends TaskEntity {
     }
 
     private async saveWithLifecycle(options?: EntitySaveOptions): Promise<boolean> {
+        // Prune Failed TransactionGroup dispatches and unsubscribe their listeners cleanly.
+        if (this.pendingTxGroupDispatches.length > 0) {
+            const surviving: PendingTransactionGroupDispatch[] = [];
+            for (const entry of this.pendingTxGroupDispatches) {
+                if (entry.Group.Status === 'Failed') {
+                    entry.Unsubscribe?.();
+                } else {
+                    surviving.push(entry);
+                }
+            }
+            this.pendingTxGroupDispatches = surviving;
+        }
+
         // Captured before the first await so the post-commit hooks follow the caller's
         // transaction, if one is open on this Task's provider.
         const postCommitToken = this.capturePostCommitToken();
@@ -285,18 +289,31 @@ export class TaskEntityServer extends TaskEntity {
 
         // 2. Snapshot dirty flags and old values BEFORE super.Save resets them
         const lifecycleContext = this.captureLifecycleContext();
+        const txGroupAtSave = this.TransactionGroup ?? null;
 
-        // 3. Persist record (enter composite task scope only for brand-new unsaved tasks so new
-        //    children in this graph validate cleanly without bypassing DB access checks on saved tasks;
-        //    CheckIn scope skips recursive Task.Save)
+        // 3. Persist record tightly wrapped by activePersistDepth (released immediately after super.Save
+        //    so a subsequent legitimate save during post-persistence logging is never suppressed).
+        const isOuterPersist = this.activePersistDepth === 0;
+        this.activePersistDepth++;
         const exitTaskScope = !this.IsSaved ? EnterTaskGraphScope(this) : () => {};
         const exitCheckInScope = EnterTaskCheckInGraphScope(this.ID, pendingCheckIns);
         let result: boolean;
+        let committedInvocation: CommittedHookInvocation | null = null;
         try {
             result = await super.Save(options);
+            if (result && isOuterPersist) {
+                committedInvocation = {
+                    Owner: this,
+                    Snapshot: CaptureImmutableTaskHookSnapshot(this, this.EntityInfo),
+                    ContextUser: this.ContextCurrentUser ?? null,
+                    Provider: this.saveProvider,
+                    RunViewProvider: this.RunViewProviderToUse,
+                };
+            }
         } finally {
             exitCheckInScope();
             exitTaskScope();
+            this.activePersistDepth = Math.max(0, this.activePersistDepth - 1);
         }
         if (!result) return false;
 
@@ -324,15 +341,33 @@ export class TaskEntityServer extends TaskEntity {
             LogError(`TaskEntityServer: timesheet approval outcome failed for task ${this.ID}: ${msg}`);
         }
 
-        // 6. Post-Save Lifecycle Action & Workflow Dispatcher (asynchronous, non-blocking). Runs
-        // once the caller's transaction commits and is dropped if it rolls back: a detached query
-        // issued into an open transaction races its other requests on the same connection.
-        this.runAfterCommit('Task lifecycle action hooks', postCommitToken, () =>
-            this.dispatchLifecycleActionHooks(lifecycleContext).catch((err) => {
-                const msg = err instanceof Error ? err.message : String(err);
-                LogError(`TaskEntityServer: action hook dispatch error for task ${this.ID}: ${msg}`);
-            })
-        );
+        // 6. Post-Save Lifecycle Action & Workflow Dispatcher (asynchronous, non-blocking).
+        //    - Uses the immutable committed snapshot captured immediately after super.Save().
+        //    - Uses a globally unique logicalEventID across all instances.
+        //    - When queued in a TransactionGroup, binds dispatch to that specific group until commit.
+        if (committedInvocation) {
+            const captured = committedInvocation;
+            const committedTaskID = captured.Snapshot.ID;
+            const committedContext: TaskLifecycleContext = {
+                ...lifecycleContext,
+                logicalEventID: NextTaskLogicalEventID(committedTaskID),
+            };
+
+            const scheduleDispatch = () => {
+                this.runAfterCommit('Task lifecycle action hooks', postCommitToken, () =>
+                    this.dispatchLifecycleActionHooks(committedContext, captured).catch((err) => {
+                        const msg = err instanceof Error ? err.message : String(err);
+                        LogError(`TaskEntityServer: action hook dispatch error for task ${committedTaskID}: ${msg}`);
+                    }),
+                );
+            };
+
+            if (txGroupAtSave) {
+                this.registerTransactionGroupDispatch(txGroupAtSave, scheduleDispatch);
+            } else {
+                scheduleDispatch();
+            }
+        }
 
         // 7. Coalesced Chief of Staff `tasks-inbox` wake on direct unblock (Blocked -> Open/InProgress)
         // or prerequisite completion unblocking downstream tasks (covers UI, BulkUpdateTasks, and CoS actions).
@@ -1112,177 +1147,166 @@ export class TaskEntityServer extends TaskEntity {
 
     /**
      * Dispatches configured lifecycle action hooks asynchronously after commit.
+     * Uses AsyncLocalStorage to bind each committed invocation independently so overlapping
+     * deferred callbacks on the same entity instance can never corrupt each other's snapshot.
      */
-    public async dispatchLifecycleActionHooks(ctx: TaskLifecycleContext): Promise<void> {
-        if (!this.ContextCurrentUser || !ctx.typeID) {
-            return;
-        }
-
-        const taskType = await this.loadTaskType(ctx.typeID);
-        if (!taskType) return;
-
-        let currentTypeStatusCode: string | null = null;
-        if (this.TaskTypeStatusID) {
-            const currentStatusEntity = await this.loadTaskTypeStatus(this.TaskTypeStatusID);
-            currentTypeStatusCode = currentStatusEntity?.Code ?? null;
-        }
-
-        // 1. OnCreate hook
-        if (ctx.isNew && taskType.OnCreateActionID) {
-            await this.invokeAction(
-                taskType.OnCreateActionID,
-                'OnCreate',
-                taskType.Code,
-                currentTypeStatusCode,
-                null
-            );
-        }
-
-        // 2. OnStatusChange hook (macro or type status changed)
-        if ((ctx.statusChanged || ctx.typeStatusChanged) && !ctx.isNew && taskType.OnStatusChangeActionID) {
-            await this.invokeAction(
-                taskType.OnStatusChangeActionID,
-                'OnStatusChange',
-                taskType.Code,
-                currentTypeStatusCode,
-                ctx.oldStatus
-            );
-        }
-
-        // 3. OnExitStatus hook (when exiting an old TaskTypeStatus)
-        if (ctx.typeStatusChanged && ctx.oldTypeStatusID) {
-            const oldStatusRecord = await this.loadTaskTypeStatus(ctx.oldTypeStatusID);
-            if (oldStatusRecord?.OnExitActionID) {
-                await this.invokeAction(
-                    oldStatusRecord.OnExitActionID,
-                    'OnExitStatus',
-                    taskType.Code,
-                    oldStatusRecord.Code,
-                    ctx.oldStatus
-                );
+    public async dispatchLifecycleActionHooks(
+        ctx: TaskLifecycleContext,
+        committed?: CommittedHookInvocation,
+    ): Promise<void> {
+        const runBody = async (): Promise<void> => {
+            const effectiveUser = committed ? committed.ContextUser : this.ContextCurrentUser;
+            if (!effectiveUser || !ctx.typeID) {
+                return;
             }
-        }
 
-        // 4. OnEnterStatus hook (when entering a new TaskTypeStatus)
-        if (ctx.typeStatusChanged && ctx.newTypeStatusID) {
-            const newStatusRecord = await this.loadTaskTypeStatus(ctx.newTypeStatusID);
-            if (newStatusRecord?.OnEnterActionID) {
-                await this.invokeAction(
-                    newStatusRecord.OnEnterActionID,
-                    'OnEnterStatus',
-                    taskType.Code,
-                    newStatusRecord.Code,
-                    ctx.oldStatus
-                );
+            const effectiveStatus = committed ? committed.Snapshot.Status : this.Status;
+            const effectiveTypeStatusID = committed ? committed.Snapshot.TaskTypeStatusID : this.TaskTypeStatusID;
+            const effectiveTaskID = committed ? committed.Snapshot.ID : this.ID;
+
+            const taskType = await this.loadTaskType(ctx.typeID);
+            if (!taskType) return;
+
+            let currentStatusEntity: mjBizAppsTasksTaskTypeStatusEntity | null = null;
+            let currentTypeStatusCode: string | null = null;
+            if (effectiveTypeStatusID) {
+                try {
+                    currentStatusEntity = await this.loadTaskTypeStatus(effectiveTypeStatusID);
+                    currentTypeStatusCode = currentStatusEntity?.Code ?? null;
+                } catch (err) {
+                    const msg = err instanceof Error ? err.message : String(err);
+                    LogError(`TaskEntityServer: failed to load current TaskTypeStatus ${effectiveTypeStatusID} for task ${effectiveTaskID}: ${msg}`);
+                }
             }
-        }
 
-        // 5. Specific status milestone hooks
-        if (ctx.statusChanged && this.Status === 'Completed' && taskType.OnCompleteActionID) {
-            await this.invokeAction(
-                taskType.OnCompleteActionID,
-                'OnComplete',
-                taskType.Code,
-                currentTypeStatusCode,
-                ctx.oldStatus
-            );
-        }
+            const safeInvoke = async (
+                actionID: string,
+                hookType: TaskActionHookType,
+                taskTypeStatusCode: string | null,
+                previousStatus: string | null,
+            ): Promise<void> => {
+                try {
+                    if (ctx.logicalEventID) {
+                        await this.invokeAction(
+                            actionID,
+                            hookType,
+                            taskType.Code,
+                            taskTypeStatusCode,
+                            previousStatus,
+                            { LogicalEventID: ctx.logicalEventID },
+                        );
+                    } else {
+                        await this.invokeAction(
+                            actionID,
+                            hookType,
+                            taskType.Code,
+                            taskTypeStatusCode,
+                            previousStatus,
+                        );
+                    }
+                } catch (err) {
+                    const msg = err instanceof Error ? err.message : String(err);
+                    LogError(`TaskEntityServer: ${hookType} hook failed for task ${effectiveTaskID}: ${msg}`);
+                }
+            };
 
-        if (ctx.statusChanged && this.Status === 'Cancelled') {
-            await this.dispatchCancelOrRejectHook(taskType, currentTypeStatusCode, ctx);
-        }
+            // 1. OnCreate hook
+            if (ShouldFireOnCreateHook(ctx) && taskType.OnCreateActionID) {
+                await safeInvoke(taskType.OnCreateActionID, 'OnCreate', currentTypeStatusCode, null);
+            }
 
-        // 6. OnPercentChange hook
-        if (ctx.pctChanged && !ctx.isNew && taskType.OnPercentChangeActionID) {
-            await this.invokeAction(
-                taskType.OnPercentChangeActionID,
-                'OnPercentChange',
-                taskType.Code,
-                currentTypeStatusCode,
-                ctx.oldStatus
-            );
+            // 2. OnStatusChange hook (macro or type status changed)
+            if ((ctx.statusChanged || ctx.typeStatusChanged) && !ctx.isNew && taskType.OnStatusChangeActionID) {
+                await safeInvoke(taskType.OnStatusChangeActionID, 'OnStatusChange', currentTypeStatusCode, ctx.oldStatus);
+            }
+
+            // 3. OnExitStatus hook (when exiting an old TaskTypeStatus)
+            if (ctx.typeStatusChanged && ctx.oldTypeStatusID) {
+                try {
+                    const oldStatusRecord = await this.loadTaskTypeStatus(ctx.oldTypeStatusID);
+                    if (oldStatusRecord?.OnExitActionID) {
+                        await safeInvoke(oldStatusRecord.OnExitActionID, 'OnExitStatus', oldStatusRecord.Code, ctx.oldStatus);
+                    }
+                } catch (err) {
+                    const msg = err instanceof Error ? err.message : String(err);
+                    LogError(`TaskEntityServer: OnExitStatus dispatch failed for task ${effectiveTaskID}: ${msg}`);
+                }
+            }
+
+            // 4. OnEnterStatus hook (when entering a new TaskTypeStatus; reuse currentStatusEntity when same ID)
+            if (ctx.typeStatusChanged && ctx.newTypeStatusID) {
+                try {
+                    const newStatusRecord =
+                        currentStatusEntity && effectiveTypeStatusID && UUIDsEqual(ctx.newTypeStatusID, effectiveTypeStatusID)
+                            ? currentStatusEntity
+                            : await this.loadTaskTypeStatus(ctx.newTypeStatusID);
+                    if (newStatusRecord?.OnEnterActionID) {
+                        await safeInvoke(newStatusRecord.OnEnterActionID, 'OnEnterStatus', newStatusRecord.Code, ctx.oldStatus);
+                    }
+                } catch (err) {
+                    const msg = err instanceof Error ? err.message : String(err);
+                    LogError(`TaskEntityServer: OnEnterStatus dispatch failed for task ${effectiveTaskID}: ${msg}`);
+                }
+            }
+
+            // 5. Specific status milestone hooks (strict transition guards prevent duplicate re-firing on re-saves)
+            if (ShouldFireOnCompleteHook(ctx, effectiveStatus) && taskType.OnCompleteActionID) {
+                await safeInvoke(taskType.OnCompleteActionID, 'OnComplete', currentTypeStatusCode, ctx.oldStatus);
+            }
+
+            if (ShouldFireOnCancelOrRejectHook(ctx, effectiveStatus)) {
+                try {
+                    await this.dispatchCancelOrRejectHook(taskType, currentTypeStatusCode, ctx);
+                } catch (err) {
+                    const msg = err instanceof Error ? err.message : String(err);
+                    LogError(`TaskEntityServer: OnCancel/OnReject dispatch failed for task ${effectiveTaskID}: ${msg}`);
+                }
+            }
+
+            // 6. OnPercentChange hook
+            if (ctx.pctChanged && !ctx.isNew && taskType.OnPercentChangeActionID) {
+                await safeInvoke(taskType.OnPercentChangeActionID, 'OnPercentChange', currentTypeStatusCode, ctx.oldStatus);
+            }
+        };
+
+        if (committed) {
+            await committedDispatchContext.run(committed, runBody);
+        } else {
+            await runBody();
         }
     }
 
+    private getCommittedDispatchContext(): CommittedHookInvocation | undefined {
+        const store = committedDispatchContext.getStore();
+        return store && store.Owner === this ? store : undefined;
+    }
+
     /**
-     * Executes a configured Action using ActionEngineServer with the universal task payload.
+     * Executes a configured Action through {@link TaskLifecycleHookEngine} with recursion guards,
+     * provider-scoped in-flight idempotency, fail-closed FLS projection, sanitized diagnostic logging,
+     * and accessible linked-artifact capture.
      */
     public async invokeAction(
         actionID: string,
         hookType: TaskActionHookType,
         taskTypeCode: string,
         taskTypeStatusCode: string | null,
-        previousStatus: string | null
+        previousStatus: string | null,
+        options?: TaskLifecycleHookOptions,
     ): Promise<TaskActionHookResult> {
-        const contextUser = this.ContextCurrentUser;
-        if (!contextUser) return { Invoked: false };
-
-        const taskName = this.Name;
-        try {
-            await ActionEngineServer.Instance.Config(false, contextUser);
-            const action = ActionEngineServer.Instance.Actions.find(a => a.ID === actionID);
-            if (!action) {
-                const msg = `Action ${actionID} not found for hook ${hookType}`;
-                LogError(`[BizAppsTasks] ${msg}`);
-                return { Invoked: false, Message: msg };
-            }
-
-            const recordBag = this.GetAll();
-            const payloadObject = {
-                taskID: this.ID,
-                taskName: this.Name,
-                taskTypeCode,
-                taskTypeStatusID: this.TaskTypeStatusID,
-                taskTypeStatusCode,
-                status: this.Status,
-                previousStatus,
-                percentComplete: this.PercentComplete,
-                priority: this.Priority,
-                dueAt: this.DueAt,
-                record: recordBag,
-            };
-
-            const result = await ActionEngineServer.Instance.RunAction({
-                Action: action,
-                ContextUser: contextUser,
-                Provider: this.saveProvider,
-                Params: [
-                    { Name: 'TaskID', Value: this.ID, Type: 'Input' },
-                    { Name: 'RecordID', Value: this.ID, Type: 'Input' },
-                    { Name: 'TaskName', Value: this.Name, Type: 'Input' },
-                    { Name: 'TaskTypeCode', Value: taskTypeCode, Type: 'Input' },
-                    { Name: 'TaskTypeStatusID', Value: this.TaskTypeStatusID, Type: 'Input' },
-                    { Name: 'TaskTypeStatusCode', Value: taskTypeStatusCode ?? '', Type: 'Input' },
-                    { Name: 'Status', Value: this.Status, Type: 'Input' },
-                    { Name: 'PreviousStatus', Value: previousStatus ?? '', Type: 'Input' },
-                    { Name: 'PercentComplete', Value: this.PercentComplete, Type: 'Input' },
-                    { Name: 'Priority', Value: this.Priority, Type: 'Input' },
-                    { Name: 'DueAt', Value: this.DueAt, Type: 'Input' },
-                    { Name: 'TaskRecord', Value: recordBag, Type: 'Input' },
-                    { Name: 'Payload', Value: JSON.stringify(payloadObject), Type: 'Input' },
-                    // Generic utility action compatibility bindings
-                    { Name: 'Expression', Value: `${this.PercentComplete || 100} * 1`, Type: 'Input' },
-                    { Name: 'Color', Value: '#2563eb', Type: 'Input' },
-                    { Name: 'Text', Value: this.Name, Type: 'Input' },
-                    { Name: 'Input', Value: this.Name, Type: 'Input' },
-                ],
-                Filters: [],
-            });
-
-            const success = Array.isArray(result) ? result.every(r => r.Success) : result?.Success === true;
-            const message = Array.isArray(result) ? result.map(r => r.Message).filter(Boolean).join('; ') : result?.Message ?? undefined;
-
-            if (success) {
-                LogStatus(`[BizAppsTasks] Invoked ${hookType} action "${action.Name}" for task "${taskName}"`);
-            } else {
-                LogError(`[BizAppsTasks] ${hookType} action "${action.Name}" for task "${taskName}" failed: ${message ?? 'no message'}`);
-            }
-            return { Invoked: true, Success: success, Message: message };
-        } catch (err) {
-            const msg = err instanceof Error ? err.message : String(err);
-            LogError(`[BizAppsTasks] Error invoking ${hookType} action ${actionID}: ${msg}`);
-            return { Invoked: true, Success: false, Message: msg };
-        }
+        const committed = this.getCommittedDispatchContext();
+        return TaskLifecycleHookEngine.Instance.InvokeAction({
+            Task: committed ? committed.Snapshot : this,
+            ActionID: actionID,
+            HookType: hookType,
+            TaskTypeCode: taskTypeCode,
+            TaskTypeStatusCode: taskTypeStatusCode,
+            PreviousStatus: previousStatus,
+            ContextUser: committed ? committed.ContextUser : this.ContextCurrentUser,
+            Provider: committed ? committed.Provider : this.saveProvider,
+            RunViewProvider: committed ? committed.RunViewProvider : this.RunViewProviderToUse,
+            Options: options,
+        });
     }
 
     /**
@@ -1313,7 +1337,13 @@ export class TaskEntityServer extends TaskEntity {
             : [taskType.OnCancelActionID, 'OnCancel' as const];
         if (!actionID) return;
 
-        await this.invokeAction(actionID, hook, taskType.Code, currentTypeStatusCode, ctx.oldStatus);
+        if (ctx.logicalEventID) {
+            await this.invokeAction(actionID, hook, taskType.Code, currentTypeStatusCode, ctx.oldStatus, {
+                LogicalEventID: ctx.logicalEventID,
+            });
+        } else {
+            await this.invokeAction(actionID, hook, taskType.Code, currentTypeStatusCode, ctx.oldStatus);
+        }
     }
 
     /** True when the task's current TaskTypeStatus is the conventional rejected stage. */
@@ -1332,17 +1362,21 @@ export class TaskEntityServer extends TaskEntity {
      * check above still routes deployments using a REJECTED stage correctly.
      */
     protected async taskHasRejectedDecision(): Promise<boolean> {
+        const committed = this.getCommittedDispatchContext();
+        const taskID = committed ? committed.Snapshot.ID : this.ID;
+        const rvProvider = committed ? committed.RunViewProvider : this.RunViewProviderToUse;
+        const user = committed ? committed.ContextUser : this.ContextCurrentUser;
         const singleRowMax = TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow;
-        const rv = new RunView(this.RunViewProviderToUse);
+        const rv = new RunView(rvProvider);
         const outcomeResult = await rv.RunView<{ ID: string }>({
             EntityName: TASK_ENTITY_NAMES.TaskDecisionOutcome,
             ExtraFilter: `Code = 'Rejected'`,
             Fields: ['ID'],
             ResultType: 'simple',
             MaxRows: singleRowMax,
-        }, this.ContextCurrentUser);
+        }, user);
         if (!outcomeResult?.Success) {
-            LogError(`TaskEntityServer: could not resolve the Rejected outcome for task ${this.ID}: ${outcomeResult?.ErrorMessage ?? 'unknown error'}`);
+            LogError(`TaskEntityServer: could not resolve the Rejected outcome for task ${taskID}: ${outcomeResult?.ErrorMessage ?? 'unknown error'}`);
             return false;
         }
         const rejectedOutcomeID = outcomeResult.Results?.[0]?.ID;
@@ -1350,13 +1384,13 @@ export class TaskEntityServer extends TaskEntity {
 
         const result = await rv.RunView<{ ID: string }>({
             EntityName: TASK_ENTITY_NAMES.TaskDecision,
-            ExtraFilter: `TaskID = ${GuidLiteral(this.ID, 'TaskID')} AND OutcomeID = ${GuidLiteral(rejectedOutcomeID, 'OutcomeID')}`,
+            ExtraFilter: `TaskID = ${GuidLiteral(taskID, 'TaskID')} AND OutcomeID = ${GuidLiteral(rejectedOutcomeID, 'OutcomeID')}`,
             Fields: ['ID'],
             ResultType: 'simple',
             MaxRows: singleRowMax,
-        }, this.ContextCurrentUser);
+        }, user);
         if (!result?.Success) {
-            LogError(`TaskEntityServer: could not load decisions for task ${this.ID}: ${result?.ErrorMessage ?? 'unknown error'}`);
+            LogError(`TaskEntityServer: could not load decisions for task ${taskID}: ${result?.ErrorMessage ?? 'unknown error'}`);
             return false;
         }
         return (result.Results?.length ?? 0) > 0;
@@ -1366,9 +1400,12 @@ export class TaskEntityServer extends TaskEntity {
      * Loads a TaskTypeStatus entity by ID.
      */
     protected async loadTaskTypeStatus(statusID: string): Promise<mjBizAppsTasksTaskTypeStatusEntity | null> {
-        const statusEntity = await this.saveProvider.GetEntityObject<mjBizAppsTasksTaskTypeStatusEntity>(
+        const committed = this.getCommittedDispatchContext();
+        const provider = committed ? committed.Provider : this.saveProvider;
+        const user = committed ? committed.ContextUser : this.ContextCurrentUser;
+        const statusEntity = await provider.GetEntityObject<mjBizAppsTasksTaskTypeStatusEntity>(
             TASK_ENTITY_NAMES.TaskTypeStatus,
-            this.ContextCurrentUser
+            user
         );
         const loaded = await statusEntity.Load(statusID);
         return loaded ? statusEntity : null;
@@ -1461,12 +1498,75 @@ export class TaskEntityServer extends TaskEntity {
      * Loads a TaskType entity by ID.
      */
     protected async loadTaskType(typeID: string): Promise<mjBizAppsTasksTaskTypeEntity | null> {
-        const typeEntity = await this.saveProvider.GetEntityObject<mjBizAppsTasksTaskTypeEntity>(
+        const committed = this.getCommittedDispatchContext();
+        const provider = committed ? committed.Provider : this.saveProvider;
+        const user = committed ? committed.ContextUser : this.ContextCurrentUser;
+        const typeEntity = await provider.GetEntityObject<mjBizAppsTasksTaskTypeEntity>(
             TASK_ENTITY_NAMES.TaskType,
-            this.ContextCurrentUser
+            user
         );
         const loaded = await typeEntity.Load(typeID);
         return loaded ? typeEntity : null;
+    }
+
+    /**
+     * Binds a post-commit hook dispatch directly to a `TransactionGroup`'s commit notification.
+     *
+     * Real `TransactionGroupBase` instances emit `{ success: true }` on `TransactionNotifications$`
+     * immediately after `CommitGroupTransaction()` succeeds (and `{ success: false }` after rollback).
+     * Subscribing directly guarantees:
+     *  - hooks fire immediately on actual commit without waiting for an unrelated future save,
+     *  - failed/rolled-back groups never dispatch hooks,
+     *  - concurrent or sequential groups on the same task instance never cross-contaminate.
+     */
+    private registerTransactionGroupDispatch(group: TransactionGroupBase, dispatch: () => void): void {
+        const observable = (
+            group as Partial<{
+                TransactionNotifications$?: {
+                    subscribe: (next: (notification: { success?: boolean }) => void) => { unsubscribe?: () => void };
+                };
+            }>
+        ).TransactionNotifications$;
+
+        if (observable && typeof observable.subscribe === 'function') {
+            let settled = false;
+            let entryRef: PendingTransactionGroupDispatch | null = null;
+            const subscription = observable.subscribe((notification) => {
+                if (settled) {
+                    return;
+                }
+                settled = true;
+                subscription?.unsubscribe?.();
+                if (entryRef) {
+                    const idx = this.pendingTxGroupDispatches.indexOf(entryRef);
+                    if (idx >= 0) {
+                        this.pendingTxGroupDispatches.splice(idx, 1);
+                    }
+                }
+                if (notification?.success === true) {
+                    dispatch();
+                }
+            });
+            entryRef = {
+                Group: group,
+                Dispatch: dispatch,
+                UsesNotificationsObservable: true,
+                Unsubscribe: () => {
+                    if (!settled) {
+                        settled = true;
+                        subscription?.unsubscribe?.();
+                    }
+                },
+            };
+            this.pendingTxGroupDispatches.push(entryRef);
+            return;
+        }
+
+        this.pendingTxGroupDispatches.push({
+            Group: group,
+            Dispatch: dispatch,
+            UsesNotificationsObservable: false,
+        });
     }
 
     /**
@@ -1483,6 +1583,23 @@ export class TaskEntityServer extends TaskEntity {
         this.RegisterEventHandler((event: BaseEntityEvent) => {
             if (event.type !== 'save') {
                 return;
+            }
+
+            // Flush fallback TransactionGroup-deferred dispatches (for stubs without TransactionNotifications$)
+            // ONLY when their group reached 'Complete'. Real TransactionGroupBase instances dispatch directly
+            // from their post-COMMIT TransactionNotifications$ observable.
+            if (this.pendingTxGroupDispatches.length > 0) {
+                const remaining: PendingTransactionGroupDispatch[] = [];
+                for (const entry of this.pendingTxGroupDispatches) {
+                    if (entry.Group.Status === 'Failed') {
+                        entry.Unsubscribe?.();
+                    } else if (!entry.UsesNotificationsObservable && entry.Group.Status === 'Complete') {
+                        entry.Dispatch();
+                    } else {
+                        remaining.push(entry);
+                    }
+                }
+                this.pendingTxGroupDispatches = remaining;
             }
 
             const parentID = this.ParentID;
