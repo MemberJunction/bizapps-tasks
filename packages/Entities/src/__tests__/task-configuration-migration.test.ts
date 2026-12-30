@@ -42,7 +42,8 @@ describe('Task.Configuration dual-dialect migration, JSONType metadata & generat
         const tsql = readFileSync(tsqlPath, 'utf8');
         const pgsql = readFileSync(pgPath, 'utf8');
 
-        // SQL Server additive DDL + CodeGen block + no prune proc
+        // SQL Server idempotent additive DDL + CodeGen block + no prune proc
+        expect(tsql).toContain("IF COL_LENGTH('[${flyway:defaultSchema}].[Task]', 'Configuration') IS NULL");
         expect(tsql).toContain('ALTER TABLE [${flyway:defaultSchema}].[Task] ADD');
         expect(tsql).toContain('[Configuration] NVARCHAR(MAX) NULL');
         expect(tsql).toContain('spCreateTask');
@@ -52,11 +53,15 @@ describe('Task.Configuration dual-dialect migration, JSONType metadata & generat
         expect(tsql).toContain('TaskConfiguration');
         expect(tsql).not.toMatch(/\bspDeleteUnneededEntityFields\b/i);
 
-        // PostgreSQL split-bake counterpart with provenance header
+        // PostgreSQL split-bake counterpart with provenance header, mjSchema placeholder, and inner-view grants
         expect(pgsql.split('\n')[0]).toMatch(
             /^-- @mj-pg-provenance: split-bake v1 source=V202612302145__v7\.2\.x__Task_Configuration\.sql source-sha256=[0-9a-f]{64} mode=(baked|needs-hand-rebaked)\r?$/,
         );
-        expect(pgsql).toContain('"Configuration" TEXT NULL');
+        expect(pgsql).toContain('ADD COLUMN IF NOT EXISTS "Configuration" TEXT NULL');
+        expect(pgsql).toContain('${mjSchema}."EntityField"');
+        expect(pgsql).toContain('"${mjSchema}"."spRebindLayeredOuterView"');
+        expect(pgsql).toContain('v_target_grants');
+        expect(pgsql).toContain('GRANT SELECT ON "__mj_bizappstasks"."vwTasksGenerated"');
         expect(pgsql).toContain('spCreateTask');
         expect(pgsql).toContain('spUpdateTask');
         expect(pgsql).toContain('vwTasksGenerated');
@@ -92,6 +97,8 @@ describe('Task.Configuration dual-dialect migration, JSONType metadata & generat
         const configSchema = mjBizAppsTasksTaskSchema.shape.Configuration;
         expect(configSchema.parse(null)).toBeNull();
         expect(configSchema.parse('{"SchemaVersion":1}')).toBe('{"SchemaVersion":1}');
+        expect(configSchema.safeParse(12345).success).toBe(false);
+        expect(configSchema.safeParse({ invalid: true }).success).toBe(false);
 
         const rawSample: mjBizAppsTasksTaskEntity['Configuration'] = '{"SchemaVersion":1}';
         expect(rawSample).toBe('{"SchemaVersion":1}');

@@ -180,7 +180,7 @@ describe('TaskEntity — Task.Configuration typed accessors', () => {
       DisplayOptions: { ShowStandardFieldsToggle: true, SummaryLabel: 'Review' },
     });
 
-    expect(typeof t.Get('Configuration')).toBe('string');
+    expect(typeof t.Configuration).toBe('string');
     expect(t.GetParsedConfiguration()).toEqual({
       SchemaVersion: 1,
       TypeAttributes: { workflowStage: 'review', score: 92, active: true },
@@ -189,7 +189,7 @@ describe('TaskEntity — Task.Configuration typed accessors', () => {
     });
 
     t.SetParsedConfiguration(null);
-    expect(t.Get('Configuration')).toBeNull();
+    expect(t.Configuration).toBeNull();
     expect(t.GetParsedConfiguration()).toEqual({});
   });
 });

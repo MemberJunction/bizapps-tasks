@@ -35,7 +35,8 @@ interface MountedContributionEntry {
  * Supports filtering by `ModeFilter`:
  * - `'all'` (default): mounts all matched contributions (backwards-compatible default).
  * - `'replace-body'`: mounts the highest-precedence `'replace-body'` winner, gracefully
- *   falling back to the next candidate (or `0` mounted) if instantiation fails.
+ *   falling back to the next candidate (or `0` mounted) if instantiation, initialization,
+ *   or context refresh fails.
  * - `'append'`: mounts all matched `'append'` contributions in sort order.
  *
  * Renders zero DOM when no downstream contributions match.
@@ -66,17 +67,26 @@ export class TaskDetailContributionsSlotComponent implements OnChanges, OnDestro
 
     public mounted: MountedContributionEntry[] = [];
     private lastEmittedCount = 0;
+    private destroyed = false;
+    private pendingEmitScheduled = false;
 
     public ngOnChanges(_changes: SimpleChanges): void {
+        if (this.destroyed) {
+            return;
+        }
         this.syncContributions();
     }
 
     public ngOnDestroy(): void {
-        this.unmountAll();
+        this.destroyed = true;
+        this.unmountAll(false);
     }
 
     /** Re-evaluates registered contributions against the current task, type code, and links. */
     public syncContributions(): void {
+        if (this.destroyed) {
+            return;
+        }
         if (!this.TaskID) {
             this.unmountAll();
             return;
@@ -101,18 +111,29 @@ export class TaskDetailContributionsSlotComponent implements OnChanges, OnDestro
             return;
         }
 
-        // Preserve mounted instance if the winning candidate has not changed.
+        // Preserve mounted instance if the winning candidate has not changed, guarding refresh.
         const current = this.mounted[0];
         if (this.mounted.length === 1 && current && current.Contribution.ComponentType === candidates[0].ComponentType) {
-            current.Contribution = candidates[0];
-            this.applyContext(current.Ref, candidates[0]);
-            this.emitMountedCountIfChanged();
+            if (this.tryRefreshEntry(current, candidates[0])) {
+                this.scheduleMountedCountEmit();
+                return;
+            }
+            // Reused winner failed during refresh: unmount it and try remaining fallback candidates.
+            this.unmountAll(false);
+            if (this.anchor) {
+                for (let i = 1; i < candidates.length; i++) {
+                    if (this.tryMountEntry(candidates[i])) {
+                        break;
+                    }
+                }
+            }
+            this.scheduleMountedCountEmit();
             return;
         }
 
         this.unmountAll(false);
         if (!this.anchor) {
-            this.emitMountedCountIfChanged();
+            this.scheduleMountedCountEmit();
             return;
         }
 
@@ -121,7 +142,7 @@ export class TaskDetailContributionsSlotComponent implements OnChanges, OnDestro
                 break;
             }
         }
-        this.emitMountedCountIfChanged();
+        this.scheduleMountedCountEmit();
     }
 
     private syncContributionList(resolved: readonly ResolvedTaskDetailContribution[]): void {
@@ -135,24 +156,30 @@ export class TaskDetailContributionsSlotComponent implements OnChanges, OnDestro
             resolved.every((entry, idx) => entry.ComponentType === this.mounted[idx]?.Contribution.ComponentType);
 
         if (sameSet) {
+            const surviving: MountedContributionEntry[] = [];
             for (let i = 0; i < resolved.length; i++) {
-                this.mounted[i].Contribution = resolved[i];
-                this.applyContext(this.mounted[i].Ref, resolved[i]);
+                const entry = this.mounted[i];
+                if (this.tryRefreshEntry(entry, resolved[i])) {
+                    surviving.push(entry);
+                } else {
+                    this.safeDestroyRef(entry.Ref);
+                }
             }
-            this.emitMountedCountIfChanged();
+            this.mounted = surviving;
+            this.scheduleMountedCountEmit();
             return;
         }
 
         this.unmountAll(false);
         if (!this.anchor) {
-            this.emitMountedCountIfChanged();
+            this.scheduleMountedCountEmit();
             return;
         }
 
         for (const entry of resolved) {
             this.tryMountEntry(entry);
         }
-        this.emitMountedCountIfChanged();
+        this.scheduleMountedCountEmit();
     }
 
     private tryMountEntry(entry: ResolvedTaskDetailContribution): boolean {
@@ -160,15 +187,50 @@ export class TaskDetailContributionsSlotComponent implements OnChanges, OnDestro
         try {
             ref = this.anchor.createComponent(entry.ComponentType);
             this.applyContext(ref, entry);
+            this.detectOrMarkForCheck(ref);
             this.mounted.push({ Contribution: entry, Ref: ref });
             return true;
         } catch (err) {
-            if (ref && typeof ref.destroy === 'function') {
-                ref.destroy();
+            if (ref) {
+                this.safeDestroyRef(ref);
             }
             const msg = err instanceof Error ? err.message : String(err);
             LogError(`[bizapps-task-detail-contributions] Failed to mount contribution ${entry.Registration.Key ?? entry.ComponentType.name}: ${msg}`);
             return false;
+        }
+    }
+
+    private tryRefreshEntry(
+        mountedEntry: MountedContributionEntry,
+        nextContribution: ResolvedTaskDetailContribution,
+    ): boolean {
+        try {
+            mountedEntry.Contribution = nextContribution;
+            this.applyContext(mountedEntry.Ref, nextContribution);
+            this.detectOrMarkForCheck(mountedEntry.Ref);
+            return true;
+        } catch (err) {
+            const msg = err instanceof Error ? err.message : String(err);
+            LogError(`[bizapps-task-detail-contributions] Failed to refresh contribution ${nextContribution.Registration.Key ?? nextContribution.ComponentType.name}: ${msg}`);
+            return false;
+        }
+    }
+
+    private detectOrMarkForCheck(ref: ComponentRef<TaskDetailContributionInstance>): void {
+        if (typeof ref.changeDetectorRef?.detectChanges === 'function') {
+            ref.changeDetectorRef.detectChanges();
+        } else if (typeof ref.changeDetectorRef?.markForCheck === 'function') {
+            ref.changeDetectorRef.markForCheck();
+        }
+    }
+
+    private safeDestroyRef(ref: ComponentRef<TaskDetailContributionInstance>): void {
+        if (typeof ref.destroy === 'function') {
+            try {
+                ref.destroy();
+            } catch {
+                // Ignore secondary teardown failures after an erroring plugin.
+            }
         }
     }
 
@@ -209,22 +271,36 @@ export class TaskDetailContributionsSlotComponent implements OnChanges, OnDestro
         if (typeof instance.OnTaskContextChanged === 'function') {
             instance.OnTaskContextChanged(context);
         }
-        ref.changeDetectorRef.markForCheck();
     }
 
     private unmountAll(emitChange = true): void {
         this.anchor?.clear();
         this.mounted = [];
         if (emitChange) {
-            this.emitMountedCountIfChanged();
+            this.scheduleMountedCountEmit();
         }
     }
 
-    private emitMountedCountIfChanged(): void {
-        const nextCount = this.mounted.length;
-        if (nextCount !== this.lastEmittedCount) {
-            this.lastEmittedCount = nextCount;
-            this.MountedCountChange.emit(nextCount);
+    /**
+     * Defers and coalesces `MountedCountChange` to a microtask so parent `OnPush`
+     * bindings (`[hidden]`, standard-fields toggle) are never mutated synchronously
+     * inside the parent's active change-detection pass.
+     */
+    private scheduleMountedCountEmit(): void {
+        if (this.destroyed || this.pendingEmitScheduled) {
+            return;
         }
+        this.pendingEmitScheduled = true;
+        queueMicrotask(() => {
+            this.pendingEmitScheduled = false;
+            if (this.destroyed) {
+                return;
+            }
+            const nextCount = this.mounted.length;
+            if (nextCount !== this.lastEmittedCount) {
+                this.lastEmittedCount = nextCount;
+                this.MountedCountChange.emit(nextCount);
+            }
+        });
     }
 }

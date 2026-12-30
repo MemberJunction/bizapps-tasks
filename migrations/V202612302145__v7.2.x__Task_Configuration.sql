@@ -7,16 +7,41 @@
 -- The PostgreSQL counterpart is under migrations-pg/.
 -- =============================================================================
 
-ALTER TABLE [${flyway:defaultSchema}].[Task] ADD
-    [Configuration] NVARCHAR(MAX) NULL;
+IF COL_LENGTH('[${flyway:defaultSchema}].[Task]', 'Configuration') IS NULL
+BEGIN
+    ALTER TABLE [${flyway:defaultSchema}].[Task] ADD
+        [Configuration] NVARCHAR(MAX) NULL;
+END
 GO
 
-EXEC sp_addextendedproperty
-    @name = N'MS_Description',
-    @value = N'Optional JSON configuration document storing lightweight type-specific attributes (TypeAttributes), structured checklist items (Checklist), and task detail display options (DisplayOptions).',
-    @level0type = N'SCHEMA', @level0name = N'${flyway:defaultSchema}',
-    @level1type = N'TABLE', @level1name = N'Task',
-    @level2type = N'COLUMN', @level2name = N'Configuration';
+IF EXISTS (
+    SELECT 1
+    FROM sys.extended_properties ep
+    INNER JOIN sys.columns c ON ep.major_id = c.object_id AND ep.minor_id = c.column_id
+    INNER JOIN sys.tables t ON c.object_id = t.object_id
+    INNER JOIN sys.schemas s ON t.schema_id = s.schema_id
+    WHERE s.name = '${flyway:defaultSchema}'
+      AND t.name = 'Task'
+      AND c.name = 'Configuration'
+      AND ep.name = 'MS_Description'
+)
+BEGIN
+    EXEC sp_updateextendedproperty
+        @name = N'MS_Description',
+        @value = N'Optional JSON configuration document storing lightweight type-specific attributes (TypeAttributes), structured checklist items (Checklist), and task detail display options (DisplayOptions).',
+        @level0type = N'SCHEMA', @level0name = N'${flyway:defaultSchema}',
+        @level1type = N'TABLE', @level1name = N'Task',
+        @level2type = N'COLUMN', @level2name = N'Configuration';
+END
+ELSE
+BEGIN
+    EXEC sp_addextendedproperty
+        @name = N'MS_Description',
+        @value = N'Optional JSON configuration document storing lightweight type-specific attributes (TypeAttributes), structured checklist items (Checklist), and task detail display options (DisplayOptions).',
+        @level0type = N'SCHEMA', @level0name = N'${flyway:defaultSchema}',
+        @level1type = N'TABLE', @level1name = N'Task',
+        @level2type = N'COLUMN', @level2name = N'Configuration';
+END
 GO
 
 
@@ -183,6 +208,51 @@ export interface TaskConfiguration {
             GETUTCDATE(),
             GETUTCDATE()
          )
+      END
+      ELSE
+      BEGIN
+         UPDATE [${mjSchema}].[EntityField]
+         SET
+            [JSONType] = 'TaskConfiguration',
+            [JSONTypeIsArray] = 0,
+            [JSONTypeDefinition] = N'export type TaskJsonValue =
+    | string
+    | number
+    | boolean
+    | null
+    | TaskJsonValue[]
+    | { [key: string]: TaskJsonValue };
+
+export interface TaskConfigurationChecklistItem {
+    ID: string;
+    Title: string;
+    Completed: boolean;
+    CompletedAt?: string | null;
+    CompletedByPersonID?: string | null;
+    Sequence?: number;
+    Notes?: string | null;
+}
+
+export interface TaskConfigurationDisplayOptions {
+    ShowStandardFieldsToggle?: boolean;
+    HideDescription?: boolean;
+    HideSubtasks?: boolean;
+    HideTimeEffort?: boolean;
+    AccentIcon?: string | null;
+    SummaryLabel?: string | null;
+}
+
+export interface TaskConfiguration {
+    SchemaVersion?: number;
+    TypeAttributes?: Record<string, TaskJsonValue>;
+    Checklist?: TaskConfigurationChecklistItem[];
+    DisplayOptions?: TaskConfigurationDisplayOptions;
+}',
+            [AutoUpdateDescription] = 0,
+            [__mj_UpdatedAt] = GETUTCDATE()
+         WHERE [EntityID] = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'
+           AND [Name] = 'Configuration'
+           AND ([JSONType] IS NULL OR [JSONTypeDefinition] IS NULL);
       END;
 GO
 

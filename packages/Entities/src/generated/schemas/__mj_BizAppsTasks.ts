@@ -3438,7 +3438,7 @@ export const mjBizAppsTasksTaskSchema = z.object({
         * * Field Name: AgentTokens
         * * Display Name: Agent Tokens
         * * SQL Data Type: int`),
-    Configuration: z.any().nullable().describe(`
+    Configuration: z.string().nullable().describe(`
         * * Field Name: Configuration
         * * Display Name: Configuration
         * * SQL Data Type: nvarchar(MAX)

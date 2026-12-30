@@ -1,4 +1,4 @@
--- @mj-pg-provenance: split-bake v1 source=V202612302145__v7.2.x__Task_Configuration.sql source-sha256=516aab0116fe30d5741063f302d6001fa29b96212efd11371fcb7cab6ceef953 mode=baked
+-- @mj-pg-provenance: split-bake v1 source=V202612302145__v7.2.x__Task_Configuration.sql source-sha256=9950d8df50d5c19f616f43da5237fe5034fab983609535fe27e68e75af91dd79 mode=needs-hand-rebaked
 -- ============================================================================
 -- MemberJunction PostgreSQL Migration — V202612302145__v7.2.x__Task_Configuration.sql
 -- Split-and-regenerate with INLINE NATIVE CodeGen baking: hand-written DDL transpiled
@@ -12,14 +12,14 @@ SET search_path TO __mj_BizAppsTasks, public;
 SET standard_conforming_strings = on;
 
 ALTER TABLE __mj_BizAppsTasks."Task"
-ADD COLUMN "Configuration" TEXT NULL /* ============================================================================= */ /* BizAppsTasks: Task.Configuration structured JSON column */ /* Adds an optional Configuration NVARCHAR(MAX) NULL column on Task for */ /* lightweight custom Task Type attributes, structured operational checklists, */ /* and task detail UI display options without requiring a dedicated IS-A child */ /* table. */ /* The PostgreSQL counterpart is under migrations-pg/. */ /* ============================================================================= */;
+ADD COLUMN IF NOT EXISTS "Configuration" TEXT NULL /* ============================================================================= */ /* BizAppsTasks: Task.Configuration structured JSON column */ /* Adds an optional Configuration NVARCHAR(MAX) NULL column on Task for */ /* lightweight custom Task Type attributes, structured operational checklists, */ /* and task detail UI display options without requiring a dedicated IS-A child */ /* table. */ /* The PostgreSQL counterpart is under migrations-pg/. */ /* ============================================================================= */;
 
 COMMENT ON COLUMN __mj_BizAppsTasks."Task"."Configuration" IS 'Optional JSON configuration document storing lightweight type-specific attributes (TypeAttributes), structured checklist items (Checklist), and task detail display options (DisplayOptions).';
 
 DO $$
 BEGIN
-  IF NOT EXISTS (SELECT 1 FROM __mj."EntityField" WHERE "ID" = 'a50568b2-a849-4f94-83ee-9f9bde29a21c' OR ("EntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' AND "Name" = 'Configuration')) THEN
-    INSERT INTO __mj."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "AutoUpdateDescription", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "JSONType", "JSONTypeIsArray", "JSONTypeDefinition", "__mj_CreatedAt", "__mj_UpdatedAt") VALUES ('a50568b2-a849-4f94-83ee-9f9bde29a21c', 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' /* Entity: MJ_BizApps_Tasks: Tasks */, (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM __mj."EntityField" WHERE "EntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'), 'Configuration', 'Configuration', 'Optional JSON configuration document storing lightweight type-specific attributes (TypeAttributes), structured checklist items (Checklist), and task detail display options (DisplayOptions).', FALSE, 'nvarchar', -1, 0, 0, TRUE, NULL, FALSE, TRUE, FALSE, FALSE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', 'TaskConfiguration', FALSE, 'export type TaskJsonValue =
+  IF NOT EXISTS (SELECT 1 FROM ${mjSchema}."EntityField" WHERE "ID" = 'a50568b2-a849-4f94-83ee-9f9bde29a21c' OR ("EntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' AND "Name" = 'Configuration')) THEN
+    INSERT INTO ${mjSchema}."EntityField" ("ID", "EntityID", "Sequence", "Name", "DisplayName", "Description", "AutoUpdateDescription", "Type", "Length", "Precision", "Scale", "AllowsNull", "DefaultValue", "AutoIncrement", "AllowUpdateAPI", "IsVirtual", "IsComputed", "RelatedEntityID", "RelatedEntityFieldName", "IsNameField", "IncludeInUserSearchAPI", "IncludeRelatedEntityNameFieldInBaseView", "DefaultInView", "IsPrimaryKey", "IsUnique", "RelatedEntityDisplayType", "JSONType", "JSONTypeIsArray", "JSONTypeDefinition", "__mj_CreatedAt", "__mj_UpdatedAt") VALUES ('a50568b2-a849-4f94-83ee-9f9bde29a21c', 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466' /* Entity: MJ_BizApps_Tasks: Tasks */, (SELECT COALESCE(MAX("Sequence"), 0) + 1 FROM ${mjSchema}."EntityField" WHERE "EntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'), 'Configuration', 'Configuration', 'Optional JSON configuration document storing lightweight type-specific attributes (TypeAttributes), structured checklist items (Checklist), and task detail display options (DisplayOptions).', FALSE, 'nvarchar', -1, 0, 0, TRUE, NULL, FALSE, TRUE, FALSE, FALSE, NULL, NULL, FALSE, FALSE, FALSE, FALSE, FALSE, FALSE, 'Search', 'TaskConfiguration', FALSE, 'export type TaskJsonValue =
     | string
     | number
     | boolean
@@ -52,6 +52,49 @@ export interface TaskConfiguration {
     Checklist?: TaskConfigurationChecklistItem[];
     DisplayOptions?: TaskConfigurationDisplayOptions;
 }', NOW(), NOW());
+  ELSE
+    UPDATE ${mjSchema}."EntityField"
+    SET
+      "JSONType" = 'TaskConfiguration',
+      "JSONTypeIsArray" = FALSE,
+      "JSONTypeDefinition" = 'export type TaskJsonValue =
+    | string
+    | number
+    | boolean
+    | null
+    | TaskJsonValue[]
+    | { [key: string]: TaskJsonValue };
+
+export interface TaskConfigurationChecklistItem {
+    ID: string;
+    Title: string;
+    Completed: boolean;
+    CompletedAt?: string | null;
+    CompletedByPersonID?: string | null;
+    Sequence?: number;
+    Notes?: string | null;
+}
+
+export interface TaskConfigurationDisplayOptions {
+    ShowStandardFieldsToggle?: boolean;
+    HideDescription?: boolean;
+    HideSubtasks?: boolean;
+    HideTimeEffort?: boolean;
+    AccentIcon?: string | null;
+    SummaryLabel?: string | null;
+}
+
+export interface TaskConfiguration {
+    SchemaVersion?: number;
+    TypeAttributes?: Record<string, TaskJsonValue>;
+    Checklist?: TaskConfigurationChecklistItem[];
+    DisplayOptions?: TaskConfigurationDisplayOptions;
+}',
+      "AutoUpdateDescription" = FALSE,
+      "__mj_UpdatedAt" = NOW()
+    WHERE "EntityID" = 'B348FFA2-B1A7-4AC2-B6FD-F4E0C0697466'
+      AND "Name" = 'Configuration'
+      AND ("JSONType" IS NULL OR "JSONTypeDefinition" IS NULL);
   END IF;
 END $$;
 
@@ -479,10 +522,23 @@ LEFT OUTER JOIN
 LEFT JOIN LATERAL "__mj_bizappstasks"."fn_task_parent_id_get_hierarchy_meta"(t."ID", t."ParentID") AS hier_ParentID ON true
 $vsql$;
   v_target_reloptions TEXT[];
+  v_target_grants TEXT;
   v_needs_rls_opts BOOLEAN := FALSE;
   rec RECORD;
 BEGIN
-  SELECT c.reloptions INTO v_target_reloptions
+  SELECT
+      c.reloptions,
+      (SELECT string_agg(
+          'GRANT ' || g.privilege || ' ON ' || quote_ident(n.nspname) || '.' || quote_ident(c.relname) ||
+          ' TO ' || (CASE WHEN g.grantee_oid = 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(g.grantee_oid)) END) || ';',
+          E'\n'
+      )
+       FROM (
+           SELECT (aclexplode(c.relacl)).grantee AS grantee_oid,
+                  (aclexplode(c.relacl)).privilege_type AS privilege
+       ) g
+       WHERE g.privilege IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'))
+  INTO v_target_reloptions, v_target_grants
   FROM pg_catalog.pg_class c
   JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace
   WHERE n.nspname = '__mj_bizappstasks'
@@ -689,6 +745,13 @@ EXCEPTION WHEN invalid_table_definition THEN
   IF v_target_reloptions IS NOT NULL AND array_length(v_target_reloptions, 1) > 0 THEN
     EXECUTE format('ALTER VIEW %I.%I SET (%s)', '__mj_bizappstasks', 'vwTasksGenerated', array_to_string(v_target_reloptions, ', '));
   END IF;
+  IF v_target_grants IS NOT NULL THEN
+    BEGIN
+      EXECUTE v_target_grants;
+    EXCEPTION WHEN OTHERS THEN
+      RAISE NOTICE 'Best-effort grant restore skipped __mj_bizappstasks.vwTasksGenerated: %', SQLERRM;
+    END;
+  END IF;
   SELECT EXISTS (
     WITH RECURSIVE ref_objs(obj_oid) AS (
       SELECT DISTINCT d.refobjid
@@ -844,8 +907,19 @@ $if_view_exists$;
 
 DO $if_view_exists$
 BEGIN
+  IF to_regclass('"__mj_bizappstasks"."vwTasksGenerated"') IS NOT NULL THEN
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'cdp_Developer') THEN
+      EXECUTE 'GRANT SELECT ON "__mj_bizappstasks"."vwTasksGenerated" TO "cdp_Developer"';
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'cdp_Integration') THEN
+      EXECUTE 'GRANT SELECT ON "__mj_bizappstasks"."vwTasksGenerated" TO "cdp_Integration"';
+    END IF;
+    IF EXISTS (SELECT 1 FROM pg_catalog.pg_roles WHERE rolname = 'cdp_UI') THEN
+      EXECUTE 'GRANT SELECT ON "__mj_bizappstasks"."vwTasksGenerated" TO "cdp_UI"';
+    END IF;
+  END IF;
   IF to_regclass('"__mj_bizappstasks"."vwTasks"') IS NOT NULL THEN
-    EXECUTE 'SELECT "__mj"."spRebindLayeredOuterView"(''__mj_bizappstasks'', ''vwTasks'', ''vwTasksGenerated'');';
+    EXECUTE 'SELECT "${mjSchema}"."spRebindLayeredOuterView"(''__mj_bizappstasks'', ''vwTasks'', ''vwTasksGenerated'');';
   END IF;
 END
 $if_view_exists$;

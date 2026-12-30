@@ -194,4 +194,12 @@ describe('TaskConfiguration helpers (@mj-biz-apps/tasks-core)', () => {
         expect(base.Checklist).toHaveLength(1);
         expect(base.DisplayOptions).toEqual({ ShowStandardFieldsToggle: true, HideDescription: false });
     });
+
+    it('handles deeply nested valid JSON in TypeAttributes iteratively without stack overflow (M5)', () => {
+        const depth = 5000;
+        const deepRaw = `{"TypeAttributes":{"deep":${'{"a":'.repeat(depth)}1${'}'.repeat(depth)}}}`;
+        const parsed = ParseTaskConfiguration(deepRaw);
+        expect(parsed.TypeAttributes).toBeDefined();
+        expect(typeof parsed.TypeAttributes?.['deep']).toBe('object');
+    });
 });
