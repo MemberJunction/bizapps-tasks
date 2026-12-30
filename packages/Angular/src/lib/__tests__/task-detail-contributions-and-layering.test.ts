@@ -456,9 +456,23 @@ class TestConfigurableTaskEntity extends mjBizAppsTasksTaskEntity {
     public override set PercentComplete(value: number) {
         this.RawPercentCompleteValue = value;
     }
+    public override get StartedAt(): Date | null {
+        return this.RawStartedAtValue;
+    }
+    public override set StartedAt(value: Date | null) {
+        this.RawStartedAtValue = value;
+    }
+    public override get CompletedAt(): Date | null {
+        return this.RawCompletedAtValue;
+    }
+    public override set CompletedAt(value: Date | null) {
+        this.RawCompletedAtValue = value;
+    }
     public RawStatusValue: mjBizAppsTasksTaskEntity['Status'] = 'Open';
     public RawPriorityValue: mjBizAppsTasksTaskEntity['Priority'] = 'Medium';
     public RawPercentCompleteValue = 0;
+    public RawStartedAtValue: Date | null = null;
+    public RawCompletedAtValue: Date | null = null;
     public override get DueAt(): Date | null {
         return null;
     }
@@ -1165,5 +1179,54 @@ describe('Custom Task Type UI Takeover Plugins (taskTypeCodes & mode: replace-bo
         panel.ngOnChanges({ TaskID: new SimpleChange(taskEntity.ID, null, false) });
         expect(panel.taskEntity).toBeNull();
         expect(panel.activeSaveTaskConfiguration).toBeUndefined();
+
+        // M12: Failed completion transition rolls back CompletedAt & StartedAt alongside Status
+        panel.Provider = provider1;
+        panel.TaskID = taskEntity.ID;
+        await panel.LoadTask();
+        taskEntity.RawStatusValue = 'Open';
+        taskEntity.RawCompletedAtValue = null;
+        taskEntity.SaveHandler = async () => {
+            // Simulate TaskEntity.Validate() stamping CompletedAt before server Save fails
+            taskEntity.RawCompletedAtValue = new Date('2026-12-30T12:00:00.000Z');
+            return false;
+        };
+        await panel.onToggleComplete('Completed');
+        expect(taskEntity.Status).toBe('Open');
+        expect(taskEntity.CompletedAt).toBeNull();
+        expect(panel.autoSaveState).toBe('error');
+
+        // H11: Destroying panel prevents LoadTask from recreating activeSaveTaskConfiguration
+        panel.ngOnDestroy();
+        await panel.LoadTask();
+        expect(panel.taskEntity).toBeNull();
+        expect(panel.activeSaveTaskConfiguration).toBeUndefined();
+    });
+
+    it('assigns properties directly on structural BaseFormPanel contributions without calling setInput on undeclared inputs (M10)', async () => {
+        const slot = new TaskDetailContributionsSlotComponent();
+        slot.ModeFilter = 'append';
+        const anchor = createTypedTestAnchor();
+        Object.defineProperty(slot, 'anchor', { value: anchor.anchor, writable: true });
+
+        const provider = createTypedProviderStub();
+        const taskEntity = new TestConfigurableTaskEntity();
+        taskEntity.ID = 'task-structural-1';
+        const links: TaskDetailContributionLink[] = [
+            { EntityName: 'MJ_BizApps_TestOrders: Order Headers', RecordID: 'ord-99', DisplayName: 'Order #99' },
+        ];
+
+        slot.TaskID = 'task-structural-1';
+        slot.TaskEntity = taskEntity;
+        slot.TaskLinks = links;
+        slot.Provider = provider;
+        slot.ReadOnly = true;
+        slot.ngOnChanges({ TaskLinks: new SimpleChange([], links, true) });
+        await flushMicrotasks();
+
+        expect(slot.mounted).toHaveLength(1);
+        const mountedInstance = slot.mounted[0].Ref.instance;
+        expect(mountedInstance.TaskID).toBe('task-structural-1');
+        expect(mountedInstance.ReadOnly).toBe(true);
     });
 });

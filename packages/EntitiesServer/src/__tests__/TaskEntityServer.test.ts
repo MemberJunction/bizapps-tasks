@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { EntityInfo } from '@memberjunction/core';
 import { TaskEntityServer, TaskLifecycleContext } from '../TaskEntityServer.js';
 import { ActionEngineServer } from '@memberjunction/actions';
 
@@ -904,7 +905,14 @@ describe('TaskEntityServer', () => {
     });
 
     it('preserves and persists Task.Configuration through TaskEntityServer Save() and typed accessors', async () => {
-      const server = new TaskEntityServer(undefined);
+      const server = new TaskEntityServer(
+        new EntityInfo({
+          ID: 'b348ffa2-b1a7-4ac2-b6fd-f4e0c0697466',
+          Name: 'MJ_BizApps_Tasks: Tasks',
+          Status: 'Active',
+          EntityFields: [],
+        }),
+      );
       server.ID = TASK_UUID;
       server.Name = 'Configured Task';
       server.TypeID = TYPE_UUID;

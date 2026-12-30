@@ -255,20 +255,15 @@ export class TaskDetailContributionsSlotComponent implements OnChanges, OnDestro
         };
 
         const instance = ref.instance;
+        const componentDef = (entry.ComponentType as { ɵcmp?: { inputs?: Record<string, string | [string, number]> } }).ɵcmp;
+        const declaredInputs = componentDef?.inputs;
         const assignProp = <K extends keyof TaskDetailContributionInstance>(
             key: K,
             value: TaskDetailContributionInstance[K],
         ): void => {
-            let appliedViaInput = false;
-            if (typeof ref.setInput === 'function') {
-                try {
-                    ref.setInput(key, value);
-                    appliedViaInput = true;
-                } catch {
-                    // Structural BaseFormPanel subclasses may not declare every contribution property as @Input().
-                }
-            }
-            if (!appliedViaInput) {
+            if (typeof ref.setInput === 'function' && declaredInputs && Object.prototype.hasOwnProperty.call(declaredInputs, key)) {
+                ref.setInput(key, value);
+            } else {
                 instance[key] = value;
             }
         };
