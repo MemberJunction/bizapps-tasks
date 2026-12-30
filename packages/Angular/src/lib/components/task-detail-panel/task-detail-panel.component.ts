@@ -1033,6 +1033,8 @@ export class TaskDetailPanelComponent implements OnChanges, OnDestroy {
     private mutationVersion = 0;
     private pendingEntityMutations = 0;
     private hadFailedMutationInBatch = false;
+    private dirtyDraftTitle = false;
+    private dirtyDraftDescription = false;
     private deferredSameTaskReloadGeneration: number | null = null;
     private entitySaveQueue: Promise<void> = Promise.resolve();
 
@@ -1067,6 +1069,8 @@ export class TaskDetailPanelComponent implements OnChanges, OnDestroy {
         this.contextGeneration++;
         this.loadGeneration++;
         this.hadFailedMutationInBatch = false;
+        this.dirtyDraftTitle = false;
+        this.dirtyDraftDescription = false;
         this.deferredSameTaskReloadGeneration = null;
         this.taskEntity = null;
         this.activeSaveTaskConfiguration = undefined;
@@ -1299,6 +1303,8 @@ export class TaskDetailPanelComponent implements OnChanges, OnDestroy {
         if (!isSameTaskRefresh) {
             this.contextGeneration++;
             this.hadFailedMutationInBatch = false;
+            this.dirtyDraftTitle = false;
+            this.dirtyDraftDescription = false;
             this.deferredSameTaskReloadGeneration = null;
             this.bodyReplacementMounted = false;
             this.showStandardBodyOverride = false;
@@ -1378,14 +1384,20 @@ export class TaskDetailPanelComponent implements OnChanges, OnDestroy {
             const resolvedEntity = entityLoadResult.entity;
             if (resolvedEntity) {
                 this.taskEntity = resolvedEntity;
-                this.draftTitle = resolvedEntity.Name ?? '';
-                this.draftDescription = resolvedEntity.Description ?? '';
+                if (!isSameTaskRefresh || !this.dirtyDraftTitle) {
+                    this.draftTitle = resolvedEntity.Name ?? '';
+                }
+                if (!isSameTaskRefresh || !this.dirtyDraftDescription) {
+                    this.draftDescription = resolvedEntity.Description ?? '';
+                }
                 this.parsedTaskConfiguration = this.readParsedConfigurationSafely(resolvedEntity);
                 this.activeSaveTaskConfiguration = this.createSaveTaskConfigurationCallback(
                     resolvedEntity,
                     activeContextGeneration,
                 );
-                this.autoSaveState = 'saved';
+                if (!isSameTaskRefresh || (!this.dirtyDraftTitle && !this.dirtyDraftDescription)) {
+                    this.autoSaveState = 'saved';
+                }
                 this.parentTaskName = resolvedEntity.Parent ?? null;
             } else {
                 this.parentTaskName = null;
@@ -1831,18 +1843,21 @@ export class TaskDetailPanelComponent implements OnChanges, OnDestroy {
                     if (!saved) {
                         entity.Name = previousName;
                         this.hadFailedMutationInBatch = true;
+                        this.dirtyDraftTitle = true;
                         if (!this.destroyed && this.contextGeneration === generation && this.taskEntity === entity) {
                             this.autoSaveState = 'error';
                         }
                         return;
                     }
+                    this.dirtyDraftTitle = false;
                     if (!this.destroyed && this.contextGeneration === generation && this.taskEntity === entity) {
-                        this.autoSaveState = 'saved';
+                        this.autoSaveState = this.dirtyDraftDescription ? 'error' : 'saved';
                         this.TaskMutated.emit(entity.ID);
                     }
                 } catch {
                     entity.Name = previousName;
                     this.hadFailedMutationInBatch = true;
+                    this.dirtyDraftTitle = true;
                     if (!this.destroyed && this.contextGeneration === generation && this.taskEntity === entity) {
                         this.autoSaveState = 'error';
                     }
@@ -1877,18 +1892,21 @@ export class TaskDetailPanelComponent implements OnChanges, OnDestroy {
                     if (!saved) {
                         entity.Description = previousDescription;
                         this.hadFailedMutationInBatch = true;
+                        this.dirtyDraftDescription = true;
                         if (!this.destroyed && this.contextGeneration === generation && this.taskEntity === entity) {
                             this.autoSaveState = 'error';
                         }
                         return;
                     }
+                    this.dirtyDraftDescription = false;
                     if (!this.destroyed && this.contextGeneration === generation && this.taskEntity === entity) {
-                        this.autoSaveState = 'saved';
+                        this.autoSaveState = this.dirtyDraftTitle ? 'error' : 'saved';
                         this.TaskMutated.emit(entity.ID);
                     }
                 } catch {
                     entity.Description = previousDescription;
                     this.hadFailedMutationInBatch = true;
+                    this.dirtyDraftDescription = true;
                     if (!this.destroyed && this.contextGeneration === generation && this.taskEntity === entity) {
                         this.autoSaveState = 'error';
                     }
@@ -2201,10 +2219,10 @@ export class TaskDetailPanelComponent implements OnChanges, OnDestroy {
             child.Priority = parentEntity.Priority;
             child.Sequence = nextSequence;
             if (await child.Save()) {
-                if (!this.destroyed && this.contextGeneration === generation && this.taskEntity === parentEntity) {
+                if (!this.destroyed && this.contextGeneration === generation) {
                     this.newSubtaskTitle = '';
                     await this.loadSubtasks(parentEntity.ID, generation, provider);
-                    if (!this.destroyed && this.contextGeneration === generation && this.taskEntity === parentEntity) {
+                    if (!this.destroyed && this.contextGeneration === generation) {
                         this.TaskMutated.emit(parentEntity.ID);
                     }
                 }
@@ -2259,7 +2277,7 @@ export class TaskDetailPanelComponent implements OnChanges, OnDestroy {
         this.cdr.markForCheck();
         try {
             const saved = await SaveTaskCheckIn(provider, this.PersonID, entity, event);
-            if (saved && !this.destroyed && this.contextGeneration === generation && this.taskEntity === entity) {
+            if (saved && !this.destroyed && this.contextGeneration === generation) {
                 // Server-side TaskCheckIn save updates the parent Task metrics & check-in timestamps.
                 // Reload fresh state rather than double-saving a stale entity instance.
                 this.TaskMutated.emit(event.TaskID);
