@@ -217,10 +217,11 @@ export class TaskDetailContributionsSlotComponent implements OnChanges, OnDestro
     }
 
     private detectOrMarkForCheck(ref: ComponentRef<TaskDetailContributionInstance>): void {
+        if (typeof ref.changeDetectorRef?.markForCheck === 'function') {
+            ref.changeDetectorRef.markForCheck();
+        }
         if (typeof ref.changeDetectorRef?.detectChanges === 'function') {
             ref.changeDetectorRef.detectChanges();
-        } else if (typeof ref.changeDetectorRef?.markForCheck === 'function') {
-            ref.changeDetectorRef.markForCheck();
         }
     }
 
@@ -254,19 +255,37 @@ export class TaskDetailContributionsSlotComponent implements OnChanges, OnDestro
         };
 
         const instance = ref.instance;
+        const assignProp = <K extends keyof TaskDetailContributionInstance>(
+            key: K,
+            value: TaskDetailContributionInstance[K],
+        ): void => {
+            let appliedViaInput = false;
+            if (typeof ref.setInput === 'function') {
+                try {
+                    ref.setInput(key, value);
+                    appliedViaInput = true;
+                } catch {
+                    // Structural BaseFormPanel subclasses may not declare every contribution property as @Input().
+                }
+            }
+            if (!appliedViaInput) {
+                instance[key] = value;
+            }
+        };
+
         if (this.TaskEntity) {
-            instance.Record = this.TaskEntity;
+            assignProp('Record', this.TaskEntity);
         }
-        instance.TaskID = context.TaskID;
-        instance.TaskEntity = context.TaskEntity;
-        instance.TaskLinks = context.TaskLinks;
-        instance.MatchedTaskLinks = context.MatchedTaskLinks;
-        instance.Provider = context.Provider;
-        instance.ReadOnly = context.ReadOnly;
-        instance.OpenEntityRecord = context.OpenEntityRecord;
-        instance.TaskTypeCode = context.TaskTypeCode;
-        instance.TaskConfiguration = context.TaskConfiguration;
-        instance.SaveTaskConfiguration = context.SaveTaskConfiguration;
+        assignProp('TaskID', context.TaskID);
+        assignProp('TaskEntity', context.TaskEntity);
+        assignProp('TaskLinks', context.TaskLinks);
+        assignProp('MatchedTaskLinks', context.MatchedTaskLinks);
+        assignProp('Provider', context.Provider);
+        assignProp('ReadOnly', context.ReadOnly);
+        assignProp('OpenEntityRecord', context.OpenEntityRecord);
+        assignProp('TaskTypeCode', context.TaskTypeCode);
+        assignProp('TaskConfiguration', context.TaskConfiguration);
+        assignProp('SaveTaskConfiguration', context.SaveTaskConfiguration);
 
         if (typeof instance.OnTaskContextChanged === 'function') {
             instance.OnTaskContextChanged(context);

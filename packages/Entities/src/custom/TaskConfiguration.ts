@@ -60,9 +60,9 @@ function isPlainJsonObject(value: TaskJsonValue | undefined): value is TaskJsonO
 
 /**
  * Iteratively clones and sanitizes a JSON-compatible value without recursion, stripping
- * non-finite numbers, non-JSON runtime values, and prototype-pollution keys.
- * Because traversal uses an explicit heap stack, deeply nested valid JSON documents
- * never overflow the JavaScript call stack.
+ * non-finite numbers, non-JSON runtime values, circular references, and prototype-pollution keys.
+ * Uses an explicit heap stack with active-ancestor cycle tracking so deeply nested valid JSON
+ * documents never overflow the JavaScript call stack and cyclic object graphs terminate safely.
  */
 export function CloneTaskJsonValue(value: TaskJsonValue | undefined): TaskJsonValue | undefined {
     if (value === null || typeof value === 'string' || typeof value === 'boolean') {
@@ -75,62 +75,163 @@ export function CloneTaskJsonValue(value: TaskJsonValue | undefined): TaskJsonVa
         return undefined;
     }
 
-    type ArrayWorkItem = { kind: 'array'; source: TaskJsonValue[]; target: TaskJsonValue[] };
-    type ObjectWorkItem = { kind: 'object'; source: TaskJsonObject; target: TaskJsonObject };
+    type ArrayWorkItem = { kind: 'array'; source: TaskJsonValue[]; target: TaskJsonValue[]; index: number };
+    type ObjectWorkItem = { kind: 'object'; source: TaskJsonObject; target: TaskJsonObject; keys: string[]; index: number };
 
+    const activeAncestors = new Set<object>();
     const root: TaskJsonValue = Array.isArray(value) ? [] : {};
+    activeAncestors.add(value);
     const stack: Array<ArrayWorkItem | ObjectWorkItem> = [
         Array.isArray(value)
-            ? { kind: 'array', source: value, target: root as TaskJsonValue[] }
-            : { kind: 'object', source: value, target: root as TaskJsonObject },
+            ? { kind: 'array', source: value, target: root as TaskJsonValue[], index: 0 }
+            : { kind: 'object', source: value, target: root as TaskJsonObject, keys: Object.keys(value), index: 0 },
     ];
 
     while (stack.length > 0) {
-        const frame = stack.pop()!;
+        const frame = stack[stack.length - 1];
         if (frame.kind === 'array') {
-            for (const item of frame.source) {
-                if (item === null || typeof item === 'string' || typeof item === 'boolean') {
-                    frame.target.push(item);
-                } else if (typeof item === 'number') {
-                    if (Number.isFinite(item)) {
-                        frame.target.push(item);
-                    }
-                } else if (Array.isArray(item)) {
-                    const child: TaskJsonValue[] = [];
-                    frame.target.push(child);
-                    stack.push({ kind: 'array', source: item, target: child });
-                } else if (isPlainJsonObject(item)) {
-                    const child: TaskJsonObject = {};
-                    frame.target.push(child);
-                    stack.push({ kind: 'object', source: item, target: child });
-                }
+            if (frame.index >= frame.source.length) {
+                activeAncestors.delete(frame.source);
+                stack.pop();
+                continue;
             }
-        } else {
-            for (const key of Object.keys(frame.source)) {
-                if (FORBIDDEN_OBJECT_KEYS.has(key)) {
+            const item = frame.source[frame.index++];
+            if (item === null || typeof item === 'string' || typeof item === 'boolean') {
+                frame.target.push(item);
+            } else if (typeof item === 'number') {
+                if (Number.isFinite(item)) {
+                    frame.target.push(item);
+                }
+            } else if (Array.isArray(item)) {
+                if (activeAncestors.has(item)) {
                     continue;
                 }
-                const entry = frame.source[key];
-                if (entry === null || typeof entry === 'string' || typeof entry === 'boolean') {
-                    frame.target[key] = entry;
-                } else if (typeof entry === 'number') {
-                    if (Number.isFinite(entry)) {
-                        frame.target[key] = entry;
-                    }
-                } else if (Array.isArray(entry)) {
-                    const child: TaskJsonValue[] = [];
-                    frame.target[key] = child;
-                    stack.push({ kind: 'array', source: entry, target: child });
-                } else if (isPlainJsonObject(entry)) {
-                    const child: TaskJsonObject = {};
-                    frame.target[key] = child;
-                    stack.push({ kind: 'object', source: entry, target: child });
+                const child: TaskJsonValue[] = [];
+                frame.target.push(child);
+                activeAncestors.add(item);
+                stack.push({ kind: 'array', source: item, target: child, index: 0 });
+            } else if (isPlainJsonObject(item)) {
+                if (activeAncestors.has(item)) {
+                    continue;
                 }
+                const child: TaskJsonObject = {};
+                frame.target.push(child);
+                activeAncestors.add(item);
+                stack.push({ kind: 'object', source: item, target: child, keys: Object.keys(item), index: 0 });
+            }
+        } else {
+            if (frame.index >= frame.keys.length) {
+                activeAncestors.delete(frame.source);
+                stack.pop();
+                continue;
+            }
+            const key = frame.keys[frame.index++];
+            if (FORBIDDEN_OBJECT_KEYS.has(key)) {
+                continue;
+            }
+            const entry = frame.source[key];
+            if (entry === null || typeof entry === 'string' || typeof entry === 'boolean') {
+                frame.target[key] = entry;
+            } else if (typeof entry === 'number') {
+                if (Number.isFinite(entry)) {
+                    frame.target[key] = entry;
+                }
+            } else if (Array.isArray(entry)) {
+                if (activeAncestors.has(entry)) {
+                    continue;
+                }
+                const child: TaskJsonValue[] = [];
+                frame.target[key] = child;
+                activeAncestors.add(entry);
+                stack.push({ kind: 'array', source: entry, target: child, index: 0 });
+            } else if (isPlainJsonObject(entry)) {
+                if (activeAncestors.has(entry)) {
+                    continue;
+                }
+                const child: TaskJsonObject = {};
+                frame.target[key] = child;
+                activeAncestors.add(entry);
+                stack.push({ kind: 'object', source: entry, target: child, keys: Object.keys(entry), index: 0 });
             }
         }
     }
 
     return root;
+}
+
+/**
+ * Iteratively serializes a normalized, acyclic {@link TaskJsonValue} without recursion
+ * so deeply nested valid configurations serialize cleanly without overflowing the call stack.
+ */
+function stringifyTaskJsonValueIteratively(root: TaskJsonValue): string {
+    if (root === null || typeof root !== 'object') {
+        return JSON.stringify(root);
+    }
+
+    type ArrayFrame = { kind: 'array'; source: TaskJsonValue[]; index: number };
+    type ObjectFrame = { kind: 'object'; source: TaskJsonObject; keys: string[]; index: number; emitted: number };
+
+    const chunks: string[] = [];
+    const stack: Array<ArrayFrame | ObjectFrame> = [];
+
+    if (Array.isArray(root)) {
+        chunks.push('[');
+        stack.push({ kind: 'array', source: root, index: 0 });
+    } else {
+        chunks.push('{');
+        stack.push({ kind: 'object', source: root, keys: Object.keys(root), index: 0, emitted: 0 });
+    }
+
+    while (stack.length > 0) {
+        const frame = stack[stack.length - 1];
+        if (frame.kind === 'array') {
+            if (frame.index >= frame.source.length) {
+                chunks.push(']');
+                stack.pop();
+                continue;
+            }
+            if (frame.index > 0) {
+                chunks.push(',');
+            }
+            const item = frame.source[frame.index++];
+            if (item === null || typeof item !== 'object') {
+                chunks.push(JSON.stringify(item));
+            } else if (Array.isArray(item)) {
+                chunks.push('[');
+                stack.push({ kind: 'array', source: item, index: 0 });
+            } else {
+                chunks.push('{');
+                stack.push({ kind: 'object', source: item, keys: Object.keys(item), index: 0, emitted: 0 });
+            }
+        } else {
+            if (frame.index >= frame.keys.length) {
+                chunks.push('}');
+                stack.pop();
+                continue;
+            }
+            const key = frame.keys[frame.index++];
+            const val = frame.source[key];
+            if (val === undefined) {
+                continue;
+            }
+            if (frame.emitted > 0) {
+                chunks.push(',');
+            }
+            frame.emitted++;
+            chunks.push(JSON.stringify(key), ':');
+            if (val === null || typeof val !== 'object') {
+                chunks.push(JSON.stringify(val));
+            } else if (Array.isArray(val)) {
+                chunks.push('[');
+                stack.push({ kind: 'array', source: val, index: 0 });
+            } else {
+                chunks.push('{');
+                stack.push({ kind: 'object', source: val, keys: Object.keys(val), index: 0, emitted: 0 });
+            }
+        }
+    }
+
+    return chunks.join('');
 }
 
 function normalizeChecklistItem(entry: TaskJsonValue): TaskConfigurationChecklistItem | null {
@@ -361,8 +462,61 @@ export function ParseTaskConfigurationJson(raw: string | null | undefined): Task
 }
 
 /**
- * Serializes a {@link TaskConfiguration} object into a normalized JSON string.
+ * Serializes a {@link TaskConfiguration} object into a normalized JSON string
+ * using iterative traversal so deeply nested configurations never overflow the stack.
  */
 export function SerializeTaskConfigurationJson(config: TaskConfiguration): string {
-    return JSON.stringify(NormalizeTaskConfigurationObject(config));
+    const normalized = NormalizeTaskConfigurationObject(config);
+    const jsonRoot: TaskJsonObject = {};
+    if (normalized.SchemaVersion !== undefined) {
+        jsonRoot['SchemaVersion'] = normalized.SchemaVersion;
+    }
+    if (normalized.TypeAttributes !== undefined) {
+        jsonRoot['TypeAttributes'] = normalized.TypeAttributes;
+    }
+    if (normalized.Checklist !== undefined) {
+        jsonRoot['Checklist'] = normalized.Checklist.map((item) => {
+            const row: TaskJsonObject = {
+                ID: item.ID,
+                Title: item.Title,
+                Completed: item.Completed,
+            };
+            if (item.CompletedAt !== undefined) {
+                row['CompletedAt'] = item.CompletedAt;
+            }
+            if (item.CompletedByPersonID !== undefined) {
+                row['CompletedByPersonID'] = item.CompletedByPersonID;
+            }
+            if (item.Sequence !== undefined) {
+                row['Sequence'] = item.Sequence;
+            }
+            if (item.Notes !== undefined) {
+                row['Notes'] = item.Notes;
+            }
+            return row;
+        });
+    }
+    if (normalized.DisplayOptions !== undefined) {
+        const display: TaskJsonObject = {};
+        if (normalized.DisplayOptions.ShowStandardFieldsToggle !== undefined) {
+            display['ShowStandardFieldsToggle'] = normalized.DisplayOptions.ShowStandardFieldsToggle;
+        }
+        if (normalized.DisplayOptions.HideDescription !== undefined) {
+            display['HideDescription'] = normalized.DisplayOptions.HideDescription;
+        }
+        if (normalized.DisplayOptions.HideSubtasks !== undefined) {
+            display['HideSubtasks'] = normalized.DisplayOptions.HideSubtasks;
+        }
+        if (normalized.DisplayOptions.HideTimeEffort !== undefined) {
+            display['HideTimeEffort'] = normalized.DisplayOptions.HideTimeEffort;
+        }
+        if (normalized.DisplayOptions.AccentIcon !== undefined) {
+            display['AccentIcon'] = normalized.DisplayOptions.AccentIcon;
+        }
+        if (normalized.DisplayOptions.SummaryLabel !== undefined) {
+            display['SummaryLabel'] = normalized.DisplayOptions.SummaryLabel;
+        }
+        jsonRoot['DisplayOptions'] = display;
+    }
+    return stringifyTaskJsonValueIteratively(jsonRoot);
 }

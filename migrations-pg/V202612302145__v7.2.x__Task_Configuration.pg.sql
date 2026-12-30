@@ -528,16 +528,40 @@ $vsql$;
 BEGIN
   SELECT
       c.reloptions,
-      (SELECT string_agg(
-          'GRANT ' || g.privilege || ' ON ' || quote_ident(n.nspname) || '.' || quote_ident(c.relname) ||
-          ' TO ' || (CASE WHEN g.grantee_oid = 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(g.grantee_oid)) END) || ';',
-          E'\n'
+      concat_ws(
+          E'\n',
+          (SELECT string_agg(
+              'GRANT ' || g.privilege || ' ON ' || quote_ident(n.nspname) || '.' || quote_ident(c.relname) ||
+              ' TO ' || (CASE WHEN g.grantee_oid = 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(g.grantee_oid)) END) ||
+              (CASE WHEN g.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END) || ';',
+              E'\n'
+          )
+           FROM (
+               SELECT (aclexplode(c.relacl)).grantee AS grantee_oid,
+                      (aclexplode(c.relacl)).privilege_type AS privilege,
+                      (aclexplode(c.relacl)).is_grantable AS is_grantable
+           ) g
+           WHERE g.privilege IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER')),
+          (SELECT string_agg(
+              'GRANT ' || cg.privilege || ' (' || quote_ident(cg.attname) || ') ON ' ||
+              quote_ident(n.nspname) || '.' || quote_ident(c.relname) ||
+              ' TO ' || (CASE WHEN cg.grantee_oid = 0 THEN 'PUBLIC' ELSE quote_ident(pg_get_userbyid(cg.grantee_oid)) END) ||
+              (CASE WHEN cg.is_grantable THEN ' WITH GRANT OPTION' ELSE '' END) || ';',
+              E'\n'
+          )
+           FROM (
+               SELECT a.attname,
+                      (aclexplode(a.attacl)).grantee AS grantee_oid,
+                      (aclexplode(a.attacl)).privilege_type AS privilege,
+                      (aclexplode(a.attacl)).is_grantable AS is_grantable
+               FROM pg_catalog.pg_attribute a
+               WHERE a.attrelid = c.oid
+                 AND a.attnum > 0
+                 AND NOT a.attisdropped
+                 AND a.attacl IS NOT NULL
+           ) cg
+           WHERE cg.privilege IN ('SELECT', 'INSERT', 'UPDATE', 'REFERENCES'))
       )
-       FROM (
-           SELECT (aclexplode(c.relacl)).grantee AS grantee_oid,
-                  (aclexplode(c.relacl)).privilege_type AS privilege
-       ) g
-       WHERE g.privilege IN ('SELECT', 'INSERT', 'UPDATE', 'DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'))
   INTO v_target_reloptions, v_target_grants
   FROM pg_catalog.pg_class c
   JOIN pg_catalog.pg_namespace n ON n.oid = c.relnamespace

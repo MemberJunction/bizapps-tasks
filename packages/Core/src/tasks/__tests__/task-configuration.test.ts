@@ -195,11 +195,33 @@ describe('TaskConfiguration helpers (@mj-biz-apps/tasks-core)', () => {
         expect(base.DisplayOptions).toEqual({ ShowStandardFieldsToggle: true, HideDescription: false });
     });
 
-    it('handles deeply nested valid JSON in TypeAttributes iteratively without stack overflow (M5)', () => {
+    it('handles deeply nested valid JSON in TypeAttributes iteratively for both parse and serialize without stack overflow (M5/L6)', () => {
         const depth = 5000;
         const deepRaw = `{"TypeAttributes":{"deep":${'{"a":'.repeat(depth)}1${'}'.repeat(depth)}}}`;
         const parsed = ParseTaskConfiguration(deepRaw);
         expect(parsed.TypeAttributes).toBeDefined();
         expect(typeof parsed.TypeAttributes?.['deep']).toBe('object');
+
+        // Iterative serialization must also succeed without stack overflow and round-trip cleanly
+        const serialized = SerializeTaskConfiguration(parsed);
+        expect(serialized).toBe(deepRaw);
+    });
+
+    it('rejects circular object references while preserving repeated non-cyclic DAG references (M8)', () => {
+        const shared: Record<string, TaskJsonValue> = { label: 'shared-leaf' };
+        const cyclic: Record<string, TaskJsonValue> = {
+            firstRef: shared,
+            secondRef: shared,
+        };
+        cyclic['self'] = cyclic;
+
+        const merged = MergeTaskTypeAttributes({}, { root: cyclic });
+        const root = merged.TypeAttributes?.['root'] as Record<string, TaskJsonValue>;
+        expect(root['firstRef']).toEqual({ label: 'shared-leaf' });
+        expect(root['secondRef']).toEqual({ label: 'shared-leaf' });
+        expect(root['self']).toBeUndefined();
+
+        const json = SerializeTaskConfiguration(merged);
+        expect(ParseTaskConfiguration(json)).toEqual(merged);
     });
 });

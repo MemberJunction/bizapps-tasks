@@ -349,31 +349,36 @@ class TestRefreshFailReplaceBodyContribution extends BaseTaskDetailContribution 
 
 interface MountedTestRecord {
     instance: BaseTaskDetailContribution;
-    markForCheck: ReturnType<typeof vi.fn>;
-    detectChanges: ReturnType<typeof vi.fn>;
-    destroy: ReturnType<typeof vi.fn>;
+    markForCheck: ReturnType<typeof vi.fn<[], void>>;
+    detectChanges: ReturnType<typeof vi.fn<[], void>>;
+    destroy: ReturnType<typeof vi.fn<[], void>>;
+    setInput: ReturnType<typeof vi.fn<[string, unknown], void>>;
 }
 
-function createTypedTestAnchor(): { anchor: ViewContainerRef; created: MountedTestRecord[]; clearSpy: ReturnType<typeof vi.fn> } {
+function createTypedTestAnchor(): { anchor: ViewContainerRef; created: MountedTestRecord[]; clearSpy: ReturnType<typeof vi.fn<[], void>> } {
     const created: MountedTestRecord[] = [];
-    const clearSpy = vi.fn();
+    const clearSpy = vi.fn<[], void>();
     const anchorBase: ViewContainerRef = Object.create(ViewContainerRef.prototype);
     anchorBase.clear = clearSpy;
     anchorBase.createComponent = (<C>(componentType: Type<C>): ComponentRef<C> => {
         const instance = new componentType();
-        const markForCheck = vi.fn();
-        const destroy = vi.fn();
-        const detectChanges = vi.fn(() => {
+        const markForCheck = vi.fn<[], void>();
+        const destroy = vi.fn<[], void>();
+        const detectChanges = vi.fn<[], void>(() => {
             if (instance instanceof TestFailingInitReplaceBodyContribution && instance.FailOnDetectChanges) {
                 throw new Error('Simulated ngOnInit / initial detectChanges failure');
             }
         });
+        const setInput = vi.fn<[string, unknown], void>((name: string, value: unknown) => {
+            Reflect.set(instance as object, name, value);
+        });
         if (instance instanceof BaseTaskDetailContribution) {
-            created.push({ instance, markForCheck, detectChanges, destroy });
+            created.push({ instance, markForCheck, detectChanges, destroy, setInput });
         }
         const ref: ComponentRef<C> = Object.create(ComponentRef.prototype);
         Object.defineProperty(ref, 'instance', { value: instance });
         Object.defineProperty(ref, 'destroy', { value: destroy });
+        Object.defineProperty(ref, 'setInput', { value: setInput });
         Object.defineProperty(ref, 'changeDetectorRef', {
             value: Object.assign(Object.create(ChangeDetectorRef.prototype), { markForCheck, detectChanges }),
         });
@@ -434,14 +439,26 @@ class TestConfigurableTaskEntity extends mjBizAppsTasksTaskEntity {
         return '';
     }
     public override get Status(): mjBizAppsTasksTaskEntity['Status'] {
-        return 'Open';
+        return this.RawStatusValue;
+    }
+    public override set Status(value: mjBizAppsTasksTaskEntity['Status']) {
+        this.RawStatusValue = value;
     }
     public override get Priority(): mjBizAppsTasksTaskEntity['Priority'] {
-        return 'Medium';
+        return this.RawPriorityValue;
+    }
+    public override set Priority(value: mjBizAppsTasksTaskEntity['Priority']) {
+        this.RawPriorityValue = value;
     }
     public override get PercentComplete(): number {
-        return 0;
+        return this.RawPercentCompleteValue;
     }
+    public override set PercentComplete(value: number) {
+        this.RawPercentCompleteValue = value;
+    }
+    public RawStatusValue: mjBizAppsTasksTaskEntity['Status'] = 'Open';
+    public RawPriorityValue: mjBizAppsTasksTaskEntity['Priority'] = 'Medium';
+    public RawPercentCompleteValue = 0;
     public override get DueAt(): Date | null {
         return null;
     }
@@ -1083,6 +1100,70 @@ describe('Custom Task Type UI Takeover Plugins (taskTypeCodes & mode: replace-bo
         await panel.LoadTask();
         expect(panel.taskEntity).toBeNull();
         expect(panel.parsedTaskConfiguration).toEqual({});
+        expect(panel.activeSaveTaskConfiguration).toBeUndefined();
+    });
+
+    it('preserves busy=false after status/priority update (H6), resets replacement state across loads (H7), drains queued edits before same-task reload (H8), invalidates on provider change/clear/destroy (H9), and rolls back failed inline edits (M7)', async () => {
+        const { panel } = createPanelWithMockCdr();
+        const provider1 = createTypedProviderStub();
+        const taskEntity = new TestConfigurableTaskEntity();
+        taskEntity.ID = '11111111-1111-4111-8111-111111111111';
+        taskEntity.Name = 'Initial Title';
+        taskEntity.RawConfigValue = JSON.stringify({ SchemaVersion: 1, TypeAttributes: { step: 'start' } });
+
+        Object.defineProperty(provider1, 'GetEntityObject', {
+            value: vi.fn(async () => taskEntity),
+            configurable: true,
+        });
+        panel.Provider = provider1;
+        panel.TaskID = taskEntity.ID;
+        await panel.LoadTask();
+
+        // H7: Navigating away from a mounted replacement resets bodyReplacementMounted so next task shows standard body
+        panel.onBodyReplacementMountedCountChange(1);
+        expect(panel.showStandardBody).toBe(false);
+        await panel.LoadTask();
+        expect(panel.bodyReplacementMounted).toBe(false);
+        expect(panel.showStandardBody).toBe(true);
+
+        // H6 + H8: Priority update + queued title edit + queued config save ALL persist and leave busy=false
+        const savedOrder: string[] = [];
+        taskEntity.SaveHandler = async () => {
+            savedOrder.push(`${taskEntity.Priority}|${taskEntity.Name}|${JSON.parse(taskEntity.RawConfigValue ?? '{}').TypeAttributes?.step}`);
+            return true;
+        };
+        panel.draftTitle = 'Queued Title';
+        const p1 = panel.updateScalarField('Priority', 'High');
+        const p2 = panel.saveInlineTitle();
+        const p3 = panel.saveTaskConfiguration({ TypeAttributes: { step: 'queued-after-priority' } });
+        const [, , configResult] = await Promise.all([p1, p2, p3]);
+        expect(configResult).toBe(true);
+        expect(panel.busy).toBe(false);
+        expect(taskEntity.Priority).toBe('High');
+        expect(taskEntity.Name).toBe('Queued Title');
+        expect(JSON.parse(taskEntity.RawConfigValue!).TypeAttributes.step).toBe('queued-after-priority');
+        expect(savedOrder).toHaveLength(3);
+
+        // M7: Failed title edit rolls back entity.Name and sets autoSaveState='error' without contaminating subsequent config save
+        taskEntity.SaveHandler = async () => false;
+        panel.draftTitle = 'Rejected Title';
+        await panel.saveInlineTitle();
+        expect(taskEntity.Name).toBe('Queued Title');
+        expect(panel.autoSaveState).toBe('error');
+
+        // H9: Switching Provider or clearing TaskID invalidates previous bound SaveTaskConfiguration callback
+        const staleCallback = panel.activeSaveTaskConfiguration!;
+        expect(typeof staleCallback).toBe('function');
+        const provider2 = createTypedProviderStub();
+        panel.Provider = provider2;
+        panel.ngOnChanges({ Provider: new SimpleChange(provider1, provider2, false) });
+        taskEntity.SaveHandler = async () => true;
+        expect(await staleCallback({ TypeAttributes: { step: 'stale-provider' } })).toBe(false);
+
+        // Clearing TaskID invalidates context and clears entity
+        panel.TaskID = null;
+        panel.ngOnChanges({ TaskID: new SimpleChange(taskEntity.ID, null, false) });
+        expect(panel.taskEntity).toBeNull();
         expect(panel.activeSaveTaskConfiguration).toBeUndefined();
     });
 });

@@ -904,7 +904,7 @@ describe('TaskEntityServer', () => {
     });
 
     it('preserves and persists Task.Configuration through TaskEntityServer Save() and typed accessors', async () => {
-      const server = new TaskEntityServer();
+      const server = new TaskEntityServer(undefined);
       server.ID = TASK_UUID;
       server.Name = 'Configured Task';
       server.TypeID = TYPE_UUID;

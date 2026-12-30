@@ -6,6 +6,7 @@ import {
     EventEmitter,
     Input,
     OnChanges,
+    OnDestroy,
     Output,
     SimpleChanges,
     TemplateRef,
@@ -959,7 +960,7 @@ export interface TaskDetailTopExtensionContext {
         }
     `],
 })
-export class TaskDetailPanelComponent implements OnChanges {
+export class TaskDetailPanelComponent implements OnChanges, OnDestroy {
     @Input() Provider: IMetadataProvider | null = null;
     @Input() TaskID: string | null = null;
     @Input() PersonID: string | null = null;
@@ -1026,7 +1027,10 @@ export class TaskDetailPanelComponent implements OnChanges {
 
     private orchestration = new TaskOrchestrationService();
     private cdr = inject(ChangeDetectorRef);
+    private contextGeneration = 0;
     private loadGeneration = 0;
+    private pendingEntityMutations = 0;
+    private deferredSameTaskReloadGeneration: number | null = null;
     private entitySaveQueue: Promise<void> = Promise.resolve();
 
     public get showStandardBody(): boolean {
@@ -1054,6 +1058,20 @@ export class TaskDetailPanelComponent implements OnChanges {
     public toggleStandardBodyView(): void {
         this.showStandardBodyOverride = !this.showStandardBodyOverride;
         this.cdr.markForCheck();
+    }
+
+    private invalidateTaskContext(): void {
+        this.contextGeneration++;
+        this.loadGeneration++;
+        this.deferredSameTaskReloadGeneration = null;
+        this.taskEntity = null;
+        this.activeSaveTaskConfiguration = undefined;
+        this.bodyReplacementMounted = false;
+        this.showStandardBodyOverride = false;
+        this.taskTypeCode = null;
+        this.parsedTaskConfiguration = {};
+        this.busy = false;
+        this.autoSaveState = 'saved';
     }
 
     private isConfigurationReadable(entity: mjBizAppsTasksTaskEntity): boolean {
@@ -1091,15 +1109,28 @@ export class TaskDetailPanelComponent implements OnChanges {
 
     private enqueueTaskEntityMutation<T>(
         boundEntity: mjBizAppsTasksTaskEntity,
-        boundGeneration: number,
+        boundContextGeneration: number,
         work: () => Promise<T>,
         fallbackValue: T,
     ): Promise<T> {
+        this.pendingEntityMutations++;
         const run = this.entitySaveQueue.then(async (): Promise<T> => {
-            if (this.ReadOnly || this.loadGeneration !== boundGeneration || this.taskEntity !== boundEntity) {
-                return fallbackValue;
+            try {
+                if (this.ReadOnly || this.contextGeneration !== boundContextGeneration || this.taskEntity !== boundEntity) {
+                    return fallbackValue;
+                }
+                return await work();
+            } finally {
+                this.pendingEntityMutations = Math.max(0, this.pendingEntityMutations - 1);
+                if (
+                    this.pendingEntityMutations === 0 &&
+                    this.deferredSameTaskReloadGeneration === this.contextGeneration &&
+                    this.TaskID
+                ) {
+                    this.deferredSameTaskReloadGeneration = null;
+                    void this.LoadTask(true);
+                }
             }
-            return await work();
         });
         this.entitySaveQueue = run.then(
             () => undefined,
@@ -1110,15 +1141,15 @@ export class TaskDetailPanelComponent implements OnChanges {
 
     private createSaveTaskConfigurationCallback(
         boundEntity: mjBizAppsTasksTaskEntity,
-        boundGeneration: number,
+        boundContextGeneration: number,
     ): (patch: Partial<TaskConfiguration>) => Promise<boolean> {
         return (patch: Partial<TaskConfiguration>): Promise<boolean> => {
-            if (this.ReadOnly || this.loadGeneration !== boundGeneration || this.taskEntity !== boundEntity) {
+            if (this.ReadOnly || this.contextGeneration !== boundContextGeneration || this.taskEntity !== boundEntity) {
                 return Promise.resolve(false);
             }
             return this.enqueueTaskEntityMutation(
                 boundEntity,
-                boundGeneration,
+                boundContextGeneration,
                 async (): Promise<boolean> => {
                     if (!this.isConfigurationUpdatable(boundEntity)) {
                         return false;
@@ -1139,14 +1170,14 @@ export class TaskDetailPanelComponent implements OnChanges {
                         const saved = await boundEntity.Save();
                         if (!saved) {
                             boundEntity.Configuration = previousRaw;
-                            if (this.loadGeneration === boundGeneration && this.taskEntity === boundEntity) {
+                            if (this.contextGeneration === boundContextGeneration && this.taskEntity === boundEntity) {
                                 this.autoSaveState = 'error';
                                 this.cdr.markForCheck();
                             }
                             return false;
                         }
 
-                        if (this.loadGeneration === boundGeneration && this.taskEntity === boundEntity) {
+                        if (this.contextGeneration === boundContextGeneration && this.taskEntity === boundEntity) {
                             this.parsedTaskConfiguration = nextConfig;
                             this.autoSaveState = 'saved';
                             this.TaskMutated.emit(boundEntity.ID);
@@ -1161,7 +1192,7 @@ export class TaskDetailPanelComponent implements OnChanges {
                                 // Ignore rollback failures if the field itself is write-denied.
                             }
                         }
-                        if (this.loadGeneration === boundGeneration && this.taskEntity === boundEntity) {
+                        if (this.contextGeneration === boundContextGeneration && this.taskEntity === boundEntity) {
                             this.autoSaveState = 'error';
                             this.cdr.markForCheck();
                         }
@@ -1180,7 +1211,7 @@ export class TaskDetailPanelComponent implements OnChanges {
         if (this.ReadOnly || !this.taskEntity) {
             return Promise.resolve(false);
         }
-        return this.createSaveTaskConfigurationCallback(this.taskEntity, this.loadGeneration)(patch);
+        return this.createSaveTaskConfigurationCallback(this.taskEntity, this.contextGeneration)(patch);
     };
 
     public get dueDateInput(): string {
@@ -1205,9 +1236,19 @@ export class TaskDetailPanelComponent implements OnChanges {
     }
 
     public ngOnChanges(changes: SimpleChanges): void {
-        if (changes['TaskID'] && this.TaskID) {
-            void this.LoadTask();
+        if (changes['TaskID'] || changes['Provider']) {
+            this.invalidateTaskContext();
+            if (this.TaskID) {
+                void this.LoadTask();
+            } else {
+                this.loading = false;
+                this.cdr.markForCheck();
+            }
         }
+    }
+
+    public ngOnDestroy(): void {
+        this.invalidateTaskContext();
     }
 
     public formatStatus(status: string): string {
@@ -1231,20 +1272,27 @@ export class TaskDetailPanelComponent implements OnChanges {
         return map;
     }
 
-    public async LoadTask(): Promise<void> {
+    public async LoadTask(isSameTaskRefresh = false): Promise<void> {
         if (!this.TaskID) return;
+        if (!isSameTaskRefresh) {
+            this.contextGeneration++;
+            this.deferredSameTaskReloadGeneration = null;
+            this.bodyReplacementMounted = false;
+            this.showStandardBodyOverride = false;
+            this.taskEntity = null;
+            this.activeSaveTaskConfiguration = undefined;
+            this.taskTypeCode = null;
+            this.parsedTaskConfiguration = {};
+            this.busy = false;
+            this.autoSaveState = 'saved';
+        }
+        const activeContextGeneration = this.contextGeneration;
         const generation = ++this.loadGeneration;
         const requestedTaskId = this.TaskID;
         const p = this.ProviderToUse;
 
-        this.loading = true;
+        this.loading = !isSameTaskRefresh;
         this.confirmingDelete = false;
-        this.showStandardBodyOverride = false;
-        this.taskEntity = null;
-        this.activeSaveTaskConfiguration = undefined;
-        this.taskTypeCode = null;
-        this.parsedTaskConfiguration = {};
-        this.autoSaveState = 'saved';
         this.pendingSuggestionSummary = null;
         this.pendingSuggestionTooltip = '';
         this.cdr.markForCheck();
@@ -1270,7 +1318,11 @@ export class TaskDetailPanelComponent implements OnChanges {
                 this.fetchPendingSuggestionsForTask(requestedTaskId, p).catch(() => null),
             ]);
 
-            if (this.loadGeneration !== generation) {
+            if (this.loadGeneration !== generation || this.contextGeneration !== activeContextGeneration) {
+                return;
+            }
+            if (isSameTaskRefresh && this.pendingEntityMutations > 0) {
+                this.deferredSameTaskReloadGeneration = activeContextGeneration;
                 return;
             }
 
@@ -1279,6 +1331,11 @@ export class TaskDetailPanelComponent implements OnChanges {
             this.pendingSuggestionTooltip = suggestionResult?.tooltip ?? '';
 
             if (entityLoadResult.explicitlyFailed) {
+                this.taskEntity = null;
+                this.activeSaveTaskConfiguration = undefined;
+                this.parsedTaskConfiguration = {};
+                this.taskTypeCode = null;
+                this.bodyReplacementMounted = false;
                 this.parentTaskName = null;
                 this.assignees = [];
                 this.linkedRecords = [];
@@ -1296,7 +1353,10 @@ export class TaskDetailPanelComponent implements OnChanges {
                 this.draftTitle = resolvedEntity.Name ?? '';
                 this.draftDescription = resolvedEntity.Description ?? '';
                 this.parsedTaskConfiguration = this.readParsedConfigurationSafely(resolvedEntity);
-                this.activeSaveTaskConfiguration = this.createSaveTaskConfigurationCallback(resolvedEntity, generation);
+                this.activeSaveTaskConfiguration = this.createSaveTaskConfigurationCallback(
+                    resolvedEntity,
+                    activeContextGeneration,
+                );
                 this.autoSaveState = 'saved';
                 this.parentTaskName = resolvedEntity.Parent ?? null;
             } else {
@@ -1371,7 +1431,7 @@ export class TaskDetailPanelComponent implements OnChanges {
                     ? await RunViewsBatch(this.createRunView(), batchParams).catch(() => [])
                     : [];
 
-            if (this.loadGeneration !== generation) {
+            if (this.loadGeneration !== generation || this.contextGeneration !== activeContextGeneration) {
                 return;
             }
 
@@ -1423,7 +1483,7 @@ export class TaskDetailPanelComponent implements OnChanges {
                 ResolveTaskRecordLinksFromRows(linkRows, p).catch(() => new Map<string, TaskRecordLink[]>()),
             ]);
 
-            if (this.loadGeneration !== generation) {
+            if (this.loadGeneration !== generation || this.contextGeneration !== activeContextGeneration) {
                 return;
             }
 
@@ -1471,7 +1531,7 @@ export class TaskDetailPanelComponent implements OnChanges {
             this.buildTimeline(activityRows, commentRows, personMap);
             this.buildTypeAndSpotlight(engine, dependencyRows);
         } finally {
-            if (this.loadGeneration === generation) {
+            if (this.loadGeneration === generation && this.contextGeneration === activeContextGeneration) {
                 this.loading = false;
                 this.cdr.markForCheck();
             }
@@ -1657,24 +1717,41 @@ export class TaskDetailPanelComponent implements OnChanges {
     public async onToggleComplete(nextStatus: TaskStatusValue): Promise<void> {
         if (!this.taskEntity || this.ReadOnly) return;
         const entity = this.taskEntity;
-        const generation = this.loadGeneration;
+        const generation = this.contextGeneration;
         await this.enqueueTaskEntityMutation(
             entity,
             generation,
             async () => {
+                const previousStatus = entity.Status;
+                const previousPercent = entity.PercentComplete;
                 this.busy = true;
+                this.autoSaveState = 'saving';
                 this.cdr.markForCheck();
                 try {
                     entity.Status = nextStatus;
                     entity.PercentComplete = nextStatus === 'Completed' ? 100 : 0;
-                    if (await entity.Save()) {
-                        if (this.loadGeneration === generation && this.taskEntity === entity) {
-                            this.TaskMutated.emit(entity.ID);
-                            await this.LoadTask();
+                    const saved = await entity.Save();
+                    if (!saved) {
+                        entity.Status = previousStatus;
+                        entity.PercentComplete = previousPercent;
+                        if (this.contextGeneration === generation && this.taskEntity === entity) {
+                            this.autoSaveState = 'error';
                         }
+                        return;
+                    }
+                    if (this.contextGeneration === generation && this.taskEntity === entity) {
+                        this.autoSaveState = 'saved';
+                        this.TaskMutated.emit(entity.ID);
+                        this.deferredSameTaskReloadGeneration = generation;
+                    }
+                } catch {
+                    entity.Status = previousStatus;
+                    entity.PercentComplete = previousPercent;
+                    if (this.contextGeneration === generation && this.taskEntity === entity) {
+                        this.autoSaveState = 'error';
                     }
                 } finally {
-                    if (this.loadGeneration === generation) {
+                    if (this.contextGeneration === generation) {
                         this.busy = false;
                         this.cdr.markForCheck();
                     }
@@ -1692,27 +1769,36 @@ export class TaskDetailPanelComponent implements OnChanges {
             return;
         }
         const entity = this.taskEntity;
-        const generation = this.loadGeneration;
+        const generation = this.contextGeneration;
         await this.enqueueTaskEntityMutation(
             entity,
             generation,
             async () => {
+                const previousName = entity.Name;
                 this.busy = true;
                 this.autoSaveState = 'saving';
                 this.cdr.markForCheck();
                 try {
                     entity.Name = clean;
                     const saved = await entity.Save();
-                    if (this.loadGeneration === generation && this.taskEntity === entity) {
-                        if (saved) {
-                            this.autoSaveState = 'saved';
-                            this.TaskMutated.emit(entity.ID);
-                        } else {
+                    if (!saved) {
+                        entity.Name = previousName;
+                        if (this.contextGeneration === generation && this.taskEntity === entity) {
                             this.autoSaveState = 'error';
                         }
+                        return;
+                    }
+                    if (this.contextGeneration === generation && this.taskEntity === entity) {
+                        this.autoSaveState = 'saved';
+                        this.TaskMutated.emit(entity.ID);
+                    }
+                } catch {
+                    entity.Name = previousName;
+                    if (this.contextGeneration === generation && this.taskEntity === entity) {
+                        this.autoSaveState = 'error';
                     }
                 } finally {
-                    if (this.loadGeneration === generation) {
+                    if (this.contextGeneration === generation) {
                         this.busy = false;
                         this.cdr.markForCheck();
                     }
@@ -1727,27 +1813,36 @@ export class TaskDetailPanelComponent implements OnChanges {
         const next = this.draftDescription.trim() || null;
         if (next === (this.taskEntity.Description?.trim() || null)) return;
         const entity = this.taskEntity;
-        const generation = this.loadGeneration;
+        const generation = this.contextGeneration;
         await this.enqueueTaskEntityMutation(
             entity,
             generation,
             async () => {
+                const previousDescription = entity.Description;
                 this.busy = true;
                 this.autoSaveState = 'saving';
                 this.cdr.markForCheck();
                 try {
                     entity.Description = next;
                     const saved = await entity.Save();
-                    if (this.loadGeneration === generation && this.taskEntity === entity) {
-                        if (saved) {
-                            this.autoSaveState = 'saved';
-                            this.TaskMutated.emit(entity.ID);
-                        } else {
+                    if (!saved) {
+                        entity.Description = previousDescription;
+                        if (this.contextGeneration === generation && this.taskEntity === entity) {
                             this.autoSaveState = 'error';
                         }
+                        return;
+                    }
+                    if (this.contextGeneration === generation && this.taskEntity === entity) {
+                        this.autoSaveState = 'saved';
+                        this.TaskMutated.emit(entity.ID);
+                    }
+                } catch {
+                    entity.Description = previousDescription;
+                    if (this.contextGeneration === generation && this.taskEntity === entity) {
+                        this.autoSaveState = 'error';
                     }
                 } finally {
-                    if (this.loadGeneration === generation) {
+                    if (this.contextGeneration === generation) {
                         this.busy = false;
                         this.cdr.markForCheck();
                     }
@@ -1760,12 +1855,16 @@ export class TaskDetailPanelComponent implements OnChanges {
     public async onStageSelected(stage: TaskWidgetTypeStatus): Promise<void> {
         if (!this.taskEntity || this.ReadOnly) return;
         const entity = this.taskEntity;
-        const generation = this.loadGeneration;
+        const generation = this.contextGeneration;
         await this.enqueueTaskEntityMutation(
             entity,
             generation,
             async () => {
+                const previousTypeStatusID = entity.TaskTypeStatusID;
+                const previousStatus = entity.Status;
+                const previousPercent = entity.PercentComplete;
                 this.busy = true;
+                this.autoSaveState = 'saving';
                 this.cdr.markForCheck();
                 try {
                     entity.TaskTypeStatusID = stage.ID;
@@ -1773,14 +1872,30 @@ export class TaskDetailPanelComponent implements OnChanges {
                     if (stage.MacroStatus === 'Completed') {
                         entity.PercentComplete = 100;
                     }
-                    if (await entity.Save()) {
-                        if (this.loadGeneration === generation && this.taskEntity === entity) {
-                            this.TaskMutated.emit(entity.ID);
-                            await this.LoadTask();
+                    const saved = await entity.Save();
+                    if (!saved) {
+                        entity.TaskTypeStatusID = previousTypeStatusID;
+                        entity.Status = previousStatus;
+                        entity.PercentComplete = previousPercent;
+                        if (this.contextGeneration === generation && this.taskEntity === entity) {
+                            this.autoSaveState = 'error';
                         }
+                        return;
+                    }
+                    if (this.contextGeneration === generation && this.taskEntity === entity) {
+                        this.autoSaveState = 'saved';
+                        this.TaskMutated.emit(entity.ID);
+                        this.deferredSameTaskReloadGeneration = generation;
+                    }
+                } catch {
+                    entity.TaskTypeStatusID = previousTypeStatusID;
+                    entity.Status = previousStatus;
+                    entity.PercentComplete = previousPercent;
+                    if (this.contextGeneration === generation && this.taskEntity === entity) {
+                        this.autoSaveState = 'error';
                     }
                 } finally {
-                    if (this.loadGeneration === generation) {
+                    if (this.contextGeneration === generation) {
                         this.busy = false;
                         this.cdr.markForCheck();
                     }
@@ -1793,12 +1908,16 @@ export class TaskDetailPanelComponent implements OnChanges {
     public async updateScalarField(field: 'Status' | 'Priority', value: string): Promise<void> {
         if (!this.taskEntity || this.ReadOnly) return;
         const entity = this.taskEntity;
-        const generation = this.loadGeneration;
+        const generation = this.contextGeneration;
         await this.enqueueTaskEntityMutation(
             entity,
             generation,
             async () => {
+                const previousStatus = entity.Status;
+                const previousPriority = entity.Priority;
+                const previousPercent = entity.PercentComplete;
                 this.busy = true;
+                this.autoSaveState = 'saving';
                 this.cdr.markForCheck();
                 try {
                     if (field === 'Status') {
@@ -1807,14 +1926,30 @@ export class TaskDetailPanelComponent implements OnChanges {
                     } else {
                         entity.Priority = value as TaskPriorityValue;
                     }
-                    if (await entity.Save()) {
-                        if (this.loadGeneration === generation && this.taskEntity === entity) {
-                            this.TaskMutated.emit(entity.ID);
-                            await this.LoadTask();
+                    const saved = await entity.Save();
+                    if (!saved) {
+                        entity.Status = previousStatus;
+                        entity.Priority = previousPriority;
+                        entity.PercentComplete = previousPercent;
+                        if (this.contextGeneration === generation && this.taskEntity === entity) {
+                            this.autoSaveState = 'error';
                         }
+                        return;
+                    }
+                    if (this.contextGeneration === generation && this.taskEntity === entity) {
+                        this.autoSaveState = 'saved';
+                        this.TaskMutated.emit(entity.ID);
+                        this.deferredSameTaskReloadGeneration = generation;
+                    }
+                } catch {
+                    entity.Status = previousStatus;
+                    entity.Priority = previousPriority;
+                    entity.PercentComplete = previousPercent;
+                    if (this.contextGeneration === generation && this.taskEntity === entity) {
+                        this.autoSaveState = 'error';
                     }
                 } finally {
-                    if (this.loadGeneration === generation) {
+                    if (this.contextGeneration === generation) {
                         this.busy = false;
                         this.cdr.markForCheck();
                     }
@@ -1827,22 +1962,36 @@ export class TaskDetailPanelComponent implements OnChanges {
     public async updateOrganization(orgId: string | null): Promise<void> {
         if (!this.taskEntity || this.ReadOnly) return;
         const entity = this.taskEntity;
-        const generation = this.loadGeneration;
+        const generation = this.contextGeneration;
         await this.enqueueTaskEntityMutation(
             entity,
             generation,
             async () => {
+                const previousOrgID = entity.OrganizationID;
                 this.busy = true;
+                this.autoSaveState = 'saving';
                 this.cdr.markForCheck();
                 try {
                     entity.OrganizationID = orgId || null;
-                    if (await entity.Save()) {
-                        if (this.loadGeneration === generation && this.taskEntity === entity) {
-                            this.TaskMutated.emit(entity.ID);
+                    const saved = await entity.Save();
+                    if (!saved) {
+                        entity.OrganizationID = previousOrgID;
+                        if (this.contextGeneration === generation && this.taskEntity === entity) {
+                            this.autoSaveState = 'error';
                         }
+                        return;
+                    }
+                    if (this.contextGeneration === generation && this.taskEntity === entity) {
+                        this.autoSaveState = 'saved';
+                        this.TaskMutated.emit(entity.ID);
+                    }
+                } catch {
+                    entity.OrganizationID = previousOrgID;
+                    if (this.contextGeneration === generation && this.taskEntity === entity) {
+                        this.autoSaveState = 'error';
                     }
                 } finally {
-                    if (this.loadGeneration === generation) {
+                    if (this.contextGeneration === generation) {
                         this.busy = false;
                         this.cdr.markForCheck();
                     }
@@ -1855,22 +2004,36 @@ export class TaskDetailPanelComponent implements OnChanges {
     public async updateDueDate(dateStr: string): Promise<void> {
         if (!this.taskEntity || this.ReadOnly) return;
         const entity = this.taskEntity;
-        const generation = this.loadGeneration;
+        const generation = this.contextGeneration;
         await this.enqueueTaskEntityMutation(
             entity,
             generation,
             async () => {
+                const previousDueAt = entity.DueAt;
                 this.busy = true;
+                this.autoSaveState = 'saving';
                 this.cdr.markForCheck();
                 try {
                     entity.DueAt = dateStr ? new Date(`${dateStr}T17:00:00`) : null;
-                    if (await entity.Save()) {
-                        if (this.loadGeneration === generation && this.taskEntity === entity) {
-                            this.TaskMutated.emit(entity.ID);
+                    const saved = await entity.Save();
+                    if (!saved) {
+                        entity.DueAt = previousDueAt;
+                        if (this.contextGeneration === generation && this.taskEntity === entity) {
+                            this.autoSaveState = 'error';
                         }
+                        return;
+                    }
+                    if (this.contextGeneration === generation && this.taskEntity === entity) {
+                        this.autoSaveState = 'saved';
+                        this.TaskMutated.emit(entity.ID);
+                    }
+                } catch {
+                    entity.DueAt = previousDueAt;
+                    if (this.contextGeneration === generation && this.taskEntity === entity) {
+                        this.autoSaveState = 'error';
                     }
                 } finally {
-                    if (this.loadGeneration === generation) {
+                    if (this.contextGeneration === generation) {
                         this.busy = false;
                         this.cdr.markForCheck();
                     }
@@ -1948,27 +2111,38 @@ export class TaskDetailPanelComponent implements OnChanges {
 
     public async addSubtask(): Promise<void> {
         const title = this.newSubtaskTitle.trim();
-        if (!title || !this.taskEntity) return;
+        const parentEntity = this.taskEntity;
+        if (!title || !parentEntity || this.ReadOnly) return;
+        const generation = this.contextGeneration;
+        const provider = this.ProviderToUse;
+        const nextSequence = (this.subtasks.length + 1) * 10;
+
         this.busy = true;
         this.cdr.markForCheck();
         try {
-            const child = await this.ProviderToUse.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
+            const child = await provider.GetEntityObject<mjBizAppsTasksTaskEntity>('MJ_BizApps_Tasks: Tasks');
             child.NewRecord();
             child.Name = title;
-            child.ParentID = this.taskEntity.ID;
-            child.TypeID = this.taskEntity.TypeID;
-            child.CategoryID = this.taskEntity.CategoryID;
+            child.ParentID = parentEntity.ID;
+            child.TypeID = parentEntity.TypeID;
+            child.CategoryID = parentEntity.CategoryID;
             child.Status = 'Open';
-            child.Priority = this.taskEntity.Priority;
-            child.Sequence = (this.subtasks.length + 1) * 10;
+            child.Priority = parentEntity.Priority;
+            child.Sequence = nextSequence;
             if (await child.Save()) {
-                this.newSubtaskTitle = '';
-                await this.loadSubtasks();
-                this.TaskMutated.emit(this.taskEntity.ID);
+                if (this.contextGeneration === generation && this.taskEntity === parentEntity) {
+                    this.newSubtaskTitle = '';
+                    await this.loadSubtasks();
+                    if (this.contextGeneration === generation && this.taskEntity === parentEntity) {
+                        this.TaskMutated.emit(parentEntity.ID);
+                    }
+                }
             }
         } finally {
-            this.busy = false;
-            this.cdr.markForCheck();
+            if (this.contextGeneration === generation) {
+                this.busy = false;
+                this.cdr.markForCheck();
+            }
         }
     }
 
