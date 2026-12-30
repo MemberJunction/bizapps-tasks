@@ -25,6 +25,7 @@ import { LoadBizAppsTasksEntitiesServer } from '@mj-biz-apps/tasks-entities-serv
 // Import notification handler
 import { InitTaskNotificationHandler } from './event-handlers/TaskNotificationHandler.js';
 import { LoadBizAppsTasksHumanTaskProvider } from './workflow/BizAppsTasksHumanTaskProvider.js';
+import { LoadTasksRecordDigestProviders } from './custom/record-digest-providers.js';
 
 // Import scheduled job drivers (registers via @RegisterClass for scheduling engine discovery)
 import { OverdueTaskNotificationJob } from './scheduled-jobs/OverdueTaskNotificationJob.js';
@@ -133,6 +134,7 @@ export function LoadBizAppsTasksServer(): void {
     LoadBizAppsTasksEntitiesServer();
     InitTaskNotificationHandler();
     LoadBizAppsTasksHumanTaskProvider();
+    LoadTasksRecordDigestProviders();
     if (SERVER_REGISTERED_CLASSES.length === 0) {
         throw new Error('Unreachable: server classes missing');
     }
@@ -142,3 +144,32 @@ export * from './risk/index.js';
 export * from './workflow/workflow-task-request.js';
 export * from './workflow/workflow-step-completion.js';
 export { BizAppsTasksHumanTaskProvider, RaisedTaskIDsFor, LoadBizAppsTasksHumanTaskProvider } from './workflow/BizAppsTasksHumanTaskProvider.js';
+export {
+    TASKS_DIGEST_OWNER_APP,
+    TASKS_DIGEST_PROVIDER_KEYS,
+    TASKS_DIGEST_TARGET_TYPE_IDS,
+    TASK_DIGEST_SELECT_FIELDS,
+    SanitizeDigestEvidenceText,
+    TasksPartyOpenDigestProvider,
+    CreateTasksRecordDigestProviders,
+    RegisterTasksRecordDigestProviders,
+    LoadTasksRecordDigestProviders,
+    type RecordDigestSourceKindLike,
+    type RecordDigestTrustTierLike,
+    type RecordDigestIdentityStatusLike,
+    type RecordDigestLimitReasonLike,
+    type RecordDigestEpochScopeKindLike,
+    type RecordDigestBuildLimitsLike,
+    type RecordDigestProfileInputLike,
+    type RecordDigestTypeSourceLike,
+    type RecordDigestTypeLike,
+    type RecordDigestEvidenceItemLike,
+    type RecordDigestDisambiguationCandidateLike,
+    type RecordDigestRevocationDependencyLike,
+    type RecordDigestSourceEstimateLike,
+    type RecordDigestSourceValidationResultLike,
+    type RecordDigestCollectionContextLike,
+    type RecordDigestCollectionResultLike,
+    type RecordDigestSourceProviderContract,
+    type RecordDigestSourceProviderRegistryLike,
+} from './custom/record-digest-providers.js';

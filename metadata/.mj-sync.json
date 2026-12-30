@@ -38,6 +38,7 @@
     "rhythm-templates",
     "chief-of-staff-nav-items",
     "user-views",
+    "record-digest-type-sources",
     "resource-permissions"
   ],
   "emitSyncNotes": false,
