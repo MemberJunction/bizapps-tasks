@@ -77,6 +77,8 @@ interface CommittedHookInvocation {
 interface PendingTransactionGroupDispatch {
     readonly Group: TransactionGroupBase;
     readonly Dispatch: () => void;
+    readonly UsesNotificationsObservable: boolean;
+    readonly Unsubscribe?: () => void;
 }
 
 const committedDispatchContext = new AsyncLocalStorage<CommittedHookInvocation>();
@@ -253,11 +255,17 @@ export class TaskEntityServer extends TaskEntity {
     }
 
     private async saveWithLifecycle(options?: EntitySaveOptions): Promise<boolean> {
-        // Prune only Failed TransactionGroup dispatches; preserve other pending/in-progress groups intact.
+        // Prune Failed TransactionGroup dispatches and unsubscribe their listeners cleanly.
         if (this.pendingTxGroupDispatches.length > 0) {
-            this.pendingTxGroupDispatches = this.pendingTxGroupDispatches.filter(
-                (entry) => entry.Group.Status !== 'Failed',
-            );
+            const surviving: PendingTransactionGroupDispatch[] = [];
+            for (const entry of this.pendingTxGroupDispatches) {
+                if (entry.Group.Status === 'Failed') {
+                    entry.Unsubscribe?.();
+                } else {
+                    surviving.push(entry);
+                }
+            }
+            this.pendingTxGroupDispatches = surviving;
         }
 
         // Captured before the first await so the post-commit hooks follow the caller's
@@ -355,7 +363,7 @@ export class TaskEntityServer extends TaskEntity {
             };
 
             if (txGroupAtSave) {
-                this.pendingTxGroupDispatches.push({ Group: txGroupAtSave, Dispatch: scheduleDispatch });
+                this.registerTransactionGroupDispatch(txGroupAtSave, scheduleDispatch);
             } else {
                 scheduleDispatch();
             }
@@ -1502,6 +1510,66 @@ export class TaskEntityServer extends TaskEntity {
     }
 
     /**
+     * Binds a post-commit hook dispatch directly to a `TransactionGroup`'s commit notification.
+     *
+     * Real `TransactionGroupBase` instances emit `{ success: true }` on `TransactionNotifications$`
+     * immediately after `CommitGroupTransaction()` succeeds (and `{ success: false }` after rollback).
+     * Subscribing directly guarantees:
+     *  - hooks fire immediately on actual commit without waiting for an unrelated future save,
+     *  - failed/rolled-back groups never dispatch hooks,
+     *  - concurrent or sequential groups on the same task instance never cross-contaminate.
+     */
+    private registerTransactionGroupDispatch(group: TransactionGroupBase, dispatch: () => void): void {
+        const observable = (
+            group as Partial<{
+                TransactionNotifications$?: {
+                    subscribe: (next: (notification: { success?: boolean }) => void) => { unsubscribe?: () => void };
+                };
+            }>
+        ).TransactionNotifications$;
+
+        if (observable && typeof observable.subscribe === 'function') {
+            let settled = false;
+            let entryRef: PendingTransactionGroupDispatch | null = null;
+            const subscription = observable.subscribe((notification) => {
+                if (settled) {
+                    return;
+                }
+                settled = true;
+                subscription?.unsubscribe?.();
+                if (entryRef) {
+                    const idx = this.pendingTxGroupDispatches.indexOf(entryRef);
+                    if (idx >= 0) {
+                        this.pendingTxGroupDispatches.splice(idx, 1);
+                    }
+                }
+                if (notification?.success === true) {
+                    dispatch();
+                }
+            });
+            entryRef = {
+                Group: group,
+                Dispatch: dispatch,
+                UsesNotificationsObservable: true,
+                Unsubscribe: () => {
+                    if (!settled) {
+                        settled = true;
+                        subscription?.unsubscribe?.();
+                    }
+                },
+            };
+            this.pendingTxGroupDispatches.push(entryRef);
+            return;
+        }
+
+        this.pendingTxGroupDispatches.push({
+            Group: group,
+            Dispatch: dispatch,
+            UsesNotificationsObservable: false,
+        });
+    }
+
+    /**
      * Registers a per-instance save handler that rolls up this task's parent
      * progress (server-only, idempotent, fire-and-forget). Fires after the save
      * is finalized so the ID/dirty state is settled.
@@ -1517,14 +1585,17 @@ export class TaskEntityServer extends TaskEntity {
                 return;
             }
 
-            // Flush ONLY TransactionGroup-deferred dispatches whose group reached 'Complete'.
-            // Discard 'Failed' groups and retain 'In Progress' / 'Pending' groups until actual commit.
+            // Flush fallback TransactionGroup-deferred dispatches (for stubs without TransactionNotifications$)
+            // ONLY when their group reached 'Complete'. Real TransactionGroupBase instances dispatch directly
+            // from their post-COMMIT TransactionNotifications$ observable.
             if (this.pendingTxGroupDispatches.length > 0) {
                 const remaining: PendingTransactionGroupDispatch[] = [];
                 for (const entry of this.pendingTxGroupDispatches) {
-                    if (entry.Group.Status === 'Complete') {
+                    if (entry.Group.Status === 'Failed') {
+                        entry.Unsubscribe?.();
+                    } else if (!entry.UsesNotificationsObservable && entry.Group.Status === 'Complete') {
                         entry.Dispatch();
-                    } else if (entry.Group.Status !== 'Failed') {
+                    } else {
                         remaining.push(entry);
                     }
                 }
