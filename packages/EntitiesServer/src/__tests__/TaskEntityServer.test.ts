@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { EntityInfo } from '@memberjunction/core';
 import { TaskEntityServer, TaskLifecycleContext } from '../TaskEntityServer.js';
 import { ActionEngineServer } from '@memberjunction/actions';
 
@@ -901,6 +902,38 @@ describe('TaskEntityServer', () => {
       const runAfterCommit = H.provider.RunAfterCommit as ReturnType<typeof vi.fn>;
       const hookCalls = runAfterCommit.mock.calls.filter(([, d]) => d === 'Task lifecycle action hooks');
       expect(hookCalls).toHaveLength(1);
+    });
+
+    it('preserves and persists Task.Configuration through TaskEntityServer Save() and typed accessors', async () => {
+      const server = new TaskEntityServer(
+        new EntityInfo({
+          ID: 'b348ffa2-b1a7-4ac2-b6fd-f4e0c0697466',
+          Name: 'MJ_BizApps_Tasks: Tasks',
+          Status: 'Active',
+          EntityFields: [],
+        }),
+      );
+      server.ID = TASK_UUID;
+      server.Name = 'Configured Task';
+      server.TypeID = TYPE_UUID;
+      vi.spyOn(server, 'dispatchLifecycleActionHooks').mockResolvedValue(undefined);
+
+      server.SetParsedConfiguration({
+        SchemaVersion: 1,
+        TypeAttributes: { approvalTier: 'director', amount: 4200 },
+        Checklist: [{ ID: 'step-1', Title: 'Verify supporting docs', Completed: true }],
+        DisplayOptions: { ShowStandardFieldsToggle: true },
+      });
+
+      expect(typeof server.Configuration).toBe('string');
+      const saved = await server.Save();
+      expect(saved).toBe(true);
+
+      const parsed = server.GetParsedConfiguration();
+      expect(parsed.SchemaVersion).toBe(1);
+      expect(parsed.TypeAttributes).toEqual({ approvalTier: 'director', amount: 4200 });
+      expect(parsed.Checklist).toEqual([{ ID: 'step-1', Title: 'Verify supporting docs', Completed: true }]);
+      expect(parsed.DisplayOptions).toEqual({ ShowStandardFieldsToggle: true });
     });
   });
 });

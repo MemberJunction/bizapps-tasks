@@ -4,6 +4,7 @@ export * from './task-archetype.js';
 export * from './task-remote-operations.js';
 export * from './task-saved-views.js';
 export * from './task-assignee-privacy.js';
+export * from './task-configuration.js';
 export type {
     TaskTypeClassificationInput,
     GenericTaskTypeFilterOptions,

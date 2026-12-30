@@ -186,6 +186,18 @@
             "Description": "Controls who may read this task and its child records (assignments, dependencies, check-ins, comments, links, activities, time entries, risk assessments). Team (default) is visible to the creator, assignees, root-task owner, and everyone up their reporting chains; Private restricts visibility to the creator and assignees; Organization makes the task visible to everyone in the task's organization.",
             "AutoUpdateDescription": false
           }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=Configuration&EntityID=@parent:ID"
+          },
+          "fields": {
+            "JSONType": "TaskConfiguration",
+            "JSONTypeIsArray": false,
+            "JSONTypeDefinition": "@file:JSONType-interfaces/TaskConfiguration.ts",
+            "Description": "Optional JSON configuration document storing lightweight type-specific attributes (TypeAttributes), structured checklist items (Checklist), and task detail display options (DisplayOptions).",
+            "AutoUpdateDescription": false
+          }
         }
       ]
     },
