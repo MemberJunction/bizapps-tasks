@@ -48,9 +48,13 @@ export const DOMAIN_BUNDLES = [
     'project-risk-assessments',
     'artifact-convergence',
     'task-get-my-day-contract',
+    'task-hook-routing',
+    'task-work-bus-and-reports',
 ];
 
 export const LIVE_BUNDLES = ['task-cos-live'];
+
+export const OPT_IN_BUNDLES = ['workflow-human-tasks'];
 
 export const ALL_BUNDLES = [...WORLD_BUNDLES, ...DOMAIN_BUNDLES];
 
@@ -141,6 +145,7 @@ if (listOnly) {
         worldBundles: WORLD_BUNDLES,
         domainBundles: DOMAIN_BUNDLES,
         liveBundles: LIVE_BUNDLES,
+        optInBundles: OPT_IN_BUNDLES,
         includeLive,
         shard: shard ? `${shard.index}/${shard.total}` : null,
         worldOnly,
