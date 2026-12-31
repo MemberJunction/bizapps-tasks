@@ -11,3 +11,4 @@ export * from './proposed-tasks.js';
 export * from './ai-prompt-execution.js';
 export * from './task-similarity.js';
 export * from './transcript-redaction.js';
+export * from './BizAppsTasksMeetingFollowUpTaskWriter.js';

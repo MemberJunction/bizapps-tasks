@@ -57,6 +57,26 @@ export class MeetingAttendeeEntityServer extends mjBizAppsTasksMeetingAttendeeEn
         if (!found) return fail(result, 'MeetingID', 'The meeting was not found, or you may not see it.');
         const moved = await movedFromMeetingRefusal(this.metadataProvider, this.ContextCurrentUser, this);
         if (moved) return fail(result, 'MeetingID', moved);
+        // M-02/H5: Prevent ANY non-server API caller (attendees, organizers, or admins) from stripping,
+        // altering case of, or forging booking-managed ownership markers in Notes.
+        const markerRe = /\[mj:booking=[^\]]+\]/gi;
+        const notesField = this.Fields.find((f) => f.CodeName === 'Notes');
+        const nextMarkers = (typeof this.Notes === 'string' ? this.Notes.match(markerRe) ?? [] : [])
+            .sort()
+            .join('|');
+        if (!this.IsSaved) {
+            if (nextMarkers.length > 0) {
+                return fail(result, 'Notes', 'Booking-managed attendee markers in Notes cannot be forged via API writes.');
+            }
+        } else if (notesField?.Dirty) {
+            const prevMarkers = (typeof notesField.OldValue === 'string' ? notesField.OldValue.match(markerRe) ?? [] : [])
+                .sort()
+                .join('|');
+            if (prevMarkers !== nextMarkers) {
+                return fail(result, 'Notes', 'Booking-managed attendee markers in Notes cannot be altered via API writes.');
+            }
+        }
+
         const caller = await meetingCaller(this.metadataProvider, this.ContextCurrentUser);
         if (callerOwnsMeeting(caller, meeting.OrganizerPersonID)) return result;
         if (!this.IsSaved) return fail(result, 'MeetingID', 'Only the organizer invites people to a meeting.');

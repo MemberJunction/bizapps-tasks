@@ -80,7 +80,7 @@ Codify recurring multi-stage operational processes — such as `ICF Standards Pu
 
 ### 5. First-Class Meetings & Structured Agendas (`/app/meetings`)
 
-BizApps Tasks ships **Meetings** as a companion MemberJunction Explorer application featuring recurring series, attendee response tracking, private vs. standard visibility RLS, timed agenda builders (`Agenda 1 h 20 min of 1 h 30 min`), and AI-assisted agenda drafting.
+BizApps Tasks ships **Meetings** as a companion MemberJunction Explorer application featuring recurring series, attendee response tracking, private vs. standard visibility RLS, timed agenda builders (`Agenda 1 h 20 min of 1 h 30 min`), AI-assisted agenda drafting, canonical cross-app correlation (`CoreMeetingID`, `SchedulingBookingID`, `ICalUID`), declarative IS-A subtypes (`MeetingType.ExtensionEntity`), the `tasks.party.meetings` Record Digest contributor, and pluggable booking/follow-up/CRM timeline bridges. See **[`docs/MEETINGS.md`](docs/MEETINGS.md)** for full architecture details.
 
 ![Meetings & Agendas — ICF Q4 Executive Board & Standards Review](docs/images/readme/06-meetings-and-agendas-hub.png)
 

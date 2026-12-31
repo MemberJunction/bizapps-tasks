@@ -44,5 +44,51 @@
     "primaryKey": {
       "ID": "0D5EE5F5-F397-4960-8661-467D08E84469"
     }
+  },
+  {
+    "fields": {
+      "RecordDigestTypeID": "49A96E4D-F633-41F8-A0C3-ACA8FD58D679",
+      "SourceKey": "tasks.party.meetings",
+      "OwnerApp": "BizApps Tasks",
+      "Kind": "Plugin",
+      "ProviderKey": "tasks.party.meetings",
+      "ProviderVersion": "1.0.0",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meetings",
+      "AllowedFieldsJSON": "[\"ID\",\"Name\",\"Description\",\"Type\",\"Status\",\"StartsAt\",\"EndsAt\",\"TimeZone\",\"LocationType\",\"Location\",\"OrganizerPersonID\",\"OrganizerPerson\",\"Visibility\",\"ActualStartedAt\",\"ActualEndedAt\",\"ICalUID\",\"CoreMeetingID\",\"SchedulingBookingID\",\"__mj_UpdatedAt\"]",
+      "Guidance": "Collect non-private meetings involving the target Person (as organizer, attendee, creator, or linked record) under builder-intersect-reader RLS/FLS, enriched with shared meeting notes, shared confirmed decisions, and non-private linked follow-up action items.",
+      "Sequence": 65,
+      "TrustTier": "High",
+      "MaxRecords": 15,
+      "MaxDepth": 1,
+      "MaxCostUSD": 0,
+      "ConfigurationJSON": "{\"partyEntityName\":\"MJ_BizApps_Common: People\",\"excludePrivateVisibility\":true,\"includeNotes\":true,\"includeDecisions\":true,\"includeFollowUpTasks\":true}",
+      "Enabled": true
+    },
+    "primaryKey": {
+      "ID": "0A7DD633-FAF2-4A86-9466-DA8E3A1A4C1A"
+    }
+  },
+  {
+    "fields": {
+      "RecordDigestTypeID": "15E94300-9094-4DAF-9A46-7EA3B260782C",
+      "SourceKey": "tasks.party.meetings",
+      "OwnerApp": "BizApps Tasks",
+      "Kind": "Plugin",
+      "ProviderKey": "tasks.party.meetings",
+      "ProviderVersion": "1.0.0",
+      "SourceEntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meetings",
+      "AllowedFieldsJSON": "[\"ID\",\"Name\",\"Description\",\"Type\",\"Status\",\"StartsAt\",\"EndsAt\",\"TimeZone\",\"LocationType\",\"Location\",\"OrganizerPersonID\",\"OrganizerPerson\",\"Visibility\",\"ActualStartedAt\",\"ActualEndedAt\",\"ICalUID\",\"CoreMeetingID\",\"SchedulingBookingID\",\"__mj_UpdatedAt\"]",
+      "Guidance": "Collect non-private meetings linked to the target Organization under builder-intersect-reader RLS/FLS, enriched with shared meeting notes, shared confirmed decisions, and non-private linked follow-up action items.",
+      "Sequence": 65,
+      "TrustTier": "High",
+      "MaxRecords": 15,
+      "MaxDepth": 1,
+      "MaxCostUSD": 0,
+      "ConfigurationJSON": "{\"partyEntityName\":\"MJ_BizApps_Common: Organizations\",\"excludePrivateVisibility\":true,\"includeNotes\":true,\"includeDecisions\":true,\"includeFollowUpTasks\":true}",
+      "Enabled": true
+    },
+    "primaryKey": {
+      "ID": "CCC32F3D-C424-47DB-820B-FEA458E5586E"
+    }
   }
 ]

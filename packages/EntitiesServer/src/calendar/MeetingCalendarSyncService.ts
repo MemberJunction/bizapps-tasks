@@ -24,6 +24,7 @@ import {
     TasksSettings,
 } from '@mj-biz-apps/tasks-core';
 import { ResolvePersonIDForUser, ResolveUserIDForPerson } from '@mj-biz-apps/common-entities';
+import { NormalizeMeetingICalUID } from './ical-uid.js';
 
 export interface MeetingCalendarSyncOptions extends CalendarCredentialSource {
     /** Overrides `TasksSettings.DefaultCalendarProviderName`. */
@@ -170,10 +171,28 @@ export class MeetingCalendarSyncService {
                   linkUser,
               );
 
-        if (result.Success && result.Event?.OnlineMeetingUrl && !meeting.VideoJoinURL) {
-            (meeting as mjBizAppsTasksMeetingEntity & { MaintainedByCalendarSync?: boolean }).MaintainedByCalendarSync = true;
-            meeting.VideoJoinURL = result.Event.OnlineMeetingUrl;
-            await meeting.Save();
+        if (result.Success && result.Event) {
+            const eventIcal = extractCalendarEventICalUID(result.Event);
+            let needsSave = false;
+            if (result.Event.OnlineMeetingUrl && !meeting.VideoJoinURL) {
+                meeting.VideoJoinURL = result.Event.OnlineMeetingUrl;
+                needsSave = true;
+            }
+            if (eventIcal && !meeting.ICalUID) {
+                meeting.ICalUID = eventIcal;
+                needsSave = true;
+            }
+            if (needsSave) {
+                (meeting as mjBizAppsTasksMeetingEntity & { MaintainedByCalendarSync?: boolean }).MaintainedByCalendarSync = true;
+                if (!(await meeting.Save())) {
+                    const saveErr = meeting.LatestResult?.CompleteMessage ?? 'Failed persisting calendar sync metadata onto Meeting.';
+                    return {
+                        ...result,
+                        Success: false,
+                        ErrorMessage: result.ErrorMessage ? `${result.ErrorMessage}; ${saveErr}` : saveErr,
+                    };
+                }
+            }
         }
 
         return result;
@@ -413,4 +432,20 @@ export class MeetingCalendarSyncService {
         if (!res.Success) throw new Error(`Failed to load people emails: ${res.ErrorMessage}`);
         return new Map((res.Results ?? []).map((row) => [row.ID.toLowerCase(), row]));
     }
+}
+
+function extractCalendarEventICalUID(event: object): string | null {
+    if ('ICalUID' in event && typeof event.ICalUID === 'string') {
+        const normalized = NormalizeMeetingICalUID(event.ICalUID);
+        if (normalized) return normalized;
+    }
+    if ('ICalUid' in event && typeof event.ICalUid === 'string') {
+        const normalized = NormalizeMeetingICalUID(event.ICalUid);
+        if (normalized) return normalized;
+    }
+    if ('iCalUId' in event && typeof event.iCalUId === 'string') {
+        const normalized = NormalizeMeetingICalUID(event.iCalUId);
+        if (normalized) return normalized;
+    }
+    return null;
 }

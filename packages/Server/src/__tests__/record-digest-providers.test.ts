@@ -366,10 +366,10 @@ describe('BizApps Tasks Record Digest metadata & source provider', () => {
                 'utf8',
             ),
         ) as Array<{ fields: Record<string, unknown>; primaryKey: { ID: string } }>;
-        expect(sources).toHaveLength(2);
+        expect(sources).toHaveLength(4);
 
         const normalizedIds = sources.map((r) => NormalizeUUID(r.primaryKey.ID));
-        expect(new Set(normalizedIds).size).toBe(2);
+        expect(new Set(normalizedIds).size).toBe(4);
 
         const expectedTypeIds = new Set([
             NormalizeUUID(TASKS_DIGEST_TARGET_TYPE_IDS.PERSON_PROFESSIONAL),
@@ -385,17 +385,29 @@ describe('BizApps Tasks Record Digest metadata & source provider', () => {
             expect(IsValidUUID(typeId)).toBe(true);
             expect(expectedTypeIds.has(NormalizeUUID(typeId))).toBe(true);
             expect(row.fields['OwnerApp']).toBe(TASKS_DIGEST_OWNER_APP);
-            expect(row.fields['SourceKey']).toBe(TASKS_DIGEST_PROVIDER_KEYS.PARTY_OPEN);
-            expect(row.fields['ProviderKey']).toBe(TASKS_DIGEST_PROVIDER_KEYS.PARTY_OPEN);
-            expect(row.fields['SourceEntityID']).toBe('@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Tasks');
-            expect(row.fields['Sequence']).toBe(60);
+            const sourceKey = String(row.fields['SourceKey']);
+            expect([
+                TASKS_DIGEST_PROVIDER_KEYS.PARTY_OPEN,
+                TASKS_DIGEST_PROVIDER_KEYS.PARTY_MEETINGS,
+            ]).toContain(sourceKey);
+            expect(row.fields['ProviderKey']).toBe(sourceKey);
             expect(row.fields['TrustTier']).toBe('High');
-            expect(row.fields['MaxRecords']).toBe(15);
             expect(row.fields['MaxDepth']).toBe(1);
             expect(row.fields['MaxCostUSD']).toBe(0);
 
-            const allowedFields = JSON.parse(String(row.fields['AllowedFieldsJSON'])) as string[];
-            expect(allowedFields).toEqual([...TASK_DIGEST_SELECT_FIELDS]);
+            if (sourceKey === TASKS_DIGEST_PROVIDER_KEYS.PARTY_OPEN) {
+                expect(row.fields['SourceEntityID']).toBe('@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Tasks');
+                expect(row.fields['Sequence']).toBe(60);
+                expect(row.fields['MaxRecords']).toBe(15);
+                const allowedFields = JSON.parse(String(row.fields['AllowedFieldsJSON'])) as string[];
+                expect(allowedFields).toEqual([...TASK_DIGEST_SELECT_FIELDS]);
+            } else {
+                expect(row.fields['SourceEntityID']).toBe('@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meetings');
+                expect(row.fields['Sequence']).toBe(65);
+                expect(row.fields['MaxRecords']).toBe(15);
+                const allowedFields = JSON.parse(String(row.fields['AllowedFieldsJSON'])) as string[];
+                expect(allowedFields.length).toBeGreaterThan(0);
+            }
 
             const provider = providersByKey.get(String(row.fields['ProviderKey']));
             expect(provider).toBeDefined();
@@ -1323,17 +1335,19 @@ describe('BizApps Tasks Record Digest metadata & source provider', () => {
         expect(zeroDepth.LimitHit).toBe('Depth Limit');
     });
 
-    it('H1 & M-01: registers tasks.party.open across startup orders, guards re-entrant lookups, and skips stale replaced registries', async () => {
+    it('H1 & M-01: registers tasks.party.open and tasks.party.meetings across startup orders, guards re-entrant lookups, and skips stale replaced registries', async () => {
         // Order A: Tasks bootstraps BEFORE RecordDigestSourceProviderRegistry.Instance is created
         RegisterTasksRecordDigestProviders();
         const lateRegistry = RecordDigestSourceProviderRegistry.Instance;
         lateRegistry.triggerReentrantLookup = true;
         expect(lateRegistry.List().map((p) => p.ProviderKey)).toEqual([
+            TASKS_DIGEST_PROVIDER_KEYS.PARTY_MEETINGS,
             TASKS_DIGEST_PROVIDER_KEYS.PARTY_OPEN,
         ]);
-        // M-01: Re-entrant Get() inside Register() MUST NOT register the provider twice
-        expect(lateRegistry.registerCalls).toBe(1);
+        // M-01: Re-entrant Get() inside Register() MUST NOT register either provider twice
+        expect(lateRegistry.registerCalls).toBe(2);
         expect(lateRegistry.Get(TASKS_DIGEST_PROVIDER_KEYS.PARTY_OPEN)).toBeDefined();
+        expect(lateRegistry.Get(TASKS_DIGEST_PROVIDER_KEYS.PARTY_MEETINGS)).toBeDefined();
 
         // M-01: Registry deletion + replacement before microtask fires must NOT drain into old registry
         // AND MUST drain into the replacement registry without stranding pending providers!
@@ -1353,6 +1367,7 @@ describe('BizApps Tasks Record Digest metadata & source provider', () => {
         await Promise.resolve();
         expect(replacedRegistry.registerCalls).toBe(0);
         expect(replacementRegistry.List().map((p) => p.ProviderKey)).toEqual([
+            TASKS_DIGEST_PROVIDER_KEYS.PARTY_MEETINGS,
             TASKS_DIGEST_PROVIDER_KEYS.PARTY_OPEN,
         ]);
         const pendingAfterReplace = store?.['___MJ_RECORD_DIGEST_PENDING_PROVIDERS__'];
@@ -1368,6 +1383,7 @@ describe('BizApps Tasks Record Digest metadata & source provider', () => {
         expect(earlyRegistry.List()).toHaveLength(0);
         RegisterTasksRecordDigestProviders();
         expect(earlyRegistry.List().map((p) => p.ProviderKey)).toEqual([
+            TASKS_DIGEST_PROVIDER_KEYS.PARTY_MEETINGS,
             TASKS_DIGEST_PROVIDER_KEYS.PARTY_OPEN,
         ]);
     });

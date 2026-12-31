@@ -179,6 +179,7 @@ export { MeetingDecisionEntityServer } from './MeetingDecisionEntityServer.js';
 export { MeetingTranscriptEntityServer } from './MeetingTranscriptEntityServer.js';
 export { MeetingCalendarSyncService, type MeetingCalendarSyncOptions } from './calendar/MeetingCalendarSyncService.js';
 export { MeetingCalendarEventLinkHandler, extractMeetingRecordId } from './calendar/MeetingCalendarEventLinkHandler.js';
+export { NormalizeMeetingICalUID, MEETING_ICAL_UID_MAX_LENGTH } from './calendar/ical-uid.js';
 export { registerMeetingServerAIRuntime, executeServerMeetingAIPrompt } from './ai/meeting-ai-runtime.js';
 export { capturePostCommitToken, runAfterCommit } from './after-commit.js';
 export {

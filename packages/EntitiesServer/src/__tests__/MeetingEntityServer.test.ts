@@ -93,7 +93,7 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
 vi.mock('@mj-biz-apps/tasks-entities', async () => {
     const core = await import('@memberjunction/core');
     const Base = core.BaseEntity as unknown as new () => Record<string, unknown>;
-    const fields = ['ID', 'Name', 'Status', 'StartsAt', 'EndsAt', 'TimeZone', 'SeriesID', 'OccurrenceStartsAt', 'OrganizerPersonID', 'MeetingProviderID', 'VideoMeetingID', 'VideoJoinURL', 'DialInDetails', 'ActualStartedAt', 'ActualEndedAt', 'CancelledAt', 'CancellationReason', 'Visibility', 'LocationType'];
+    const fields = ['ID', 'Name', 'Status', 'StartsAt', 'EndsAt', 'TimeZone', 'SeriesID', 'OccurrenceStartsAt', 'OrganizerPersonID', 'MeetingProviderID', 'VideoMeetingID', 'VideoJoinURL', 'DialInDetails', 'ActualStartedAt', 'ActualEndedAt', 'CancelledAt', 'CancellationReason', 'Visibility', 'LocationType', 'SchedulingBookingID', 'CoreMeetingID', 'ICalUID'];
     class mjBizAppsTasksMeetingEntity extends Base {}
     for (const field of fields) {
         Object.defineProperty(mjBizAppsTasksMeetingEntity.prototype, field, {
@@ -553,5 +553,27 @@ describe('a new meeting', () => {
         expect(fakeDriver.CreateMeeting).toHaveBeenCalledTimes(1);
         expect(fakeDriver.CreateMeeting.mock.calls[0][1]).toMatchObject({ HostEmail: 'admin@example.com' });
         expect(fakeDriver.CreateMeeting.mock.calls[0][2]).toMatchObject({ ID: 'U-OWNER', Type: 'Owner' });
+    });
+
+    it('H2: refuses direct SchedulingBookingID and CoreMeetingID mutation even during a video-provider change', async () => {
+        const meeting = scheduled();
+        meeting.seed({ MeetingProviderID: 'VP1', VideoMeetingID: 'zoom-123', SchedulingBookingID: null, CoreMeetingID: null });
+        meeting.MeetingProviderID = 'VP2';
+        meeting.SchedulingBookingID = '88888888-8888-4888-8888-888888888888';
+        const valSpy1 = vi.spyOn(meeting, 'ValidateAsync');
+        await meeting.Save();
+        const validation1 = await valSpy1.mock.results[0].value;
+        expect(validation1.Success).toBe(false);
+        expect(validation1.Errors.some((e: { Source: string }) => e.Source === 'SchedulingBookingID')).toBe(true);
+
+        const meeting2 = scheduled();
+        meeting2.seed({ MeetingProviderID: 'VP1', VideoMeetingID: 'zoom-123', CoreMeetingID: null });
+        meeting2.MeetingProviderID = 'VP2';
+        meeting2.CoreMeetingID = '99999999-9999-4999-8999-999999999999';
+        const valSpy2 = vi.spyOn(meeting2, 'ValidateAsync');
+        await meeting2.Save();
+        const validation2 = await valSpy2.mock.results[0].value;
+        expect(validation2.Success).toBe(false);
+        expect(validation2.Errors.some((e: { Source: string }) => e.Source === 'CoreMeetingID')).toBe(true);
     });
 });

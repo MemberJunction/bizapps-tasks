@@ -1068,6 +1068,11 @@ export const mjBizAppsTasksMeetingTypeSchema = z.object({
         * * SQL Data Type: uniqueidentifier
         * * Related Entity/Foreign Key: MJ: Meeting Providers (vwMeetingProviders.ID)
         * * Description: Default MJ Core MeetingProvider pre-selected when creating meetings of this type.`),
+    ExtensionEntity: z.string().nullable().describe(`
+        * * Field Name: ExtensionEntity
+        * * Display Name: Extension Entity
+        * * SQL Data Type: nvarchar(255)
+        * * Description: Optional MemberJunction entity name (e.g. MJ_BizApps_Committees: Meeting Governance) declaring the disjoint IS-A subtype automatically ensured when a Meeting uses this MeetingType.`),
     NotesPrompt: z.string().nullable().describe(`
         * * Field Name: NotesPrompt
         * * Display Name: Notes Prompt
@@ -1282,6 +1287,21 @@ export const mjBizAppsTasksMeetingSchema = z.object({
         * * SQL Data Type: uniqueidentifier
         * * Related Entity/Foreign Key: MJ: Meeting Providers (vwMeetingProviders.ID)
         * * Description: Optional MJ Core MeetingProvider (Zoom, Teams, Google Meet) that provisions and maintains this meeting's platform join link.`),
+    CoreMeetingID: z.string().nullable().describe(`
+        * * Field Name: CoreMeetingID
+        * * Display Name: Core Meeting ID
+        * * SQL Data Type: uniqueidentifier
+        * * Description: Optional correlation UUID linking this canonical BizApps Tasks meeting to an MJ Core Meeting (MJ Meet) session record.`),
+    SchedulingBookingID: z.string().nullable().describe(`
+        * * Field Name: SchedulingBookingID
+        * * Display Name: Scheduling Booking ID
+        * * SQL Data Type: uniqueidentifier
+        * * Description: Optional correlation UUID linking this meeting to the MJ Scheduling (/book) booking record that originated it for idempotent booking-to-meeting sync.`),
+    ICalUID: z.string().nullable().describe(`
+        * * Field Name: ICalUID
+        * * Display Name: ICal UID
+        * * SQL Data Type: nvarchar(255)
+        * * Description: Lowercase RFC 5545 iCalendar UID (or deterministic hash-keyed form when longer than 255 characters) for cross-mailbox deduplication and CRM Activity timeline correlation.`),
     Type: z.string().nullable().describe(`
         * * Field Name: Type
         * * Display Name: Type

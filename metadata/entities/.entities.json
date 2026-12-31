@@ -704,5 +704,68 @@
         }
       ]
     }
+  },
+  {
+    "_comments": [
+      "Meetings declares a SubtypeSelector over MeetingType.ExtensionEntity so vertical Open Apps",
+      "(e.g. bizapps-committees, bizapps-planning) automatically ensure disjoint IS-A child rows",
+      "and fold subtype fields into the Meeting form with exact parity to Tasks."
+    ],
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meetings"
+    },
+    "fields": {
+      "SubtypeSelector": "{\"Path\": \"TypeID.ExtensionEntity\", \"AutoEnsureOnSave\": true, \"OnSubtypeChange\": \"Replace\", \"FoldIntoForm\": true}"
+    },
+    "relatedEntities": {
+      "MJ: Entity Fields": [
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=CoreMeetingID&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Optional correlation UUID linking this canonical BizApps Tasks meeting to an MJ Core Meeting (MJ Meet) session record.",
+            "AutoUpdateDescription": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=SchedulingBookingID&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Optional correlation UUID linking this meeting to the MJ Scheduling (/book) booking record that originated it for idempotent booking-to-meeting sync.",
+            "AutoUpdateDescription": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=ICalUID&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Lowercase RFC 5545 iCalendar UID (or deterministic hash-keyed form when longer than 255 characters) for cross-mailbox deduplication and CRM Activity timeline correlation.",
+            "AutoUpdateDescription": false
+          }
+        }
+      ]
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Types"
+    },
+    "fields": {},
+    "relatedEntities": {
+      "MJ: Entity Fields": [
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=ExtensionEntity&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Optional MemberJunction entity name (e.g. MJ_BizApps_Committees: Meeting Governance) declaring the disjoint IS-A subtype automatically ensured when a Meeting uses this MeetingType.",
+            "AutoUpdateDescription": false
+          }
+        }
+      ]
+    }
   }
 ]

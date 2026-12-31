@@ -2809,6 +2809,19 @@ export class mjBizAppsTasksMeetingTypeEntity extends BaseEntity<mjBizAppsTasksMe
     }
 
     /**
+    * * Field Name: ExtensionEntity
+    * * Display Name: Extension Entity
+    * * SQL Data Type: nvarchar(255)
+    * * Description: Optional MemberJunction entity name (e.g. MJ_BizApps_Committees: Meeting Governance) declaring the disjoint IS-A subtype automatically ensured when a Meeting uses this MeetingType.
+    */
+    get ExtensionEntity(): string | null {
+        return this.Get('ExtensionEntity');
+    }
+    set ExtensionEntity(value: string | null) {
+        this.Set('ExtensionEntity', value);
+    }
+
+    /**
     * * Field Name: NotesPrompt
     * * Display Name: Notes Prompt
     * * SQL Data Type: nvarchar(255)
@@ -3376,6 +3389,45 @@ export class mjBizAppsTasksMeetingEntity extends BaseEntity<mjBizAppsTasksMeetin
     }
     set MeetingProviderID(value: string | null) {
         this.Set('MeetingProviderID', value);
+    }
+
+    /**
+    * * Field Name: CoreMeetingID
+    * * Display Name: Core Meeting ID
+    * * SQL Data Type: uniqueidentifier
+    * * Description: Optional correlation UUID linking this canonical BizApps Tasks meeting to an MJ Core Meeting (MJ Meet) session record.
+    */
+    get CoreMeetingID(): string | null {
+        return this.Get('CoreMeetingID');
+    }
+    set CoreMeetingID(value: string | null) {
+        this.Set('CoreMeetingID', value);
+    }
+
+    /**
+    * * Field Name: SchedulingBookingID
+    * * Display Name: Scheduling Booking ID
+    * * SQL Data Type: uniqueidentifier
+    * * Description: Optional correlation UUID linking this meeting to the MJ Scheduling (/book) booking record that originated it for idempotent booking-to-meeting sync.
+    */
+    get SchedulingBookingID(): string | null {
+        return this.Get('SchedulingBookingID');
+    }
+    set SchedulingBookingID(value: string | null) {
+        this.Set('SchedulingBookingID', value);
+    }
+
+    /**
+    * * Field Name: ICalUID
+    * * Display Name: ICal UID
+    * * SQL Data Type: nvarchar(255)
+    * * Description: Lowercase RFC 5545 iCalendar UID (or deterministic hash-keyed form when longer than 255 characters) for cross-mailbox deduplication and CRM Activity timeline correlation.
+    */
+    get ICalUID(): string | null {
+        return this.Get('ICalUID');
+    }
+    set ICalUID(value: string | null) {
+        this.Set('ICalUID', value);
     }
 
     /**

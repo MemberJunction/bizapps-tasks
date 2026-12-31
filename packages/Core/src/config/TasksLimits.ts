@@ -509,7 +509,7 @@ export const TASKS_LIMIT_SAFETY_BOUNDS: Readonly<Record<TasksLimitsKeyPath, Task
     'RunawayGuards.MaxLifecycleHookDepth': { min: 1, max: 32 },
     'RunawayGuards.MaxHookArtifactsPerInvocation': { min: 1, max: 100 },
     'ResourceGuards.DefaultLookupSingleRow': { min: 1, max: 100 },
-    'ResourceGuards.AmbiguousLookupMaxRows': { min: 1, max: 100 },
+    'ResourceGuards.AmbiguousLookupMaxRows': { min: 2, max: 100 },
     'ResourceGuards.RecentLinksMaxRows': { min: 1, max: 100 },
     'ResourceGuards.RecentContextMaxRows': { min: 1, max: 500 },
     'ResourceGuards.CandidateLookupMaxRows': { min: 1, max: 500 },
