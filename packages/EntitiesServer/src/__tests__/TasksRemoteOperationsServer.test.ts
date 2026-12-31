@@ -1605,13 +1605,19 @@ describe('TasksGetMyDayServerOperation', () => {
             expect(out!.ResolvedOrganization).toBeNull();
             expect(new Date(out!.AsOfIso).toISOString()).toBe(out!.AsOfIso);
 
-            // Batched RunViews executed for [Task Assignments, Task Types] and ResultType: 'simple' used throughout
+            // Batched RunViews executed for [Task Assignments, Task Types] and ResultType: 'simple' used throughout.
+            // Exclude MJ core's dispatch-layer governance catalog lookup (`MJ: Remote Operations`), which
+            // RemoteOperationEngineBase loads as `entity_object` during DispatchRemoteOperationInProcess on MJ next.
             expect(runViewsCalls.length).toBeGreaterThanOrEqual(1);
             expect(runViewsCalls[0].map((q) => q.EntityName)).toEqual([
                 'MJ_BizApps_Tasks: Task Assignments',
                 'MJ_BizApps_Tasks: Task Types',
             ]);
-            for (const q of [...runViewCalls, ...runViewsCalls.flat()]) {
+            const operationQueries = [...runViewCalls, ...runViewsCalls.flat()].filter(
+                (q) => q.EntityName !== 'MJ: Remote Operations',
+            );
+            expect(operationQueries.length).toBeGreaterThanOrEqual(4);
+            for (const q of operationQueries) {
                 expect(q.ResultType).toBe('simple');
             }
 

@@ -50,6 +50,7 @@ export * from './checks/timesheets.checks.js';
 export * from './checks/meetings.checks.js';
 export * from './checks/task-org-bulk-ops.checks.js';
 export * from './checks/task-cos-typed-skills.checks.js';
+export * from './checks/task-cos-message-proposals.checks.js';
 export * from './checks/task-cos-live.checks.js';
 export * from './checks/project-risk-assessments.checks.js';
 export * from './checks/ArtifactConvergence.check.js';

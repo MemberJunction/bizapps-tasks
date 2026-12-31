@@ -19,6 +19,7 @@ import {
     extractClaimedProposedTaskId,
     extractProposedTasksFromMessageText,
     formatMessageProposalRequestSummary,
+    formatMessageProposalResolutionResponse,
     isActiveProposedTaskClaim,
     isExpiredInFlightProposal,
     isFinalizedProposedTaskId,
@@ -28,6 +29,7 @@ import {
     normalizeMessageProposalPriority,
     normalizeMessageSourceChannel,
     parseDueDate,
+    parseMessageProposalResolutionResponse,
     parseMessageTaskProposalBatch,
     parseMessageTaskProposalInputs,
     parseProposalFormResponseData,
@@ -1045,7 +1047,9 @@ export class MessageTaskProposalService {
      * to `'Approved'`, `'Rejected'`, or `'Responded'`). Called post-commit by `MessageTaskProposalRequestHandler`.
      */
     public async ResolveProposalBatchFromAgentRequestSave(
-        request: Pick<MJAIAgentRequestEntity, 'ID' | 'Status' | 'Comments' | 'ResponseData' | 'ResponseSource'>,
+        request: Pick<MJAIAgentRequestEntity, 'ID' | 'Status' | 'Comments' | 'ResponseData' | 'ResponseSource'> & {
+            Response?: string | null;
+        },
         contextUser: UserInfo,
     ): Promise<AcceptTaskProposalsResult | null> {
         const batch = parseMessageTaskProposalBatch(request.Comments);
@@ -1053,7 +1057,10 @@ export class MessageTaskProposalService {
         if (request.Status !== 'Approved' && request.Status !== 'Rejected' && request.Status !== 'Responded') {
             return null;
         }
-        // Skip re-entry when AcceptTaskProposals already wrote its structured summary payload into ResponseData
+        // Skip re-entry when AcceptTaskProposals already wrote its structured summary payload into Response or ResponseData
+        if (parseMessageProposalResolutionResponse(request.Response)) {
+            return null;
+        }
         if (request.ResponseData) {
             try {
                 const parsed = JSON.parse(request.ResponseData) as Record<
@@ -1140,6 +1147,32 @@ export class MessageTaskProposalService {
                 'VALIDATION_ERROR',
                 `Agent request '${input.ProposalBatchID}' does not contain a valid message task proposal batch.`,
             );
+        }
+
+        // Idempotent replay when a 1-click card resolution already completed after leaving Requested status
+        const priorResolution =
+            reqEntity.Status !== 'Requested'
+                ? parseMessageProposalResolutionResponse(reqEntity.Response)
+                : null;
+        if (priorResolution) {
+            const replayStatus: 'Requested' | 'Approved' | 'Rejected' =
+                reqEntity.Status === 'Rejected' ? 'Rejected' : 'Approved';
+            const replayAccepted: AcceptedProposalTaskSummary[] = priorResolution.AcceptedTasks.map((t) => ({
+                ...t,
+                IdempotentHit: true,
+            }));
+            const replaySummary =
+                `Accepted ${replayAccepted.length} task(s), linked ${priorResolution.LinkedTasks.length} existing task(s), ` +
+                `dismissed ${priorResolution.DismissedProposalIDs.length} proposal(s) (${priorResolution.RemainingPendingCount} remaining pending).`;
+            return {
+                ProposalBatchID: input.ProposalBatchID,
+                BatchStatus: replayStatus,
+                AcceptedTasks: replayAccepted,
+                LinkedTasks: priorResolution.LinkedTasks,
+                DismissedProposalIDs: priorResolution.DismissedProposalIDs,
+                RemainingPendingCount: priorResolution.RemainingPendingCount,
+                Summary: replaySummary,
+            };
         }
 
         // Apply 1-click ResponseData form selections when supplied (H4)
@@ -1720,6 +1753,7 @@ export class MessageTaskProposalService {
                 linkedTasks,
                 dismissedIdsOut,
                 contextUser,
+                currentProposals,
             );
             currentProposals = merged.Batch.proposals;
             expectedComments = merged.Comments;
@@ -1805,6 +1839,7 @@ export class MessageTaskProposalService {
                     linkedTasks,
                     dismissedIdsOut,
                     contextUser,
+                    currentProposals,
                 );
                 currentProposals = merged.Batch.proposals;
                 expectedComments = merged.Comments;
@@ -1891,6 +1926,7 @@ export class MessageTaskProposalService {
                         linkedTasks,
                         dismissedIdsOut,
                         contextUser,
+                        currentProposals,
                     );
                     currentProposals = mergedRace.Batch.proposals;
                     expectedComments = mergedRace.Comments;
@@ -2013,6 +2049,7 @@ export class MessageTaskProposalService {
                 linkedTasks,
                 dismissedIdsOut,
                 contextUser,
+                currentProposals,
             );
             currentProposals = finalized.Batch.proposals;
             expectedComments = finalized.Comments;
@@ -2251,6 +2288,17 @@ export class MessageTaskProposalService {
         }
 
         const claimedProposals = markMessageProposalAccepted(freshBatch.proposals, proposalId, claimToken);
+        // Once MJ: AI Agent Requests has left Requested status (e.g., 1-click Approve card save),
+        // MJ Core's ValidateBoundApprovalIntegrity freezes Comments/Status/ResponseData. Skip mutating
+        // Comments here; DB-backed TaskActivity ClientRequestKey enforces task creation idempotency.
+        if (target.Status !== 'Requested') {
+            return {
+                Saved: true,
+                Proposals: claimedProposals,
+                Comments: target.Comments ?? '',
+                UpdatedAtMs: updatedAtTimestamp(target),
+            };
+        }
         const serialized = serializeMessageTaskProposalBatch({
             ...freshBatch,
             proposals: claimedProposals,
@@ -2276,6 +2324,11 @@ export class MessageTaskProposalService {
      * H-1: Reloads the latest request record, applies `mutateProposals` to the fresh proposal list
      * (preserving concurrent edits to unrelated proposals), recomputes request lifecycle status &
      * form, and persists.
+     *
+     * When `target.Status !== 'Requested'` (post-commit resolution of a native 1-click approval card),
+     * MJ Core's `ValidateBoundApprovalIntegrity` freezes `Comments`, `Status`, and `ResponseData`.
+     * In that state, we persist the structured outcome solely to `target.Response` without mutating
+     * frozen fields.
      */
     private async reloadMergeAndSaveBatch(
         fallbackEntity: MJAIAgentRequestEntity,
@@ -2286,6 +2339,7 @@ export class MessageTaskProposalService {
         linkedTasks: readonly LinkedProposalTaskSummary[],
         dismissedIdsOut: readonly string[],
         contextUser: UserInfo,
+        inMemoryProposals?: readonly MessageTaskProposal[],
     ): Promise<{ Batch: MessageTaskProposalBatch; Comments: string; UpdatedAtMs: number }> {
         const target = await this.loadFreshRequestEntity(fallbackEntity, batchId, contextUser);
         const freshBatch = parseMessageTaskProposalBatch(target.Comments);
@@ -2296,29 +2350,54 @@ export class MessageTaskProposalService {
             );
         }
 
-        const mergedProposals = mutateProposals(freshBatch.proposals);
+        const frozenAfterDecision = target.Status !== 'Requested';
+        const baseProposals = frozenAfterDecision && inMemoryProposals ? inMemoryProposals : freshBatch.proposals;
+        const mergedProposals = mutateProposals(baseProposals);
         const updatedBatch: MessageTaskProposalBatch = {
             ...freshBatch,
             proposals: mergedProposals,
         };
         const now = this.nowProvider();
-        const serialized = serializeMessageTaskProposalBatch(updatedBatch);
         const batchStatus = computeProposalBatchRequestStatus(mergedProposals);
         const remainingPendingCount = countRemainingActionableProposals(mergedProposals, now.getTime());
         const summary =
             `Accepted ${acceptedTasks.length} task(s), linked ${linkedTasks.length} existing task(s), ` +
             `dismissed ${dismissedIdsOut.length} proposal(s) (${remainingPendingCount} remaining pending).`;
+        const outcomePayload = {
+            AcceptedTasks: [...acceptedTasks],
+            LinkedTasks: [...linkedTasks],
+            DismissedProposalIDs: [...dismissedIdsOut],
+            RemainingPendingCount: remainingPendingCount,
+        };
 
+        if (frozenAfterDecision) {
+            // Only embed the final machine-readable outcome marker once no actionable proposals
+            // remain so intermediate saves during multi-step dismiss+accept never prematurely mark
+            // the batch complete or trigger early polling/re-entry suppression.
+            const responseText =
+                remainingPendingCount === 0
+                    ? formatMessageProposalResolutionResponse(summary, outcomePayload)
+                    : summary;
+            target.Response = responseText;
+            if (!(await target.Save())) {
+                throw new ProposalActionError(
+                    'ERROR',
+                    `Failed to save updated task proposal batch '${target.ID}': ${entityFailure(target)}`,
+                );
+            }
+            fallbackEntity.Response = responseText;
+            return {
+                Batch: updatedBatch,
+                Comments: target.Comments ?? '',
+                UpdatedAtMs: updatedAtTimestamp(target),
+            };
+        }
+
+        const serialized = serializeMessageTaskProposalBatch(updatedBatch);
         target.Comments = serialized;
         target.Status = batchStatus;
         target.Response = summary;
-        target.ResponseData = JSON.stringify({
-            AcceptedTasks: acceptedTasks,
-            LinkedTasks: linkedTasks,
-            DismissedProposalIDs: dismissedIdsOut,
-            RemainingPendingCount: remainingPendingCount,
-        });
-        target.ResponseByUserID = contextUser.ID;
+        target.ResponseData = JSON.stringify(outcomePayload);
         target.RespondedAt = now;
         target.ResponseSource = responseSource;
         if (remainingPendingCount > 0) {
@@ -2339,7 +2418,6 @@ export class MessageTaskProposalService {
         fallbackEntity.Status = batchStatus;
         fallbackEntity.Response = summary;
         fallbackEntity.ResponseData = target.ResponseData;
-        fallbackEntity.ResponseByUserID = contextUser.ID;
         fallbackEntity.RespondedAt = now;
         fallbackEntity.ResponseSource = responseSource;
 
@@ -2359,6 +2437,7 @@ export class MessageTaskProposalService {
     ): Promise<void> {
         try {
             const target = await this.loadFreshRequestEntity(fallbackEntity, batchId, contextUser);
+            if (target.Status !== 'Requested') return;
             const freshBatch = parseMessageTaskProposalBatch(target.Comments);
             if (freshBatch) {
                 const reverted = freshBatch.proposals.map((p) =>
@@ -2394,6 +2473,7 @@ export class MessageTaskProposalService {
     ): Promise<void> {
         try {
             const target = await this.loadFreshRequestEntity(fallbackEntity, batchId, contextUser);
+            if (target.Status !== 'Requested') return;
             const freshBatch = parseMessageTaskProposalBatch(target.Comments);
             if (!freshBatch) return;
             const marked = markMessageProposalAccepted(

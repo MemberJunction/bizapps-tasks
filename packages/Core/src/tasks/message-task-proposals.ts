@@ -822,3 +822,72 @@ export function formatMessageProposalRequestSummary(batch: MessageTaskProposalBa
 
     return lines.join('\n');
 }
+
+export const MESSAGE_TASK_PROPOSAL_OUTCOME_PREFIX = '<!-- MJ_TASK_PROPOSAL_OUTCOME:';
+export const MESSAGE_TASK_PROPOSAL_OUTCOME_SUFFIX = ' -->';
+
+/**
+ * Structured resolution summary embedded in `MJ: AI Agent Requests.Response` when finalizing
+ * a 1-click card approval/dismissal after the request has already left `'Requested'` status
+ * (where MJ Core's `ValidateBoundApprovalIntegrity` freezes `Comments`, `Status`, and `ResponseData`).
+ */
+export interface MessageTaskProposalResolutionOutcome {
+    AcceptedTasks: Array<{
+        ProposalID: string;
+        TaskID: string;
+        Title: string;
+        IdempotentHit: boolean;
+        DeepLink: string;
+    }>;
+    LinkedTasks: Array<{
+        ProposalID: string;
+        ExistingTaskID: string;
+        DeepLink: string;
+    }>;
+    DismissedProposalIDs: string[];
+    RemainingPendingCount: number;
+}
+
+/**
+ * Formats a human-readable resolution summary plus machine-readable outcome marker for
+ * `MJ: AI Agent Requests.Response` (which remains writable after the request leaves `Requested`).
+ */
+export function formatMessageProposalResolutionResponse(
+    summary: string,
+    outcome: MessageTaskProposalResolutionOutcome,
+): string {
+    return `${summary}\n${MESSAGE_TASK_PROPOSAL_OUTCOME_PREFIX}${JSON.stringify(outcome)}${MESSAGE_TASK_PROPOSAL_OUTCOME_SUFFIX}`;
+}
+
+/**
+ * Parses a previously persisted {@link MessageTaskProposalResolutionOutcome} from
+ * `MJ: AI Agent Requests.Response`, or returns `null` when not yet resolved.
+ */
+export function parseMessageProposalResolutionResponse(
+    response: string | null | undefined,
+): MessageTaskProposalResolutionOutcome | null {
+    if (!response) return null;
+    const startIdx = response.indexOf(MESSAGE_TASK_PROPOSAL_OUTCOME_PREFIX);
+    if (startIdx < 0) return null;
+    const jsonStart = startIdx + MESSAGE_TASK_PROPOSAL_OUTCOME_PREFIX.length;
+    const endIdx = response.indexOf(MESSAGE_TASK_PROPOSAL_OUTCOME_SUFFIX, jsonStart);
+    if (endIdx < 0) return null;
+    try {
+        const parsed = JSON.parse(
+            response.slice(jsonStart, endIdx),
+        ) as Partial<MessageTaskProposalResolutionOutcome>;
+        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+        if (!Array.isArray(parsed.AcceptedTasks) || !Array.isArray(parsed.DismissedProposalIDs)) {
+            return null;
+        }
+        return {
+            AcceptedTasks: parsed.AcceptedTasks,
+            LinkedTasks: Array.isArray(parsed.LinkedTasks) ? parsed.LinkedTasks : [],
+            DismissedProposalIDs: parsed.DismissedProposalIDs,
+            RemainingPendingCount:
+                typeof parsed.RemainingPendingCount === 'number' ? parsed.RemainingPendingCount : 0,
+        };
+    } catch {
+        return null;
+    }
+}

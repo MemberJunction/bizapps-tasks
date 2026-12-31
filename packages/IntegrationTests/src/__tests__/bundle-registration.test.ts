@@ -24,10 +24,20 @@ describe('Tasks Integration Test Bundles', () => {
         expect(bundleNames).toContain('timesheets');
         expect(bundleNames).toContain('task-org-bulk-ops');
         expect(bundleNames).toContain('task-cos-typed-skills');
+        expect(bundleNames).toContain('task-cos-message-proposals');
         expect(bundleNames).toContain('task-cos-live');
         expect(bundleNames).toContain('project-risk-assessments');
         expect(bundleNames).toContain('artifact-convergence');
         expect(bundleNames).toContain('task-get-my-day-contract');
+
+        const cmpChecks = IntegrationCheckRegistry.Instance.GetBundle('task-cos-message-proposals');
+        expect(cmpChecks.map((c) => c.Id)).toEqual([
+            'task-cos-message-proposals.CMP1',
+            'task-cos-message-proposals.CMP2',
+            'task-cos-message-proposals.CMP3',
+            'task-cos-message-proposals.CMP4',
+            'task-cos-message-proposals.CMP5',
+        ]);
 
         const gmdChecks = IntegrationCheckRegistry.Instance.GetBundle('task-get-my-day-contract');
         expect(gmdChecks.map((c) => c.Id)).toEqual([

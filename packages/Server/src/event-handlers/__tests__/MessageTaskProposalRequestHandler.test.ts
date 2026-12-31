@@ -2,6 +2,7 @@ import { describe, it, expect, beforeEach, vi } from 'vitest';
 import type { IMetadataProvider, UserInfo } from '@memberjunction/core';
 import type { MJAIAgentRequestEntity } from '@memberjunction/core-entities';
 import {
+    formatMessageProposalResolutionResponse,
     MESSAGE_TASK_PROPOSAL_BATCH_KIND,
     serializeMessageTaskProposalBatch,
     type MessageTaskProposalBatch,
@@ -145,7 +146,28 @@ describe('MessageTaskProposalRequestHandler (native 1-click card wiring)', () =>
         expect(resolveFromSaveMock).toHaveBeenCalledTimes(1);
     });
 
-    it('Medium-2: resets request Status back to Requested and writes error into Response when resolution fails', async () => {
+    it('suppresses re-entry when AcceptTaskProposals already persisted outcome marker into Response', async () => {
+        const req = {
+            ID: BATCH_ID,
+            Status: 'Approved',
+            Comments: serializeMessageTaskProposalBatch(makeBatch('Pending')),
+            Response: formatMessageProposalResolutionResponse('Accepted 1 task(s).', {
+                AcceptedTasks: [{ ProposalID: 'p1', TaskID: 'x', Title: 'Send launch checklist', IdempotentHit: false, DeepLink: '/resource/record/MJ_BizApps_Tasks%3A%20Tasks/x' }],
+                LinkedTasks: [],
+                DismissedProposalIDs: [],
+                RemainingPendingCount: 0,
+            }),
+            ResponseData: JSON.stringify({ selectedProposalIds: ['p1'] }),
+            ResponseSource: 'Dashboard',
+            ContextCurrentUser: TEST_USER,
+        } as unknown as MJAIAgentRequestEntity;
+
+        const handled = await HandleMessageTaskProposalRequestSave(req, {} as IMetadataProvider);
+        expect(handled).toBe(false);
+        expect(resolveFromSaveMock).not.toHaveBeenCalled();
+    });
+
+    it('Medium-2: writes error diagnostic into Response without mutating frozen Status when resolution fails', async () => {
         resolveFromSaveMock.mockRejectedValueOnce(new Error('Multiple active People matched Alex.'));
         const resetMock = {
             ID: BATCH_ID,
@@ -170,7 +192,7 @@ describe('MessageTaskProposalRequestHandler (native 1-click card wiring)', () =>
 
         const handled = await HandleMessageTaskProposalRequestSave(req, provider);
         expect(handled).toBe(false);
-        expect(resetMock.Status).toBe('Requested');
+        expect(resetMock.Status).toBe('Approved');
         expect(resetMock.Response).toContain('Multiple active People matched Alex');
         expect(resetMock.Save).toHaveBeenCalledTimes(1);
     });

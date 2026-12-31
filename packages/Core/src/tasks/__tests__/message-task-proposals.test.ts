@@ -5,12 +5,14 @@ import {
     computeProposalBatchRequestStatus,
     extractProposedTasksFromMessageText,
     formatMessageProposalRequestSummary,
+    formatMessageProposalResolutionResponse,
     markMessageProposalAccepted,
     markMessageProposalDismissed,
     MESSAGE_TASK_PROPOSAL_BATCH_KIND,
     normalizeMessageProposalPriority,
     normalizeMessageSourceChannel,
     parseMessageProposalOverrides,
+    parseMessageProposalResolutionResponse,
     parseMessageTaskProposalBatch,
     parseMessageTaskProposalInputs,
     parseProposalFormResponseData,
@@ -287,5 +289,43 @@ describe('message-task-proposals', () => {
         expect(() => parseProposalFormResponseData(JSON.stringify({ decision: 'maybe' }))).toThrow(/Invalid decision/);
 
         expect(sanitizeProposalDisplayText('`Evil`\n[link](https://x) <script>')).toBe('Evil link(https://x) script');
+    });
+
+    it('round-trips structured post-decision resolution outcomes in MJ: AI Agent Requests.Response', () => {
+        const formatted = formatMessageProposalResolutionResponse(
+            'Accepted 1 task(s), linked 0 existing task(s), dismissed 1 proposal(s) (0 remaining pending).',
+            {
+                AcceptedTasks: [
+                    {
+                        ProposalID: 'card-p1',
+                        TaskID: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
+                        Title: 'Follow up with Acme',
+                        IdempotentHit: false,
+                        DeepLink: '/resource/record/MJ_BizApps_Tasks%3A%20Tasks/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
+                    },
+                ],
+                LinkedTasks: [],
+                DismissedProposalIDs: ['card-p2'],
+                RemainingPendingCount: 0,
+            },
+        );
+        expect(formatted).toContain('Accepted 1 task(s)');
+        const parsed = parseMessageProposalResolutionResponse(formatted);
+        expect(parsed).toEqual({
+            AcceptedTasks: [
+                {
+                    ProposalID: 'card-p1',
+                    TaskID: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
+                    Title: 'Follow up with Acme',
+                    IdempotentHit: false,
+                    DeepLink: '/resource/record/MJ_BizApps_Tasks%3A%20Tasks/aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa1',
+                },
+            ],
+            LinkedTasks: [],
+            DismissedProposalIDs: ['card-p2'],
+            RemainingPendingCount: 0,
+        });
+        expect(parseMessageProposalResolutionResponse('Plain human response text')).toBeNull();
+        expect(parseMessageProposalResolutionResponse(null)).toBeNull();
     });
 });

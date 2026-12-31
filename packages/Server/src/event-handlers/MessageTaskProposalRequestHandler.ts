@@ -31,6 +31,7 @@ import { Subscription } from 'rxjs';
 import {
     countRemainingActionableProposals,
     entityFailure,
+    parseMessageProposalResolutionResponse,
     parseMessageTaskProposalBatch,
 } from '@mj-biz-apps/tasks-core';
 import { MessageTaskProposalService } from '@mj-biz-apps/tasks-actions';
@@ -64,7 +65,13 @@ function scheduleAfterCommit(entity: BaseEntity, description: string, task: () =
  * Parses `ResponseData` strictly as JSON to detect whether `AcceptTaskProposals` has already
  * persisted its summary payload (avoiding false positives from substring matching).
  */
-export function hasAlreadyProcessedProposalResponseData(responseData: string | null | undefined): boolean {
+export function hasAlreadyProcessedProposalResponseData(
+    responseData: string | null | undefined,
+    response?: string | null | undefined,
+): boolean {
+    if (parseMessageProposalResolutionResponse(response)) {
+        return true;
+    }
     if (!responseData || !responseData.trim()) return false;
     try {
         const parsed = JSON.parse(responseData) as Record<string, string | number | boolean | object | null | undefined>;
@@ -89,7 +96,7 @@ export async function HandleMessageTaskProposalRequestSave(
     providerOverride?: IMetadataProvider,
 ): Promise<boolean> {
     if (!RESOLVED_STATUSES.has(request.Status)) return false;
-    if (hasAlreadyProcessedProposalResponseData(request.ResponseData)) return false;
+    if (hasAlreadyProcessedProposalResponseData(request.ResponseData, request.Response)) return false;
 
     const batch = parseMessageTaskProposalBatch(request.Comments);
     if (!batch) return false;
@@ -117,24 +124,24 @@ export async function HandleMessageTaskProposalRequestSave(
     } catch (err) {
         const errMsg = err instanceof Error ? err.message : String(err);
         LogError(`[BizAppsTasks] Failed resolving 1-click task proposal batch '${request.ID}': ${errMsg}`);
-        // Reset request Status back to 'Requested' so the card is not left stuck un-clickable
+        // Persist the failure diagnostic to Response without mutating frozen Status/Comments/ResponseData
+        // (MJ Core's ValidateBoundApprovalIntegrity forbids changing Status after leaving Requested).
         try {
             const resetReq = await provider.GetEntityObject<MJAIAgentRequestEntity>(
                 AI_AGENT_REQUESTS_ENTITY,
                 contextUser,
             );
             if (await resetReq.Load(request.ID)) {
-                resetReq.Status = 'Requested';
                 resetReq.Response = `Could not process task proposal response: ${errMsg}`;
                 if (!(await resetReq.Save())) {
                     LogError(
-                        `[BizAppsTasks] Failed resetting proposal batch '${request.ID}' to Requested after error: ${entityFailure(resetReq)}`,
+                        `[BizAppsTasks] Failed recording error response on proposal batch '${request.ID}': ${entityFailure(resetReq)}`,
                     );
                 }
             }
         } catch (resetErr) {
             LogError(
-                `[BizAppsTasks] Error resetting proposal batch '${request.ID}' to Requested: ${resetErr instanceof Error ? resetErr.message : String(resetErr)}`,
+                `[BizAppsTasks] Error recording error response on proposal batch '${request.ID}': ${resetErr instanceof Error ? resetErr.message : String(resetErr)}`,
             );
         }
         return false;
@@ -154,7 +161,7 @@ function onEntityEvent(event: MJEvent): void {
     const batchKey = NormalizeUUID(req.ID);
     if (inFlightBatchIds.has(batchKey)) return;
     if (!RESOLVED_STATUSES.has(req.Status)) return;
-    if (hasAlreadyProcessedProposalResponseData(req.ResponseData)) return;
+    if (hasAlreadyProcessedProposalResponseData(req.ResponseData, req.Response)) return;
     const batch = parseMessageTaskProposalBatch(req.Comments);
     if (!batch || countRemainingActionableProposals(batch.proposals) === 0) return;
 
