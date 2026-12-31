@@ -43,6 +43,7 @@ const ALL_BUNDLES = [
     'meetings',
     'task-org-bulk-ops',
     'task-cos-typed-skills',
+    'task-cos-message-proposals',
     'task-cos-live',
     'project-risk-assessments',
     'artifact-convergence',

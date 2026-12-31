@@ -35,7 +35,16 @@ vi.mock('@memberjunction/core-entities', () => ({
     MJAIAgentRunEntity: class {},
 }));
 vi.mock('@memberjunction/ai-core-plus', () => ({
+    AgentUserPolicyEngine: {
+        Instance: {
+            GetCachedPolicy: vi.fn(),
+            ResolvePolicyForAgentAndUser: vi.fn(),
+            GetEffectivePolicyAgentChain: vi.fn(() => []),
+        },
+    },
     TypedActionPolicyGuard: { CheckEntityAccess: vi.fn(), MaskRecord: vi.fn(), MaskRows: vi.fn() },
+    SanitizeUntrustedResponseForm: vi.fn(<T>(f: T) => f),
+    StampResponseFormAgentRequestId: vi.fn(<T>(f: T) => f),
 }));
 vi.mock('@memberjunction/ai-agents', () => ({
     AgentRunner: class {},
@@ -85,6 +94,9 @@ describe('@mj-biz-apps/tasks-actions', () => {
         expect(mod.AssignTaskAction).toBeDefined();
         expect(mod.AddTaskUpdateAction).toBeDefined();
         expect(mod.FindSimilarTasksAction).toBeDefined();
+        expect(mod.ProposeTasksFromMessageAction).toBeDefined();
+        expect(mod.AcceptTaskProposalsAction).toBeDefined();
+        expect(mod.MessageTaskProposalService).toBeDefined();
         expect(mod.GetMyTasksBriefingAction).toBeDefined();
         // Typed Meetings actions (6) & Transcript plugins/service
         expect(mod.GetMyUpcomingMeetingsAction).toBeDefined();
