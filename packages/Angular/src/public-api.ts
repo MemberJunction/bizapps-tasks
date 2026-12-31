@@ -117,3 +117,7 @@ export * from './lib/form-panels/meeting-forms.module.js';
 
 // Compiled Tasks and Meetings dashboard parts, discovery keys and bootstrap loader.
 export * from './lib/widgets/index.js';
+
+// Register MJ Meet AI Memory follow-up task writer adapter on client bundle load.
+import { RegisterBizAppsTasksFollowUpTaskWriter } from '@mj-biz-apps/tasks-core';
+RegisterBizAppsTasksFollowUpTaskWriter();

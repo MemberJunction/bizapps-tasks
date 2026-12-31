@@ -29,6 +29,7 @@ import {
 import { BusinessTimeZoneEngine } from '@mj-biz-apps/common-entities';
 import { capturePostCommitToken, runAfterCommit } from './after-commit.js';
 import { MeetingCalendarSyncService } from './calendar/MeetingCalendarSyncService.js';
+import { NormalizeMeetingICalUID } from './calendar/ical-uid.js';
 import { wakeMeetingParticipantsForTranscript } from './cos-wake-helpers.js';
 import { callerOwnsMeeting, meetingCaller, valueBefore } from './meeting-caller.js';
 
@@ -89,6 +90,19 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
                 }
             }
         }
+        // H2/H3: Trusted correlation foreign keys (`SchedulingBookingID`, `CoreMeetingID`) are
+        // maintained by scheduling/MJ Meet bridges and cannot be altered by ordinary API writes —
+        // even during a video-provider change (`isServerClearingVideo`).
+        if (!this.isMaintainedBySync) {
+            const bookingField = this.Fields.find((f) => f.CodeName === 'SchedulingBookingID');
+            if ((!this.IsSaved && this.SchedulingBookingID != null && this.SchedulingBookingID !== '') || (this.IsSaved && bookingField?.Dirty)) {
+                return fail(result, 'SchedulingBookingID', 'SchedulingBookingID is maintained by the scheduling booking integration and cannot be changed directly.');
+            }
+            const coreMeetingField = this.Fields.find((f) => f.CodeName === 'CoreMeetingID');
+            if ((!this.IsSaved && this.CoreMeetingID != null && this.CoreMeetingID !== '') || (this.IsSaved && coreMeetingField?.Dirty)) {
+                return fail(result, 'CoreMeetingID', 'CoreMeetingID is maintained by the MJ Meet integration and cannot be changed directly.');
+            }
+        }
         const before = this.statusBefore;
         if (before && before !== this.Status) {
             const isSystemAutoComplete =
@@ -138,6 +152,14 @@ export class MeetingEntityServer extends mjBizAppsTasksMeetingEntity {
         const before = this.statusBefore;
         const maintainedBySync = this.isMaintainedBySync;
         await this.stampDefaults(isNew);
+
+        // Normalize ICalUID via canonical surrogate-safe lowercase/SHA-256 keyer on Save (M4).
+        if (this.EntityInfo?.Fields?.some((f) => f.CodeName === 'ICalUID')) {
+            const rawIcal = this.ICalUID;
+            if (typeof rawIcal === 'string') {
+                this.ICalUID = NormalizeMeetingICalUID(rawIcal);
+            }
+        }
 
         const meetingProviderIdBefore = isNew ? null : valueBefore(this, 'MeetingProviderID');
         const videoMeetingIdBefore = isNew ? null : valueBefore(this, 'VideoMeetingID');

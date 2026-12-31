@@ -198,6 +198,7 @@ export const TASKS_DIGEST_OWNER_APP = 'BizApps Tasks';
 
 export const TASKS_DIGEST_PROVIDER_KEYS = Object.freeze({
     PARTY_OPEN: 'tasks.party.open',
+    PARTY_MEETINGS: 'tasks.party.meetings',
 } as const);
 
 export const TASKS_DIGEST_TARGET_TYPE_IDS = Object.freeze({
@@ -217,6 +218,11 @@ const ENTITY_ORGANIZATIONS = 'MJ_BizApps_Common: Organizations';
 const ENTITY_TASKS = 'MJ_BizApps_Tasks: Tasks';
 const ENTITY_TASK_ASSIGNMENTS = 'MJ_BizApps_Tasks: Task Assignments';
 const ENTITY_TASK_LINKS = 'MJ_BizApps_Tasks: Task Links';
+const ENTITY_MEETINGS = 'MJ_BizApps_Tasks: Meetings';
+const ENTITY_MEETING_ATTENDEES = 'MJ_BizApps_Tasks: Meeting Attendees';
+const ENTITY_MEETING_LINKS = 'MJ_BizApps_Tasks: Meeting Links';
+const ENTITY_MEETING_NOTES = 'MJ_BizApps_Tasks: Meeting Notes';
+const ENTITY_MEETING_DECISIONS = 'MJ_BizApps_Tasks: Meeting Decisions';
 
 const SUPPORTED_PARTY_ENTITIES = new Set([
     ENTITY_PEOPLE.toLowerCase(),
@@ -267,6 +273,87 @@ const TASK_ASSIGNMENT_SELECT_FIELDS: readonly string[] = Object.freeze([
 const TASK_LINK_SELECT_FIELDS: readonly string[] = Object.freeze([
     'ID',
     'TaskID',
+    '__mj_UpdatedAt',
+]);
+
+export const MEETING_DIGEST_SELECT_FIELDS: readonly string[] = Object.freeze([
+    'ID',
+    'Name',
+    'Description',
+    'Type',
+    'Status',
+    'StartsAt',
+    'EndsAt',
+    'TimeZone',
+    'LocationType',
+    'Location',
+    'OrganizerPersonID',
+    'OrganizerPerson',
+    'CreatedByPersonID',
+    'Visibility',
+    'ActualStartedAt',
+    'ActualEndedAt',
+    'ICalUID',
+    'CoreMeetingID',
+    'SchedulingBookingID',
+    '__mj_UpdatedAt',
+]);
+
+const MEETING_ATTENDEE_DIGEST_SELECT_FIELDS: readonly string[] = Object.freeze([
+    'ID',
+    'MeetingID',
+    'PersonID',
+    'Role',
+    'ResponseStatus',
+    'AttendanceStatus',
+    '__mj_UpdatedAt',
+]);
+
+const MEETING_LINK_DIGEST_SELECT_FIELDS: readonly string[] = Object.freeze([
+    'ID',
+    'MeetingID',
+    '__mj_UpdatedAt',
+]);
+
+export const MEETING_NOTE_DIGEST_SELECT_FIELDS: readonly string[] = Object.freeze([
+    'ID',
+    'MeetingID',
+    'Kind',
+    'Title',
+    'Body',
+    'Status',
+    'Scope',
+    'PublishedAt',
+    '__mj_UpdatedAt',
+]);
+
+export const MEETING_DECISION_DIGEST_SELECT_FIELDS: readonly string[] = Object.freeze([
+    'ID',
+    'MeetingID',
+    'Title',
+    'DecisionText',
+    'Status',
+    'Scope',
+    'OwnerPerson',
+    'DecidedAt',
+    '__mj_UpdatedAt',
+]);
+
+const MEETING_FOLLOWUP_TASK_LINK_FIELDS: readonly string[] = Object.freeze([
+    'ID',
+    'TaskID',
+    'RecordID',
+    'RecordUUID',
+    '__mj_UpdatedAt',
+]);
+
+const MEETING_FOLLOWUP_TASK_SELECT_FIELDS: readonly string[] = Object.freeze([
+    'ID',
+    'Name',
+    'Status',
+    'Priority',
+    'DueAt',
+    'Visibility',
     '__mj_UpdatedAt',
 ]);
 
@@ -868,6 +955,304 @@ async function executeBoundedQuery(
     }
 
     return rawRows.length > boundedMaxRows ? rawRows.slice(0, boundedMaxRows) : rawRows;
+}
+
+const SAFE_SQL_IDENTIFIER_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+
+function resolveDialectSchema(raw: unknown, fallback: string): string {
+    if (typeof raw === 'string' && SAFE_SQL_IDENTIFIER_RE.test(raw.trim())) {
+        return raw.trim();
+    }
+    return fallback;
+}
+
+function isPostgresProvider(provider: IMetadataProvider): boolean {
+    const platform = Reflect.get(provider, 'PlatformKey');
+    return typeof platform === 'string' && platform.trim().toLowerCase() === 'postgresql';
+}
+
+function resolveMjCoreSchema(provider: IMetadataProvider): string {
+    const cfg = Reflect.get(provider, 'ConfigData');
+    const raw = cfg && typeof cfg === 'object' ? Reflect.get(cfg, 'MJCoreSchemaName') : undefined;
+    return resolveDialectSchema(raw, '__mj');
+}
+
+function isAnonymousReaderRole(provider: IMetadataProvider, readerRoleId: string): boolean {
+    const role = (provider.Roles ?? []).find((r) => Boolean(r?.ID) && UUIDsEqual(r.ID, readerRoleId));
+    const name = role?.Name?.trim().toLowerCase() ?? '';
+    return name === 'anonymous' || name === 'public';
+}
+
+/**
+ * H-05 + H-01 + H-02 (Round 8): Database-enforced `ReaderRoleID`-only SQL audience predicate for
+ * `MJ_BizApps_Tasks: Meetings` (parent) OR Meeting-scoped child tables (`Meeting Attendees`,
+ * `Meeting Links`, `Meeting Notes`, `Meeting Decisions`).
+ *
+ * Matches MJ's native RLS definitions verbatim across SQL Server and PostgreSQL:
+ * - Directly held `Role` grants require `MaxVisibilityTier >= 1` (matching `vwUserEffectivePrincipals`
+ *   tier 1 for direct role memberships — H-01).
+ * - Broadcast grants (`Public`, and `Everyone` for non-anonymous roles) do NOT apply a visibility-tier
+ *   gate (matching `rag_b` in native RLS).
+ * - For parent `Meetings` (`includeBroadcastLinkedGrants = true`), linked `RecordGrant` propagation
+ *   accepts both `Role` (`MaxVisibilityTier >= 1`) and broadcast (`Public`/`Everyone`).
+ * - For child entities (`includeBroadcastLinkedGrants = false`), linked `RecordGrant` propagation
+ *   accepts `Role` (`MaxVisibilityTier >= 1`) ONLY — matching `Tasks: Rows Of Visible Meetings`,
+ *   `Tasks: Visible Meeting Links`, and `Tasks: Visible Meeting Notes` (H-02).
+ * - NEVER joins `vwUserEffectivePrincipals` or `UserRole` and NEVER admits `PrincipalType = 'User'`.
+ */
+export function BuildMeetingRoleAudienceSqlClause(
+    provider: IMetadataProvider,
+    meetingEntity: EntityInfo,
+    readerRoleId: string,
+    meetingIdColumn: 'ID' | 'MeetingID',
+    includeBroadcastLinkedGrants: boolean = meetingIdColumn === 'ID',
+): string | null {
+    if (!IsValidUUID(readerRoleId) || !IsValidUUID(meetingEntity.ID)) {
+        return null;
+    }
+    const pg = isPostgresProvider(provider);
+    const q = (ident: string): string => (pg ? `"${ident}"` : `[${ident}]`);
+    const s = (val: string): string => (pg ? `'${EscapeSQLString(val)}'` : `N'${EscapeSQLString(val)}'`);
+    const mjSchema = q(resolveMjCoreSchema(provider));
+    const defaultTasksSchema = pg ? '__mj_bizappstasks' : '__mj_BizAppsTasks';
+    const rawTasksSchema = resolveDialectSchema(meetingEntity.SchemaName, defaultTasksSchema);
+    const tasksSchema = q(pg ? rawTasksSchema.toLowerCase() : rawTasksSchema);
+    const boolTrue = pg ? 'TRUE' : '1';
+    const nowExpr = pg ? 'NOW()' : 'GETUTCDATE()';
+    const idCol = q(meetingIdColumn);
+    const safeRoleId = EscapeSQLString(readerRoleId);
+    const safeMeetingEntityId = EscapeSQLString(meetingEntity.ID);
+    const allowEveryone = !isAnonymousReaderRole(provider, readerRoleId);
+    const rolePredicate = (alias: string): string =>
+        `(${alias}.${q('PrincipalType')} = ${s('Role')} AND ${alias}.${q('PrincipalID')} = '${safeRoleId}' AND ${alias}.${q('MaxVisibilityTier')} >= 1)`;
+    const broadcastPredicate = (alias: string): string =>
+        allowEveryone
+            ? `${alias}.${q('PrincipalType')} IN (${s('Public')}, ${s('Everyone')})`
+            : `${alias}.${q('PrincipalType')} = ${s('Public')}`;
+    const directPrincipalPredicate = (alias: string): string =>
+        `(${broadcastPredicate(alias)} OR ${rolePredicate(alias)})`;
+    const linkedPrincipalPredicate = (alias: string): string =>
+        includeBroadcastLinkedGrants ? `(${broadcastPredicate(alias)} OR ${rolePredicate(alias)})` : rolePredicate(alias);
+
+    const directGrant =
+        `${idCol} IN (` +
+        `SELECT rag.${q('RecordUUID')} ` +
+        `FROM ${mjSchema}.${q('RecordAccessGrant')} AS rag ` +
+        `WHERE rag.${q('EntityID')} = '${safeMeetingEntityId}' ` +
+        `AND rag.${q('RecordUUID')} IS NOT NULL ` +
+        `AND rag.${q('CanRead')} = ${boolTrue} ` +
+        `AND (rag.${q('ExpiresAt')} IS NULL OR rag.${q('ExpiresAt')} > ${nowExpr}) ` +
+        `AND ${directPrincipalPredicate('rag')})`;
+
+    const linkedGrant =
+        `${idCol} IN (` +
+        `SELECT m_aud.${q('ID')} ` +
+        `FROM ${tasksSchema}.${q('Meeting')} AS m_aud ` +
+        `INNER JOIN ${tasksSchema}.${q('MeetingLink')} AS al ON al.${q('MeetingID')} = m_aud.${q('ID')} ` +
+        `INNER JOIN ${mjSchema}.${q('Entity')} AS te ON te.${q('ID')} = al.${q('EntityID')} ` +
+        `WHERE m_aud.${q('Visibility')} = ${s('Standard')} ` +
+        `AND al.${q('EntityID')} IS NOT NULL ` +
+        `AND (` +
+        `(te.${q('RecordAccessModel')} = ${s('RecordGrant')} AND al.${q('RecordUUID')} IS NOT NULL AND (` +
+        `EXISTS (` +
+        `SELECT 1 FROM ${mjSchema}.${q('RecordAccessGrant')} AS rag ` +
+        `WHERE rag.${q('EntityID')} = al.${q('EntityID')} ` +
+        `AND rag.${q('RecordUUID')} = al.${q('RecordUUID')} ` +
+        `AND rag.${q('PropagatesToLinked')} = ${boolTrue} ` +
+        `AND rag.${q('CanRead')} = ${boolTrue} ` +
+        `AND (rag.${q('ExpiresAt')} IS NULL OR rag.${q('ExpiresAt')} > ${nowExpr}) ` +
+        `AND ${linkedPrincipalPredicate('rag')}` +
+        `) OR (` +
+        `te.${q('HasContainmentClosure')} = ${boolTrue} AND EXISTS (` +
+        `SELECT 1 FROM ${mjSchema}.${q('RecordHierarchyClosure')} AS rhc ` +
+        `INNER JOIN ${mjSchema}.${q('RecordAccessGrant')} AS rag ` +
+        `ON rag.${q('EntityID')} = rhc.${q('EntityID')} AND rag.${q('RecordUUID')} = rhc.${q('AncestorUUID')} ` +
+        `WHERE rhc.${q('EntityID')} = al.${q('EntityID')} ` +
+        `AND rhc.${q('InheritanceScope')} = ${s('Containment')} ` +
+        `AND rhc.${q('DescendantUUID')} = al.${q('RecordUUID')} ` +
+        `AND rhc.${q('Depth')} > 0 ` +
+        `AND rag.${q('PropagatesToLinked')} = ${boolTrue} ` +
+        `AND rag.${q('CanRead')} = ${boolTrue} ` +
+        `AND (rag.${q('ExpiresAt')} IS NULL OR rag.${q('ExpiresAt')} > ${nowExpr}) ` +
+        `AND ${linkedPrincipalPredicate('rag')}` +
+        `)))) OR (` +
+        `te.${q('RecordAccessModel')} = ${s('Catalog')} ` +
+        `AND NOT EXISTS (` +
+        `SELECT 1 FROM ${tasksSchema}.${q('MeetingLink')} AS al_sc ` +
+        `INNER JOIN ${mjSchema}.${q('Entity')} AS te_sc ON te_sc.${q('ID')} = al_sc.${q('EntityID')} ` +
+        `WHERE al_sc.${q('MeetingID')} = m_aud.${q('ID')} AND te_sc.${q('RecordAccessModel')} <> ${s('Catalog')}` +
+        `) ` +
+        `AND EXISTS (` +
+        `SELECT 1 FROM ${mjSchema}.${q('EntityPermission')} AS ep ` +
+        `WHERE ep.${q('EntityID')} = al.${q('EntityID')} ` +
+        `AND ep.${q('RoleID')} = '${safeRoleId}' ` +
+        `AND ep.${q('CanRead')} = ${boolTrue} ` +
+        `AND (ep.${q('Type')} IS NULL OR ep.${q('Type')} <> ${s('Deny')})` +
+        `) ` +
+        `AND NOT EXISTS (` +
+        `SELECT 1 FROM ${mjSchema}.${q('EntityPermission')} AS epd ` +
+        `WHERE epd.${q('EntityID')} = al.${q('EntityID')} ` +
+        `AND epd.${q('RoleID')} = '${safeRoleId}' ` +
+        `AND epd.${q('CanRead')} = ${boolTrue} ` +
+        `AND epd.${q('Type')} = ${s('Deny')}` +
+        `)` +
+        `)))`;
+
+    return `(${directGrant} OR ${linkedGrant})`;
+}
+
+/**
+ * H-02 (Round 9): Database-enforced `ReaderRoleID`-only SQL audience predicate for
+ * `MJ_BizApps_Tasks: Meeting Links`, mirroring `Tasks: Visible Meeting Links` verbatim by
+ * evaluating THIS link row's own `EntityID` + `RecordUUID` (never substituting a sibling link
+ * on the same meeting!).
+ */
+export function BuildMeetingLinkRoleAudienceSqlClause(
+    provider: IMetadataProvider,
+    meetingEntity: EntityInfo,
+    readerRoleId: string,
+): string | null {
+    if (!IsValidUUID(readerRoleId) || !IsValidUUID(meetingEntity.ID)) {
+        return null;
+    }
+    const pg = isPostgresProvider(provider);
+    const q = (ident: string): string => (pg ? `"${ident}"` : `[${ident}]`);
+    const s = (val: string): string => (pg ? `'${EscapeSQLString(val)}'` : `N'${EscapeSQLString(val)}'`);
+    const mjSchema = q(resolveMjCoreSchema(provider));
+    const defaultTasksSchema = pg ? '__mj_bizappstasks' : '__mj_BizAppsTasks';
+    const rawTasksSchema = resolveDialectSchema(meetingEntity.SchemaName, defaultTasksSchema);
+    const tasksSchema = q(pg ? rawTasksSchema.toLowerCase() : rawTasksSchema);
+    const boolTrue = pg ? 'TRUE' : '1';
+    const nowExpr = pg ? 'NOW()' : 'GETUTCDATE()';
+    const safeRoleId = EscapeSQLString(readerRoleId);
+    const safeMeetingEntityId = EscapeSQLString(meetingEntity.ID);
+    const allowEveryone = !isAnonymousReaderRole(provider, readerRoleId);
+    const rolePredicate = (alias: string): string =>
+        `(${alias}.${q('PrincipalType')} = ${s('Role')} AND ${alias}.${q('PrincipalID')} = '${safeRoleId}' AND ${alias}.${q('MaxVisibilityTier')} >= 1)`;
+    const broadcastPredicate = (alias: string): string =>
+        allowEveryone
+            ? `${alias}.${q('PrincipalType')} IN (${s('Public')}, ${s('Everyone')})`
+            : `${alias}.${q('PrincipalType')} = ${s('Public')}`;
+
+    const directMeetingGrant =
+        `${q('MeetingID')} IN (` +
+        `SELECT rag.${q('RecordUUID')} ` +
+        `FROM ${mjSchema}.${q('RecordAccessGrant')} AS rag ` +
+        `WHERE rag.${q('EntityID')} = '${safeMeetingEntityId}' ` +
+        `AND rag.${q('RecordUUID')} IS NOT NULL ` +
+        `AND rag.${q('CanRead')} = ${boolTrue} ` +
+        `AND (rag.${q('ExpiresAt')} IS NULL OR rag.${q('ExpiresAt')} > ${nowExpr}) ` +
+        `AND (${broadcastPredicate('rag')} OR ${rolePredicate('rag')}))`;
+
+    const ownLinkGrant =
+        `${q('ID')} IN (` +
+        `SELECT ml_aud.${q('ID')} ` +
+        `FROM ${tasksSchema}.${q('MeetingLink')} AS ml_aud ` +
+        `INNER JOIN ${tasksSchema}.${q('Meeting')} AS m_aud ON m_aud.${q('ID')} = ml_aud.${q('MeetingID')} ` +
+        `INNER JOIN ${mjSchema}.${q('Entity')} AS te ON te.${q('ID')} = ml_aud.${q('EntityID')} ` +
+        `WHERE m_aud.${q('Visibility')} = ${s('Standard')} ` +
+        `AND ml_aud.${q('EntityID')} IS NOT NULL ` +
+        `AND (` +
+        `(te.${q('RecordAccessModel')} = ${s('RecordGrant')} AND ml_aud.${q('RecordUUID')} IS NOT NULL AND (` +
+        `EXISTS (` +
+        `SELECT 1 FROM ${mjSchema}.${q('RecordAccessGrant')} AS rag ` +
+        `WHERE rag.${q('EntityID')} = te.${q('ID')} ` +
+        `AND rag.${q('RecordUUID')} = ml_aud.${q('RecordUUID')} ` +
+        `AND rag.${q('PropagatesToLinked')} = ${boolTrue} ` +
+        `AND rag.${q('CanRead')} = ${boolTrue} ` +
+        `AND (rag.${q('ExpiresAt')} IS NULL OR rag.${q('ExpiresAt')} > ${nowExpr}) ` +
+        `AND ${rolePredicate('rag')}` +
+        `) OR (` +
+        `te.${q('HasContainmentClosure')} = ${boolTrue} AND EXISTS (` +
+        `SELECT 1 FROM ${mjSchema}.${q('RecordHierarchyClosure')} AS rhc ` +
+        `INNER JOIN ${mjSchema}.${q('RecordAccessGrant')} AS rag ` +
+        `ON rag.${q('EntityID')} = rhc.${q('EntityID')} AND rag.${q('RecordUUID')} = rhc.${q('AncestorUUID')} ` +
+        `WHERE rhc.${q('EntityID')} = te.${q('ID')} ` +
+        `AND rhc.${q('InheritanceScope')} = ${s('Containment')} ` +
+        `AND rhc.${q('DescendantUUID')} = ml_aud.${q('RecordUUID')} ` +
+        `AND rhc.${q('Depth')} > 0 ` +
+        `AND rag.${q('PropagatesToLinked')} = ${boolTrue} ` +
+        `AND rag.${q('CanRead')} = ${boolTrue} ` +
+        `AND (rag.${q('ExpiresAt')} IS NULL OR rag.${q('ExpiresAt')} > ${nowExpr}) ` +
+        `AND ${rolePredicate('rag')}` +
+        `)))) OR (` +
+        `te.${q('RecordAccessModel')} = ${s('Catalog')} ` +
+        `AND EXISTS (` +
+        `SELECT 1 FROM ${mjSchema}.${q('EntityPermission')} AS ep ` +
+        `WHERE ep.${q('EntityID')} = te.${q('ID')} ` +
+        `AND ep.${q('RoleID')} = '${safeRoleId}' ` +
+        `AND ep.${q('CanRead')} = ${boolTrue} ` +
+        `AND (ep.${q('Type')} IS NULL OR ep.${q('Type')} <> ${s('Deny')})` +
+        `) ` +
+        `AND NOT EXISTS (` +
+        `SELECT 1 FROM ${mjSchema}.${q('EntityPermission')} AS epd ` +
+        `WHERE epd.${q('EntityID')} = te.${q('ID')} ` +
+        `AND epd.${q('RoleID')} = '${safeRoleId}' ` +
+        `AND epd.${q('CanRead')} = ${boolTrue} ` +
+        `AND epd.${q('Type')} = ${s('Deny')}` +
+        `)` +
+        `)))`;
+
+    return `(${directMeetingGrant} OR ${ownLinkGrant})`;
+}
+
+/**
+ * H-05 + H-01 (Round 8): Database-enforced `ReaderRoleID`-only SQL audience predicate for
+ * `MJ_BizApps_Tasks: Tasks` (and `Task Links` referencing `TaskID`), mirroring `Tasks: Visible Tasks`
+ * (`Role` requires `MaxVisibilityTier >= 1`; `Public`/`Everyone` broadcast grants have no tier gate)
+ * without inheriting `BuildUser`'s personal or extra-role grants.
+ */
+export function BuildTaskRoleAudienceSqlClause(
+    provider: IMetadataProvider,
+    taskEntity: EntityInfo,
+    readerRoleId: string,
+    taskIdColumn: 'ID' | 'TaskID',
+): string | null {
+    if (!IsValidUUID(readerRoleId) || !IsValidUUID(taskEntity.ID)) {
+        return null;
+    }
+    const pg = isPostgresProvider(provider);
+    const q = (ident: string): string => (pg ? `"${ident}"` : `[${ident}]`);
+    const s = (val: string): string => (pg ? `'${EscapeSQLString(val)}'` : `N'${EscapeSQLString(val)}'`);
+    const mjSchema = q(resolveMjCoreSchema(provider));
+    const boolTrue = pg ? 'TRUE' : '1';
+    const nowExpr = pg ? 'NOW()' : 'GETUTCDATE()';
+    const idCol = q(taskIdColumn);
+    const safeRoleId = EscapeSQLString(readerRoleId);
+    const safeTaskEntityId = EscapeSQLString(taskEntity.ID);
+    const allowEveryone = !isAnonymousReaderRole(provider, readerRoleId);
+    const principalPredicate = (alias: string): string => {
+        const broadcast = allowEveryone
+            ? `${alias}.${q('PrincipalType')} IN (${s('Public')}, ${s('Everyone')})`
+            : `${alias}.${q('PrincipalType')} = ${s('Public')}`;
+        const role = `(${alias}.${q('PrincipalType')} = ${s('Role')} AND ${alias}.${q('PrincipalID')} = '${safeRoleId}' AND ${alias}.${q('MaxVisibilityTier')} >= 1)`;
+        return `(${broadcast} OR ${role})`;
+    };
+
+    const directGrant =
+        `${idCol} IN (` +
+        `SELECT rag.${q('RecordUUID')} ` +
+        `FROM ${mjSchema}.${q('RecordAccessGrant')} AS rag ` +
+        `WHERE rag.${q('EntityID')} = '${safeTaskEntityId}' ` +
+        `AND rag.${q('RecordUUID')} IS NOT NULL ` +
+        `AND rag.${q('CanRead')} = ${boolTrue} ` +
+        `AND (rag.${q('ExpiresAt')} IS NULL OR rag.${q('ExpiresAt')} > ${nowExpr}) ` +
+        `AND ${principalPredicate('rag')})`;
+
+    const containmentGrant =
+        `${idCol} IN (` +
+        `SELECT rhc.${q('DescendantUUID')} ` +
+        `FROM ${mjSchema}.${q('RecordHierarchyClosure')} AS rhc ` +
+        `INNER JOIN ${mjSchema}.${q('RecordAccessGrant')} AS rag ` +
+        `ON rag.${q('EntityID')} = rhc.${q('EntityID')} AND rag.${q('RecordUUID')} = rhc.${q('AncestorUUID')} ` +
+        `WHERE rhc.${q('EntityID')} = '${safeTaskEntityId}' ` +
+        `AND rhc.${q('InheritanceScope')} = ${s('Containment')} ` +
+        `AND rhc.${q('Depth')} > 0 ` +
+        `AND rag.${q('CanRead')} = ${boolTrue} ` +
+        `AND (rag.${q('ExpiresAt')} IS NULL OR rag.${q('ExpiresAt')} > ${nowExpr}) ` +
+        `AND ${principalPredicate('rag')})`;
+
+    return `(${directGrant} OR ${containmentGrant})`;
 }
 
 function addInvolvementRole(
@@ -1564,9 +1949,819 @@ function buildPartyTasksFilter(
     return `(ID IN (${inClause}) OR ${directClause})`;
 }
 
+interface ParsedTasksPartyMeetingsConfig {
+    partyEntityName?: string;
+    excludePrivateVisibility: boolean;
+    includeNotes: boolean;
+    includeDecisions: boolean;
+    includeFollowUpTasks: boolean;
+}
+
+function parseAndValidateMeetingsConfig(source: RecordDigestTypeSourceLike): {
+    Valid: boolean;
+    Errors: string[];
+    Config: ParsedTasksPartyMeetingsConfig;
+} {
+    const errors: string[] = [];
+    const defaults: ParsedTasksPartyMeetingsConfig = {
+        excludePrivateVisibility: true,
+        includeNotes: true,
+        includeDecisions: true,
+        includeFollowUpTasks: true,
+    };
+    const obj = parsePlainObjectConfig(source.ConfigurationJSON);
+    if (!obj) {
+        errors.push(`Source '${source.SourceKey}' ConfigurationJSON must be a JSON object.`);
+        return { Valid: false, Errors: errors, Config: defaults };
+    }
+    const allowedKeys = new Set([
+        'partyEntityName',
+        'excludePrivateVisibility',
+        'includeNotes',
+        'includeDecisions',
+        'includeFollowUpTasks',
+    ]);
+    for (const [k, v] of Object.entries(obj)) {
+        if (!allowedKeys.has(k)) {
+            errors.push(`Source '${source.SourceKey}' has unsupported configuration key '${k}'.`);
+            continue;
+        }
+        if (k === 'partyEntityName') {
+            if (typeof v !== 'string' || v.trim().length === 0) {
+                errors.push(`Source '${source.SourceKey}' partyEntityName must be a non-empty string.`);
+            } else if (!SUPPORTED_PARTY_ENTITIES.has(v.trim().toLowerCase())) {
+                errors.push(
+                    `Source '${source.SourceKey}' partyEntityName '${v}' must be '${ENTITY_PEOPLE}' or '${ENTITY_ORGANIZATIONS}'.`,
+                );
+            } else {
+                defaults.partyEntityName = v.trim();
+            }
+        } else if (k === 'excludePrivateVisibility') {
+            if (typeof v !== 'boolean') {
+                errors.push(`Source '${source.SourceKey}' configuration 'excludePrivateVisibility' must be a boolean.`);
+            } else if (!v) {
+                errors.push(
+                    `Source '${source.SourceKey}' requires 'excludePrivateVisibility' to remain true; Private meetings and Private tasks cannot be exposed in party digests.`,
+                );
+            } else {
+                defaults.excludePrivateVisibility = true;
+            }
+        } else if (k === 'includeNotes') {
+            if (typeof v !== 'boolean') {
+                errors.push(`Source '${source.SourceKey}' configuration 'includeNotes' must be a boolean.`);
+            } else {
+                defaults.includeNotes = v;
+            }
+        } else if (k === 'includeDecisions') {
+            if (typeof v !== 'boolean') {
+                errors.push(`Source '${source.SourceKey}' configuration 'includeDecisions' must be a boolean.`);
+            } else {
+                defaults.includeDecisions = v;
+            }
+        } else if (k === 'includeFollowUpTasks') {
+            if (typeof v !== 'boolean') {
+                errors.push(`Source '${source.SourceKey}' configuration 'includeFollowUpTasks' must be a boolean.`);
+            } else {
+                defaults.includeFollowUpTasks = v;
+            }
+        }
+    }
+    return { Valid: errors.length === 0, Errors: errors, Config: defaults };
+}
+
+function buildPartyMeetingsFilter(
+    isPersonTarget: boolean,
+    safeTargetId: string,
+    discoveredMeetingIds: readonly string[],
+): string | null {
+    if (isPersonTarget) {
+        const directClause = `(OrganizerPersonID = '${safeTargetId}' OR CreatedByPersonID = '${safeTargetId}')`;
+        if (discoveredMeetingIds.length === 0) {
+            return directClause;
+        }
+        const inClause = discoveredMeetingIds.map((id) => `'${EscapeSQLString(id)}'`).join(',');
+        return `(ID IN (${inClause}) OR ${directClause})`;
+    }
+    if (discoveredMeetingIds.length === 0) {
+        return null;
+    }
+    const inClause = discoveredMeetingIds.map((id) => `'${EscapeSQLString(id)}'`).join(',');
+    return `ID IN (${inClause})`;
+}
+
+/**
+ * Collects non-private `MJ_BizApps_Tasks: Meetings` for a target `MJ_BizApps_Common: People`
+ * or `MJ_BizApps_Common: Organizations` record under strict builder ∩ audience RLS/FLS,
+ * enriching each meeting with `Scope = 'Shared'` `Meeting Notes`, `Scope = 'Shared'` non-revoked
+ * `Meeting Decisions`, and non-private linked follow-up `Tasks` (via `Task Links`).
+ *
+ * Never exposes `Visibility = 'Private'` meetings or `Scope = 'Private'` attendee notes/decisions.
+ */
+export class TasksPartyMeetingsDigestProvider implements RecordDigestSourceProviderContract {
+    public readonly ProviderKey = TASKS_DIGEST_PROVIDER_KEYS.PARTY_MEETINGS;
+    public readonly ProviderVersion = '1.0.0';
+    public readonly SupportedKinds = ['Plugin'] as const;
+
+    public ValidateConfiguration(source: RecordDigestTypeSourceLike): RecordDigestSourceValidationResultLike {
+        const parsed = parseAndValidateMeetingsConfig(source);
+        return { Valid: parsed.Valid, Errors: parsed.Errors };
+    }
+
+    public async Estimate(context: RecordDigestCollectionContextLike): Promise<RecordDigestSourceEstimateLike> {
+        const budget = resolveEffectiveBudget(context);
+        return { EstimatedCostUSD: 0, EstimatedRecords: budget.SourceCap, MaxPossibleCostUSD: 0 };
+    }
+
+    public async Collect(context: RecordDigestCollectionContextLike): Promise<RecordDigestCollectionResultLike> {
+        const configOutcome = parseAndValidateMeetingsConfig(context.Source);
+        if (!configOutcome.Valid) {
+            throw new Error(configOutcome.Errors.join(' '));
+        }
+        const config = configOutcome.Config;
+
+        const exclusions = createExclusionPolicy(context.Profile);
+        if (
+            !IsValidUUID(context.TargetRecordID) ||
+            exclusions.isRecordExcluded(context.TargetRecordID) ||
+            exclusions.isEntityExcluded(context.TargetEntityName)
+        ) {
+            return { Evidence: [], HeldCandidates: [], CostUSD: 0, RecordsExamined: 0 };
+        }
+
+        const expectedEntity = config.partyEntityName || context.TargetEntityName;
+        const normalizedTarget = context.TargetEntityName.trim().toLowerCase();
+        if (
+            !SUPPORTED_PARTY_ENTITIES.has(normalizedTarget) ||
+            !isSupportedTargetEntity(context.TargetEntityName, expectedEntity)
+        ) {
+            return { Evidence: [], HeldCandidates: [], CostUSD: 0, RecordsExamined: 0 };
+        }
+
+        const cutoffEpochMs = parseCutoffEpochMs(context.Profile.KnowledgeCutoffISO, context.Source.SourceKey);
+        const budget = resolveEffectiveBudget(context);
+        if (budget.LimitHit || budget.SourceCap <= 0) {
+            return { Evidence: [], HeldCandidates: [], CostUSD: 0, RecordsExamined: 0, LimitHit: budget.LimitHit };
+        }
+
+        // H1 + M-07: Use MJ's canonical `createEffectiveSecurityContext(context)` so audience SQL RLS
+        // resolves real persisted `UserRole` / `vwUserEffectivePrincipals` membership (never a synthetic
+        // zero-UUID user absent from `__mj.UserRole`), combined with unconditional `Visibility = 'Standard'`,
+        // `Scope = 'Shared'`, `Status = 'Confirmed'`, and explicit builder RLS intersection across all
+        // seven entities (Meetings, Attendees, Meeting Links, Notes, Decisions, Task Links, Tasks)!
+        const security = createEffectiveSecurityContext(context);
+        if (!security) {
+            return { Evidence: [], HeldCandidates: [], CostUSD: 0, RecordsExamined: 0 };
+        }
+
+        if (exclusions.isEntityExcluded(ENTITY_MEETINGS)) {
+            return { Evidence: [], HeldCandidates: [], CostUSD: 0, RecordsExamined: 0 };
+        }
+        const meetingEntity = resolveReadableEntity(context.Provider, ENTITY_MEETINGS, security);
+        if (!meetingEntity) {
+            return { Evidence: [], HeldCandidates: [], CostUSD: 0, RecordsExamined: 0 };
+        }
+
+        const isPersonTarget = normalizedTarget === ENTITY_PEOPLE.toLowerCase();
+        const targetEntity = context.Provider.EntityByName(context.TargetEntityName) ?? null;
+        const attendeeEntity =
+            isPersonTarget && !exclusions.isEntityExcluded(ENTITY_MEETING_ATTENDEES)
+                ? resolveReadableEntity(context.Provider, ENTITY_MEETING_ATTENDEES, security)
+                : null;
+        const meetingLinkEntity =
+            targetEntity && !exclusions.isEntityExcluded(ENTITY_MEETING_LINKS)
+                ? resolveReadableEntity(context.Provider, ENTITY_MEETING_LINKS, security)
+                : null;
+        const noteEntity =
+            config.includeNotes && !exclusions.isEntityExcluded(ENTITY_MEETING_NOTES)
+                ? resolveReadableEntity(context.Provider, ENTITY_MEETING_NOTES, security)
+                : null;
+        const decisionEntity =
+            config.includeDecisions && !exclusions.isEntityExcluded(ENTITY_MEETING_DECISIONS)
+                ? resolveReadableEntity(context.Provider, ENTITY_MEETING_DECISIONS, security)
+                : null;
+        const taskLinkEntity =
+            config.includeFollowUpTasks && !exclusions.isEntityExcluded(ENTITY_TASK_LINKS)
+                ? resolveReadableEntity(context.Provider, ENTITY_TASK_LINKS, security)
+                : null;
+        const taskEntity =
+            config.includeFollowUpTasks && taskLinkEntity && !exclusions.isEntityExcluded(ENTITY_TASKS)
+                ? resolveReadableEntity(context.Provider, ENTITY_TASKS, security)
+                : null;
+
+        const revDeps = buildRevocationDependencies(context.Source, [
+            meetingEntity,
+            attendeeEntity,
+            meetingLinkEntity,
+            noteEntity,
+            decisionEntity,
+            taskLinkEntity,
+            taskEntity,
+        ]);
+        const state: CollectionState = { examined: 0, timeExpired: false };
+
+        if (isDeadlineExpired(context)) {
+            return {
+                Evidence: [],
+                HeldCandidates: [],
+                CostUSD: 0,
+                RecordsExamined: 0,
+                LimitHit: 'Time Limit',
+                RevocationDependencies: revDeps,
+            };
+        }
+
+        // H-05: Every query runs as `BuildUser` (enforcing MJ's native `BuildUser` RLS, API-key, and
+        // tenant filters) CONJOINED at the SQL `WHERE` boundary with an explicit `ReaderRoleID` audience
+        // predicate (`BuildMeetingRoleAudienceSqlClause` / `BuildTaskRoleAudienceSqlClause`), so BOTH
+        // `BuildUser` and strict `ReaderRoleID`-only database authorization apply in a SINGLE pass per
+        // stage (zero extra-role/personal-grant leakage AND zero double-budget starvation, M-02!).
+        const meetingAudienceClause = BuildMeetingRoleAudienceSqlClause(
+            context.Provider,
+            meetingEntity,
+            context.ReaderRoleID.trim(),
+            'ID',
+        );
+        const childMeetingAudienceClause = BuildMeetingRoleAudienceSqlClause(
+            context.Provider,
+            meetingEntity,
+            context.ReaderRoleID.trim(),
+            'MeetingID',
+        );
+        const meetingLinkAudienceClause = BuildMeetingLinkRoleAudienceSqlClause(
+            context.Provider,
+            meetingEntity,
+            context.ReaderRoleID.trim(),
+        );
+        if (!meetingAudienceClause || !childMeetingAudienceClause || !meetingLinkAudienceClause) {
+            return { Evidence: [], HeldCandidates: [], CostUSD: 0, RecordsExamined: 0, RevocationDependencies: revDeps };
+        }
+        const taskAudienceClause = taskEntity
+            ? BuildTaskRoleAudienceSqlClause(context.Provider, taskEntity, context.ReaderRoleID.trim(), 'ID')
+            : null;
+        const taskLinkAudienceClause = taskEntity
+            ? BuildTaskRoleAudienceSqlClause(context.Provider, taskEntity, context.ReaderRoleID.trim(), 'TaskID')
+            : null;
+
+        const dbSecurity: EffectiveSecurityContext = {
+            buildUser: security.buildUser,
+            audienceUser: security.audienceUser,
+            queryUser: security.buildUser,
+        };
+
+        const rv = RunView.FromMetadataProvider(context.Provider);
+        const safeTargetId = EscapeSQLString(context.TargetRecordID);
+        const safeLowerTargetId = EscapeSQLString(NormalizeUUID(context.TargetRecordID));
+        const safeTargetEntityId = targetEntity ? EscapeSQLString(targetEntity.ID) : null;
+        const cutoffSql = cutoffEpochMs !== null ? EscapeSQLString(new Date(cutoffEpochMs).toISOString()) : null;
+
+        const rolesByMeeting = new Map<string, string[]>();
+        const discoveredMeetingIds: string[] = [];
+
+        const sqlChunkLimit = TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.SqlInClauseChunkSize;
+
+        // M-02: Reserve up to 1/4 of SourceCap (min 1) for discovery so Meeting + all enrichment stages
+        // fit cleanly even within the default MaxRecords = 15 budget!
+        const discoveryBudget = Math.max(1, Math.floor(budget.SourceCap / 4));
+
+        if (isPersonTarget && attendeeEntity && state.examined < budget.SourceCap && !state.timeExpired) {
+            const attClauses = [`PersonID = '${safeTargetId}'`, childMeetingAudienceClause];
+            if (cutoffSql !== null) {
+                attClauses.push(`(__mj_UpdatedAt IS NULL OR __mj_UpdatedAt <= '${cutoffSql}')`);
+            }
+            const attRows = await executeBoundedQuery(rv, context, dbSecurity, budget, state, {
+                EntityName: ENTITY_MEETING_ATTENDEES,
+                Fields: MEETING_ATTENDEE_DIGEST_SELECT_FIELDS,
+                ExtraFilter: attClauses.join(' AND '),
+                OrderBy: '__mj_UpdatedAt DESC, ID ASC',
+                MaxRows: discoveryBudget,
+            });
+            for (const raw of attRows) {
+                if (isDeadlineExpired(context)) {
+                    state.timeExpired = true;
+                    break;
+                }
+                const rawAttId = nonEmptyString(raw['ID']);
+                const rawMid = nonEmptyString(raw['MeetingID']);
+                if (exclusions.isRecordExcluded(rawAttId) || exclusions.isRecordExcluded(rawMid)) {
+                    continue;
+                }
+                if (isAfterCutoffMs(parseDateISO(raw['__mj_UpdatedAt']), cutoffEpochMs)) {
+                    continue;
+                }
+                const projectedAtt = projectEntityRow(
+                    context.Provider,
+                    attendeeEntity,
+                    raw,
+                    security,
+                    MEETING_ATTENDEE_DIGEST_SELECT_FIELDS,
+                );
+                const meetingId = nonEmptyString(projectedAtt['MeetingID']);
+                if (!meetingId || !IsValidUUID(meetingId) || exclusions.isRecordExcluded(meetingId)) {
+                    continue;
+                }
+                const roleName = nonEmptyString(projectedAtt['Role']);
+                const label = roleName ? `Attendee (${roleName})` : 'Attendee';
+                if (addInvolvementRole(rolesByMeeting, meetingId, label)) {
+                    discoveredMeetingIds.push(meetingId);
+                }
+            }
+        }
+
+        if (meetingLinkEntity && safeTargetEntityId && state.examined < budget.SourceCap && !state.timeExpired) {
+            const linkBudget = isPersonTarget
+                ? Math.max(0, discoveryBudget - state.examined)
+                : Math.min(discoveryBudget, budget.SourceCap - state.examined);
+            if (linkBudget > 0) {
+                const linkClauses = [
+                    `MeetingID IS NOT NULL`,
+                    `EntityID = '${safeTargetEntityId}'`,
+                    `(RecordUUID = '${safeTargetId}' OR RecordID = '${safeTargetId}' OR LOWER(RecordID) = '${safeLowerTargetId}')`,
+                    meetingLinkAudienceClause,
+                ];
+                if (cutoffSql !== null) {
+                    linkClauses.push(`(__mj_UpdatedAt IS NULL OR __mj_UpdatedAt <= '${cutoffSql}')`);
+                }
+                const linkRows = await executeBoundedQuery(rv, context, dbSecurity, budget, state, {
+                    EntityName: ENTITY_MEETING_LINKS,
+                    Fields: MEETING_LINK_DIGEST_SELECT_FIELDS,
+                    ExtraFilter: linkClauses.join(' AND '),
+                    OrderBy: '__mj_UpdatedAt DESC, ID ASC',
+                    MaxRows: linkBudget,
+                });
+                for (const raw of linkRows) {
+                    if (isDeadlineExpired(context)) {
+                        state.timeExpired = true;
+                        break;
+                    }
+                    const rawLinkId = nonEmptyString(raw['ID']);
+                    const rawMid = nonEmptyString(raw['MeetingID']);
+                    if (exclusions.isRecordExcluded(rawLinkId) || exclusions.isRecordExcluded(rawMid)) {
+                        continue;
+                    }
+                    if (isAfterCutoffMs(parseDateISO(raw['__mj_UpdatedAt']), cutoffEpochMs)) {
+                        continue;
+                    }
+                    const projectedLink = projectEntityRow(
+                        context.Provider,
+                        meetingLinkEntity,
+                        raw,
+                        security,
+                        MEETING_LINK_DIGEST_SELECT_FIELDS,
+                    );
+                    const meetingId = nonEmptyString(projectedLink['MeetingID']);
+                    if (!meetingId || !IsValidUUID(meetingId) || exclusions.isRecordExcluded(meetingId)) {
+                        continue;
+                    }
+                    if (addInvolvementRole(rolesByMeeting, meetingId, 'Linked')) {
+                        discoveredMeetingIds.push(meetingId);
+                    }
+                }
+            }
+        }
+
+        if (!state.timeExpired && isDeadlineExpired(context)) {
+            state.timeExpired = true;
+        }
+        if (state.timeExpired || budget.SourceCap - state.examined <= 0) {
+            return {
+                Evidence: [],
+                HeldCandidates: [],
+                CostUSD: 0,
+                RecordsExamined: state.examined,
+                LimitHit: resolvePostCollectionLimitHit(state.timeExpired, state.examined, budget),
+                RevocationDependencies: revDeps,
+            };
+        }
+
+        // H2 + H-05: Unconditional Private exclusion + ReaderRoleID SQL audience clause!
+        const idChunks = chunkIds(discoveredMeetingIds, sqlChunkLimit, context, state);
+
+        const baseClauses: string[] = [`Status <> 'Draft'`, `Visibility = 'Standard'`, meetingAudienceClause];
+        if (cutoffSql !== null) {
+            baseClauses.push(`(__mj_UpdatedAt IS NULL OR __mj_UpdatedAt <= '${cutoffSql}')`);
+            baseClauses.push(`(StartsAt IS NULL OR StartsAt <= '${cutoffSql}')`);
+        }
+
+        const partyBatches: string[] = [];
+        if (!state.timeExpired) {
+            if (idChunks.length === 0) {
+                const direct = buildPartyMeetingsFilter(isPersonTarget, safeTargetId, []);
+                if (direct) partyBatches.push(direct);
+            } else {
+                const first = buildPartyMeetingsFilter(isPersonTarget, safeTargetId, idChunks[0]);
+                if (first) partyBatches.push(first);
+                for (let c = 1; c < idChunks.length; c++) {
+                    if (isDeadlineExpired(context)) {
+                        state.timeExpired = true;
+                        break;
+                    }
+                    const inClause = idChunks[c].map((id) => `'${EscapeSQLString(id)}'`).join(',');
+                    partyBatches.push(`ID IN (${inClause})`);
+                }
+            }
+        }
+
+        if (partyBatches.length === 0) {
+            return {
+                Evidence: [],
+                HeldCandidates: [],
+                CostUSD: 0,
+                RecordsExamined: state.examined,
+                LimitHit: resolvePostCollectionLimitHit(state.timeExpired, state.examined, budget),
+                RevocationDependencies: revDeps,
+            };
+        }
+
+        // M-02: Reserve up to 1/3 of remaining capacity for Meetings when enrichments are enabled so
+        // Notes, Decisions, Task Links, and Follow-Up Tasks each get guaranteed budget inside MaxRecords=15!
+        const remainingAfterDiscovery = budget.SourceCap - state.examined;
+        const hasEnrichments = Boolean(noteEntity || decisionEntity || (taskLinkEntity && taskEntity));
+        const meetingsCap = hasEnrichments
+            ? Math.max(1, Math.floor(remainingAfterDiscovery / 3))
+            : remainingAfterDiscovery;
+        const seenMeetingIds = new Set<string>();
+        const authorizedMeetings: Record<string, unknown>[] = [];
+
+        for (const partyFilter of partyBatches) {
+            if (state.timeExpired || authorizedMeetings.length >= meetingsCap || state.examined >= budget.SourceCap) {
+                break;
+            }
+            const remaining = Math.min(meetingsCap - authorizedMeetings.length, budget.SourceCap - state.examined);
+            const rows = await executeBoundedQuery(rv, context, dbSecurity, budget, state, {
+                EntityName: ENTITY_MEETINGS,
+                Fields: MEETING_DIGEST_SELECT_FIELDS,
+                ExtraFilter: [partyFilter, ...baseClauses].join(' AND '),
+                OrderBy: 'StartsAt DESC, __mj_UpdatedAt DESC, ID ASC',
+                MaxRows: remaining,
+            });
+            for (const row of rows) {
+                if (isDeadlineExpired(context)) {
+                    state.timeExpired = true;
+                    break;
+                }
+                const mid = nonEmptyString(row['ID']);
+                if (!mid || exclusions.isRecordExcluded(mid)) continue;
+                // Pre-projection policy guards: Draft, fail-closed Visibility='Standard', KnowledgeCutoffISO (H2)
+                if (nonEmptyString(row['Status'])?.toLowerCase() === 'draft') continue;
+                if (nonEmptyString(row['Visibility'])?.toLowerCase() !== 'standard') continue;
+                const rawUpdated = parseDateISO(row['__mj_UpdatedAt'] ?? row['StartsAt']);
+                if (isAfterCutoffMs(rawUpdated, cutoffEpochMs)) continue;
+                const norm = IsValidUUID(mid) ? NormalizeUUID(mid) : mid.toLowerCase();
+                if (!seenMeetingIds.has(norm)) {
+                    seenMeetingIds.add(norm);
+                    authorizedMeetings.push(row);
+                }
+            }
+        }
+
+        if (state.timeExpired || authorizedMeetings.length === 0) {
+            return {
+                Evidence: [],
+                HeldCandidates: [],
+                CostUSD: 0,
+                RecordsExamined: state.examined,
+                LimitHit: resolvePostCollectionLimitHit(state.timeExpired, state.examined, budget),
+                RevocationDependencies: revDeps,
+            };
+        }
+
+        const meetingIdList = authorizedMeetings
+            .map((r) => nonEmptyString(r['ID']))
+            .filter((id): id is string => Boolean(id) && IsValidUUID(id));
+        const meetingChunks = chunkIds(meetingIdList, sqlChunkLimit, context, state);
+
+        // M-02 + M8: Partition remaining examined-record capacity fairly across ALL 4 enrichment stages
+        // (Notes = 1, Decisions = 1, Task Links = 1, Follow-Up Tasks = 1) so no stage can starve another!
+        const remainingForEnrichments = Math.max(0, budget.SourceCap - state.examined);
+        const notesSlots = noteEntity ? 1 : 0;
+        const decisionsSlots = decisionEntity ? 1 : 0;
+        const taskFlowSlots = taskLinkEntity && taskEntity && taskAudienceClause && taskLinkAudienceClause ? 2 : 0;
+        const enabledStageSlots = notesSlots + decisionsSlots + taskFlowSlots;
+        const perSlotBudget = enabledStageSlots > 0 ? Math.max(1, Math.floor(remainingForEnrichments / enabledStageSlots)) : 0;
+        const notesBudget = noteEntity ? Math.min(perSlotBudget, Math.max(0, budget.SourceCap - state.examined)) : 0;
+        const decisionsBudget = decisionEntity ? perSlotBudget : 0;
+        const taskLinksBudget = taskFlowSlots > 0 ? perSlotBudget : 0;
+
+        // Child enrichment 1: Shared Meeting Notes (Scope = 'Shared' on already audience+builder authorized Meetings)
+        const notesByMeeting = new Map<string, Array<{ title: string | null; body: string | null; kind: string | null }>>();
+        if (noteEntity && notesBudget > 0 && !state.timeExpired && state.examined < budget.SourceCap) {
+            let notesUsed = 0;
+            for (const chunk of meetingChunks) {
+                if (state.timeExpired || notesUsed >= notesBudget || state.examined >= budget.SourceCap) break;
+                const inClause = chunk.map((id) => `'${EscapeSQLString(id)}'`).join(',');
+                const clauses = [`MeetingID IN (${inClause})`, `Scope = 'Shared'`, childMeetingAudienceClause];
+                if (cutoffSql !== null) {
+                    clauses.push(`(__mj_UpdatedAt IS NULL OR __mj_UpdatedAt <= '${cutoffSql}')`);
+                }
+                const noteRows = await executeBoundedQuery(rv, context, dbSecurity, budget, state, {
+                    EntityName: ENTITY_MEETING_NOTES,
+                    Fields: MEETING_NOTE_DIGEST_SELECT_FIELDS,
+                    ExtraFilter: clauses.join(' AND '),
+                    OrderBy: 'PublishedAt DESC, __mj_UpdatedAt DESC, ID ASC',
+                    MaxRows: Math.min(notesBudget - notesUsed, budget.SourceCap - state.examined),
+                });
+                notesUsed += noteRows.length;
+                for (const raw of noteRows) {
+                    if (exclusions.isRecordExcluded(nonEmptyString(raw['ID']))) continue;
+                    // Strict pre-projection Scope='Shared' guard so private drafts can NEVER leak!
+                    if (nonEmptyString(raw['Scope'])?.toLowerCase() !== 'shared') continue;
+                    if (isAfterCutoffMs(parseDateISO(raw['__mj_UpdatedAt'] ?? raw['PublishedAt']), cutoffEpochMs)) continue;
+                    const projected = projectEntityRow(context.Provider, noteEntity, raw, security, MEETING_NOTE_DIGEST_SELECT_FIELDS);
+                    const mid = nonEmptyString(projected['MeetingID']);
+                    if (!mid || !IsValidUUID(mid)) continue;
+                    const key = NormalizeUUID(mid);
+                    const list = notesByMeeting.get(key) ?? [];
+                    list.push({
+                        title: nonEmptyString(projected['Title']),
+                        body: nonEmptyString(projected['Body']),
+                        kind: nonEmptyString(projected['Kind']),
+                    });
+                    notesByMeeting.set(key, list);
+                }
+            }
+        }
+
+        // Child enrichment 2: Shared CONFIRMED Meeting Decisions (Scope = 'Shared' AND Status = 'Confirmed')
+        const decisionsByMeeting = new Map<string, Array<{ title: string; status: string | null; owner: string | null }>>();
+        if (decisionEntity && decisionsBudget > 0 && !state.timeExpired && state.examined < budget.SourceCap) {
+            let decisionsUsed = 0;
+            for (const chunk of meetingChunks) {
+                if (state.timeExpired || decisionsUsed >= decisionsBudget || state.examined >= budget.SourceCap) break;
+                const inClause = chunk.map((id) => `'${EscapeSQLString(id)}'`).join(',');
+                const clauses = [`MeetingID IN (${inClause})`, `Scope = 'Shared'`, `Status = 'Confirmed'`, childMeetingAudienceClause];
+                if (cutoffSql !== null) {
+                    clauses.push(`(__mj_UpdatedAt IS NULL OR __mj_UpdatedAt <= '${cutoffSql}')`);
+                }
+                const decRows = await executeBoundedQuery(rv, context, dbSecurity, budget, state, {
+                    EntityName: ENTITY_MEETING_DECISIONS,
+                    Fields: MEETING_DECISION_DIGEST_SELECT_FIELDS,
+                    ExtraFilter: clauses.join(' AND '),
+                    OrderBy: 'DecidedAt DESC, __mj_UpdatedAt DESC, ID ASC',
+                    MaxRows: Math.min(decisionsBudget - decisionsUsed, budget.SourceCap - state.examined),
+                });
+                decisionsUsed += decRows.length;
+                for (const raw of decRows) {
+                    if (exclusions.isRecordExcluded(nonEmptyString(raw['ID']))) continue;
+                    // Strict pre-projection Scope='Shared' and Status='Confirmed' guard (M1)!
+                    if (nonEmptyString(raw['Scope'])?.toLowerCase() !== 'shared') continue;
+                    if (nonEmptyString(raw['Status'])?.toLowerCase() !== 'confirmed') continue;
+                    if (isAfterCutoffMs(parseDateISO(raw['__mj_UpdatedAt'] ?? raw['DecidedAt']), cutoffEpochMs)) continue;
+                    const projected = projectEntityRow(context.Provider, decisionEntity, raw, security, MEETING_DECISION_DIGEST_SELECT_FIELDS);
+                    const mid = nonEmptyString(projected['MeetingID']);
+                    const title = nonEmptyString(projected['Title']) ?? nonEmptyString(projected['DecisionText']);
+                    if (!mid || !IsValidUUID(mid) || !title) continue;
+                    const key = NormalizeUUID(mid);
+                    const list = decisionsByMeeting.get(key) ?? [];
+                    list.push({
+                        title,
+                        status: nonEmptyString(projected['Status']),
+                        owner: nonEmptyString(projected['OwnerPerson']),
+                    });
+                    decisionsByMeeting.set(key, list);
+                }
+            }
+        }
+
+        // Child enrichment 3: Non-private follow-up Tasks linked to these Meetings via Task Links (H-05 + M-02)
+        const tasksByMeeting = new Map<string, Array<{ name: string; status: string | null; dueDate: string | null }>>();
+        if (
+            taskLinkEntity &&
+            taskEntity &&
+            taskAudienceClause &&
+            taskLinkAudienceClause &&
+            taskLinksBudget > 0 &&
+            !state.timeExpired &&
+            state.examined < budget.SourceCap
+        ) {
+            const safeMeetingEntityId = EscapeSQLString(meetingEntity.ID);
+            const meetingIdsByTaskId = new Map<string, string[]>();
+            const linkedTaskIds: string[] = [];
+            const remainingForTasksFlow = budget.SourceCap - state.examined;
+            const linksCap = Math.max(1, Math.floor(remainingForTasksFlow / 2));
+            let linksUsed = 0;
+
+            for (const chunk of meetingChunks) {
+                if (state.timeExpired || linksUsed >= linksCap || state.examined >= budget.SourceCap) break;
+                const inRaw = chunk.map((id) => `'${EscapeSQLString(id)}'`).join(',');
+                const inLower = chunk.map((id) => `'${EscapeSQLString(NormalizeUUID(id))}'`).join(',');
+                const linkClauses = [
+                    `EntityID = '${safeMeetingEntityId}'`,
+                    `(RecordUUID IN (${inRaw}) OR RecordID IN (${inRaw}) OR LOWER(RecordID) IN (${inLower}))`,
+                    taskLinkAudienceClause,
+                ];
+                if (cutoffSql !== null) {
+                    linkClauses.push(`(__mj_UpdatedAt IS NULL OR __mj_UpdatedAt <= '${cutoffSql}')`);
+                }
+                const tLinkRows = await executeBoundedQuery(rv, context, dbSecurity, budget, state, {
+                    EntityName: ENTITY_TASK_LINKS,
+                    Fields: MEETING_FOLLOWUP_TASK_LINK_FIELDS,
+                    ExtraFilter: linkClauses.join(' AND '),
+                    OrderBy: '__mj_UpdatedAt DESC, ID ASC',
+                    MaxRows: Math.min(linksCap - linksUsed, budget.SourceCap - state.examined),
+                });
+                linksUsed += tLinkRows.length;
+                for (const raw of tLinkRows) {
+                    if (exclusions.isRecordExcluded(nonEmptyString(raw['ID']))) continue;
+                    if (isAfterCutoffMs(parseDateISO(raw['__mj_UpdatedAt']), cutoffEpochMs)) continue;
+                    const projected = projectEntityRow(context.Provider, taskLinkEntity, raw, security, MEETING_FOLLOWUP_TASK_LINK_FIELDS);
+                    const tid = nonEmptyString(projected['TaskID']);
+                    const recId = nonEmptyString(projected['RecordUUID']) ?? nonEmptyString(projected['RecordID']);
+                    if (!tid || !IsValidUUID(tid) || !recId || !IsValidUUID(recId) || exclusions.isRecordExcluded(tid)) continue;
+                    const normTid = NormalizeUUID(tid);
+                    const normMid = NormalizeUUID(recId);
+                    const list = meetingIdsByTaskId.get(normTid) ?? [];
+                    if (!list.includes(normMid)) list.push(normMid);
+                    meetingIdsByTaskId.set(normTid, list);
+                    if (!linkedTaskIds.includes(tid)) linkedTaskIds.push(tid);
+                }
+            }
+
+            if (linkedTaskIds.length > 0 && !state.timeExpired && state.examined < budget.SourceCap) {
+                const taskChunks = chunkIds(linkedTaskIds, sqlChunkLimit, context, state);
+                for (const chunk of taskChunks) {
+                    if (state.timeExpired || state.examined >= budget.SourceCap) break;
+                    const inClause = chunk.map((id) => `'${EscapeSQLString(id)}'`).join(',');
+                    // H2 + H-05: Unconditional Private exclusion + ReaderRoleID SQL audience clause on follow-up Tasks
+                    const taskClauses = [`ID IN (${inClause})`, `Visibility <> 'Private'`, taskAudienceClause];
+                    if (cutoffSql !== null) {
+                        taskClauses.push(`(__mj_UpdatedAt IS NULL OR __mj_UpdatedAt <= '${cutoffSql}')`);
+                    }
+                    const taskRows = await executeBoundedQuery(rv, context, dbSecurity, budget, state, {
+                        EntityName: ENTITY_TASKS,
+                        Fields: MEETING_FOLLOWUP_TASK_SELECT_FIELDS,
+                        ExtraFilter: taskClauses.join(' AND '),
+                        OrderBy: 'DueAt ASC, __mj_UpdatedAt DESC, ID ASC',
+                        MaxRows: budget.SourceCap - state.examined,
+                    });
+                    for (const raw of taskRows) {
+                        const rawTid = nonEmptyString(raw['ID']);
+                        if (!rawTid || exclusions.isRecordExcluded(rawTid)) continue;
+                        const vis = nonEmptyString(raw['Visibility'])?.toLowerCase();
+                        if (!vis || vis === 'private') continue;
+                        if (isAfterCutoffMs(parseDateISO(raw['__mj_UpdatedAt']), cutoffEpochMs)) continue;
+                        const projected = projectEntityRow(context.Provider, taskEntity, raw, security, MEETING_FOLLOWUP_TASK_SELECT_FIELDS);
+                        const name = nonEmptyString(projected['Name']);
+                        if (!name) continue;
+                        const status = nonEmptyString(projected['Status']);
+                        const dueISO = parseDateISO(projected['DueAt']);
+                        const dueDate = dueISO ? formatIsoDateOnly(dueISO) : null;
+                        for (const normMid of meetingIdsByTaskId.get(NormalizeUUID(rawTid)) ?? []) {
+                            const list = tasksByMeeting.get(normMid) ?? [];
+                            list.push({ name, status, dueDate });
+                            tasksByMeeting.set(normMid, list);
+                        }
+                    }
+                }
+            }
+        }
+
+        if (state.timeExpired) {
+            return {
+                Evidence: [],
+                HeldCandidates: [],
+                CostUSD: 0,
+                RecordsExamined: state.examined,
+                LimitHit: 'Time Limit',
+                RevocationDependencies: revDeps,
+            };
+        }
+
+        const observedAtISO = new Date().toISOString();
+        const titleMaxChars = resolveTitleMaxChars();
+        const accessRuleLabel = 'BizApps Tasks Meeting (Non-Private, Shared Notes & Confirmed Decisions Only, Builder ∩ Audience RLS + FLS)';
+
+        const evidence: RecordDigestEvidenceItemLike[] = [];
+        for (const raw of authorizedMeetings) {
+            if (isDeadlineExpired(context)) {
+                state.timeExpired = true;
+                break;
+            }
+            const meetingId = nonEmptyString(raw['ID']);
+            if (!meetingId || exclusions.isRecordExcluded(meetingId)) continue;
+
+            const fields = projectEntityRow(
+                context.Provider,
+                meetingEntity,
+                raw,
+                security,
+                context.AllowedFields,
+            );
+            const hasReadableNonIdField = Object.keys(fields).some((k) => k.toLowerCase() !== 'id');
+            if (!hasReadableNonIdField) continue;
+
+            const normMid = NormalizeUUID(meetingId);
+            const name = nonEmptyString(fields['Name']) ?? 'Untitled Meeting';
+            const meetingType = nonEmptyString(fields['Type']);
+            const status = nonEmptyString(fields['Status']);
+            const startsISO = parseDateISO(fields['StartsAt']);
+            const endsISO = parseDateISO(fields['EndsAt']);
+            const sourceDateISO = parseDateISO(fields['StartsAt'] ?? fields['__mj_UpdatedAt']);
+            const organizer = nonEmptyString(fields['OrganizerPerson']);
+            const locationType = nonEmptyString(fields['LocationType']);
+            const description = nonEmptyString(fields['Description']);
+
+            const roles = [...(rolesByMeeting.get(normMid) ?? [])];
+            if (isPersonTarget) {
+                const orgPersonId = nonEmptyString(fields['OrganizerPersonID']);
+                if (orgPersonId && UUIDsEqual(orgPersonId, context.TargetRecordID) && !roles.includes('Organizer')) {
+                    roles.unshift('Organizer');
+                }
+            }
+            const involvement = roles.length > 0 ? roles.join(', ') : (isPersonTarget ? 'Participant' : 'Linked');
+
+            const meetingNotes = notesByMeeting.get(normMid) ?? [];
+            const meetingDecisions = decisionsByMeeting.get(normMid) ?? [];
+            const followUps = tasksByMeeting.get(normMid) ?? [];
+
+            const parts: string[] = [
+                `${meetingType ? `${meetingType} meeting` : 'Meeting'} (${involvement})`,
+            ];
+            if (startsISO) parts.push(`date: ${formatIsoDateOnly(startsISO)}`);
+            if (status) parts.push(`status: ${status}`);
+            if (locationType) parts.push(`format: ${locationType}`);
+            if (organizer) parts.push(`organizer: ${organizer}`);
+            if (description) parts.push(`purpose: ${description}`);
+            if (meetingNotes.length > 0) {
+                const noteHighlights = meetingNotes
+                    .map((n) => (n.title && n.body ? `${n.title}: ${n.body}` : (n.body ?? n.title ?? '')))
+                    .filter((s) => s.length > 0)
+                    .join(' | ');
+                if (noteHighlights) parts.push(`shared notes: ${noteHighlights}`);
+            }
+            if (meetingDecisions.length > 0) {
+                const decSummary = meetingDecisions
+                    .map((d) => `${d.title}${d.status ? ` [${d.status}]` : ''}${d.owner ? ` (owner: ${d.owner})` : ''}`)
+                    .join('; ');
+                parts.push(`decisions: ${decSummary}`);
+            }
+            if (followUps.length > 0) {
+                const taskSummary = followUps
+                    .map((t) => `${t.name}${t.status ? ` [${t.status}]` : ''}${t.dueDate ? ` due ${t.dueDate}` : ''}`)
+                    .join('; ');
+                parts.push(`action items: ${taskSummary}`);
+            }
+
+            const excerpt = SanitizeDigestEvidenceText(parts.join('; '));
+            if (!excerpt) continue;
+
+            const locator = `${ENTITY_MEETINGS}:${meetingId}`;
+            const item: RecordDigestEvidenceItemLike = {
+                EvidenceID: `${context.Source.SourceKey}:${meetingId}`,
+                SourceKey: context.Source.SourceKey,
+                SourceKind: context.Source.Kind,
+                OwnerApp: context.Source.OwnerApp || TASKS_DIGEST_OWNER_APP,
+                SourceEntityID: meetingEntity.ID,
+                SourceEntityName: meetingEntity.Name,
+                SourceRecordID: meetingId,
+                EvidenceLocator: locator,
+                Title: SanitizeDigestEvidenceText(name, titleMaxChars),
+                ExcerptText: excerpt,
+                SourceDateISO: sourceDateISO,
+                ObservedAtISO: observedAtISO,
+                TrustTier: context.Source.TrustTier,
+                IdentityStatus: 'Internal',
+                ConfidenceScore: 1.0,
+                AccessRuleLabel: accessRuleLabel,
+                ContentFingerprint: computeContentFingerprint(locator, excerpt, sourceDateISO),
+                Metadata: {
+                    Involvement: involvement,
+                    Status: status,
+                    StartsAtISO: startsISO,
+                    EndsAtISO: endsISO,
+                    ICalUID: nonEmptyString(fields['ICalUID']),
+                    CoreMeetingID: nonEmptyString(fields['CoreMeetingID']),
+                    SchedulingBookingID: nonEmptyString(fields['SchedulingBookingID']),
+                    SharedNoteCount: meetingNotes.length,
+                    DecisionCount: meetingDecisions.length,
+                    FollowUpTaskCount: followUps.length,
+                },
+            };
+
+            if (isDeadlineExpired(context)) {
+                state.timeExpired = true;
+                break;
+            }
+            evidence.push(item);
+        }
+
+        if (!state.timeExpired && isDeadlineExpired(context)) {
+            state.timeExpired = true;
+        }
+
+        return {
+            Evidence: evidence,
+            HeldCandidates: [],
+            CostUSD: 0,
+            RecordsExamined: state.examined,
+            LimitHit: resolvePostCollectionLimitHit(state.timeExpired, state.examined, budget),
+            RevocationDependencies: revDeps,
+        };
+    }
+}
+
 /** Instantiates all BizApps Tasks Record Digest source providers. */
 export function CreateTasksRecordDigestProviders(): readonly RecordDigestSourceProviderContract[] {
-    return [new TasksPartyOpenDigestProvider()];
+    return [new TasksPartyOpenDigestProvider(), new TasksPartyMeetingsDigestProvider()];
 }
 
 function isRegistryLike(candidate: unknown): candidate is RecordDigestSourceProviderRegistryLike {

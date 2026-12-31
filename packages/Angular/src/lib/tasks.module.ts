@@ -2,6 +2,7 @@ import { NgModule } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { SharedGenericModule } from '@memberjunction/ng-shared-generic';
+import { RegisterBizAppsTasksFollowUpTaskWriter } from '@mj-biz-apps/tasks-core';
 
 // Standalone components — imported into the module for re-export convenience
 import { TaskPriorityBadgeComponent } from './components/task-priority-badge/task-priority-badge.component';
@@ -207,6 +208,7 @@ export class BizAppsTasksModule { }
 
 /** Tree-shaking prevention — call from consuming app bootstrap */
 export function LoadBizAppsTasksClient() {
+    RegisterBizAppsTasksFollowUpTaskWriter();
     LoadTasksSectionResources();
     void ChiefOfStaffWorkReportsResource;
     LoadMeetingsSectionResources();

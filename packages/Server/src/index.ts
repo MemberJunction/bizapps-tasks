@@ -26,6 +26,8 @@ import { LoadBizAppsTasksEntitiesServer } from '@mj-biz-apps/tasks-entities-serv
 import { InitTaskNotificationHandler } from './event-handlers/TaskNotificationHandler.js';
 import { LoadBizAppsTasksHumanTaskProvider } from './workflow/BizAppsTasksHumanTaskProvider.js';
 import { LoadTasksRecordDigestProviders } from './custom/record-digest-providers.js';
+import { RegisterBizAppsTasksBookingCreatedBridge } from './meetings/BizAppsTasksBookingCreatedBridge.js';
+import { RegisterBizAppsTasksMeetingFollowUpWriter } from './meetings/BizAppsTasksMeetingFollowUpWriter.js';
 
 // Import scheduled job drivers (registers via @RegisterClass for scheduling engine discovery)
 import { OverdueTaskNotificationJob } from './scheduled-jobs/OverdueTaskNotificationJob.js';
@@ -49,6 +51,7 @@ import {
 } from './remote-operations/TimerOperationsServer.js';
 import { GetTaskEffortOperationServer } from './remote-operations/GetTaskEffortOperationServer.js';
 import { GetTaskAssigneesOperationServer } from './remote-operations/GetTaskAssigneesOperationServer.js';
+import { WriteMeetingFollowUpTaskOperationServer } from './remote-operations/WriteMeetingFollowUpTaskOperationServer.js';
 import {
     ReopenTimesheetOperationServer,
     SubmitTimesheetOperationServer,
@@ -69,6 +72,7 @@ export {
     ResolveBusinessTimeZone,
     GetTaskEffortOperationServer,
     GetTaskAssigneesOperationServer,
+    WriteMeetingFollowUpTaskOperationServer,
     SubmitTimesheetOperationServer,
     WithdrawTimesheetOperationServer,
     ReopenTimesheetOperationServer,
@@ -96,6 +100,7 @@ const SERVER_REGISTERED_CLASSES = [
     StopTimerOperationServer,
     GetTaskEffortOperationServer,
     GetTaskAssigneesOperationServer,
+    WriteMeetingFollowUpTaskOperationServer,
     SubmitTimesheetOperationServer,
     WithdrawTimesheetOperationServer,
     ReopenTimesheetOperationServer,
@@ -135,6 +140,8 @@ export function LoadBizAppsTasksServer(): void {
     InitTaskNotificationHandler();
     LoadBizAppsTasksHumanTaskProvider();
     LoadTasksRecordDigestProviders();
+    RegisterBizAppsTasksBookingCreatedBridge();
+    RegisterBizAppsTasksMeetingFollowUpWriter();
     if (SERVER_REGISTERED_CLASSES.length === 0) {
         throw new Error('Unreachable: server classes missing');
     }
@@ -149,8 +156,12 @@ export {
     TASKS_DIGEST_PROVIDER_KEYS,
     TASKS_DIGEST_TARGET_TYPE_IDS,
     TASK_DIGEST_SELECT_FIELDS,
+    MEETING_DIGEST_SELECT_FIELDS,
+    MEETING_NOTE_DIGEST_SELECT_FIELDS,
+    MEETING_DECISION_DIGEST_SELECT_FIELDS,
     SanitizeDigestEvidenceText,
     TasksPartyOpenDigestProvider,
+    TasksPartyMeetingsDigestProvider,
     CreateTasksRecordDigestProviders,
     RegisterTasksRecordDigestProviders,
     LoadTasksRecordDigestProviders,
@@ -173,3 +184,59 @@ export {
     type RecordDigestSourceProviderContract,
     type RecordDigestSourceProviderRegistryLike,
 } from './custom/record-digest-providers.js';
+export {
+    BOOKING_HOOK_REGISTRY_GLOBAL_KEY,
+    PENDING_BOOKING_HOOKS_GLOBAL_KEY,
+    CORE_BOOKING_HANDLER_BASE_CLASS_NAME,
+    BIZAPPS_TASKS_BOOKING_HANDLER_KEY,
+    BIZAPPS_TASKS_BOOKING_HANDLER_PRIORITY,
+    BaseSchedulingBookingCreatedHandlerAnchor,
+    BizAppsTasksSchedulingBookingHandler,
+    BizAppsTasksBookingCreatedBridge,
+    CreateBizAppsTasksBookingCreatedBridge,
+    DrainPendingBookingHooks,
+    RegisterBizAppsTasksBookingCreatedBridge,
+    type MeetingLocationTypeValue,
+    type MeetingVisibilityValue,
+    type MeetingAttendeeRoleValue,
+    type SchedulingBookingInviteeLike,
+    type SchedulingBookingLinkLike,
+    type SchedulingBookingEventPayload,
+    type SchedulingBookingReschedulePayload,
+    type SchedulingBookingCancellationPayload,
+    type CoreSchedulingBookingAttendeeLike,
+    type CoreSchedulingBookingCreatedEventLike,
+    type CoreSchedulingBookingRescheduledEventLike,
+    type CoreSchedulingBookingCancelledEventLike,
+    type BookingBridgeOutcome,
+    type SchedulingBookingHookContract,
+    type BookingHookRegistryLike,
+} from './meetings/BizAppsTasksBookingCreatedBridge.js';
+export {
+    FOLLOW_UP_WRITER_REGISTRY_GLOBAL_KEY,
+    PENDING_FOLLOW_UP_WRITERS_GLOBAL_KEY,
+    BizAppsTasksMeetingFollowUpWriter,
+    CreateBizAppsTasksMeetingFollowUpWriter,
+    WriteSingleMeetFollowUpTaskOnServer,
+    DrainPendingFollowUpWriters,
+    RegisterBizAppsTasksMeetingFollowUpWriter,
+    type TaskPriorityValue,
+    type TaskVisibilityValue,
+    type MeetingFollowUpItemInput,
+    type MeetingFollowUpWriteRequest,
+    type MeetingFollowUpItemOutcome,
+    type MeetingFollowUpWriteResult,
+    type MeetingFollowUpWriterContract,
+    type FollowUpWriterRegistryLike,
+} from './meetings/BizAppsTasksMeetingFollowUpWriter.js';
+export {
+    BIZAPPS_TASKS_ACTIVITY_SOURCE_SYSTEM,
+    BuildMeetingTimelineProjectionPayload,
+    ProjectTasksMeetingToActivityTimeline,
+    type MeetingTimelineParticipantPayload,
+    type MeetingTimelineAdditionalLinkPayload,
+    type TasksMeetingTimelineProjectionPayload,
+    type MeetingActivityProjectionOutcome,
+    type ExternalMeetingTimelineProjector,
+    type ProjectTasksMeetingToActivityOptions,
+} from './meetings/meeting-activity-projection.js';

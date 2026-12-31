@@ -240,5 +240,27 @@
     "primaryKey": {
       "ID": "B7E41C20-9A1F-4D83-8C5A-1F2E3D4C5B04"
     }
+  },
+  {
+    "fields": {
+      "Name": "Write Meeting Follow-Up Task",
+      "OperationKey": "BizAppsTasks.WriteMeetingFollowUpTask",
+      "CategoryID": "@lookup:MJ: Remote Operation Categories.Name=Tasks and Playbooks",
+      "Description": "Materializes an approved MJ Meet AI Memory follow-up action item into MJ_BizApps_Tasks: Tasks linked via Task Links to the correlated canonical BizApps Tasks Meeting inside a server-side database transaction with advisory locking, Private meeting visibility clamping, and idempotency deduplication.",
+      "InputTypeName": "WriteMeetingFollowUpTaskInput",
+      "InputTypeDefinition": "@file:./types/bizapps-tasks-write-meeting-follow-up-task.input.ts",
+      "InputTypeIsArray": false,
+      "OutputTypeName": "WriteMeetingFollowUpTaskOutput",
+      "OutputTypeDefinition": "@file:./types/bizapps-tasks-write-meeting-follow-up-task.output.ts",
+      "OutputTypeIsArray": false,
+      "ExecutionMode": "Sync",
+      "RequiresSystemUser": false,
+      "GenerationType": "Manual",
+      "CodeApprovalStatus": "Approved",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "58BC8F86-50A6-4640-8C6F-6DD28021A6C7"
+    }
   }
 ]
