@@ -1,4 +1,4 @@
-import { LogError, Metadata, RunView, type IMetadataProvider, type UserInfo } from '@memberjunction/core';
+import { LogError, Metadata, RunView, type IMetadataProvider, type IRunViewProvider, type UserInfo } from '@memberjunction/core';
 import type { ActionParam, ActionResultSimple, RunActionParams } from '@memberjunction/actions-base';
 import {
     AgentUserPolicyEngine,
@@ -38,6 +38,8 @@ export const WORK_REPORTS_ENTITY = 'MJ_BizApps_Tasks: Work Reports';
 export const WORK_REPORT_ITEMS_ENTITY = 'MJ_BizApps_Tasks: Work Report Items';
 export const ORGANIZATIONS_ENTITY = 'MJ_BizApps_Common: Organizations';
 export const AI_AGENTS_ENTITY = 'MJ: AI Agents';
+export const AI_AGENT_REQUESTS_ENTITY = 'MJ: AI Agent Requests';
+export const AI_AGENT_REQUEST_TYPES_ENTITY = 'MJ: AI Agent Request Types';
 export const ROLES_ENTITY = 'MJ: Roles';
 export const MEETINGS_ENTITY = 'MJ_BizApps_Tasks: Meetings';
 export const MEETING_ATTENDEES_ENTITY = 'MJ_BizApps_Tasks: Meeting Attendees';
@@ -325,8 +327,23 @@ export async function checkTypedPolicyGuard(input: {
 }
 
 export function findEntityIDByName(entityName: string, provider: IMetadataProvider = Metadata.Provider): string | null {
-    const match = provider.Entities?.find((e) => e.Name === entityName);
+    if (!provider) return null;
+    if (typeof provider.EntityByName === 'function') {
+        const direct = provider.EntityByName(entityName);
+        if (direct?.ID) return direct.ID;
+    }
+    const target = entityName.trim().toLowerCase();
+    const match = provider.Entities?.find(
+        (e) => typeof e.Name === 'string' && e.Name.trim().toLowerCase() === target,
+    );
     return match?.ID ?? null;
+}
+
+function createScopedRunView(provider?: IMetadataProvider): RunView {
+    if (provider && typeof RunView.FromMetadataProvider === 'function') {
+        return RunView.FromMetadataProvider(provider);
+    }
+    return new RunView();
 }
 
 export function normalizeTaskStatus(raw: string | null): TaskStatusValue | null {
@@ -428,7 +445,21 @@ export function buildWorkReportDeepLink(workReportID: string): string {
     return `/resource/record/MJ_BizApps_Tasks%3A%20Work%20Reports/${encodeURIComponent(workReportID)}`;
 }
 
-export async function resolveCallerPerson(user: UserInfo): Promise<PersonIdentitySummary | null> {
+function isRunViewCapableProvider(
+    provider: IMetadataProvider | undefined,
+): provider is IMetadataProvider & IRunViewProvider {
+    if (!provider) return false;
+    const candidate = provider as Partial<IRunViewProvider>;
+    return typeof candidate.RunView === 'function' && typeof candidate.RunViews === 'function';
+}
+
+export async function resolveCallerPerson(
+    user: UserInfo,
+    provider?: IMetadataProvider,
+): Promise<PersonIdentitySummary | null> {
+    if (isRunViewCapableProvider(provider)) {
+        return WorkReportService.Instance.ResolvePersonForUser(user, provider);
+    }
     return WorkReportService.Instance.ResolvePersonForUser(user);
 }
 
@@ -459,9 +490,10 @@ function formatPersonRow(row: RawPersonLookupRow): ResolvedPersonCandidate {
 export async function resolvePersonByIdentifier(
     input: { personID?: string | null; email?: string | null; name?: string | null },
     contextUser: UserInfo,
+    provider: IMetadataProvider = Metadata.Provider,
 ): Promise<PersonLookupResult> {
     const limits = TasksLimitsResolver.Instance.GetCurrentLimits();
-    const rv = new RunView();
+    const rv = createScopedRunView(provider);
 
     if (input.personID) {
         if (!IsValidUUID(input.personID)) {
@@ -518,19 +550,19 @@ export async function resolvePersonByIdentifier(
         if (tokens.length >= 2) {
             const firstToken = tokens[0];
             const lastToken = tokens[tokens.length - 1];
-            const firstClause = BuildLikeClause('FirstName', firstToken, { matchMode: 'startsWith', caseInsensitive: true, provider: Metadata.Provider });
-            const lastClause = BuildLikeClause('LastName', lastToken, { matchMode: 'startsWith', caseInsensitive: true, provider: Metadata.Provider });
-            const preferredClause = BuildLikeClause('PreferredName', firstToken, { matchMode: 'startsWith', caseInsensitive: true, provider: Metadata.Provider });
+            const firstClause = BuildLikeClause('FirstName', firstToken, { matchMode: 'startsWith', caseInsensitive: true, provider });
+            const lastClause = BuildLikeClause('LastName', lastToken, { matchMode: 'startsWith', caseInsensitive: true, provider });
+            const preferredClause = BuildLikeClause('PreferredName', firstToken, { matchMode: 'startsWith', caseInsensitive: true, provider });
             filter =
                 `Status = 'Active' AND (` +
                 `(${firstClause} AND ${lastClause}) ` +
                 `OR (${preferredClause} AND ${lastClause})` +
                 `)`;
         } else {
-            const firstClause = BuildLikeClause('FirstName', cleanName, { matchMode: 'contains', caseInsensitive: true, provider: Metadata.Provider });
-            const lastClause = BuildLikeClause('LastName', cleanName, { matchMode: 'contains', caseInsensitive: true, provider: Metadata.Provider });
-            const preferredClause = BuildLikeClause('PreferredName', cleanName, { matchMode: 'contains', caseInsensitive: true, provider: Metadata.Provider });
-            const emailClause = BuildLikeClause('Email', cleanName, { matchMode: 'contains', caseInsensitive: true, provider: Metadata.Provider });
+            const firstClause = BuildLikeClause('FirstName', cleanName, { matchMode: 'contains', caseInsensitive: true, provider });
+            const lastClause = BuildLikeClause('LastName', cleanName, { matchMode: 'contains', caseInsensitive: true, provider });
+            const preferredClause = BuildLikeClause('PreferredName', cleanName, { matchMode: 'contains', caseInsensitive: true, provider });
+            const emailClause = BuildLikeClause('Email', cleanName, { matchMode: 'contains', caseInsensitive: true, provider });
             filter =
                 `Status = 'Active' AND (` +
                 `${firstClause} OR ${lastClause} OR ${preferredClause} OR ${emailClause}` +
@@ -650,6 +682,7 @@ if (!ChiefOfStaffWakeRegistry.Instance.HasHandler) {
 export async function resolveOrganizationByIdentifier(
     input: { organizationID?: string | null; organizationName?: string | null },
     contextUser: UserInfo,
+    provider: IMetadataProvider = Metadata.Provider,
 ): Promise<OrganizationLookupResult> {
     const orgID = input.organizationID?.trim() ?? null;
     const orgName = input.organizationName?.trim() ?? null;
@@ -670,8 +703,8 @@ export async function resolveOrganizationByIdentifier(
 
     const needle = orgName!;
     const escapedExact = EscapeSQLString(needle);
-    const startsWithClause = BuildLikeClause('Name', needle, { matchMode: 'startsWith', caseInsensitive: true, provider: Metadata.Provider });
-    const rv = new RunView();
+    const startsWithClause = BuildLikeClause('Name', needle, { matchMode: 'startsWith', caseInsensitive: true, provider });
+    const rv = createScopedRunView(provider);
     const res = await rv.RunView<ResolvedOrganizationCandidate>(
         {
             EntityName: ORGANIZATIONS_ENTITY,
