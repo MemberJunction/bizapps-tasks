@@ -22,8 +22,13 @@ import { ProjectRiskAnalystService } from './risk/ProjectRiskAnalystService.js';
 // side-effects such as sub-task progress rollup, time entry validation, and timesheet outcomes).
 import { LoadBizAppsTasksEntitiesServer } from '@mj-biz-apps/tasks-entities-server';
 
-// Import notification handler
+// Import notification handler & 1-click task proposal approval handler
 import { InitTaskNotificationHandler } from './event-handlers/TaskNotificationHandler.js';
+import {
+    DisposeMessageTaskProposalRequestHandler,
+    HandleMessageTaskProposalRequestSave,
+    InitMessageTaskProposalRequestHandler,
+} from './event-handlers/MessageTaskProposalRequestHandler.js';
 import { LoadBizAppsTasksHumanTaskProvider } from './workflow/BizAppsTasksHumanTaskProvider.js';
 import { LoadTasksRecordDigestProviders } from './custom/record-digest-providers.js';
 import { RegisterBizAppsTasksBookingCreatedBridge } from './meetings/BizAppsTasksBookingCreatedBridge.js';
@@ -78,6 +83,9 @@ export {
     ReopenTimesheetOperationServer,
     GetProjectRiskAction,
     RequestProjectRiskReviewAction,
+    InitMessageTaskProposalRequestHandler,
+    DisposeMessageTaskProposalRequestHandler,
+    HandleMessageTaskProposalRequestSave,
 };
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
@@ -138,6 +146,7 @@ export function LoadBizAppsTasksServer(): void {
     );
     LoadBizAppsTasksEntitiesServer();
     InitTaskNotificationHandler();
+    InitMessageTaskProposalRequestHandler();
     LoadBizAppsTasksHumanTaskProvider();
     LoadTasksRecordDigestProviders();
     RegisterBizAppsTasksBookingCreatedBridge();

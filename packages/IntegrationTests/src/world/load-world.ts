@@ -6,7 +6,7 @@
  * are upserted through BaseEntity subclasses.
  */
 import type { IMetadataProvider } from '@memberjunction/core';
-import type { MJCompanyEntity, MJEmployeeEntity } from '@memberjunction/core-entities';
+import type { MJCompanyEntity, MJEmployeeEntity, MJUserEntity, MJUserRoleEntity } from '@memberjunction/core-entities';
 import { UUIDsEqual } from '@memberjunction/global';
 import type { IntegrationCheckContext } from '@memberjunction/testing-integration/registry';
 import { Assert } from '@memberjunction/testing-integration/registry';
@@ -27,6 +27,7 @@ import {
 import {
     mjBizAppsCommonOrganizationEntity,
     mjBizAppsCommonPersonEntity,
+    mjBizAppsCommonRelationshipEntity,
 } from '@mj-biz-apps/common-entities';
 import {
     ACTION_ENTITY,
@@ -394,6 +395,102 @@ export async function LoadWorld(ctx: IntegrationCheckContext): Promise<WorldStat
         person.Status = 'Active';
         await RequireSave(person, `person ${def.Email}`);
         People[def.Email] = { ID: person.ID, Email: def.Email, FirstName: def.First, LastName: def.Last };
+    }
+
+    // 6b. Ensure harness user has a linked Person in Apex Global Industries (and NOT Acme Corp, so
+    //     task-scoped-roles retains an outside org) + at least 2 additional People linked to active
+    //     UI-role MJ Users. Keeps fresh CI DBs aligned with decision org checks, HR3/HR4, time-entry
+    //     creator grants, and task-scoped-roles setup.
+    {
+        const peopleEntity = provider.Entities.find((e) => e.Name === PERSON_ENTITY);
+        const uiRoleId = await FindId(ctx, 'MJ: Roles', "Name = 'UI'");
+        const empRelTypeId = await FindId(ctx, 'MJ_BizApps_Common: Relationship Types', "Name = 'Employee'");
+
+        const ensureEmployeeInApex = async (personId: string, label: string): Promise<void> => {
+            if (!empRelTypeId) return;
+            const existingRel = await FindId(
+                ctx,
+                'MJ_BizApps_Common: Relationships',
+                `FromPersonID = '${personId}' AND ToOrganizationID = '${apexOrg.ID}' AND RelationshipTypeID = '${empRelTypeId}'`,
+            );
+            if (existingRel) return;
+            const rel = await ctx.Provider.GetEntityObject<mjBizAppsCommonRelationshipEntity>(
+                'MJ_BizApps_Common: Relationships',
+                ctx.User,
+            );
+            rel.NewRecord();
+            rel.FromPersonID = personId;
+            rel.ToOrganizationID = apexOrg.ID;
+            rel.RelationshipTypeID = empRelTypeId;
+            rel.Status = 'Active';
+            await RequireSave(rel, `employee relationship ${label}`);
+        };
+
+        if (peopleEntity) {
+            // Link harness owner user to a dedicated harness Person if not already linked.
+            let ownerPersonId = ctx.User.LinkedEntityRecordID ? String(ctx.User.LinkedEntityRecordID).trim() : '';
+            if (!ownerPersonId) {
+                const harnessEmail = `owner.harness@${WORLD_DOMAIN}`;
+                const existingHarness = await FindId(ctx, PERSON_ENTITY, `Email = '${Quote(harnessEmail)}'`);
+                const harnessPerson = await ctx.Provider.GetEntityObject<mjBizAppsCommonPersonEntity>(PERSON_ENTITY, ctx.User);
+                if (existingHarness) await harnessPerson.Load(existingHarness);
+                else harnessPerson.NewRecord();
+                harnessPerson.FirstName = 'Harness';
+                harnessPerson.LastName = 'Owner';
+                harnessPerson.Email = harnessEmail;
+                harnessPerson.Status = 'Active';
+                harnessPerson.LinkedUserID = ctx.User.ID;
+                await RequireSave(harnessPerson, 'harness owner person');
+                ownerPersonId = harnessPerson.ID;
+
+                const ownerUser = await ctx.Provider.GetEntityObject<MJUserEntity>('MJ: Users', ctx.User);
+                if (await ownerUser.Load(ctx.User.ID)) {
+                    ownerUser.LinkedEntityID = peopleEntity.ID;
+                    ownerUser.LinkedEntityRecordID = ownerPersonId;
+                    await RequireSave(ownerUser, 'link harness owner user to person');
+                }
+                Reflect.set(ctx.User, 'LinkedEntityID', peopleEntity.ID);
+                Reflect.set(ctx.User, 'LinkedEntityRecordID', ownerPersonId);
+            }
+            await ensureEmployeeInApex(ownerPersonId, 'harness owner');
+
+            // Ensure Sarah and Alex have active UI-role MJ: Users rows linked both ways so
+            // task-scoped-roles always has >= 2 other People with MJ Users in fresh CI databases.
+            for (const email of [`sarah.connor@${WORLD_DOMAIN}`, `alex.chen@${WORLD_DOMAIN}`]) {
+                const p = People[email];
+                if (!p) continue;
+                const existingUserId = await FindId(ctx, 'MJ: Users', `LOWER(Email) = LOWER('${Quote(email)}')`);
+                const u = await ctx.Provider.GetEntityObject<MJUserEntity>('MJ: Users', ctx.User);
+                if (existingUserId) await u.Load(existingUserId);
+                else {
+                    u.NewRecord();
+                    u.Type = 'User';
+                }
+                u.Name = `${p.FirstName} ${p.LastName}`;
+                u.FirstName = p.FirstName;
+                u.LastName = p.LastName;
+                u.Email = p.Email;
+                u.IsActive = true;
+                u.LinkedEntityID = peopleEntity.ID;
+                u.LinkedEntityRecordID = p.ID;
+                await RequireSave(u, `seed UI user ${email}`);
+                if (uiRoleId && !(await FindId(ctx, 'MJ: User Roles', `UserID = '${u.ID}' AND RoleID = '${uiRoleId}'`))) {
+                    const ur = await ctx.Provider.GetEntityObject<MJUserRoleEntity>('MJ: User Roles', ctx.User);
+                    ur.NewRecord();
+                    ur.UserID = u.ID;
+                    ur.RoleID = uiRoleId;
+                    await RequireSave(ur, `UI role for ${email}`);
+                }
+                const pObj = await ctx.Provider.GetEntityObject<mjBizAppsCommonPersonEntity>(PERSON_ENTITY, ctx.User);
+                if (await pObj.Load(p.ID)) {
+                    if ((pObj.LinkedUserID ?? '').toLowerCase() !== u.ID.toLowerCase()) {
+                        pObj.LinkedUserID = u.ID;
+                        await RequireSave(pObj, `person LinkedUserID ${email}`);
+                    }
+                }
+                await ensureEmployeeInApex(p.ID, email);
+            }
+        }
     }
 
     // 7. Seed 3 Divergent Real-World Projects with Comprehensive Hierarchies & Statuses

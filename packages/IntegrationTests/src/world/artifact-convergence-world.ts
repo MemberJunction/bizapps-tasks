@@ -320,6 +320,19 @@ async function ensureUIPersona(
     userEntity.LinkedEntityRecordID = person.ID;
     await RequireSave(userEntity, `ACV UI user ${person.Email}`);
 
+    // Keep Person.LinkedUserID in sync so trgPerson_ProjectPrincipalGroupMember projects
+    // PrincipalGroupMember(Person -> User) for vwUserEffectivePrincipals / RecordAccessGrant RLS.
+    const personEntity = await ctx.Provider.GetEntityObject<{ LinkedUserID: string | null; Load(id: string): Promise<boolean>; Save(): Promise<boolean> }>(
+        PERSON_ENTITY,
+        ctx.User,
+    );
+    if (await personEntity.Load(person.ID)) {
+        if ((personEntity.LinkedUserID ?? '').toLowerCase() !== userEntity.ID.toLowerCase()) {
+            personEntity.LinkedUserID = userEntity.ID;
+            await RequireSave(personEntity as unknown as Parameters<typeof RequireSave>[0], `ACV Person LinkedUserID ${person.Email}`);
+        }
+    }
+
     const existingRoleGrant = await FindId(
         ctx,
         USER_ROLE_ENTITY,

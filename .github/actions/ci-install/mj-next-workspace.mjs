@@ -216,6 +216,7 @@ async function generate() {
   dropOlderMajorPins(rootPkg.PnpmSettings?.overrides ?? {});
   preferMjResolutions(members, rootPkg.PnpmSettings?.overrides ?? {});
   pinLockstepFamilies(members, rootPkg.PnpmSettings?.overrides ?? {});
+  scopeGraphqlToolsUtilsPin(rootPkg.PnpmSettings?.overrides ?? {});
   const files = [
     { Name: 'pnpm-workspace.yaml', Content: BuildWorkspaceYaml(members, rootPkg.PnpmSettings) },
     { Name: '.npmrc', Content: BuildNpmrc() },
@@ -367,6 +368,15 @@ function pinLockstepFamilies(members, overrides) {
     }
   }
   if (added.length > 0) log(`pinned ${added.length} lockstep packages with their family: ${added.join(', ')}`);
+}
+
+function scopeGraphqlToolsUtilsPin(overrides) {
+  const pinned = overrides['@graphql-tools/utils'];
+  if (typeof pinned === 'string' && /^11\./.test(pinned)) {
+    delete overrides['@graphql-tools/utils'];
+    overrides['@graphql-tools/utils@^11'] = pinned;
+    log(`scoped @graphql-tools/utils override to @^11 (${pinned}) so @graphql-tools/merge@9.2.8 resolves ^12.1.0`);
+  }
 }
 
 /** The caret range of a version's major (`^7`), or of its minor for 0.x (`~0.4`). */

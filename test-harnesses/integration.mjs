@@ -45,6 +45,7 @@ export const DOMAIN_BUNDLES = [
     'meetings',
     'task-org-bulk-ops',
     'task-cos-typed-skills',
+    'task-cos-message-proposals',
     'project-risk-assessments',
     'artifact-convergence',
     'task-get-my-day-contract',

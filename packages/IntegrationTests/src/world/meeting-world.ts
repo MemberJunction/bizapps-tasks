@@ -68,6 +68,12 @@ export async function LoadMeetingWorld(ctx: IntegrationCheckContext): Promise<Re
         user.LinkedEntityID = peopleEntity!.ID;
         user.LinkedEntityRecordID = person.ID;
         await RequireSave(user, `user ${persona.email}`);
+        // Also mirror LinkedUserID on Person so trgPerson_ProjectPrincipalGroupMember projects
+        // PrincipalGroupMember(Person -> User) for vwUserEffectivePrincipals / RecordAccessGrant RLS.
+        if ((person.LinkedUserID ?? '').toLowerCase() !== user.ID.toLowerCase()) {
+            person.LinkedUserID = user.ID;
+            await RequireSave(person, `person LinkedUserID ${persona.email}`);
+        }
         if (!(await FindId(ctx, USER_ROLES, `UserID = '${user.ID}' AND RoleID = '${uiRoleId}'`))) {
             const link = await ctx.Provider.GetEntityObject<MJUserRoleEntity>(USER_ROLES, ctx.User);
             link.NewRecord();
