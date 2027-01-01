@@ -414,11 +414,55 @@ jobs:
           END $$;
           SQL
           node ../MJ/packages/MJCLI/bin/run.js sync push --dir=metadata --ci
+          # Prune any healed virtual EntityField rows absent from PG base views so
+          # PostgreSQLDataProvider.Save()/RunView never select nonexistent columns,
+          # and normalize SchemaInfo.CanonicalSchemaName so GraphQL ClassNames use camelCase.
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          DELETE FROM "__mj"."EntityFieldPermission" efp
+          USING "__mj"."EntityField" ef
+          JOIN "__mj"."Entity" e ON ef."EntityID" = e."ID"
+          WHERE efp."EntityFieldID" = ef."ID"
+            AND LOWER(e."SchemaName") = '__mj_bizappscommon'
+            AND ef."IsVirtual" = TRUE
+            AND NOT EXISTS (
+              SELECT 1 FROM information_schema.columns c
+              WHERE c.table_schema = LOWER(e."SchemaName")
+                AND c.table_name = e."BaseView"
+                AND c.column_name = ef."Name"
+            );
+          DELETE FROM "__mj"."EntityField" ef
+          USING "__mj"."Entity" e
+          WHERE ef."EntityID" = e."ID"
+            AND LOWER(e."SchemaName") = '__mj_bizappscommon'
+            AND ef."IsVirtual" = TRUE
+            AND NOT EXISTS (
+              SELECT 1 FROM information_schema.columns c
+              WHERE c.table_schema = LOWER(e."SchemaName")
+                AND c.table_name = e."BaseView"
+                AND c.column_name = ef."Name"
+            );
+          UPDATE "__mj"."SchemaInfo"
+             SET "SchemaName" = '__mj_bizappscommon',
+                 "CanonicalSchemaName" = '__mj_BizAppsCommon'
+           WHERE LOWER("SchemaName") = '__mj_bizappscommon';
+          UPDATE "__mj"."Entity"
+             SET "SchemaName" = '__mj_bizappscommon'
+           WHERE LOWER("SchemaName") = '__mj_bizappscommon';
+          SQL
 
       - name: Apply BizApps Tasks PG migrations, metadata, and RLS reconcile (DAG Layer 2)
         run: |
           node ../MJ/packages/MJCLI/bin/run.js migrate --schema __mj_bizappstasks --dir ./migrations-pg
           node ../MJ/packages/MJCLI/bin/run.js sync push --dir=metadata --ci
+          psql -v ON_ERROR_STOP=1 <<'SQL'
+          UPDATE "__mj"."SchemaInfo"
+             SET "SchemaName" = '__mj_bizappstasks',
+                 "CanonicalSchemaName" = '__mj_BizAppsTasks'
+           WHERE LOWER("SchemaName") = '__mj_bizappstasks';
+          UPDATE "__mj"."Entity"
+             SET "SchemaName" = '__mj_bizappstasks'
+           WHERE LOWER("SchemaName") = '__mj_bizappstasks';
+          SQL
           (cd ../MJ && node packages/MJCLI/bin/run.js rls reconcile --mode=sensitive --skip-classify)
 
       - name: Phase 1 — Seed prerequisite task-world (dependency-ordered)
