@@ -66,6 +66,7 @@ export * from './lib/components/connected-tasks-host/connected-tasks-host.compon
 export * from './lib/components/approval-decision-panel/approval-decision-panel.component.js';
 export * from './lib/components/approval-decision-panel/base-approval-subject-panel.js';
 export * from './lib/components/approval-decision-panel/timesheet-part-approval-panel.component.js';
+export * from './lib/notifications/index.js';
 export * from './lib/components/approval-inbox/approval-inbox.component.js';
 export * from './lib/components/approval-inbox/approval-inbox-grouping.js';
 export * from './lib/current-person.js';
@@ -118,6 +119,8 @@ export * from './lib/form-panels/meeting-forms.module.js';
 // Compiled Tasks and Meetings dashboard parts, discovery keys and bootstrap loader.
 export * from './lib/widgets/index.js';
 
-// Register MJ Meet AI Memory follow-up task writer adapter on client bundle load.
+// Register MJ Meet AI Memory follow-up task writer adapter & TaskApprovalNotificationCard on client bundle load.
 import { RegisterBizAppsTasksFollowUpTaskWriter } from '@mj-biz-apps/tasks-core';
+import { RegisterTaskApprovalNotificationCardComponent } from './lib/notifications/task-approval-notification-card.component.js';
 RegisterBizAppsTasksFollowUpTaskWriter();
+RegisterTaskApprovalNotificationCardComponent();

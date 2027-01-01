@@ -60,7 +60,8 @@ vi.mock('@mj-biz-apps/common-entities', () => {
     ResolveUserIDForPerson: async (personID: string) => (await linkedUsers([personID])).get(personID.toLowerCase()) ?? null,
   };
 });
-vi.mock('@memberjunction/core-entities', () => ({
+vi.mock('@memberjunction/core-entities', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@memberjunction/core-entities')>()),
   ApplicationSettingEngine: { Instance: { Config: vi.fn(), GetSetting: vi.fn() } },
   MJScheduledJobEntity: class {},
 }));
@@ -81,7 +82,8 @@ vi.mock('../../role-assignees.js', () => ({
 vi.mock('@memberjunction/notifications', () => ({
   NotificationEngine: { Instance: { Config: vi.fn(), SendNotification: sendNotificationMock } },
 }));
-vi.mock('@memberjunction/actions', () => ({
+vi.mock('@memberjunction/actions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@memberjunction/actions')>()),
   ActionEngineServer: { Instance: { Config: vi.fn(), Actions: [], RunAction: runActionMock } },
 }));
 

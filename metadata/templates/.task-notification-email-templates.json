@@ -58,5 +58,65 @@
     "primaryKey": {
       "ID": "19AEE883-7E5D-4D16-9C9D-8996486411F3"
     }
+  },
+  {
+    "_comments": [
+      "Email body for the 'Task Approval Requested' notification type. NotificationEngine renders it with { taskName, title, message, priority, dueDate, taskTypeName }."
+    ],
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Task Approval Requested - Email",
+      "Description": "Email sent to assigned approvers when an approval task is assigned. Rendered by MJ's NotificationEngine with { taskName, title, message, priority, dueDate, taskTypeName }.",
+      "UserID": "@lookup:MJ: Users.Name=System",
+      "IsActive": true
+    },
+    "relatedEntities": {
+      "MJ: Template Contents": [
+        {
+          "fields": {
+            "TemplateID": "@parent:ID",
+            "TypeID": "@lookup:MJ: Template Content Types.Name=HTML",
+            "TemplateText": "@file:templates/task-approval-requested-email.html",
+            "Priority": 100,
+            "IsActive": true
+          },
+          "primaryKey": {
+            "ID": "5E91D3C8-2B74-4F61-A8E3-9C4D1B2A7F10"
+          }
+        }
+      ]
+    },
+    "primaryKey": {
+      "ID": "5E91D3C8-2B74-4F61-A8E3-9C4D1B2A7F11"
+    }
+  },
+  {
+    "_comments": [
+      "Email body for the 'Task Blocked' notification type. NotificationEngine renders it with { taskName, title, message, blockedReason }."
+    ],
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Task Blocked - Email",
+      "Description": "Email sent to task assignees when a task transitions to Blocked. Rendered by MJ's NotificationEngine with { taskName, title, message, blockedReason }.",
+      "UserID": "@lookup:MJ: Users.Name=System",
+      "IsActive": true
+    },
+    "relatedEntities": {
+      "MJ: Template Contents": [
+        {
+          "fields": {
+            "TemplateID": "@parent:ID",
+            "TypeID": "@lookup:MJ: Template Content Types.Name=HTML",
+            "TemplateText": "@file:templates/task-blocked-email.html",
+            "Priority": 100,
+            "IsActive": true
+          },
+          "primaryKey": {
+            "ID": "5E91D3C8-2B74-4F61-A8E3-9C4D1B2A7F12"
+          }
+        }
+      ]
+    },
+    "primaryKey": {
+      "ID": "5E91D3C8-2B74-4F61-A8E3-9C4D1B2A7F13"
+    }
   }
 ]

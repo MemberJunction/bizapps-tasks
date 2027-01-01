@@ -127,16 +127,20 @@ describe('task status notifications & single-owner hook dispatch', () => {
     await vi.waitFor(() => expect(sendNotification).toHaveBeenCalledTimes(2));
     for (const userId of ['user-1', 'user-2']) {
       expect(sendNotification).toHaveBeenCalledWith(
-        {
+        expect.objectContaining({
           userId,
           typeNameOrId: 'Task Completed',
           title: 'Task Completed: Approve journal batch',
           message: '"Approve journal batch" has been marked as completed.',
+          priority: 'Low',
+          needsAction: false,
+          resourceEntityName: 'MJ_BizApps_Tasks: Tasks',
+          resourceRecordId: TASK_1,
           templateData: {
             taskName: 'Approve journal batch',
             message: '"Approve journal batch" has been marked as completed.',
           },
-        },
+        }),
         expect.anything(),
       );
     }
@@ -144,22 +148,25 @@ describe('task status notifications & single-owner hook dispatch', () => {
     expect(runAction).not.toHaveBeenCalled();
   });
 
-  it('sends Task Blocked notifications to every assignee and does NOT fire OnReject', async () => {
-    const savedNotifications: Array<Record<string, unknown>> = [];
-    getEntityObject.mockImplementation(async () => {
-      const notif: Record<string, unknown> = {
-        NewRecord: vi.fn(),
-        Save: vi.fn(async () => true),
-      };
-      savedNotifications.push(notif);
-      return notif;
-    });
-
+  it('sends Task Blocked notifications to every assignee through NotificationEngine and does NOT fire OnReject', async () => {
     publishTaskUpdate('Blocked');
 
-    await vi.waitFor(() => expect(savedNotifications).toHaveLength(2));
-    expect(savedNotifications.map((n) => n.UserID)).toEqual(['user-1', 'user-2']);
-    expect(savedNotifications[0].Title).toBe('Task Blocked: Approve journal batch');
+    await vi.waitFor(() => expect(sendNotification).toHaveBeenCalledTimes(2));
+    for (const userId of ['user-1', 'user-2']) {
+      expect(sendNotification).toHaveBeenCalledWith(
+        expect.objectContaining({
+          userId,
+          typeNameOrId: 'Task Blocked',
+          title: 'Task Blocked: Approve journal batch',
+          priority: 'High',
+          needsAction: true,
+          resourceEntityName: 'MJ_BizApps_Tasks: Tasks',
+          resourceRecordId: TASK_1,
+        }),
+        expect.anything(),
+      );
+    }
+    expect(getEntityObject).not.toHaveBeenCalled();
     expect(runAction).not.toHaveBeenCalled();
   });
 
