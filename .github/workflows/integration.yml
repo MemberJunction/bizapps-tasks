@@ -69,6 +69,25 @@ jobs:
       - name: Build BizApps Tasks packages and MJAPI
         run: |
           pnpm run build:packages
+          # Temporary CI compatibility shim for bizapps-common@next ActivitySync vs MJ@next #8638
+          # (SendNotificationParams.priority narrowed to Low|Normal|High); no-op once common#next fixes it.
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const p = '../bizapps-common/packages/ActivitySync/src/sync-notifications.ts';
+          if (fs.existsSync(p)) {
+            const s = fs.readFileSync(p, 'utf8');
+            const u = s
+              .replace(
+                'export interface ExtendedSendNotificationParams extends SendNotificationParams {',
+                "export interface ExtendedSendNotificationParams extends Omit<SendNotificationParams, 'priority'> {",
+              )
+              .replace(
+                'return engine.SendNotification(params, contextUser);',
+                'return engine.SendNotification(params as unknown as SendNotificationParams, contextUser);',
+              );
+            if (u !== s) fs.writeFileSync(p, u);
+          }
+          NODE
           (cd .. && \
             pnpm --filter @mj-biz-apps/common-server... run build && \
             node MJ/packages/MJAPI/scripts/ensure-manifest.mjs && \
@@ -339,6 +358,25 @@ jobs:
       - name: Build BizApps Tasks packages and MJAPI
         run: |
           pnpm run build:packages
+          # Temporary CI compatibility shim for bizapps-common@next ActivitySync vs MJ@next #8638
+          # (SendNotificationParams.priority narrowed to Low|Normal|High); no-op once common#next fixes it.
+          node --input-type=module <<'NODE'
+          import fs from 'node:fs';
+          const p = '../bizapps-common/packages/ActivitySync/src/sync-notifications.ts';
+          if (fs.existsSync(p)) {
+            const s = fs.readFileSync(p, 'utf8');
+            const u = s
+              .replace(
+                'export interface ExtendedSendNotificationParams extends SendNotificationParams {',
+                "export interface ExtendedSendNotificationParams extends Omit<SendNotificationParams, 'priority'> {",
+              )
+              .replace(
+                'return engine.SendNotification(params, contextUser);',
+                'return engine.SendNotification(params as unknown as SendNotificationParams, contextUser);',
+              );
+            if (u !== s) fs.writeFileSync(p, u);
+          }
+          NODE
           (cd .. && \
             pnpm --filter @mj-biz-apps/common-server... run build && \
             node MJ/packages/MJAPI/scripts/ensure-manifest.mjs && \
