@@ -9,7 +9,7 @@ import {
     OnInit,
     Output,
 } from '@angular/core';
-import { CompositeKey, Metadata, RunView } from '@memberjunction/core';
+import { CompositeKey, Metadata, RunView, type IMetadataProvider } from '@memberjunction/core';
 import { SharedGenericModule } from '@memberjunction/ng-shared-generic';
 import {
     FormatDurationClock,
@@ -101,40 +101,42 @@ export function ComputeTimerChipState(
                         <i class="fa-solid fa-triangle-exclamation"></i> 12h+
                     </span>
                 }
-                @if (busy) {
-                    <mj-loading [showText]="false" size="small"></mj-loading>
-                } @else if (confirmingDiscard) {
-                    <div class="timer-discard-confirm">
-                        <span class="discard-label">Discard?</span>
-                        <button type="button" class="btn-chip btn-chip--danger" (click)="confirmDiscard()">
-                            Discard
+                @if (!ReadOnly) {
+                    @if (busy) {
+                        <mj-loading [showText]="false" size="small"></mj-loading>
+                    } @else if (confirmingDiscard) {
+                        <div class="timer-discard-confirm">
+                            <span class="discard-label">Discard?</span>
+                            <button type="button" class="btn-chip btn-chip--danger" (click)="confirmDiscard()">
+                                Discard
+                            </button>
+                            <button type="button" class="btn-chip btn-chip--cancel" (click)="confirmingDiscard = false">
+                                Cancel
+                            </button>
+                        </div>
+                    } @else {
+                        <button
+                            type="button"
+                            class="btn-chip btn-chip--stop"
+                            (click)="onStopTimer()"
+                            title="Stop timer and log time">
+                            <i class="fa-solid fa-stop"></i> Stop
                         </button>
-                        <button type="button" class="btn-chip btn-chip--cancel" (click)="confirmingDiscard = false">
-                            Cancel
+                        <button
+                            type="button"
+                            class="btn-chip btn-chip--open"
+                            (click)="onOpenTask()"
+                            title="Open task">
+                            <i class="fa-solid fa-arrow-up-right-from-square"></i>
                         </button>
-                    </div>
-                } @else {
-                    <button
-                        type="button"
-                        class="btn-chip btn-chip--stop"
-                        (click)="onStopTimer()"
-                        title="Stop timer and log time">
-                        <i class="fa-solid fa-stop"></i> Stop
-                    </button>
-                    <button
-                        type="button"
-                        class="btn-chip btn-chip--open"
-                        (click)="onOpenTask()"
-                        title="Open task">
-                        <i class="fa-solid fa-arrow-up-right-from-square"></i>
-                    </button>
-                    <button
-                        type="button"
-                        class="btn-chip btn-chip--discard"
-                        (click)="confirmingDiscard = true"
-                        title="Discard running timer without logging time">
-                        <i class="fa-solid fa-trash-can"></i>
-                    </button>
+                        <button
+                            type="button"
+                            class="btn-chip btn-chip--discard"
+                            (click)="confirmingDiscard = true"
+                            title="Discard running timer without logging time">
+                            <i class="fa-solid fa-trash-can"></i>
+                        </button>
+                    }
                 }
             </div>
         }
@@ -151,6 +153,7 @@ export function ComputeTimerChipState(
         }
         .timer-chip {
             display: inline-flex;
+            flex-wrap: wrap;
             align-items: center;
             gap: 8px;
             padding: 5px 10px;
@@ -298,13 +301,27 @@ export class RunningTimerChipComponent implements OnInit, OnDestroy {
     public confirmingDiscard = false;
     public errorMessage = '';
 
+    @Input() public Provider: IMetadataProvider | null = null;
+    @Input() public ReadOnly = false;
+
+    /** Dashboard hosts batch the active timer with time entries and own refresh. */
+    @Input()
+    public set Snapshot(value: ActiveTimerSnapshot) {
+        this.activeTimer = value;
+        this.timeTrackingEnabled = true;
+        this.updateElapsedDisplay();
+        if (this.initialized) this.startTickInterval();
+    }
+    public get Snapshot(): ActiveTimerSnapshot | null { return this.activeTimer; }
+
     private initialized = false;
     private tickInterval: ReturnType<typeof setInterval> | null = null;
     private cdr = inject(ChangeDetectorRef);
 
     public ngOnInit(): void {
         this.initialized = true;
-        void this.Refresh();
+        if (this.activeTimer) this.startTickInterval();
+        else void this.Refresh();
     }
 
     public ngOnDestroy(): void {
@@ -317,13 +334,14 @@ export class RunningTimerChipComponent implements OnInit, OnDestroy {
     public async Refresh(): Promise<void> {
         this.errorMessage = '';
         this.confirmingDiscard = false;
+        const provider = this.Provider ?? Metadata.Provider;
 
         try {
-            await TasksSettings.Load(Metadata.Provider);
+            await TasksSettings.Load(provider);
         } catch {
             // Fall back to cached / default settings
         }
-        this.timeTrackingEnabled = TasksSettings.TimeTrackingEnabled(Metadata.Provider);
+        this.timeTrackingEnabled = TasksSettings.TimeTrackingEnabled(provider);
         if (!this.timeTrackingEnabled) {
             this.activeTimer = null;
             this.clearTickInterval();
@@ -334,7 +352,7 @@ export class RunningTimerChipComponent implements OnInit, OnDestroy {
         let personID = this._personID;
         if (!personID) {
             try {
-                personID = await ResolveCurrentPersonID();
+                personID = await ResolveCurrentPersonID(provider.CurrentUser, provider);
             } catch {
                 personID = null;
             }
@@ -346,10 +364,11 @@ export class RunningTimerChipComponent implements OnInit, OnDestroy {
             return;
         }
 
-        const rv = new RunView();
+        const rv = RunView.FromMetadataProvider(provider);
         const timerRes = await rv.RunView<ActiveTimerSnapshot>({
             EntityName: 'MJ_BizApps_Tasks: Task Timers',
             ExtraFilter: `PersonID = '${personID}'`,
+            Fields: ['ID', 'TaskID', 'Task', 'PersonID', 'StartedAt', 'Notes', 'IsBillable'],
             ResultType: 'simple',
             MaxRows: 1,
             BypassCache: true,
@@ -365,7 +384,7 @@ export class RunningTimerChipComponent implements OnInit, OnDestroy {
     }
 
     public async onStopTimer(): Promise<void> {
-        if (!this.activeTimer || this.busy) {
+        if (this.ReadOnly || !this.activeTimer || this.busy) {
             return;
         }
         const taskID = this.activeTimer.TaskID;
@@ -373,7 +392,7 @@ export class RunningTimerChipComponent implements OnInit, OnDestroy {
         this.errorMessage = '';
         this.cdr.markForCheck();
         try {
-            const res = await this.timeTracking.StopTimer({});
+            const res = await this.timeTracking.StopTimer({}, this.Provider?.CurrentUser, this.Provider ?? undefined);
             if (!res.Success) {
                 throw new Error(res.ErrorMessage || 'Could not stop timer.');
             }
@@ -389,7 +408,7 @@ export class RunningTimerChipComponent implements OnInit, OnDestroy {
     }
 
     public async confirmDiscard(): Promise<void> {
-        if (!this.activeTimer || this.busy) {
+        if (this.ReadOnly || !this.activeTimer || this.busy) {
             return;
         }
         const timerID = this.activeTimer.ID;
@@ -398,7 +417,7 @@ export class RunningTimerChipComponent implements OnInit, OnDestroy {
         this.errorMessage = '';
         this.cdr.markForCheck();
         try {
-            const md = new Metadata();
+            const md = this.Provider ?? Metadata.Provider;
             const timerEntity = await md.GetEntityObject<mjBizAppsTasksTaskTimerEntity>('MJ_BizApps_Tasks: Task Timers');
             const loaded = await timerEntity.InnerLoad(CompositeKey.FromID(timerID));
             if (loaded) {
@@ -424,7 +443,7 @@ export class RunningTimerChipComponent implements OnInit, OnDestroy {
             return;
         }
         this.OpenTaskRequested.emit(this.activeTimer.TaskID);
-        OpenTaskRecord(this.activeTimer.TaskID);
+        if (!this.OpenTaskRequested.observed) OpenTaskRecord(this.activeTimer.TaskID);
     }
 
     public updateElapsedDisplay(nowMs: number = Date.now()): void {

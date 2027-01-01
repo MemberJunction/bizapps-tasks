@@ -20,8 +20,12 @@
  * @module @mj-biz-apps/tasks-core
  */
 
-import * as mjCore from '@memberjunction/core';
-import * as mjGlobal from '@memberjunction/global';
+import {
+    LimitsConfigResolver,
+    type MJLimitsConfig,
+    type MJLimitsOverride,
+} from '@memberjunction/core';
+import { BaseSingleton, IsPlainObject } from '@memberjunction/global';
 
 /** Recursive JSON-compatible scalar/object input value accepted by {@link NormalizeTasksLimitsInput}. */
 export type TasksLimitsJsonScalar = string | number | boolean | null | undefined;
@@ -104,6 +108,12 @@ export interface TasksRunawayGuardsConfig {
     FindSimilarTasksMaxWindowDays: number;
     /** Hard upper bound on `Limit` for Find Similar Tasks. */
     FindSimilarTasksMaxLimit: number;
+    /** Maximum number of chunks allowed when splitting a long meeting transcript for LLM drafting. */
+    MaxMeetingTranscriptChunks: number;
+    /** Maximum nested task lifecycle hook execution depth allowed across chained task saves. */
+    MaxLifecycleHookDepth: number;
+    /** Maximum generated artifacts automatically linked per single lifecycle hook invocation. */
+    MaxHookArtifactsPerInvocation: number;
 }
 
 /**
@@ -160,8 +170,10 @@ export interface TasksResourceGuardsConfig {
     SqlInClauseChunkSize: number;
     /** Maximum saved task filter views persisted per user in `UserInfoEngine`. */
     MaxSavedTaskViews: number;
-    /** Maximum transcript character count accepted by `MeetingNotesService`. */
+    /** Maximum transcript character count per chunk accepted by `MeetingNotesService`. */
     MaxMeetingTranscriptChars: number;
+    /** Maximum characters persisted on `MeetingNote.Body` when merging multi-chunk AI summaries. */
+    MaxMeetingNoteBodyChars: number;
     /** HTTP timeout in milliseconds for Zoom REST/OAuth calls. */
     ZoomApiTimeoutMs: number;
     /** HTTP timeout in milliseconds for Teams webhook delivery. */
@@ -240,6 +252,26 @@ export interface TasksTuningConfig {
     RiskAnalystNoteExcerptMaxChars: number;
     /** Default prompt effort level (1-100) for High-tier Project Risk Analyst agent runs. */
     RiskAnalystDefaultEffortLevel: number;
+    /** Staleness threshold in milliseconds for refreshing GitHub PR/Issue sync before task completion evidence checks. */
+    GitHubSyncStaleMs: number;
+    /** Prefix character count used when matching decision/update lines to normalized transcript segments. */
+    TranscriptSegmentMatchPrefixChars: number;
+    /** Maximum characters stored on `MeetingDecision.Title` (matches NVARCHAR(255) with ellipsis headroom). */
+    MeetingDecisionTitleMaxChars: number;
+    /** Minimum character floor for chunking long meeting transcripts. */
+    TranscriptChunkMinChars: number;
+    /** Default lookback window in hours for `MeetingEndedTranscriptPollJob`. */
+    TranscriptPollDefaultWindowHours: number;
+    /** Upper safety cap in hours for `MeetingEndedTranscriptPollJob` `WindowHours` config. */
+    TranscriptPollMaxWindowHours: number;
+    /** Default maximum retry attempts per meeting for `MeetingEndedTranscriptPollJob`. */
+    TranscriptPollDefaultMaxAttempts: number;
+    /** Upper safety cap on retry attempts per meeting for `MeetingEndedTranscriptPollJob`. */
+    TranscriptPollMaxAttemptsCeiling: number;
+    /** Minimum spacing in milliseconds between transcript poll retries for a single meeting. */
+    TranscriptPollMinSpacingMs: number;
+    /** Maximum characters stored on `TaskLink.Description` (matches NVARCHAR(500)). */
+    TaskLinkDescriptionMaxChars: number;
 }
 
 /**
@@ -301,48 +333,12 @@ export interface TasksLimitsKeyProvenance {
     TierValues: Partial<Record<TasksLimitsSourceTier, number>>;
 }
 
-/** Subset of `@memberjunction/core` `MJLimitsConfig` bridged into Tasks briefing limits. */
-export interface TasksMjLimitsSnapshot {
-    BriefingContributorTimeoutMs: number;
-    BriefingMaxContributorChars: number;
-}
-
-/** Subset of `@memberjunction/core` `MJLimitsOverride` accepted by {@link TasksLimitsResolver.Resolve}. */
-export interface TasksMjLimitsOverride {
-    BriefingContributorTimeoutMs?: number;
-    BriefingMaxContributorChars?: number;
-}
-
-/** Provenance entry subset returned by `@memberjunction/core` `LimitsConfigResolver.Resolve`. */
-export interface MjLimitsFallbackProvenanceEntry {
-    IsOverridden: boolean;
-}
-
-/** Structural snapshot returned by `@memberjunction/core` `LimitsConfigResolver.Resolve`. */
-export interface MjLimitsResolutionSnapshot {
-    Limits: TasksMjLimitsSnapshot;
-    Provenance: {
-        BriefingContributorTimeoutMs?: MjLimitsFallbackProvenanceEntry;
-        BriefingMaxContributorChars?: MjLimitsFallbackProvenanceEntry;
-    };
-    ResolvedAtISO: string;
-}
-
-/** Structural interface matching `@memberjunction/core`'s `LimitsConfigResolver.Instance`. */
-export interface MjLimitsResolverInstanceLike {
-    GetMjConfigLimits(): TasksMjLimitsOverride | null;
-    Resolve(
-        input?: { MjConfig?: TasksMjLimitsOverride },
-        options?: { ResolvedAtISO?: string },
-    ): MjLimitsResolutionSnapshot | object;
-}
-
 /**
  * Complete output returned by {@link TasksLimitsResolver.Resolve}.
  */
 export interface TasksLimitsResolutionResult {
     Limits: TasksLimitsConfig;
-    MjLimits: TasksMjLimitsSnapshot;
+    MjLimits: MJLimitsConfig;
     Provenance: Record<TasksLimitsKeyPath, TasksLimitsKeyProvenance>;
     OverriddenKeys: TasksLimitsKeyPath[];
     ClampedKeys: TasksLimitsKeyPath[];
@@ -354,7 +350,7 @@ export interface TasksLimitsResolutionResult {
  */
 export interface TasksLimitsResolutionInput {
     CodeFallback?: TasksLimitsOverride;
-    MjLimits?: TasksMjLimitsOverride;
+    MjLimits?: MJLimitsOverride;
     /** Explicit environment map override (`null` disables automatic `process.env` reading). */
     Env?: TasksLimitsEnvSource | null;
     AppConfig?: TasksLimitsOverride;
@@ -407,6 +403,9 @@ export const CODE_FALLBACK_TASKS_LIMITS: Readonly<TasksLimitsConfig> = {
         FindMeetingsMaxLimit: 50,
         FindSimilarTasksMaxWindowDays: 365,
         FindSimilarTasksMaxLimit: 25,
+        MaxMeetingTranscriptChunks: 10,
+        MaxLifecycleHookDepth: 4,
+        MaxHookArtifactsPerInvocation: 25,
     },
     ResourceGuards: {
         DefaultLookupSingleRow: 1,
@@ -435,6 +434,7 @@ export const CODE_FALLBACK_TASKS_LIMITS: Readonly<TasksLimitsConfig> = {
         SqlInClauseChunkSize: 100,
         MaxSavedTaskViews: 25,
         MaxMeetingTranscriptChars: 100_000,
+        MaxMeetingNoteBodyChars: 200_000,
         ZoomApiTimeoutMs: 15_000,
         TeamsWebhookTimeoutMs: 15_000,
     },
@@ -472,6 +472,16 @@ export const CODE_FALLBACK_TASKS_LIMITS: Readonly<TasksLimitsConfig> = {
         RiskAnalystFreeBusyLookaheadDays: 14,
         RiskAnalystNoteExcerptMaxChars: 400,
         RiskAnalystDefaultEffortLevel: 85,
+        GitHubSyncStaleMs: 900_000,
+        TranscriptSegmentMatchPrefixChars: 60,
+        MeetingDecisionTitleMaxChars: 250,
+        TranscriptChunkMinChars: 500,
+        TranscriptPollDefaultWindowHours: 24,
+        TranscriptPollMaxWindowHours: 72,
+        TranscriptPollDefaultMaxAttempts: 6,
+        TranscriptPollMaxAttemptsCeiling: 24,
+        TranscriptPollMinSpacingMs: 60_000,
+        TaskLinkDescriptionMaxChars: 500,
     },
 };
 
@@ -495,8 +505,11 @@ export const TASKS_LIMIT_SAFETY_BOUNDS: Readonly<Record<TasksLimitsKeyPath, Task
     'RunawayGuards.FindMeetingsMaxLimit': { min: 1, max: 500 },
     'RunawayGuards.FindSimilarTasksMaxWindowDays': { min: 1, max: 3_650 },
     'RunawayGuards.FindSimilarTasksMaxLimit': { min: 1, max: 200 },
+    'RunawayGuards.MaxMeetingTranscriptChunks': { min: 1, max: 50 },
+    'RunawayGuards.MaxLifecycleHookDepth': { min: 1, max: 32 },
+    'RunawayGuards.MaxHookArtifactsPerInvocation': { min: 1, max: 100 },
     'ResourceGuards.DefaultLookupSingleRow': { min: 1, max: 100 },
-    'ResourceGuards.AmbiguousLookupMaxRows': { min: 1, max: 100 },
+    'ResourceGuards.AmbiguousLookupMaxRows': { min: 2, max: 100 },
     'ResourceGuards.RecentLinksMaxRows': { min: 1, max: 100 },
     'ResourceGuards.RecentContextMaxRows': { min: 1, max: 500 },
     'ResourceGuards.CandidateLookupMaxRows': { min: 1, max: 500 },
@@ -521,6 +534,7 @@ export const TASKS_LIMIT_SAFETY_BOUNDS: Readonly<Record<TasksLimitsKeyPath, Task
     'ResourceGuards.SqlInClauseChunkSize': { min: 1, max: 2_500 },
     'ResourceGuards.MaxSavedTaskViews': { min: 1, max: 500 },
     'ResourceGuards.MaxMeetingTranscriptChars': { min: 100, max: 10_000_000 },
+    'ResourceGuards.MaxMeetingNoteBodyChars': { min: 1_000, max: 2_000_000 },
     'ResourceGuards.ZoomApiTimeoutMs': { min: 100, max: 300_000 },
     'ResourceGuards.TeamsWebhookTimeoutMs': { min: 100, max: 300_000 },
     'Briefing.ContributorTimeoutMs': { min: 100, max: 300_000 },
@@ -554,6 +568,16 @@ export const TASKS_LIMIT_SAFETY_BOUNDS: Readonly<Record<TasksLimitsKeyPath, Task
     'Tuning.RiskAnalystFreeBusyLookaheadDays': { min: 1, max: 90 },
     'Tuning.RiskAnalystNoteExcerptMaxChars': { min: 50, max: 5_000 },
     'Tuning.RiskAnalystDefaultEffortLevel': { min: 1, max: 100 },
+    'Tuning.GitHubSyncStaleMs': { min: 60_000, max: 86_400_000 },
+    'Tuning.TranscriptSegmentMatchPrefixChars': { min: 10, max: 500 },
+    'Tuning.MeetingDecisionTitleMaxChars': { min: 50, max: 255 },
+    'Tuning.TranscriptChunkMinChars': { min: 100, max: 50_000 },
+    'Tuning.TranscriptPollDefaultWindowHours': { min: 1, max: 72 },
+    'Tuning.TranscriptPollMaxWindowHours': { min: 1, max: 168 },
+    'Tuning.TranscriptPollDefaultMaxAttempts': { min: 1, max: 24 },
+    'Tuning.TranscriptPollMaxAttemptsCeiling': { min: 1, max: 100 },
+    'Tuning.TranscriptPollMinSpacingMs': { min: 1_000, max: 3_600_000 },
+    'Tuning.TaskLinkDescriptionMaxChars': { min: 50, max: 500 },
 };
 
 const RUNAWAY_GUARD_KEYS: readonly TasksRunawayGuardKey[] = [
@@ -572,6 +596,9 @@ const RUNAWAY_GUARD_KEYS: readonly TasksRunawayGuardKey[] = [
     'FindMeetingsMaxLimit',
     'FindSimilarTasksMaxWindowDays',
     'FindSimilarTasksMaxLimit',
+    'MaxMeetingTranscriptChunks',
+    'MaxLifecycleHookDepth',
+    'MaxHookArtifactsPerInvocation',
 ];
 
 const RESOURCE_GUARD_KEYS: readonly TasksResourceGuardKey[] = [
@@ -601,6 +628,7 @@ const RESOURCE_GUARD_KEYS: readonly TasksResourceGuardKey[] = [
     'SqlInClauseChunkSize',
     'MaxSavedTaskViews',
     'MaxMeetingTranscriptChars',
+    'MaxMeetingNoteBodyChars',
     'ZoomApiTimeoutMs',
     'TeamsWebhookTimeoutMs',
 ];
@@ -640,6 +668,16 @@ const TUNING_KEYS: readonly TasksTuningKey[] = [
     'RiskAnalystFreeBusyLookaheadDays',
     'RiskAnalystNoteExcerptMaxChars',
     'RiskAnalystDefaultEffortLevel',
+    'GitHubSyncStaleMs',
+    'TranscriptSegmentMatchPrefixChars',
+    'MeetingDecisionTitleMaxChars',
+    'TranscriptChunkMinChars',
+    'TranscriptPollDefaultWindowHours',
+    'TranscriptPollMaxWindowHours',
+    'TranscriptPollDefaultMaxAttempts',
+    'TranscriptPollMaxAttemptsCeiling',
+    'TranscriptPollMinSpacingMs',
+    'TaskLinkDescriptionMaxChars',
 ];
 
 /** Ordered list of every canonical {@link TasksLimitsKeyPath}. */
@@ -663,14 +701,7 @@ interface SanitizedLayer {
 const STRICT_NUMERIC_STRING_RE = /^[+-]?(?:\d+\.?\d*|\.\d+)$/;
 
 function isJsonObject(value: TasksLimitsJsonValue | undefined): value is TasksLimitsJsonObject {
-    if (Object.prototype.hasOwnProperty.call(mjGlobal, 'IsPlainObject') && typeof mjGlobal.IsPlainObject === 'function') {
-        return mjGlobal.IsPlainObject(value);
-    }
-    if (value === null || typeof value !== 'object' || Array.isArray(value)) {
-        return false;
-    }
-    const proto = Object.getPrototypeOf(value);
-    return proto === null || proto === Object.prototype;
+    return IsPlainObject(value);
 }
 
 function readObjectProperty(obj: TasksLimitsJsonObject, names: readonly string[]): TasksLimitsJsonValue | undefined {
@@ -924,7 +955,7 @@ function cloneDefaultTasksLimits(): TasksLimitsConfig {
 }
 
 function buildMjBridgeLayer(
-    mjResult: TasksMjLimitsSnapshot,
+    mjResult: MJLimitsConfig,
     mjLimitsResolverHasOverride: boolean,
     clampedKeys: Set<TasksLimitsKeyPath>,
 ): TasksLimitsOverride | null {
@@ -1123,206 +1154,23 @@ export function ValidateTasksLimitsConfig(config: TasksLimitsConfig): TasksLimit
     return { Valid: issues.length === 0, Issues: issues };
 }
 
-const TASKS_LIMITS_SINGLETON_KEY = '__mj_biz_apps_tasks_TasksLimitsResolver__';
-let fallbackTasksLimitsResolver: TasksLimitsResolver | null = null;
-let customMjLimitsResolverOverride: MjLimitsResolverInstanceLike | null = null;
-
-type RuntimeDynamicValue = object | string | number | boolean | symbol | bigint | null | undefined;
-
-function readDynamicMember(target: object, memberName: string): RuntimeDynamicValue {
-    const val: RuntimeDynamicValue = Reflect.get(target, memberName);
-    return val;
-}
-
-function isObjectLike(value: RuntimeDynamicValue): value is object {
-    return value !== null && (typeof value === 'object' || typeof value === 'function');
-}
-
-function isRecordObject(value: RuntimeDynamicValue): value is object {
-    return value !== null && typeof value === 'object';
-}
-
-function readFinitePositiveNumber(value: RuntimeDynamicValue): number | undefined {
-    return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
-}
-
-function readProvenanceIsOverridden(provenanceObj: object, keys: readonly string[]): boolean {
-    for (const key of keys) {
-        const entry = readDynamicMember(provenanceObj, key);
-        if (isRecordObject(entry) && readDynamicMember(entry, 'IsOverridden') === true) {
-            return true;
-        }
-    }
-    return false;
-}
-
-function isMjLimitsResolverInstanceLike(candidate: object): candidate is MjLimitsResolverInstanceLike {
-    return (
-        typeof readDynamicMember(candidate, 'GetMjConfigLimits') === 'function' &&
-        typeof readDynamicMember(candidate, 'Resolve') === 'function'
-    );
-}
-
 /**
- * Safely reads `@memberjunction/core`'s `LimitsConfigResolver.Instance` (or global-store
- * fallback) without casting `typeof mjCore` directly, avoiding `TS2352` if `MJ` `next`
- * evolves `LimitsConfigResolver`'s TypeScript signatures.
+ * Hierarchical resolver for BizApps Tasks limits backed by `BaseSingleton` and
+ * integrated directly with `@memberjunction/core`'s {@link LimitsConfigResolver}.
  */
-export function ReadOptionalMjLimitsResolverInstance(): MjLimitsResolverInstanceLike | undefined {
-    if (customMjLimitsResolverOverride) {
-        return customMjLimitsResolverOverride;
-    }
-    if (Object.prototype.hasOwnProperty.call(mjCore, 'LimitsConfigResolver')) {
-        const resolverExport = readDynamicMember(mjCore, 'LimitsConfigResolver');
-        if (isObjectLike(resolverExport)) {
-            const resolverInstance = readDynamicMember(resolverExport, 'Instance');
-            if (isRecordObject(resolverInstance) && isMjLimitsResolverInstanceLike(resolverInstance)) {
-                return resolverInstance;
-            }
-        }
-    }
-    if (
-        Object.prototype.hasOwnProperty.call(mjGlobal, 'GetGlobalObjectStore') &&
-        typeof mjGlobal.GetGlobalObjectStore === 'function'
-    ) {
-        const store = mjGlobal.GetGlobalObjectStore();
-        if (store && typeof store === 'object') {
-            const candidate = store['__mj_LimitsConfigResolver__'] ?? store['LimitsConfigResolver'];
-            if (candidate && typeof candidate === 'object' && isMjLimitsResolverInstanceLike(candidate)) {
-                return candidate;
-            }
-        }
-    }
-    return undefined;
-}
-
-function getMjLimitsConfigSafely(): TasksMjLimitsOverride | null {
-    const resolver = ReadOptionalMjLimitsResolverInstance();
-    return resolver ? resolver.GetMjConfigLimits() : null;
-}
-
-function normalizeMjLimitsResolutionSnapshot(
-    rawSnapshot: object,
-    inputMjConfig: TasksMjLimitsOverride | undefined,
-    fallbackIso: string,
-): MjLimitsResolutionSnapshot {
-    const rawLimits = readDynamicMember(rawSnapshot, 'Limits');
-    const limitsObj = isRecordObject(rawLimits) ? rawLimits : undefined;
-    const rawBriefing = limitsObj ? readDynamicMember(limitsObj, 'Briefing') : undefined;
-    const briefingObj = isRecordObject(rawBriefing) ? rawBriefing : undefined;
-
-    const timeoutFromMj =
-        (limitsObj ? readFinitePositiveNumber(readDynamicMember(limitsObj, 'BriefingContributorTimeoutMs')) : undefined) ??
-        (briefingObj ? readFinitePositiveNumber(readDynamicMember(briefingObj, 'ContributorTimeoutMs')) : undefined);
-    const maxCharsFromMj =
-        (limitsObj ? readFinitePositiveNumber(readDynamicMember(limitsObj, 'BriefingMaxContributorChars')) : undefined) ??
-        (briefingObj ? readFinitePositiveNumber(readDynamicMember(briefingObj, 'MaxContributorChars')) : undefined);
-
-    const rawProvenance = readDynamicMember(rawSnapshot, 'Provenance');
-    const provenanceObj = isRecordObject(rawProvenance) ? rawProvenance : undefined;
-    const timeoutOverridden = provenanceObj
-        ? readProvenanceIsOverridden(provenanceObj, ['BriefingContributorTimeoutMs', 'Briefing.ContributorTimeoutMs'])
-        : false;
-    const maxCharsOverridden = provenanceObj
-        ? readProvenanceIsOverridden(provenanceObj, ['BriefingMaxContributorChars', 'Briefing.MaxContributorChars'])
-        : false;
-
-    const rawIso = readDynamicMember(rawSnapshot, 'ResolvedAtISO');
-    const resolvedAtISO = typeof rawIso === 'string' && rawIso.length > 0 ? rawIso : fallbackIso;
-
-    return {
-        Limits: {
-            BriefingContributorTimeoutMs:
-                timeoutFromMj ??
-                inputMjConfig?.BriefingContributorTimeoutMs ??
-                CODE_FALLBACK_TASKS_LIMITS.Briefing.ContributorTimeoutMs,
-            BriefingMaxContributorChars:
-                maxCharsFromMj ??
-                inputMjConfig?.BriefingMaxContributorChars ??
-                CODE_FALLBACK_TASKS_LIMITS.Briefing.MaxContributorChars,
-        },
-        Provenance: {
-            BriefingContributorTimeoutMs: {
-                IsOverridden: timeoutOverridden || inputMjConfig?.BriefingContributorTimeoutMs !== undefined,
-            },
-            BriefingMaxContributorChars: {
-                IsOverridden: maxCharsOverridden || inputMjConfig?.BriefingMaxContributorChars !== undefined,
-            },
-        },
-        ResolvedAtISO: resolvedAtISO,
-    };
-}
-
-function resolveMjLimitsSafely(
-    input?: { MjConfig?: TasksMjLimitsOverride },
-    options?: { ResolvedAtISO?: string },
-): MjLimitsResolutionSnapshot {
-    const fallbackIso = options?.ResolvedAtISO ?? new Date().toISOString();
-    const resolver = ReadOptionalMjLimitsResolverInstance();
-    if (resolver) {
-        const rawSnapshot = resolver.Resolve(input, options);
-        if (isRecordObject(rawSnapshot)) {
-            return normalizeMjLimitsResolutionSnapshot(rawSnapshot, input?.MjConfig, fallbackIso);
-        }
-    }
-    return {
-        Limits: {
-            BriefingContributorTimeoutMs:
-                input?.MjConfig?.BriefingContributorTimeoutMs ?? CODE_FALLBACK_TASKS_LIMITS.Briefing.ContributorTimeoutMs,
-            BriefingMaxContributorChars:
-                input?.MjConfig?.BriefingMaxContributorChars ?? CODE_FALLBACK_TASKS_LIMITS.Briefing.MaxContributorChars,
-        },
-        Provenance: {
-            BriefingContributorTimeoutMs: { IsOverridden: input?.MjConfig?.BriefingContributorTimeoutMs !== undefined },
-            BriefingMaxContributorChars: { IsOverridden: input?.MjConfig?.BriefingMaxContributorChars !== undefined },
-        },
-        ResolvedAtISO: fallbackIso,
-    };
-}
-
-/**
- * Hierarchical resolver for BizApps Tasks limits backed by `@memberjunction/global`'s
- * global object store and integrated with `@memberjunction/core`'s {@link LimitsConfigResolver}.
- */
-export class TasksLimitsResolver {
+export class TasksLimitsResolver extends BaseSingleton<TasksLimitsResolver> {
     private registeredAppConfig: TasksLimitsOverride | null = null;
     private registeredAppConfigClamped: Set<TasksLimitsKeyPath> = new Set();
     private cachedDefaultResult: TasksLimitsResolutionResult | null = null;
-    private cachedMjConfigRef: TasksMjLimitsOverride | null = null;
+    private cachedMjConfigRef: MJLimitsOverride | null = null;
 
-    public constructor() {}
+    public constructor() {
+        super();
+    }
 
     /** Returns the process-wide singleton {@link TasksLimitsResolver}. */
     public static get Instance(): TasksLimitsResolver {
-        if (
-            Object.prototype.hasOwnProperty.call(mjGlobal, 'GetGlobalObjectStore') &&
-            typeof mjGlobal.GetGlobalObjectStore === 'function'
-        ) {
-            const store = mjGlobal.GetGlobalObjectStore();
-            if (store && typeof store === 'object') {
-                const existing = store[TASKS_LIMITS_SINGLETON_KEY];
-                if (existing instanceof TasksLimitsResolver) {
-                    return existing;
-                }
-                const created = new TasksLimitsResolver();
-                store[TASKS_LIMITS_SINGLETON_KEY] = created;
-                return created;
-            }
-        }
-        if (!fallbackTasksLimitsResolver) {
-            fallbackTasksLimitsResolver = new TasksLimitsResolver();
-        }
-        return fallbackTasksLimitsResolver;
-    }
-
-    /**
-     * Registers an explicit {@link MjLimitsResolverInstanceLike} bridge (or `null` to restore
-     * automatic `@memberjunction/core` `LimitsConfigResolver` lookup) and invalidates the
-     * memoized snapshot.
-     */
-    public static SetMjLimitsResolver(resolver: MjLimitsResolverInstanceLike | null): void {
-        customMjLimitsResolverOverride = resolver;
-        TasksLimitsResolver.Instance.InvalidateCache();
+        return TasksLimitsResolver.getInstance<TasksLimitsResolver>();
     }
 
     /**
@@ -1376,7 +1224,7 @@ export class TasksLimitsResolver {
      * without repeated resolution overhead when neither `LimitsConfigResolver` nor `AppConfig` changed.
      */
     public GetCurrentLimits(): TasksLimitsConfig {
-        const currentMjConfig = getMjLimitsConfigSafely();
+        const currentMjConfig = LimitsConfigResolver.Instance.GetMjConfigLimits();
         if (this.cachedDefaultResult && this.cachedMjConfigRef === currentMjConfig) {
             return this.cachedDefaultResult.Limits;
         }
@@ -1396,7 +1244,7 @@ export class TasksLimitsResolver {
         input: TasksLimitsResolutionInput = {},
         options: TasksLimitsResolveOptions = {},
     ): TasksLimitsResolutionResult {
-        const mjResult = resolveMjLimitsSafely(
+        const mjResult = LimitsConfigResolver.Instance.Resolve(
             input.MjLimits ? { MjConfig: input.MjLimits } : undefined,
             options.ResolvedAtISO ? { ResolvedAtISO: options.ResolvedAtISO } : undefined,
         );

@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, OnInit, inject } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, Input, OnDestroy, OnInit, inject } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { LogError } from '@memberjunction/core';
+import { LogError, type IMetadataProvider } from '@memberjunction/core';
 import { MJButtonDirective, MJDialogComponent } from '@memberjunction/ng-ui-components';
 import {
     MeetingListComponent,
@@ -12,11 +12,17 @@ import {
     type MeetingTypeOption,
     type NewMeetingDraft,
     type PersonOption,
-    type VideoProviderOption,
+    type MeetingProviderOption,
 } from '@mj-biz-apps/tasks-ng-widgets';
 import { MeetingData } from '../meetings/meeting-data';
 import { MEETINGS_PAGE_CSS, OpenMeetingRecord } from './meetings-shared';
 import { NO_PERSON_MESSAGE } from '../current-person';
+import {
+    ApplyMyMeetingsQueryParams,
+    DefaultMyMeetingsPreferences,
+    type MyMeetingsPreferences,
+} from '../preferences/tasks-user-preferences';
+import { TasksUserPreferencesService } from '../preferences/tasks-user-preferences.service';
 
 /**
  * My meetings (the meetings plan, § 5): what the viewer organizes or is invited to, upcoming first, with their answer on
@@ -56,14 +62,18 @@ import { NO_PERSON_MESSAGE } from '../current-person';
         </div>
         <mj-dialog [Visible]="newOpen" Title="New meeting" Size="lg" (Close)="newOpen = false">
             <div class="mjt-dialog-body">
-                <bizapps-new-meeting-form [Value]="draft" [Types]="types" [People]="people" [VideoProviders]="providers" [TypesWithTemplate]="typesWithTemplate" [Busy]="saving" [ErrorMessage]="saveError" (SubmitRequested)="create($event)" (CancelRequested)="newOpen = false"></bizapps-new-meeting-form>
+                <bizapps-new-meeting-form [Value]="draft" [Types]="types" [People]="people" [MeetingProviders]="providers" [TypesWithTemplate]="typesWithTemplate" [Busy]="saving" [ErrorMessage]="saveError" (SubmitRequested)="create($event)" (CancelRequested)="newOpen = false"></bizapps-new-meeting-form>
             </div>
         </mj-dialog>
     `,
     styles: [MEETINGS_PAGE_CSS],
 })
-export class MyMeetingsPageComponent implements OnInit {
+export class MyMeetingsPageComponent implements OnInit, OnDestroy {
+    @Input() Provider: IMetadataProvider | null = null;
+    @Input() InitialQueryParams: Record<string, string> | null = null;
     private readonly cdr = inject(ChangeDetectorRef);
+    private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
+    private savedPrefs: MyMeetingsPreferences = DefaultMyMeetingsPreferences();
     private readonly data = new MeetingData();
     protected meetings: MeetingRow[] = [];
     protected loading = true;
@@ -78,12 +88,30 @@ export class MyMeetingsPageComponent implements OnInit {
     protected draft: NewMeetingDraft = emptyMeetingDraft(viewerTimeZone());
     protected types: MeetingTypeOption[] = [];
     protected people: PersonOption[] = [];
-    public providers: VideoProviderOption[] = [];
+    public providers: MeetingProviderOption[] = [];
     protected typesWithTemplate: string[] = [];
 
     async ngOnInit(): Promise<void> {
+        await this.userPrefs.EnsureReady(this.Provider);
+        this.savedPrefs = this.userPrefs.LoadMyMeetings(this.Provider);
+        const resolved = ApplyMyMeetingsQueryParams(this.savedPrefs, this.InitialQueryParams);
+        this.range = resolved.Prefs.Range;
         this.NoPerson = (await this.data.CurrentPersonId()) === null;
         await this.load();
+    }
+
+    public ngOnDestroy(): void {
+        this.userPrefs.FlushPending(this.Provider);
+    }
+
+    public ApplyQueryParams(params: Record<string, string>): void {
+        const resolved = ApplyMyMeetingsQueryParams(this.savedPrefs, params);
+        const changed = resolved.Prefs.Range !== this.range;
+        this.range = resolved.Prefs.Range;
+        this.cdr.markForCheck();
+        if (changed) {
+            void this.load();
+        }
     }
 
     protected async load(): Promise<void> {
@@ -109,6 +137,8 @@ export class MyMeetingsPageComponent implements OnInit {
     protected setRange(range: 'upcoming' | 'past'): void {
         if (this.range === range) return;
         this.range = range;
+        this.savedPrefs = { Range: range };
+        this.userPrefs.SaveMyMeetings(this.savedPrefs, this.Provider);
         void this.load();
     }
 
@@ -136,7 +166,7 @@ export class MyMeetingsPageComponent implements OnInit {
         this.newOpen = true;
         this.cdr.markForCheck();
         try {
-            [this.types, this.people, this.providers] = await Promise.all([this.data.LoadTypes(), this.data.LoadPeople(), this.data.LoadVideoProviders()]);
+            [this.types, this.people, this.providers] = await Promise.all([this.data.LoadTypes(), this.data.LoadPeople(), this.data.LoadMeetingProviders()]);
             this.typesWithTemplate = this.data.TypesWithTemplate();
         } catch (e) {
             this.saveError = `The form's choices could not be read: ${MeetingData.Message(e)}`;

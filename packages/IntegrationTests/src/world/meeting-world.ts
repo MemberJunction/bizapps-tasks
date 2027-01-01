@@ -7,7 +7,7 @@ import type { IntegrationCheckContext } from '@memberjunction/testing-integratio
 import { Assert } from '@memberjunction/testing-integration/registry';
 import type { IMetadataProvider } from '@memberjunction/core';
 import type { MJUserEntity, MJUserRoleEntity } from '@memberjunction/core-entities';
-import { mjBizAppsCommonPersonEntity } from '@mj-biz-apps/common-entities';
+import { mjBizAppsCommonPersonEntity, mjBizAppsCommonRelationshipEntity } from '@mj-biz-apps/common-entities';
 import { PERSON_ENTITY } from '../entity-names.js';
 import { FindId, Quote, RequireSave } from '../wire.js';
 
@@ -68,6 +68,12 @@ export async function LoadMeetingWorld(ctx: IntegrationCheckContext): Promise<Re
         user.LinkedEntityID = peopleEntity!.ID;
         user.LinkedEntityRecordID = person.ID;
         await RequireSave(user, `user ${persona.email}`);
+        // Also mirror LinkedUserID on Person so trgPerson_ProjectPrincipalGroupMember projects
+        // PrincipalGroupMember(Person -> User) for vwUserEffectivePrincipals / RecordAccessGrant RLS.
+        if ((person.LinkedUserID ?? '').toLowerCase() !== user.ID.toLowerCase()) {
+            person.LinkedUserID = user.ID;
+            await RequireSave(person, `person LinkedUserID ${persona.email}`);
+        }
         if (!(await FindId(ctx, USER_ROLES, `UserID = '${user.ID}' AND RoleID = '${uiRoleId}'`))) {
             const link = await ctx.Provider.GetEntityObject<MJUserRoleEntity>(USER_ROLES, ctx.User);
             link.NewRecord();
@@ -77,6 +83,42 @@ export async function LoadMeetingWorld(ctx: IntegrationCheckContext): Promise<Re
         }
         result[persona.key] = { ...persona, userId: user.ID, personId: person.ID };
     }
+
+    // Set Ivy's SupervisorPersonID = Jun (and mirror with a Reports To relationship) so under
+    // Slice 5B chain-of-command RLS, Jun inherits read access to Ivy's Standard meetings/series
+    // (InheritUpHierarchy=1) while remaining strictly blind to Ivy's Private meetings/series
+    // (InheritUpHierarchy=0) until explicitly invited.
+    if (result.ivy && result.jun) {
+        const ivyPerson = await ctx.Provider.GetEntityObject<mjBizAppsCommonPersonEntity>(PERSON_ENTITY, ctx.User);
+        if (await ivyPerson.Load(result.ivy.personId)) {
+            const currentSup = String(ivyPerson.Get('SupervisorPersonID') ?? '').toLowerCase();
+            if (currentSup !== result.jun.personId.toLowerCase()) {
+                ivyPerson.Set('SupervisorPersonID', result.jun.personId);
+                await RequireSave(ivyPerson, 'ivy SupervisorPersonID -> jun');
+            }
+        }
+    }
+    const reportsToTypeId = await FindId(ctx, 'MJ_BizApps_Common: Relationship Types', "Name = 'Reports To'");
+    if (reportsToTypeId && result.ivy && result.jun) {
+        const existingReportsTo = await FindId(
+            ctx,
+            'MJ_BizApps_Common: Relationships',
+            `FromPersonID = '${result.ivy.personId}' AND ToPersonID = '${result.jun.personId}' AND RelationshipTypeID = '${reportsToTypeId}'`,
+        );
+        if (!existingReportsTo) {
+            const rel = await ctx.Provider.GetEntityObject<mjBizAppsCommonRelationshipEntity>(
+                'MJ_BizApps_Common: Relationships',
+                ctx.User,
+            );
+            rel.NewRecord();
+            rel.FromPersonID = result.ivy.personId;
+            rel.ToPersonID = result.jun.personId;
+            rel.RelationshipTypeID = reportsToTypeId;
+            rel.Status = 'Active';
+            await RequireSave(rel, 'ivy reports to jun');
+        }
+    }
+
     loaded = result;
     return result;
 }

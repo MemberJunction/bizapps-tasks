@@ -256,6 +256,13 @@ export class TasksEngineBase extends BaseEngine<TasksEngineBase> {
     // Multi-provider / impersonation state
     private _explicitProvider: IMetadataProvider | null = null;
     private _lastLoadedProvider: IMetadataProvider | null = null;
+    private _configuredProvider: IMetadataProvider | null = null;
+    private _configuredUserId = '';
+    private _loadConfigsEntered = false;
+    private _additionalLoadingCompleted = false;
+    private _lastLoadFailed = false;
+    private _staleAfterFailedLoad = false;
+    private _configQueue: Promise<void> = Promise.resolve();
     private _lastActiveUserId = '';
 
     // Per-provider, per-user scoped caches (People, Organizations, Project Subtrees)
@@ -276,6 +283,22 @@ export class TasksEngineBase extends BaseEngine<TasksEngineBase> {
      * dynamically to the live `Metadata.Provider` so persona switches / impersonation never
      * stay pinned to a stale bootstrap provider.
      */
+    /**
+     * Returns true ONLY when this engine has successfully completed a full `Config()` load against
+     * `provider` (and matching `contextUser` when supplied). Unlike comparing `this.ProviderToUse`,
+     * this detects live `Metadata.Provider` switches after initial load so callers never read stale
+     * taxonomies populated from a different database provider (M5).
+     */
+    public IsConfiguredFor(provider?: IMetadataProvider | null, contextUser?: UserInfo): boolean {
+        if (!this.Loaded || this._lastLoadFailed || !this._configuredProvider) return false;
+        const targetProvider = provider ?? Metadata.Provider ?? null;
+        if (!targetProvider || this._configuredProvider !== targetProvider) return false;
+        if (contextUser?.ID && this._configuredUserId && normalizeId(contextUser.ID) !== this._configuredUserId) {
+            return false;
+        }
+        return true;
+    }
+
     public override get ProviderToUse(): IMetadataProvider {
         return this._explicitProvider ?? Metadata.Provider ?? super.ProviderToUse;
     }
@@ -293,13 +316,34 @@ export class TasksEngineBase extends BaseEngine<TasksEngineBase> {
         contextUser?: UserInfo,
         provider?: IMetadataProvider,
     ): Promise<void> {
+        const previous = this._configQueue;
+        let release!: () => void;
+        this._configQueue = new Promise<void>((resolve) => {
+            release = resolve;
+        });
+        await previous;
+        try {
+            await this.runConfigSerialized(forceRefresh, contextUser, provider);
+        } finally {
+            release();
+        }
+    }
+
+    private async runConfigSerialized(
+        forceRefresh?: boolean,
+        contextUser?: UserInfo,
+        provider?: IMetadataProvider,
+    ): Promise<void> {
         this._explicitProvider = provider ?? null;
         const activeProvider = provider ?? Metadata.Provider;
         const effectiveUser = contextUser ?? activeProvider?.CurrentUser;
         const nextUserId = normalizeId(effectiveUser?.ID);
 
+        const hasPriorConfig = this._configuredProvider !== null;
         const userChanged = this._lastActiveUserId !== '' && nextUserId !== this._lastActiveUserId;
-        const providerChanged = this._lastLoadedProvider !== null && activeProvider !== this._lastLoadedProvider;
+        const providerChanged =
+            (this._lastLoadedProvider !== null && activeProvider !== this._lastLoadedProvider) ||
+            (hasPriorConfig && activeProvider !== this._configuredProvider);
 
         if (userChanged) {
             this.ClearUserScopedCaches();
@@ -387,13 +431,88 @@ export class TasksEngineBase extends BaseEngine<TasksEngineBase> {
                 item.reset();
             }
         }
+        // M-01: Immediately clear cached O(1) taxonomy lookup maps whenever unread/reset entities exist
+        // so switching to a provider with zero readable taxonomies NEVER retains stale entries!
+        this.resetTaxonomyIndexes();
 
-        const effectiveForceRefresh = Boolean(forceRefresh) || (this.Loaded && (userChanged || providerChanged));
-        await this.Load(readableConfigs, activeProvider, effectiveForceRefresh, contextUser);
+        const uncertifiedLoadedState = this.Loaded && !hasPriorConfig;
+        const effectiveForceRefresh =
+            Boolean(forceRefresh) ||
+            providerChanged ||
+            userChanged ||
+            this._staleAfterFailedLoad ||
+            uncertifiedLoadedState;
+        this._configuredProvider = null;
+        this._configuredUserId = '';
+        this._loadConfigsEntered = false;
+        this._additionalLoadingCompleted = false;
+        this._lastLoadFailed = false;
+        try {
+            await this.Load(readableConfigs, activeProvider, effectiveForceRefresh, contextUser);
+            const requiresFreshRebuild = effectiveForceRefresh || providerChanged || userChanged || !hasPriorConfig;
+            const rebuildVerified =
+                readableConfigs.length === 0
+                    ? requiresFreshRebuild
+                        ? this._additionalLoadingCompleted && !this._lastLoadFailed
+                        : !this._lastLoadFailed
+                    : requiresFreshRebuild
+                      ? this._loadConfigsEntered && this._additionalLoadingCompleted
+                      : !this._loadConfigsEntered || this._additionalLoadingCompleted;
+            const loadSucceeded =
+                this.Loaded &&
+                !this._lastLoadFailed &&
+                rebuildVerified &&
+                this.hasNoFailedDataMapEntries();
+            if (loadSucceeded && activeProvider) {
+                this._configuredProvider = activeProvider;
+                this._configuredUserId = nextUserId;
+                this._staleAfterFailedLoad = false;
+            } else {
+                this._staleAfterFailedLoad = true;
+            }
+        } catch (err) {
+            this._lastLoadFailed = true;
+            this._staleAfterFailedLoad = true;
+            this._configuredProvider = null;
+            this._configuredUserId = '';
+            throw err;
+        }
+    }
+
+    protected override async LoadConfigs(
+        configs: Partial<BaseEnginePropertyConfig>[],
+        contextUser?: UserInfo,
+        bypassCache?: boolean,
+    ): Promise<void> {
+        this._loadConfigsEntered = true;
+        try {
+            await super.LoadConfigs(configs, contextUser, bypassCache);
+        } catch (err) {
+            this._lastLoadFailed = true;
+            throw err;
+        }
     }
 
     protected override async AdditionalLoading(_contextUser?: UserInfo): Promise<void> {
-        this.resetTaxonomyIndexes();
+        try {
+            this.resetTaxonomyIndexes();
+            this._additionalLoadingCompleted = true;
+        } catch (err) {
+            this._lastLoadFailed = true;
+            this._additionalLoadingCompleted = false;
+            throw err;
+        }
+    }
+
+    private hasNoFailedDataMapEntries(): boolean {
+        const dataMap: unknown = Reflect.get(this, '_dataMap');
+        if (!(dataMap instanceof Map)) return true;
+        for (const entry of dataMap.values()) {
+            if (entry && typeof entry === 'object' && 'loadedSuccessfully' in entry && entry.loadedSuccessfully === false) {
+                return false;
+            }
+        }
+        return true;
     }
 
     protected override async HandleIndividualBaseEntityEvent(event: BaseEntityEvent): Promise<boolean> {

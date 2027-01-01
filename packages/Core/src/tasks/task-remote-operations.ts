@@ -19,6 +19,11 @@ export const TASKS_INSTANTIATE_TEMPLATE_OP_KEY = 'BizAppsTasks.InstantiateTempla
  */
 export const TASKS_RUN_RECURRING_PLAYBOOKS_OP_KEY = 'BizAppsTasks.RunRecurringPlaybooks';
 
+/**
+ * Stable registry key for the consolidated read-only "My Day" task briefing operation.
+ */
+export const TASKS_GET_MY_DAY_OP_KEY = 'BizAppsTasks.GetMyDay';
+
 export type TaskBulkStatus = mjBizAppsTasksTaskEntity['Status'];
 export type TaskBulkPriority = mjBizAppsTasksTaskEntity['Priority'];
 
@@ -252,4 +257,128 @@ export class TasksRunRecurringPlaybooksOperation extends BaseRemotableOperation<
     public readonly ExposeAsMCPTool = true;
     public readonly ToolDescription =
         'Idempotently instantiate a recurring Task Template playbook (such as Month-End Close) across explicit Organizations or all mirrored internal Companies for a fiscal PeriodKey.';
+}
+
+/**
+ * Input payload for `BizAppsTasks.GetMyDay` — requests the authenticated caller's
+ * consolidated "My Day" task briefing, optionally scoped by lookahead horizon,
+ * per-bucket item cap, or target Organization.
+ */
+export interface TasksGetMyDayInput {
+    /** Lookahead window in days for `Upcoming` tasks (clamped/defaulted server-side via `BriefingLimitsHelper`). */
+    HorizonDays?: number | null;
+    /** Maximum number of task items returned per bucket (clamped/defaulted server-side). */
+    MaxItems?: number | null;
+    /** Optional `MJ_BizApps_Common: Organizations.ID` UUID to filter the briefing to a single organization. */
+    OrganizationID?: string | null;
+    /** Optional organization name lookup resolved server-side when `OrganizationID` is not provided. */
+    OrganizationName?: string | null;
+}
+
+/** Resolved organization filter metadata returned in `TasksGetMyDayOutput`. */
+export interface TasksGetMyDayOrganization {
+    /** Primary key of the resolved `MJ_BizApps_Common: Organizations` record. */
+    ID: string;
+    /** Display name of the resolved organization. */
+    Name: string;
+}
+
+/** Strongly-typed task summary item included in `BizAppsTasks.GetMyDay` buckets. */
+export interface TasksGetMyDayTaskItem {
+    /** Task primary key (`MJ_BizApps_Tasks: Tasks.ID`). */
+    ID: string;
+    /** Task title / name. */
+    Name: string;
+    /** Current macro task status. */
+    Status: mjBizAppsTasksTaskEntity['Status'];
+    /** Task priority level. */
+    Priority: mjBizAppsTasksTaskEntity['Priority'];
+    /** Record visibility scope (`Private`, `Team`, `Organization`). */
+    Visibility: mjBizAppsTasksTaskEntity['Visibility'];
+    /** Due timestamp in ISO-8601 format, or `null` when unscheduled. */
+    DueAt: string | null;
+    /** Completion percentage (`0`–`100`). */
+    PercentComplete: number;
+    /** Primary key of the task type (`MJ_BizApps_Tasks: Task Types.ID`). */
+    TypeID: string;
+    /** Display name of the task type. */
+    Type: string;
+    /** Optional task category display name. */
+    Category: string | null;
+    /** Optional scoped organization primary key. */
+    OrganizationID: string | null;
+    /** Optional scoped organization display name. */
+    Organization: string | null;
+    /** Optional parent task primary key in WBS hierarchy. */
+    ParentID: string | null;
+    /** Reason text when `Status === 'Blocked'`. */
+    BlockedReason: string | null;
+    /** Measurable task health status (`OnTrack`, `AtRisk`, `OffTrack`, `Paused`, `Completed`, or `null`). */
+    HealthStatus: mjBizAppsTasksTaskEntity['HealthStatus'];
+    /** Predicted SLA breach risk band (`Low`, `Medium`, `High`, `Critical`, or `null`). */
+    PredictedSLARiskBand: mjBizAppsTasksTaskEntity['PredictedSLARiskBand'];
+    /** `true` when the task's type has `IsApproval === true`. */
+    IsApproval: boolean;
+    /** Canonical deep link path to open this task in MJ Explorer. */
+    DeepLink: string;
+}
+
+/** Pre-truncation urgency and bucket totals returned by `BizAppsTasks.GetMyDay`. */
+export interface TasksGetMyDayUrgencyCounts {
+    /** Total active overdue tasks prior to `MaxItems` truncation. */
+    Overdue: number;
+    /** Total active tasks due today prior to `MaxItems` truncation. */
+    DueToday: number;
+    /** Total active upcoming tasks within `HorizonDays` prior to `MaxItems` truncation. */
+    Upcoming: number;
+    /** Total active blocked tasks prior to `MaxItems` truncation. */
+    Blocked: number;
+    /** Total active delegated tasks waiting on others prior to `MaxItems` truncation. */
+    WaitingOnOthers: number;
+    /** Total active approval tasks waiting on the caller prior to `MaxItems` truncation. */
+    PendingApprovals: number;
+    /** Total active tasks flagged at High or Critical SLA risk prior to `MaxItems` truncation. */
+    SlaAtRisk: number;
+}
+
+/** Consolidated "My Day" briefing payload returned by `BizAppsTasks.GetMyDay`. */
+export interface TasksGetMyDayOutput {
+    /** Pending approval tasks assigned to the caller (`IsApproval = true`). */
+    ApprovalsWaitingOnMe: TasksGetMyDayTaskItem[];
+    /** Active tasks assigned to or owned by the caller due on the current UTC day. */
+    DueToday: TasksGetMyDayTaskItem[];
+    /** Active tasks assigned to or owned by the caller with `DueAt` before today. */
+    Overdue: TasksGetMyDayTaskItem[];
+    /** Active tasks assigned to or owned by the caller due after today within `HorizonDays`. */
+    Upcoming: TasksGetMyDayTaskItem[];
+    /** Active tasks created by the caller and delegated to other assignees. */
+    WaitingOnOthers: TasksGetMyDayTaskItem[];
+    /** Full pre-truncation urgency and bucket totals. */
+    UrgencyCounts: TasksGetMyDayUrgencyCounts;
+    /** Resolved active `MJ_BizApps_Common: People.ID` for the authenticated caller. */
+    CallerPersonID: string;
+    /** Resolved organization filter when `OrganizationID` or `OrganizationName` was supplied, else `null`. */
+    ResolvedOrganization: TasksGetMyDayOrganization | null;
+    /** ISO-8601 UTC timestamp at which the server snapshot was computed. */
+    AsOfIso: string;
+}
+
+/**
+ * Typed Remotable Operation shell for the caller's consolidated "My Day" task briefing —
+ * callable identically from browser (`GraphQLDataProvider`) or server (`DatabaseProviderBase`).
+ */
+export class TasksGetMyDayOperation extends BaseRemotableOperation<
+    TasksGetMyDayInput,
+    TasksGetMyDayOutput
+> {
+    public readonly OperationKey = TASKS_GET_MY_DAY_OP_KEY;
+    public override readonly ExecutionMode = 'Sync' as const;
+    public override readonly RequiresSystemUser = false;
+    public override get GrantsServerWriteAuthority(): boolean {
+        return false;
+    }
+    public override readonly ExposeAsAgentTool = true;
+    public override readonly ExposeAsMCPTool = true;
+    public override readonly ToolDescription =
+        'Retrieve a consolidated "My Day" task briefing for the current user (ApprovalsWaitingOnMe, DueToday, Overdue, Upcoming, WaitingOnOthers, UrgencyCounts, CallerPersonID, ResolvedOrganization, AsOfIso), optionally scoped by HorizonDays, MaxItems, or Organization.';
 }

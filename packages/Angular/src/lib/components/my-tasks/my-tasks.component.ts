@@ -14,7 +14,7 @@ import {
 import { LogError, Metadata, type IMetadataProvider } from '@memberjunction/core';
 import { MJEmptyStateComponent } from '@memberjunction/ng-ui-components';
 import { TaskListComponent, TaskRow, BeforeTaskSelectedEvent, BeforeStatusChangeEvent } from '../task-list/task-list.component';
-import { CurrentUserRoleIDs, LoadAssignedTaskIDs } from '../../role-assignees';
+import { CurrentUserRoleIDs, LoadMyWorkTaskIDs } from '../../role-assignees';
 
 /**
  * "My Tasks" convenience wrapper around {@link TaskListComponent}.
@@ -232,7 +232,7 @@ export class MyTasksComponent implements OnInit, OnChanges {
 
         try {
             const roleIDs = this.RoleIDs ?? CurrentUserRoleIDs(this.ProviderToUse?.CurrentUser);
-            const res = await LoadAssignedTaskIDs(this.PersonID, roleIDs, this.ProviderToUse, bypassCache);
+            const res = await LoadMyWorkTaskIDs(this.PersonID, roleIDs, this.ProviderToUse, bypassCache);
             if (seq !== this.loadSeq) return false;
 
             if (!res.Success) {

@@ -1,5 +1,6 @@
 import {
     BaseEntity,
+    EntityDeleteOptions,
     EntitySaveOptions,
     EntityTransactionScope,
     IEntityDataProvider,
@@ -9,6 +10,9 @@ import {
     Metadata,
     RunView,
     RunViewResult,
+    ValidationErrorInfo,
+    ValidationErrorType,
+    ValidationResult,
 } from '@memberjunction/core';
 import { EscapeSQLString, RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import {
@@ -17,6 +21,9 @@ import {
     TaskRiskAssessmentEntity,
 } from '@mj-biz-apps/tasks-entities';
 import { TasksLimitsResolver } from '@mj-biz-apps/tasks-core';
+import { CheckTaskChildAccess, RecordEntityDeleteRefusal } from './TaskAccessGuard.js';
+
+const SOURCE = 'TaskRiskAssessmentEntityServer';
 
 interface TransactionalEntityProvider extends IEntityDataProvider {
     SupportsEntityTransactions: true;
@@ -69,6 +76,40 @@ function toTimestampMs(value: string | Date | null | undefined): number {
  */
 @RegisterClass(BaseEntity, TASK_RISK_ASSESSMENT_ENTITY)
 export class TaskRiskAssessmentEntityServer extends TaskRiskAssessmentEntity {
+    public override get DefaultSkipAsyncValidation(): boolean {
+        return false;
+    }
+
+    public override async ValidateAsync(): Promise<ValidationResult> {
+        const result = await super.ValidateAsync();
+        const refusal = await CheckTaskChildAccess({
+            Entity: this,
+            ChildEntityName: TASK_RISK_ASSESSMENT_ENTITY,
+            Operation: this.IsSaved ? 'update' : 'create',
+            Source: `${SOURCE}.ValidateAsync`,
+        });
+        if (refusal) {
+            result.Success = false;
+            result.Errors.push(new ValidationErrorInfo('TaskID', refusal, null, ValidationErrorType.Failure));
+        }
+        return result;
+    }
+
+    public override async Delete(options?: EntityDeleteOptions): Promise<boolean> {
+        const refusal = this.IsSaved
+            ? await CheckTaskChildAccess({
+                  Entity: this,
+                  ChildEntityName: TASK_RISK_ASSESSMENT_ENTITY,
+                  Operation: 'delete',
+                  Source: `${SOURCE}.Delete`,
+              })
+            : null;
+        if (refusal) {
+            return RecordEntityDeleteRefusal(this, `${SOURCE}.Delete`, refusal);
+        }
+        return super.Delete(options);
+    }
+
     public override async Save(options?: EntitySaveOptions): Promise<boolean> {
         const provider = this.ProviderToUse;
         const txScope = isTransactionalProvider(provider)

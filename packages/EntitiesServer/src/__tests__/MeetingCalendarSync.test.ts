@@ -81,7 +81,7 @@ describe('MeetingCalendarSyncService & MeetingCalendarEventLinkHandler (T2)', ()
             LocationType: 'Virtual',
             Location: null,
             OrganizerPersonID: 'P-ADA',
-            VideoProviderID: null,
+            MeetingProviderID: null,
             VideoJoinURL: null as string | null,
             Load: vi.fn(async () => true),
             Save: vi.fn(async () => true),
@@ -264,7 +264,7 @@ describe('MeetingCalendarSyncService & MeetingCalendarEventLinkHandler (T2)', ()
             LocationType: 'Virtual',
             Location: null,
             OrganizerPersonID: 'P-ADA',
-            VideoProviderID: 'VP-ZOOM',
+            MeetingProviderID: 'VP-ZOOM',
             VideoJoinURL: 'https://zoom.us/j/999',
             DialInDetails: 'US: +1 312 626 6799',
             Load: vi.fn(async () => true),
@@ -274,8 +274,8 @@ describe('MeetingCalendarSyncService & MeetingCalendarEventLinkHandler (T2)', ()
         const provider = {
             Applications: [{ ID: 'app-tasks', Name: 'Tasks' }],
             GetEntityObject: vi.fn(async (entityName: string) => {
-                if (entityName === 'MJ_BizApps_Tasks: Video Providers') {
-                    return { ID: 'VP-ZOOM', Code: 'ZOOM', DriverClass: 'ZoomVideoProvider', Load: async () => true };
+                if (entityName === 'MJ: Meeting Providers') {
+                    return { ID: 'VP-ZOOM', Code: 'ZOOM', MeetingDriverClass: 'ZoomMeetingProvider', IsActive: true, Load: async () => true };
                 }
                 return meetingRow;
             }),

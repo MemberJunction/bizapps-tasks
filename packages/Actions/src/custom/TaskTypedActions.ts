@@ -1,8 +1,15 @@
-import { Metadata, RunView, type UserInfo } from '@memberjunction/core';
+import {
+    BaseRemotableOperation,
+    type IMetadataProvider,
+    Metadata,
+    type RemoteOpResult,
+    RunView,
+    type UserInfo,
+} from '@memberjunction/core';
 import type { ActionResultSimple, RunActionParams } from '@memberjunction/actions-base';
 import { BaseAction } from '@memberjunction/actions';
 import { TypedActionPolicyGuard } from '@memberjunction/ai-core-plus';
-import { EscapeSQLString, IsValidUUID, NormalizeUUID, RegisterClass, UUIDsEqual } from '@memberjunction/global';
+import { EscapeSQLString, IsValidUUID, MJGlobal, NormalizeUUID, RegisterClass, UUIDsEqual } from '@memberjunction/global';
 import {
     BuildLikeClause,
     PEOPLE_ENTITY_NAME,
@@ -10,6 +17,11 @@ import {
     ResolveBriefingContributorBounds,
     RunWithBriefingContributorTimeout,
     SerializeBriefingPayloadWithLimit,
+    TASKS_GET_MY_DAY_OP_KEY,
+    TasksGetMyDayOperation,
+    type TasksGetMyDayInput,
+    type TasksGetMyDayOutput,
+    type TasksGetMyDayTaskItem,
     TasksLimitsResolver,
     WorkReportService,
     type TaskSimilarityCandidate,
@@ -2041,6 +2053,340 @@ export class FindSimilarTasksAction extends BaseAction {
 // 9. Get My Tasks Briefing (Role = 'Briefing', ExposeToModel = false)
 // =============================================================================
 
+const REMOTE_OP_POLICY_PREFIX_RE = /^\[(POLICY_DENIED|APPROVAL_REQUIRED|POLICY_DEFERRED)\]\s*/;
+
+function extractGetMyDayFailureCode(resultCode: string | undefined, message: string | undefined): string {
+    if (message) {
+        const match = REMOTE_OP_POLICY_PREFIX_RE.exec(message);
+        if (match) return match[1];
+    }
+    if (resultCode && resultCode !== 'EXECUTION_ERROR') {
+        return resultCode;
+    }
+    return 'ERROR';
+}
+
+function toCompactSummaryFromRemoteItem(item: TasksGetMyDayTaskItem): CompactTaskSummary {
+    return {
+        ID: item.ID,
+        Name: item.Name,
+        Status: item.Status,
+        Priority: item.Priority,
+        Visibility: item.Visibility,
+        DueAt: item.DueAt,
+        PercentComplete: item.PercentComplete,
+        Type: item.Type,
+        Category: item.Category,
+        OrganizationID: item.OrganizationID,
+        Organization: item.Organization,
+        ParentID: item.ParentID,
+        BlockedReason: item.BlockedReason,
+        HealthStatus: item.HealthStatus,
+        DeepLink: item.DeepLink,
+    };
+}
+
+type GetMyDayDelegationOutcome =
+    | { status: 'unregistered' }
+    | { status: 'result'; result: RemoteOpResult<TasksGetMyDayOutput> };
+
+async function tryExecuteGetMyDayRemoteOperation(
+    input: TasksGetMyDayInput,
+    user: UserInfo,
+): Promise<GetMyDayDelegationOutcome> {
+    const classFactory = MJGlobal.Instance?.ClassFactory;
+    if (!classFactory || typeof classFactory.GetRegistration !== 'function') {
+        return { status: 'unregistered' };
+    }
+    const registration = classFactory.GetRegistration(BaseRemotableOperation, TASKS_GET_MY_DAY_OP_KEY);
+    if (!registration) {
+        return { status: 'unregistered' };
+    }
+
+    let mdProvider: IMetadataProvider | undefined;
+    try {
+        mdProvider = Metadata.Provider;
+    } catch {
+        mdProvider = undefined;
+    }
+    if (!mdProvider) {
+        return { status: 'unregistered' };
+    }
+
+    let result: RemoteOpResult<TasksGetMyDayOutput>;
+    if ('RouteOperation' in mdProvider && typeof mdProvider.RouteOperation === 'function') {
+        result = await new TasksGetMyDayOperation().Execute(input, { provider: mdProvider, user });
+    } else if (typeof classFactory.TryCreateInstance === 'function') {
+        const resolved = classFactory.TryCreateInstance<
+            BaseRemotableOperation<TasksGetMyDayInput, TasksGetMyDayOutput>
+        >(BaseRemotableOperation, TASKS_GET_MY_DAY_OP_KEY);
+        if (!resolved.Resolved || !resolved.Instance) {
+            return { status: 'unregistered' };
+        }
+        result = await resolved.Instance.ExecuteServer(input, {
+            provider: mdProvider,
+            user,
+            emitProgress: () => {},
+        });
+    } else {
+        return { status: 'unregistered' };
+    }
+
+    if (result.ResultCode === 'UNKNOWN_OPERATION' || result.ResultCode === 'NO_PROVIDER') {
+        return { status: 'unregistered' };
+    }
+    return { status: 'result', result };
+}
+
+async function loadUnreviewedWorkReportsForBriefing(
+    params: RunActionParams,
+    callerPersonID: string,
+    maxItems: number,
+    user: UserInfo,
+): Promise<Array<Record<string, string | null>>> {
+    const unreviewedWorkReports: Array<Record<string, string | null>> = [];
+    const wrGuard = await checkTypedPolicyGuard({
+        params,
+        entityName: WORK_REPORTS_ENTITY,
+        operation: 'Read',
+    });
+    if (!wrGuard.Allowed) {
+        return unreviewedWorkReports;
+    }
+
+    let directReportPersonIDs: string[] = [];
+    try {
+        directReportPersonIDs = await WorkReportService.Instance.ResolveDirectReportPersonIDs(
+            callerPersonID,
+            user,
+        );
+    } catch {
+        directReportPersonIDs = [];
+    }
+
+    const wrClauses: string[] = [
+        `(PersonID = '${EscapeSQLString(callerPersonID)}' AND Status = 'Draft')`,
+    ];
+    if (directReportPersonIDs.length > 0) {
+        const inTeam = directReportPersonIDs.map((id) => `'${EscapeSQLString(id)}'`).join(', ');
+        wrClauses.push(`(PersonID IN (${inTeam}) AND Status = 'Submitted')`);
+    }
+
+    const rv = new RunView();
+    const wrRes = await rv.RunView<
+        Pick<mjBizAppsTasksWorkReportEntity, 'ID' | 'Title' | 'PersonID' | 'Person' | 'Status' | 'PeriodStart' | 'PeriodEnd'>
+    >(
+        {
+            EntityName: WORK_REPORTS_ENTITY,
+            ExtraFilter: wrClauses.join(' OR '),
+            Fields: ['ID', 'Title', 'PersonID', 'Person', 'Status', 'PeriodStart', 'PeriodEnd'],
+            OrderBy: 'PeriodEnd DESC',
+            MaxRows: maxItems,
+            ResultType: 'simple',
+        },
+        user,
+    );
+    for (const wr of wrRes.Success ? (wrRes.Results ?? []) : []) {
+        const row = TypedActionPolicyGuard.MaskRecord(
+            {
+                ID: wr.ID,
+                Title: wr.Title ?? 'Work Report',
+                Person: wr.Person ?? null,
+                Status: wr.Status,
+                PeriodStart: toIsoOrNull(wr.PeriodStart),
+                PeriodEnd: toIsoOrNull(wr.PeriodEnd),
+                DeepLink: buildWorkReportDeepLink(wr.ID),
+            },
+            wrGuard.DeniedFieldPatterns,
+        );
+        unreviewedWorkReports.push(row as Record<string, string | null>);
+    }
+    return unreviewedWorkReports;
+}
+
+async function loadSupplementBlockedTasksForBriefing(
+    callerPersonID: string,
+    resolvedOrgID: string | null,
+    existingBlocked: CompactTaskSummary[],
+    maxItems: number,
+    user: UserInfo,
+): Promise<CompactTaskSummary[]> {
+    const limits = TasksLimitsResolver.Instance.GetCurrentLimits();
+    const [assignedIds, allTypes] = await Promise.all([
+        getCallerAssignedTaskIDs(callerPersonID, user),
+        loadAllTaskTypes(user),
+    ]);
+    const planningTypeIds = new Set(allTypes.filter(isPlanningTaskType).map((t) => NormalizeUUID(t.ID)));
+
+    const taskScopeClauses: string[] = [`CreatedByPersonID = '${EscapeSQLString(callerPersonID)}'`];
+    if (assignedIds.length > 0) {
+        const inAssigned = assignedIds.map((id) => `'${EscapeSQLString(id)}'`).join(', ');
+        taskScopeClauses.push(`ID IN (${inAssigned})`);
+    }
+    const orgClause = resolvedOrgID ? ` AND OrganizationID = '${EscapeSQLString(resolvedOrgID)}'` : '';
+    const rv = new RunView();
+    const res = await rv.RunView<TaskSummaryRow>(
+        {
+            EntityName: TASKS_ENTITY,
+            ExtraFilter: `(${taskScopeClauses.join(' OR ')}) AND Status = 'Blocked'${orgClause}`,
+            Fields: [
+                'ID',
+                'Name',
+                'Status',
+                'Priority',
+                'Visibility',
+                'DueAt',
+                'PercentComplete',
+                'TypeID',
+                'Type',
+                'Category',
+                'OrganizationID',
+                'Organization',
+                'ParentID',
+                'BlockedReason',
+                'HealthStatus',
+                'CreatedByPersonID',
+            ],
+            OrderBy: 'DueAt ASC',
+            MaxRows: limits.ResourceGuards.BriefingTasksMaxRows,
+            ResultType: 'simple',
+        },
+        user,
+    );
+    if (!res.Success) {
+        return existingBlocked;
+    }
+
+    const assignedSet = new Set(assignedIds.map((id) => NormalizeUUID(id)));
+    const rows = (res.Results ?? []).filter((t) => !planningTypeIds.has(NormalizeUUID(t.TypeID)));
+    const createdOnlyIds = rows
+        .filter(
+            (t) =>
+                t.CreatedByPersonID &&
+                UUIDsEqual(t.CreatedByPersonID, callerPersonID) &&
+                !assignedSet.has(NormalizeUUID(t.ID)),
+        )
+        .map((t) => t.ID);
+
+    const delegatedIds = new Set<string>();
+    if (createdOnlyIds.length > 0) {
+        const delRes = await rv.RunView<{ TaskID: string }>(
+            {
+                EntityName: TASK_ASSIGNMENTS_ENTITY,
+                ExtraFilter: `TaskID IN (${createdOnlyIds.map((id) => `'${EscapeSQLString(id)}'`).join(', ')})`,
+                Fields: ['TaskID'],
+                MaxRows: limits.ResourceGuards.LargeTreeQueryMaxRows,
+                ResultType: 'simple',
+            },
+            user,
+        );
+        for (const row of delRes.Success ? (delRes.Results ?? []) : []) {
+            delegatedIds.add(NormalizeUUID(row.TaskID));
+        }
+    }
+
+    const seen = new Set(existingBlocked.map((t) => NormalizeUUID(t.ID)));
+    const merged = [...existingBlocked];
+    for (const row of rows) {
+        if (merged.length >= maxItems) break;
+        const normId = NormalizeUUID(row.ID);
+        const isMine = assignedSet.has(normId) || !delegatedIds.has(normId);
+        if (!isMine || seen.has(normId)) continue;
+        seen.add(normId);
+        merged.push(toCompactSummary(row));
+    }
+    return merged;
+}
+
+function finalizeBriefingResponse(args: {
+    params: RunActionParams;
+    generatedAtIso: string;
+    horizonDays: number;
+    maxItems: number;
+    maxContributorChars: number;
+    resolvedOrg: { ID: string; Name: string } | null;
+    deniedFieldPatterns: readonly string[];
+    counts: {
+        Overdue: number;
+        DueToday: number;
+        Upcoming: number;
+        Blocked: number;
+        WaitingOnOthers: number;
+        PendingApprovals: number;
+    };
+    overdue: CompactTaskSummary[];
+    dueToday: CompactTaskSummary[];
+    upcoming: CompactTaskSummary[];
+    blocked: CompactTaskSummary[];
+    waitingOnOthers: CompactTaskSummary[];
+    pendingApprovals: CompactTaskSummary[];
+    unreviewedWorkReports: Array<Record<string, string | null>>;
+}): ActionResultSimple {
+    const {
+        params,
+        generatedAtIso,
+        horizonDays,
+        maxItems,
+        maxContributorChars,
+        resolvedOrg,
+        deniedFieldPatterns,
+        counts,
+        overdue,
+        dueToday,
+        upcoming,
+        blocked,
+        waitingOnOthers,
+        pendingApprovals,
+        unreviewedWorkReports,
+    } = args;
+
+    const briefing = {
+        GeneratedAt: generatedAtIso,
+        HorizonDays: horizonDays,
+        OrganizationID: resolvedOrg?.ID ?? null,
+        OrganizationName: resolvedOrg?.Name || null,
+        Counts: {
+            Overdue: counts.Overdue,
+            DueToday: counts.DueToday,
+            Upcoming: counts.Upcoming,
+            Blocked: counts.Blocked,
+            WaitingOnOthers: counts.WaitingOnOthers,
+            PendingApprovals: counts.PendingApprovals,
+            UnreviewedWorkReports: unreviewedWorkReports.length,
+        },
+        OverdueTasks: TypedActionPolicyGuard.MaskRows(overdue.slice(0, maxItems), deniedFieldPatterns),
+        DueTodayTasks: TypedActionPolicyGuard.MaskRows(dueToday.slice(0, maxItems), deniedFieldPatterns),
+        UpcomingTasks: TypedActionPolicyGuard.MaskRows(upcoming.slice(0, maxItems), deniedFieldPatterns),
+        BlockedTasks: TypedActionPolicyGuard.MaskRows(blocked.slice(0, maxItems), deniedFieldPatterns),
+        WaitingOnOthersTasks: TypedActionPolicyGuard.MaskRows(waitingOnOthers.slice(0, maxItems), deniedFieldPatterns),
+        PendingApprovalTasks: TypedActionPolicyGuard.MaskRows(pendingApprovals.slice(0, maxItems), deniedFieldPatterns),
+        UnreviewedWorkReports: unreviewedWorkReports,
+    };
+
+    const summary =
+        `Tasks briefing: ${counts.Overdue} overdue, ${counts.DueToday} due today, ` +
+        `${counts.Upcoming} upcoming (${horizonDays}d), ${counts.Blocked} blocked, ` +
+        `${counts.WaitingOnOthers} waiting on others, ${counts.PendingApprovals} pending approval(s), ` +
+        `${unreviewedWorkReports.length} unreviewed work report(s).`;
+
+    const serialized = SerializeBriefingPayloadWithLimit(
+        briefing,
+        [
+            'OverdueTasks',
+            'DueTodayTasks',
+            'UpcomingTasks',
+            'BlockedTasks',
+            'WaitingOnOthersTasks',
+            'PendingApprovalTasks',
+            'UnreviewedWorkReports',
+        ],
+        maxContributorChars,
+    );
+    setOutputParam(params, 'Briefing', serialized.Json);
+    setOutputParam(params, 'Summary', summary);
+    return successResult(summary, params);
+}
+
 @RegisterClass(BaseAction, 'GetMyTasksBriefingAction')
 export class GetMyTasksBriefingAction extends BaseAction {
     public static override readonly AuthorizesCaller = true;
@@ -2065,6 +2411,108 @@ export class GetMyTasksBriefingAction extends BaseAction {
 
             return await RunWithBriefingContributorTimeout(
                 async () => {
+                    const horizonDays = bounds.HorizonDays;
+                    const maxItems = bounds.MaxItems;
+                    const organizationID = getStringParam(params, 'OrganizationID');
+                    const organizationName = getStringParam(params, 'OrganizationName');
+
+                    // Prefer delegating to canonical BizAppsTasks.GetMyDay server remote operation when registered.
+                    const delegated = await tryExecuteGetMyDayRemoteOperation(
+                        {
+                            HorizonDays: horizonDays,
+                            MaxItems: maxItems,
+                            OrganizationID: organizationID,
+                            OrganizationName: organizationName,
+                        },
+                        user,
+                    );
+
+                    if (delegated.status === 'result') {
+                        const opResult = delegated.result;
+                        if (!opResult.Success || !opResult.Output) {
+                            const code = extractGetMyDayFailureCode(opResult.ResultCode, opResult.ErrorMessage);
+                            if (code === 'AMBIGUOUS') {
+                                const orgLookup = await resolveOrganizationByIdentifier(
+                                    { organizationID, organizationName },
+                                    user,
+                                );
+                                if (orgLookup.Status === 'AMBIGUOUS') {
+                                    setOutputParam(params, 'Candidates', JSON.stringify(orgLookup.Candidates));
+                                }
+                            }
+                            return failResult(
+                                code,
+                                opResult.ErrorMessage ?? 'Failed to load briefing tasks.',
+                                params,
+                            );
+                        }
+
+                        const opOutput = opResult.Output;
+                        const overdue = opOutput.Overdue.map(toCompactSummaryFromRemoteItem);
+                        const dueToday = opOutput.DueToday.map(toCompactSummaryFromRemoteItem);
+                        const upcoming = opOutput.Upcoming.map(toCompactSummaryFromRemoteItem);
+                        const waitingOnOthers = opOutput.WaitingOnOthers.map(toCompactSummaryFromRemoteItem);
+                        const pendingApprovals = opOutput.ApprovalsWaitingOnMe.map(toCompactSummaryFromRemoteItem);
+
+                        const blockedMap = new Map<string, CompactTaskSummary>();
+                        for (const item of [
+                            ...overdue,
+                            ...dueToday,
+                            ...upcoming,
+                            ...pendingApprovals,
+                        ]) {
+                            if (item.Status === 'Blocked') {
+                                const key = NormalizeUUID(item.ID);
+                                if (!blockedMap.has(key)) {
+                                    blockedMap.set(key, item);
+                                }
+                            }
+                        }
+                        let blocked = Array.from(blockedMap.values());
+                        if (opOutput.UrgencyCounts.Blocked > blocked.length && blocked.length < maxItems) {
+                            blocked = await loadSupplementBlockedTasksForBriefing(
+                                opOutput.CallerPersonID,
+                                opOutput.ResolvedOrganization?.ID ?? null,
+                                blocked,
+                                maxItems,
+                                user,
+                            );
+                        }
+
+                        const unreviewedWorkReports = await loadUnreviewedWorkReportsForBriefing(
+                            params,
+                            opOutput.CallerPersonID,
+                            maxItems,
+                            user,
+                        );
+
+                        return finalizeBriefingResponse({
+                            params,
+                            generatedAtIso: opOutput.AsOfIso,
+                            horizonDays,
+                            maxItems,
+                            maxContributorChars: bounds.MaxContributorChars,
+                            resolvedOrg: opOutput.ResolvedOrganization,
+                            deniedFieldPatterns: taskGuard.DeniedFieldPatterns,
+                            counts: {
+                                Overdue: opOutput.UrgencyCounts.Overdue,
+                                DueToday: opOutput.UrgencyCounts.DueToday,
+                                Upcoming: opOutput.UrgencyCounts.Upcoming,
+                                Blocked: opOutput.UrgencyCounts.Blocked,
+                                WaitingOnOthers: opOutput.UrgencyCounts.WaitingOnOthers,
+                                PendingApprovals: opOutput.UrgencyCounts.PendingApprovals,
+                            },
+                            overdue,
+                            dueToday,
+                            upcoming,
+                            blocked,
+                            waitingOnOthers,
+                            pendingApprovals,
+                            unreviewedWorkReports,
+                        });
+                    }
+
+                    // Safe fallback when BizAppsTasks.GetMyDay is not registered in this runtime/test harness
                     const callerPerson = await resolveCallerPerson(user);
                     if (!callerPerson) {
                         return failResult(
@@ -2074,264 +2522,189 @@ export class GetMyTasksBriefingAction extends BaseAction {
                         );
                     }
 
-                    const horizonDays = bounds.HorizonDays;
-                    const maxItems = bounds.MaxItems;
-                    const organizationID = getStringParam(params, 'OrganizationID');
-                    const organizationName = getStringParam(params, 'OrganizationName');
-
-            let resolvedOrg: { ID: string; Name: string } | null = null;
-            if (organizationID || organizationName) {
-                const orgLookup = await resolveOrganizationByIdentifier(
-                    { organizationID, organizationName },
-                    user,
-                );
-                if (orgLookup.Status === 'INVALID') {
-                    return failResult('VALIDATION_ERROR', orgLookup.Message, params);
-                }
-                if (orgLookup.Status === 'NOT_FOUND') {
-                    return failResult('NOT_FOUND', orgLookup.Message, params);
-                }
-                if (orgLookup.Status === 'AMBIGUOUS') {
-                    setOutputParam(params, 'Candidates', JSON.stringify(orgLookup.Candidates));
-                    return failResult('AMBIGUOUS', orgLookup.Message, params);
-                }
-                if (orgLookup.Status === 'FOUND') {
-                    resolvedOrg = orgLookup.Organization;
-                }
-            }
-
-            const now = new Date();
-            const startOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0));
-            const endOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999));
-            const horizonEnd = new Date(endOfToday.getTime() + horizonDays * 24 * 60 * 60 * 1000);
-
-            const [assignedIds, allTypes] = await Promise.all([
-                getCallerAssignedTaskIDs(callerPerson.ID, user),
-                loadAllTaskTypes(user),
-            ]);
-
-            const approvalTypeIds = new Set(
-                allTypes.filter((t) => Boolean(t.IsApproval)).map((t) => NormalizeUUID(t.ID)),
-            );
-            const planningTypeIds = new Set(
-                allTypes.filter(isPlanningTaskType).map((t) => NormalizeUUID(t.ID)),
-            );
-
-            const taskScopeClauses: string[] = [`CreatedByPersonID = '${EscapeSQLString(callerPerson.ID)}'`];
-            if (assignedIds.length > 0) {
-                const inAssigned = assignedIds.map((id) => `'${EscapeSQLString(id)}'`).join(', ');
-                taskScopeClauses.push(`ID IN (${inAssigned})`);
-            }
-
-            const orgClause = resolvedOrg
-                ? ` AND OrganizationID = '${EscapeSQLString(resolvedOrg.ID)}'`
-                : '';
-
-            const rv = new RunView();
-            const tasksRes = await rv.RunView<TaskSummaryRow>(
-                {
-                    EntityName: TASKS_ENTITY,
-                    ExtraFilter: `(${taskScopeClauses.join(' OR ')}) AND Status NOT IN ('Completed', 'Cancelled')${orgClause}`,
-                    Fields: [
-                        'ID',
-                        'Name',
-                        'Status',
-                        'Priority',
-                        'Visibility',
-                        'DueAt',
-                        'PercentComplete',
-                        'TypeID',
-                        'Type',
-                        'Category',
-                        'OrganizationID',
-                        'Organization',
-                        'ParentID',
-                        'BlockedReason',
-                        'HealthStatus',
-                        'CreatedByPersonID',
-                    ],
-                    OrderBy: 'DueAt ASC',
-                    MaxRows: limits.ResourceGuards.BriefingTasksMaxRows,
-                    ResultType: 'simple',
-                },
-                user,
-            );
-            if (!tasksRes.Success) {
-                return failResult('ERROR', tasksRes.ErrorMessage ?? 'Failed to load briefing tasks.', params);
-            }
-
-            const activeTasks = (tasksRes.Results ?? []).filter(
-                (t) => !planningTypeIds.has(NormalizeUUID(t.TypeID)),
-            );
-            const assignedSet = new Set(assignedIds.map((id) => NormalizeUUID(id)));
-
-            // Find assignments on created-by-me tasks to distinguish "waiting on others"
-            const createdOnlyIds = activeTasks
-                .filter(
-                    (t) =>
-                        t.CreatedByPersonID &&
-                        UUIDsEqual(t.CreatedByPersonID, callerPerson.ID) &&
-                        !assignedSet.has(NormalizeUUID(t.ID)),
-                )
-                .map((t) => t.ID);
-            const delegatedTaskIds = new Set<string>();
-            if (createdOnlyIds.length > 0) {
-                const delRes = await rv.RunView<{ TaskID: string }>(
-                    {
-                        EntityName: TASK_ASSIGNMENTS_ENTITY,
-                        ExtraFilter: `TaskID IN (${createdOnlyIds.map((id) => `'${EscapeSQLString(id)}'`).join(', ')})`,
-                        Fields: ['TaskID'],
-                        MaxRows: limits.ResourceGuards.LargeTreeQueryMaxRows,
-                        ResultType: 'simple',
-                    },
-                    user,
-                );
-                for (const row of delRes.Success ? (delRes.Results ?? []) : []) {
-                    delegatedTaskIds.add(NormalizeUUID(row.TaskID));
-                }
-            }
-
-            const overdue: CompactTaskSummary[] = [];
-            const dueToday: CompactTaskSummary[] = [];
-            const upcoming: CompactTaskSummary[] = [];
-            const blocked: CompactTaskSummary[] = [];
-            const waitingOnOthers: CompactTaskSummary[] = [];
-            const pendingApprovals: CompactTaskSummary[] = [];
-
-            for (const task of activeTasks) {
-                const compact = toCompactSummary(task);
-                const normId = NormalizeUUID(task.ID);
-                const isMine = assignedSet.has(normId) || !delegatedTaskIds.has(normId);
-
-                if (delegatedTaskIds.has(normId)) {
-                    waitingOnOthers.push(compact);
-                }
-
-                if (assignedSet.has(normId) && approvalTypeIds.has(NormalizeUUID(task.TypeID))) {
-                    pendingApprovals.push(compact);
-                }
-
-                if (!isMine) continue;
-
-                if (task.Status === 'Blocked') {
-                    blocked.push(compact);
-                }
-
-                if (task.DueAt) {
-                    const dueDate = task.DueAt instanceof Date ? task.DueAt : new Date(task.DueAt);
-                    if (!Number.isNaN(dueDate.getTime())) {
-                        if (dueDate.getTime() < startOfToday.getTime()) {
-                            overdue.push(compact);
-                        } else if (dueDate.getTime() <= endOfToday.getTime()) {
-                            dueToday.push(compact);
-                        } else if (dueDate.getTime() <= horizonEnd.getTime()) {
-                            upcoming.push(compact);
+                    let resolvedOrg: { ID: string; Name: string } | null = null;
+                    if (organizationID || organizationName) {
+                        const orgLookup = await resolveOrganizationByIdentifier(
+                            { organizationID, organizationName },
+                            user,
+                        );
+                        if (orgLookup.Status === 'INVALID') {
+                            return failResult('VALIDATION_ERROR', orgLookup.Message, params);
+                        }
+                        if (orgLookup.Status === 'NOT_FOUND') {
+                            return failResult('NOT_FOUND', orgLookup.Message, params);
+                        }
+                        if (orgLookup.Status === 'AMBIGUOUS') {
+                            setOutputParam(params, 'Candidates', JSON.stringify(orgLookup.Candidates));
+                            return failResult('AMBIGUOUS', orgLookup.Message, params);
+                        }
+                        if (orgLookup.Status === 'FOUND') {
+                            resolvedOrg = orgLookup.Organization;
                         }
                     }
-                }
-            }
 
-            // Recent unreviewed Work Reports (my drafts + direct reports' submitted) if policy permits
-            const unreviewedWorkReports: Array<Record<string, string | null>> = [];
-            const wrGuard = await checkTypedPolicyGuard({
-                params,
-                entityName: WORK_REPORTS_ENTITY,
-                operation: 'Read',
-            });
-            if (wrGuard.Allowed) {
-                let directReportPersonIDs: string[] = [];
-                try {
-                    directReportPersonIDs = await WorkReportService.Instance.ResolveDirectReportPersonIDs(
-                        callerPerson.ID,
+                    const now = new Date();
+                    const startOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0));
+                    const endOfToday = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999));
+                    const horizonEnd = new Date(endOfToday.getTime() + horizonDays * 24 * 60 * 60 * 1000);
+
+                    const [assignedIds, allTypes] = await Promise.all([
+                        getCallerAssignedTaskIDs(callerPerson.ID, user),
+                        loadAllTaskTypes(user),
+                    ]);
+
+                    const approvalTypeIds = new Set(
+                        allTypes.filter((t) => Boolean(t.IsApproval)).map((t) => NormalizeUUID(t.ID)),
+                    );
+                    const planningTypeIds = new Set(
+                        allTypes.filter(isPlanningTaskType).map((t) => NormalizeUUID(t.ID)),
+                    );
+
+                    const taskScopeClauses: string[] = [`CreatedByPersonID = '${EscapeSQLString(callerPerson.ID)}'`];
+                    if (assignedIds.length > 0) {
+                        const inAssigned = assignedIds.map((id) => `'${EscapeSQLString(id)}'`).join(', ');
+                        taskScopeClauses.push(`ID IN (${inAssigned})`);
+                    }
+
+                    const orgClause = resolvedOrg
+                        ? ` AND OrganizationID = '${EscapeSQLString(resolvedOrg.ID)}'`
+                        : '';
+
+                    const rv = new RunView();
+                    const tasksRes = await rv.RunView<TaskSummaryRow>(
+                        {
+                            EntityName: TASKS_ENTITY,
+                            ExtraFilter: `(${taskScopeClauses.join(' OR ')}) AND Status NOT IN ('Completed', 'Cancelled')${orgClause}`,
+                            Fields: [
+                                'ID',
+                                'Name',
+                                'Status',
+                                'Priority',
+                                'Visibility',
+                                'DueAt',
+                                'PercentComplete',
+                                'TypeID',
+                                'Type',
+                                'Category',
+                                'OrganizationID',
+                                'Organization',
+                                'ParentID',
+                                'BlockedReason',
+                                'HealthStatus',
+                                'CreatedByPersonID',
+                            ],
+                            OrderBy: 'DueAt ASC',
+                            MaxRows: limits.ResourceGuards.BriefingTasksMaxRows,
+                            ResultType: 'simple',
+                        },
                         user,
                     );
-                } catch {
-                    directReportPersonIDs = [];
-                }
+                    if (!tasksRes.Success) {
+                        return failResult('ERROR', tasksRes.ErrorMessage ?? 'Failed to load briefing tasks.', params);
+                    }
 
-                const wrClauses: string[] = [
-                    `(PersonID = '${EscapeSQLString(callerPerson.ID)}' AND Status = 'Draft')`,
-                ];
-                if (directReportPersonIDs.length > 0) {
-                    const inTeam = directReportPersonIDs.map((id) => `'${EscapeSQLString(id)}'`).join(', ');
-                    wrClauses.push(`(PersonID IN (${inTeam}) AND Status = 'Submitted')`);
-                }
-
-                const wrRes = await rv.RunView<
-                    Pick<mjBizAppsTasksWorkReportEntity, 'ID' | 'Title' | 'PersonID' | 'Person' | 'Status' | 'PeriodStart' | 'PeriodEnd'>
-                >(
-                    {
-                        EntityName: WORK_REPORTS_ENTITY,
-                        ExtraFilter: wrClauses.join(' OR '),
-                        Fields: ['ID', 'Title', 'PersonID', 'Person', 'Status', 'PeriodStart', 'PeriodEnd'],
-                        OrderBy: 'PeriodEnd DESC',
-                        MaxRows: maxItems,
-                        ResultType: 'simple',
-                    },
-                    user,
-                );
-                for (const wr of wrRes.Success ? (wrRes.Results ?? []) : []) {
-                    const row = TypedActionPolicyGuard.MaskRecord(
-                        {
-                            ID: wr.ID,
-                            Title: wr.Title ?? 'Work Report',
-                            Person: wr.Person ?? null,
-                            Status: wr.Status,
-                            PeriodStart: toIsoOrNull(wr.PeriodStart),
-                            PeriodEnd: toIsoOrNull(wr.PeriodEnd),
-                            DeepLink: buildWorkReportDeepLink(wr.ID),
-                        },
-                        wrGuard.DeniedFieldPatterns,
+                    const activeTasks = (tasksRes.Results ?? []).filter(
+                        (t) => !planningTypeIds.has(NormalizeUUID(t.TypeID)),
                     );
-                    unreviewedWorkReports.push(row as Record<string, string | null>);
-                }
-            }
+                    const assignedSet = new Set(assignedIds.map((id) => NormalizeUUID(id)));
 
-            const briefing = {
-                GeneratedAt: now.toISOString(),
-                HorizonDays: horizonDays,
-                OrganizationID: resolvedOrg?.ID ?? null,
-                OrganizationName: resolvedOrg?.Name || null,
-                Counts: {
-                    Overdue: overdue.length,
-                    DueToday: dueToday.length,
-                    Upcoming: upcoming.length,
-                    Blocked: blocked.length,
-                    WaitingOnOthers: waitingOnOthers.length,
-                    PendingApprovals: pendingApprovals.length,
-                    UnreviewedWorkReports: unreviewedWorkReports.length,
-                },
-                OverdueTasks: TypedActionPolicyGuard.MaskRows(overdue.slice(0, maxItems), taskGuard.DeniedFieldPatterns),
-                DueTodayTasks: TypedActionPolicyGuard.MaskRows(dueToday.slice(0, maxItems), taskGuard.DeniedFieldPatterns),
-                UpcomingTasks: TypedActionPolicyGuard.MaskRows(upcoming.slice(0, maxItems), taskGuard.DeniedFieldPatterns),
-                BlockedTasks: TypedActionPolicyGuard.MaskRows(blocked.slice(0, maxItems), taskGuard.DeniedFieldPatterns),
-                WaitingOnOthersTasks: TypedActionPolicyGuard.MaskRows(waitingOnOthers.slice(0, maxItems), taskGuard.DeniedFieldPatterns),
-                PendingApprovalTasks: TypedActionPolicyGuard.MaskRows(pendingApprovals.slice(0, maxItems), taskGuard.DeniedFieldPatterns),
-                UnreviewedWorkReports: unreviewedWorkReports,
-            };
+                    // Find assignments on created-by-me tasks to distinguish "waiting on others"
+                    const createdOnlyIds = activeTasks
+                        .filter(
+                            (t) =>
+                                t.CreatedByPersonID &&
+                                UUIDsEqual(t.CreatedByPersonID, callerPerson.ID) &&
+                                !assignedSet.has(NormalizeUUID(t.ID)),
+                        )
+                        .map((t) => t.ID);
+                    const delegatedTaskIds = new Set<string>();
+                    if (createdOnlyIds.length > 0) {
+                        const delRes = await rv.RunView<{ TaskID: string }>(
+                            {
+                                EntityName: TASK_ASSIGNMENTS_ENTITY,
+                                ExtraFilter: `TaskID IN (${createdOnlyIds.map((id) => `'${EscapeSQLString(id)}'`).join(', ')})`,
+                                Fields: ['TaskID'],
+                                MaxRows: limits.ResourceGuards.LargeTreeQueryMaxRows,
+                                ResultType: 'simple',
+                            },
+                            user,
+                        );
+                        for (const row of delRes.Success ? (delRes.Results ?? []) : []) {
+                            delegatedTaskIds.add(NormalizeUUID(row.TaskID));
+                        }
+                    }
 
-            const summary =
-                `Tasks briefing: ${overdue.length} overdue, ${dueToday.length} due today, ` +
-                `${upcoming.length} upcoming (${horizonDays}d), ${blocked.length} blocked, ` +
-                `${waitingOnOthers.length} waiting on others, ${pendingApprovals.length} pending approval(s), ` +
-                `${unreviewedWorkReports.length} unreviewed work report(s).`;
+                    const overdue: CompactTaskSummary[] = [];
+                    const dueToday: CompactTaskSummary[] = [];
+                    const upcoming: CompactTaskSummary[] = [];
+                    const blocked: CompactTaskSummary[] = [];
+                    const waitingOnOthers: CompactTaskSummary[] = [];
+                    const pendingApprovals: CompactTaskSummary[] = [];
 
-            const serialized = SerializeBriefingPayloadWithLimit(
-                briefing,
-                [
-                    'OverdueTasks',
-                    'DueTodayTasks',
-                    'UpcomingTasks',
-                    'BlockedTasks',
-                    'WaitingOnOthersTasks',
-                    'PendingApprovalTasks',
-                    'UnreviewedWorkReports',
-                ],
-                bounds.MaxContributorChars,
-            );
-                    setOutputParam(params, 'Briefing', serialized.Json);
-                    setOutputParam(params, 'Summary', summary);
-                    return successResult(summary, params);
+                    for (const task of activeTasks) {
+                        const compact = toCompactSummary(task);
+                        const normId = NormalizeUUID(task.ID);
+                        const isMine = assignedSet.has(normId) || !delegatedTaskIds.has(normId);
+
+                        if (delegatedTaskIds.has(normId)) {
+                            waitingOnOthers.push(compact);
+                        }
+
+                        if (assignedSet.has(normId) && approvalTypeIds.has(NormalizeUUID(task.TypeID))) {
+                            pendingApprovals.push(compact);
+                        }
+
+                        if (!isMine) continue;
+
+                        if (task.Status === 'Blocked') {
+                            blocked.push(compact);
+                        }
+
+                        if (task.DueAt) {
+                            const dueDate = task.DueAt instanceof Date ? task.DueAt : new Date(task.DueAt);
+                            if (!Number.isNaN(dueDate.getTime())) {
+                                if (dueDate.getTime() < startOfToday.getTime()) {
+                                    overdue.push(compact);
+                                } else if (dueDate.getTime() <= endOfToday.getTime()) {
+                                    dueToday.push(compact);
+                                } else if (dueDate.getTime() <= horizonEnd.getTime()) {
+                                    upcoming.push(compact);
+                                }
+                            }
+                        }
+                    }
+
+                    const unreviewedWorkReports = await loadUnreviewedWorkReportsForBriefing(
+                        params,
+                        callerPerson.ID,
+                        maxItems,
+                        user,
+                    );
+
+                    return finalizeBriefingResponse({
+                        params,
+                        generatedAtIso: now.toISOString(),
+                        horizonDays,
+                        maxItems,
+                        maxContributorChars: bounds.MaxContributorChars,
+                        resolvedOrg,
+                        deniedFieldPatterns: taskGuard.DeniedFieldPatterns,
+                        counts: {
+                            Overdue: overdue.length,
+                            DueToday: dueToday.length,
+                            Upcoming: upcoming.length,
+                            Blocked: blocked.length,
+                            WaitingOnOthers: waitingOnOthers.length,
+                            PendingApprovals: pendingApprovals.length,
+                        },
+                        overdue,
+                        dueToday,
+                        upcoming,
+                        blocked,
+                        waitingOnOthers,
+                        pendingApprovals,
+                        unreviewedWorkReports,
+                    });
                 },
                 bounds.ContributorTimeoutMs,
                 'GetMyTasksBriefingAction',

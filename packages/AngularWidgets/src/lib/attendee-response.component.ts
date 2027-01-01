@@ -1,6 +1,6 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
-import { MEETING_TOKENS_CSS } from './tokens';
-import type { ResponseStatus } from './types';
+import { MEETING_TOKENS_CSS } from './tokens.js';
+import type { ResponseStatus } from './types.js';
 
 /**
  * The answer control: Going, Maybe, Not going, as a segmented group, with the current answer pressed. The host saves

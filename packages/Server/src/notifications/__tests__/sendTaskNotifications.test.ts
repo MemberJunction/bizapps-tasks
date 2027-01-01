@@ -6,9 +6,9 @@ const { config, sendNotification, logError } = vi.hoisted(() => ({
   logError: vi.fn(),
 }));
 
-vi.mock('@memberjunction/core', () => ({
+vi.mock('@memberjunction/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@memberjunction/core')>()),
   LogError: logError,
-  UserInfo: class {},
 }));
 vi.mock('@memberjunction/notifications', () => ({
   NotificationEngine: { Instance: { Config: config, SendNotification: sendNotification } },
@@ -40,13 +40,13 @@ describe('sendTaskNotifications', () => {
     expect(config).toHaveBeenCalledWith(false, contextUser);
     expect(sendNotification).toHaveBeenCalledTimes(2);
     expect(sendNotification).toHaveBeenCalledWith(
-      {
+      expect.objectContaining({
         userId: 'user-1',
         typeNameOrId: 'Task Completed',
         title: notification.Title,
         message: notification.Message,
         templateData: notification.TemplateData,
-      },
+      }),
       contextUser,
     );
   });

@@ -6,14 +6,14 @@ import type {
     TaskBulkNullableRefMode,
     TaskBulkStartDateMode,
 } from '@mj-biz-apps/tasks-core';
-import { TASKS_WIDGET_TOKENS_CSS } from './task-tokens';
+import { TASKS_WIDGET_TOKENS_CSS } from './task-tokens.js';
 import type {
     TaskBulkActionRequest,
     TaskBulkLookupOption,
     TaskBulkPatch,
     TaskPriorityValue,
     TaskStatusValue,
-} from './task-models';
+} from './task-models.js';
 
 type DockPopoverKind = 'none' | 'reassign' | 'redate' | 'org' | 'more';
 

@@ -1,20 +1,16 @@
-import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, inject, Input, OnInit, Output } from '@angular/core';
+import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, inject, Input, OnDestroy, OnInit, Output } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { CompositeKey, RunView } from '@memberjunction/core';
-import { UserInfoEngine } from '@memberjunction/core-entities';
+import { CompositeKey, RunView, type IMetadataProvider } from '@memberjunction/core';
 import { SharedService } from '@memberjunction/ng-shared';
 import { FormatDurationClock, TaskOrchestrationService } from '@mj-biz-apps/tasks-core';
 import { ApprovalDecisionPanelComponent, DecisionRecordedEvent } from '../approval-decision-panel/approval-decision-panel.component';
 import { ApprovalTypePredicate } from './approval-type-predicate';
 import {
-    APPROVAL_INBOX_PREFS_SETTING,
     ComputeApprovalLatencyIndicator,
     DefaultApprovalInboxPreferences,
     GroupApprovalsByOrganization,
     MatchesApprovalSearchQuery,
-    ParseApprovalInboxPreferences,
-    SerializeApprovalInboxPreferences,
     SortApprovalItems,
     StripRawMarkdownForExcerpt,
     type ApprovalInboxPreferences,
@@ -24,6 +20,7 @@ import {
 } from './approval-inbox-grouping';
 import { BuildTaskIDsInFilter, CurrentUserRoleIDs, LoadAssignedTaskIDs } from '../../role-assignees';
 import { LoadTaskRecordLinks, type TaskRecordLink } from '../../task-record-links';
+import { TasksUserPreferencesService } from '../../preferences/tasks-user-preferences.service';
 
 /** A pending approval-request task shown in the inbox. */
 export interface ApprovalRow {
@@ -136,7 +133,7 @@ export interface ApprovalProjectGroup {
                                     @for (a of group.Approvals; track a.ID) {
                                         <li class="inbox-row"
                                             [class.selected]="a.ID === SelectedApprovalID"
-                                            (click)="Select(a.ID)" tabindex="0">
+                                            (click)="Select(a.ID)" (keydown.enter)="Select(a.ID)" tabindex="0">
                                             <div class="row-main">
                                                 <span class="row-name">{{ a.Name }}</span>
                                                 @if (ExcerptFor(a.Description)) { <span class="row-desc">{{ ExcerptFor(a.Description) }}</span> }
@@ -190,7 +187,7 @@ export interface ApprovalProjectGroup {
                                         @for (a of orgGroup.Items; track a.ID) {
                                             <li class="inbox-row"
                                                 [class.selected]="a.ID === SelectedApprovalID"
-                                                (click)="Select(a.ID)" tabindex="0">
+                                                (click)="Select(a.ID)" (keydown.enter)="Select(a.ID)" tabindex="0">
                                                 <div class="row-main">
                                                     <span class="row-name">{{ a.Name }}</span>
                                                     @if (ExcerptFor(a.Description)) { <span class="row-desc">{{ ExcerptFor(a.Description) }}</span> }
@@ -219,7 +216,7 @@ export interface ApprovalProjectGroup {
                             @for (a of FlatUngroupedApprovals; track a.ID) {
                                 <li class="inbox-row"
                                     [class.selected]="a.ID === SelectedApprovalID"
-                                    (click)="Select(a.ID)" tabindex="0">
+                                    (click)="Select(a.ID)" (keydown.enter)="Select(a.ID)" tabindex="0">
                                     <div class="row-main">
                                         <span class="row-name">{{ a.Name }}</span>
                                         @if (ExcerptFor(a.Description)) { <span class="row-desc">{{ ExcerptFor(a.Description) }}</span> }
@@ -264,6 +261,7 @@ export interface ApprovalProjectGroup {
             border-radius: var(--mj-radius-lg, 12px);
             box-shadow: var(--mj-shadow-sm);
             overflow: hidden;
+            min-width: 0;
         }
         .inbox-card-header {
             display: flex; align-items: center; justify-content: space-between; gap: var(--mj-space-2, 8px); flex-wrap: wrap;
@@ -407,16 +405,40 @@ export interface ApprovalProjectGroup {
             border: 1px solid var(--mj-brand-primary);
             font-size: var(--mj-text-xs, 0.75rem); font-weight: var(--mj-font-semibold, 600);
             font-family: inherit; cursor: pointer;
+            white-space: nowrap; flex-shrink: 0;
         }
         .btn-approve-all:disabled { opacity: 0.5; cursor: not-allowed; }
+        @media (max-width: 640px) {
+            .inbox-card-header { padding: var(--mj-space-3, 12px); }
+            .inbox-toolbar { padding: var(--mj-space-2, 8px) var(--mj-space-3, 12px); }
+            .inbox-sort { width: 100%; }
+            .inbox-group-header,
+            .inbox-org-header { flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
+            .inbox-row { flex-direction: column; align-items: flex-start; gap: 8px; padding: 12px; }
+            .row-main { width: 100%; }
+            .row-badges { flex-wrap: wrap; }
+        }
     `]
 })
-export class ApprovalInboxComponent implements OnInit {
+export class ApprovalInboxComponent implements OnInit, OnDestroy {
+    @Input() Provider: IMetadataProvider | null = null;
     public cdr = inject(ChangeDetectorRef);
     private orchestration = new TaskOrchestrationService();
     private prefsLoaded = false;
+    private userInteractedWithPrefs = false;
+    private destroyed = false;
 
     // ── Inputs ──────────────────────────────────────────────
+
+    /** Controlled queue for dashboard hosts that handle record navigation and decisions. */
+    @Input()
+    public set Queue(rows: ApprovalRow[]) {
+        this.Approvals = rows;
+        this.UngroupedApprovals = rows;
+        this.rebuildGroups();
+    }
+    public get Queue(): ApprovalRow[] { return this.Approvals; }
+    @Output() public TaskRequested = new EventEmitter<string>();
 
     /** The approver's Person ID. Required — scopes the inbox to that person. */
     @Input()
@@ -479,6 +501,16 @@ export class ApprovalInboxComponent implements OnInit {
 
     ngOnInit(): void {
         this.ensurePrefsLoaded();
+        if (this.Approvals.length) this.rebuildGroups();
+        if (!this.userPrefs.IsLoaded(this.Provider)) {
+            void this.userPrefs.EnsureReady(this.Provider).then((ready) => {
+                if (!ready || this.destroyed || this.userInteractedWithPrefs) return;
+                this.prefsLoaded = false;
+                this.ensurePrefsLoaded();
+                this.rebuildGroups();
+                this.cdr.markForCheck();
+            });
+        }
         if (this._approverPersonID) {
             void this.Refresh();
         }
@@ -539,6 +571,7 @@ export class ApprovalInboxComponent implements OnInit {
     }
 
     public ToggleGroupByOrganization(): void {
+        this.userInteractedWithPrefs = true;
         this.GroupByOrganization = !this.GroupByOrganization;
         this.persistPreferences();
         this.rebuildGroups();
@@ -546,6 +579,7 @@ export class ApprovalInboxComponent implements OnInit {
     }
 
     public ToggleOrganizationGroup(orgKey: string): void {
+        this.userInteractedWithPrefs = true;
         const normalized = orgKey.trim().toLowerCase();
         if (this.CollapsedOrgKeys.has(normalized)) {
             this.CollapsedOrgKeys.delete(normalized);
@@ -560,6 +594,13 @@ export class ApprovalInboxComponent implements OnInit {
         return this.CollapsedOrgKeys.has(orgKey.trim().toLowerCase());
     }
 
+    private readonly userPrefs = inject(TasksUserPreferencesService, { optional: true }) ?? new TasksUserPreferencesService();
+
+    public ngOnDestroy(): void {
+        this.destroyed = true;
+        this.userPrefs.FlushPending(this.Provider);
+    }
+
     public OnSearchChange(value: string): void {
         this.SearchText = value ?? '';
         this.rebuildGroups();
@@ -567,6 +608,7 @@ export class ApprovalInboxComponent implements OnInit {
     }
 
     public OnSortChange(mode: ApprovalInboxSortMode): void {
+        this.userInteractedWithPrefs = true;
         this.SortBy = mode;
         this.persistPreferences();
         this.rebuildGroups();
@@ -620,9 +662,7 @@ export class ApprovalInboxComponent implements OnInit {
     private ensurePrefsLoaded(): void {
         if (this.prefsLoaded) return;
         this.prefsLoaded = true;
-        const parsed = ParseApprovalInboxPreferences(
-            UserInfoEngine.Instance.GetSetting(APPROVAL_INBOX_PREFS_SETTING),
-        );
+        const parsed = this.userPrefs.LoadApprovalInbox(this.Provider);
         this.GroupByOrganization = parsed.groupByOrganization;
         this.SortBy = parsed.sortBy;
         this.CollapsedOrgKeys = new Set(parsed.collapsedOrgKeys);
@@ -634,10 +674,7 @@ export class ApprovalInboxComponent implements OnInit {
             collapsedOrgKeys: [...this.CollapsedOrgKeys],
             sortBy: this.SortBy,
         };
-        UserInfoEngine.Instance.SetSettingDebounced(
-            APPROVAL_INBOX_PREFS_SETTING,
-            SerializeApprovalInboxPreferences(prefs),
-        );
+        this.userPrefs.SaveApprovalInbox(prefs, this.Provider);
     }
 
     /** The records a listed task is linked to. */
@@ -662,6 +699,10 @@ export class ApprovalInboxComponent implements OnInit {
     }
 
     Select(approvalID: string): void {
+        if (this.TaskRequested.observed) {
+            this.TaskRequested.emit(approvalID);
+            return;
+        }
         this.SelectedApprovalID = approvalID;
         this.cdr.markForCheck();
     }

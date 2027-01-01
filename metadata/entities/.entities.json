@@ -3,13 +3,30 @@
     "_comments": [
       "Tasks declares a SubtypeSelector over TaskType.ExtensionEntity so extension Open Apps",
       "(e.g. bizapps-tasks-github) automatically create and guard disjoint IS-A child rows",
-      "and fold their subtype fields into the Task form without Task-specific server code."
+      "and fold their subtype fields into the Task form without Task-specific server code.",
+      "Enable MJ core Comments + Field Suggestions and left-nav form layout on Tasks."
     ],
     "primaryKey": {
       "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Tasks"
     },
     "fields": {
       "SubtypeSelector": "{\"Path\": \"TypeID.ExtensionEntity\", \"AutoEnsureOnSave\": true, \"OnSubtypeChange\": \"Replace\", \"FoldIntoForm\": true}",
+      "Configuration": {
+        "UI": {
+          "Form": {
+            "Layout": "left-nav",
+            "RelatedRolePolicy": "smart",
+            "PrimaryRelatedBudget": 6
+          }
+        },
+        "Comments": {
+          "Enabled": true,
+          "AllowedCommentTypes": [
+            "COMMENT",
+            "FIELD_SUGGESTION"
+          ]
+        }
+      },
       "AllowUserSearchAPI": true,
       "AutoUpdateAllowUserSearchAPI": false
     },
@@ -167,6 +184,18 @@
             "DefaultValue": "Team",
             "ValueListType": "List",
             "Description": "Controls who may read this task and its child records (assignments, dependencies, check-ins, comments, links, activities, time entries, risk assessments). Team (default) is visible to the creator, assignees, root-task owner, and everyone up their reporting chains; Private restricts visibility to the creator and assignees; Organization makes the task visible to everyone in the task's organization.",
+            "AutoUpdateDescription": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=Configuration&EntityID=@parent:ID"
+          },
+          "fields": {
+            "JSONType": "TaskConfiguration",
+            "JSONTypeIsArray": false,
+            "JSONTypeDefinition": "@file:JSONType-interfaces/TaskConfiguration.ts",
+            "Description": "Optional JSON configuration document storing lightweight type-specific attributes (TypeAttributes), structured checklist items (Checklist), and task detail display options (DisplayOptions).",
             "AutoUpdateDescription": false
           }
         }
@@ -520,6 +549,94 @@
     "fields": {
       "AllowUserSearchAPI": false,
       "AutoUpdateAllowUserSearchAPI": false
+    },
+    "relatedEntities": {
+      "MJ: Entity Fields": [
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=ArtifactID&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Optional foreign key to an MJ: Artifacts (MJ Doc) record backing this work report. Enables Category A MJ Doc authoring and versioning while preserving legacy Body for backward compatibility.",
+            "AutoUpdateDescription": false
+          }
+        }
+      ]
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Notes"
+    },
+    "fields": {
+      "AllowUserSearchAPI": true,
+      "AutoUpdateAllowUserSearchAPI": false
+    },
+    "relatedEntities": {
+      "MJ: Entity Fields": [
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=Title&EntityID=@parent:ID"
+          },
+          "fields": {
+            "IncludeInUserSearchAPI": true,
+            "UserSearchPredicateAPI": "Contains",
+            "AutoUpdateIncludeInUserSearchAPI": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=Body&EntityID=@parent:ID"
+          },
+          "fields": {
+            "IncludeInUserSearchAPI": true,
+            "UserSearchPredicateAPI": "Contains",
+            "AutoUpdateIncludeInUserSearchAPI": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=ArtifactID&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Optional foreign key to an MJ: Artifacts (MJ Doc) record storing published canonical meeting minutes. Enables Category B hybrid authoring while preserving live MeetingNote.Body scratchpad and ProposedTasks JSON.",
+            "AutoUpdateDescription": false
+          }
+        }
+      ]
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Decisions"
+    },
+    "fields": {
+      "AllowUserSearchAPI": true,
+      "AutoUpdateAllowUserSearchAPI": false
+    },
+    "relatedEntities": {
+      "MJ: Entity Fields": [
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=Title&EntityID=@parent:ID"
+          },
+          "fields": {
+            "IncludeInUserSearchAPI": true,
+            "UserSearchPredicateAPI": "Contains",
+            "AutoUpdateIncludeInUserSearchAPI": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=DecisionText&EntityID=@parent:ID"
+          },
+          "fields": {
+            "IncludeInUserSearchAPI": true,
+            "UserSearchPredicateAPI": "Contains",
+            "AutoUpdateIncludeInUserSearchAPI": false
+          }
+        }
+      ]
     }
   },
   {
@@ -582,6 +699,69 @@
           },
           "fields": {
             "Description": "JSON array of structured risk items ({ kind, severity, evidenceLinks, suggestedMitigation }).",
+            "AutoUpdateDescription": false
+          }
+        }
+      ]
+    }
+  },
+  {
+    "_comments": [
+      "Meetings declares a SubtypeSelector over MeetingType.ExtensionEntity so vertical Open Apps",
+      "(e.g. bizapps-committees, bizapps-planning) automatically ensure disjoint IS-A child rows",
+      "and fold subtype fields into the Meeting form with exact parity to Tasks."
+    ],
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meetings"
+    },
+    "fields": {
+      "SubtypeSelector": "{\"Path\": \"TypeID.ExtensionEntity\", \"AutoEnsureOnSave\": true, \"OnSubtypeChange\": \"Replace\", \"FoldIntoForm\": true}"
+    },
+    "relatedEntities": {
+      "MJ: Entity Fields": [
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=CoreMeetingID&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Optional correlation UUID linking this canonical BizApps Tasks meeting to an MJ Core Meeting (MJ Meet) session record.",
+            "AutoUpdateDescription": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=SchedulingBookingID&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Optional correlation UUID linking this meeting to the MJ Scheduling (/book) booking record that originated it for idempotent booking-to-meeting sync.",
+            "AutoUpdateDescription": false
+          }
+        },
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=ICalUID&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Lowercase RFC 5545 iCalendar UID (or deterministic hash-keyed form when longer than 255 characters) for cross-mailbox deduplication and CRM Activity timeline correlation.",
+            "AutoUpdateDescription": false
+          }
+        }
+      ]
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Types"
+    },
+    "fields": {},
+    "relatedEntities": {
+      "MJ: Entity Fields": [
+        {
+          "primaryKey": {
+            "ID": "@lookup:MJ: Entity Fields.Name=ExtensionEntity&EntityID=@parent:ID"
+          },
+          "fields": {
+            "Description": "Optional MemberJunction entity name (e.g. MJ_BizApps_Committees: Meeting Governance) declaring the disjoint IS-A subtype automatically ensured when a Meeting uses this MeetingType.",
             "AutoUpdateDescription": false
           }
         }

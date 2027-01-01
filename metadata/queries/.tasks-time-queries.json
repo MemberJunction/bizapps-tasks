@@ -53,6 +53,18 @@
             "ID": "A1B2C3D4-7777-4A77-8777-777777777713"
           }
         }
+      ],
+      "MJ: Query SQLs": [
+        {
+          "fields": {
+            "QueryID": "@parent:ID",
+            "SQLDialectID": "@lookup:MJ: SQL Dialects.PlatformKey=postgresql",
+            "SQL": "@file:SQL/time-logged-by-person-and-period.pg.sql"
+          },
+          "primaryKey": {
+            "ID": "C4D487B5-3CE0-4457-B2C9-C789031496BC"
+          }
+        }
       ]
     },
     "primaryKey": {
@@ -111,6 +123,18 @@
           },
           "primaryKey": {
             "ID": "A1B2C3D4-7777-4A77-8777-777777777723"
+          }
+        }
+      ],
+      "MJ: Query SQLs": [
+        {
+          "fields": {
+            "QueryID": "@parent:ID",
+            "SQLDialectID": "@lookup:MJ: SQL Dialects.PlatformKey=postgresql",
+            "SQL": "@file:SQL/task-effort-vs-estimate-rollup.pg.sql"
+          },
+          "primaryKey": {
+            "ID": "2F064195-C23D-402B-939E-11726A058ED6"
           }
         }
       ]
@@ -186,6 +210,18 @@
             "ID": "A1B2C3D4-7777-4A77-8777-777777777734"
           }
         }
+      ],
+      "MJ: Query SQLs": [
+        {
+          "fields": {
+            "QueryID": "@parent:ID",
+            "SQLDialectID": "@lookup:MJ: SQL Dialects.PlatformKey=postgresql",
+            "SQL": "@file:SQL/agent-effort-and-cost-by-task.pg.sql"
+          },
+          "primaryKey": {
+            "ID": "E9D48834-50BB-4D9E-A1D5-DD9AF2ABCE3A"
+          }
+        }
       ]
     },
     "primaryKey": {
@@ -259,6 +295,18 @@
             "ID": "A1B2C3D4-7777-4A77-8777-777777777744"
           }
         }
+      ],
+      "MJ: Query SQLs": [
+        {
+          "fields": {
+            "QueryID": "@parent:ID",
+            "SQLDialectID": "@lookup:MJ: SQL Dialects.PlatformKey=postgresql",
+            "SQL": "@file:SQL/timesheet-approval-status-summary.pg.sql"
+          },
+          "primaryKey": {
+            "ID": "0B061606-37FF-48EF-9F9A-47066BF737C6"
+          }
+        }
       ]
     },
     "primaryKey": {
@@ -330,6 +378,18 @@
           },
           "primaryKey": {
             "ID": "A1B2C3D4-7777-4A77-8777-777777777754"
+          }
+        }
+      ],
+      "MJ: Query SQLs": [
+        {
+          "fields": {
+            "QueryID": "@parent:ID",
+            "SQLDialectID": "@lookup:MJ: SQL Dialects.PlatformKey=postgresql",
+            "SQL": "@file:SQL/logged-time-by-linked-record.pg.sql"
+          },
+          "primaryKey": {
+            "ID": "D0E4A257-0B95-4F17-B001-4DE13D14F13B"
           }
         }
       ]

@@ -25,6 +25,9 @@ import './lib/form-panels/task-forms.module.js';
 import './lib/sections/meetings-sections.component.js';
 import './lib/form-panels/meeting-forms.module.js';
 
+// Compiled dashboard widget parts (@RegisterClass(BaseDashboardPart, ...))
+import './lib/widgets/index.js';
+
 // Import the class registrations manifest (static code path the bundler can't
 // tree-shake — anchors every @RegisterClass class from tasks-entities).
 import { CLASS_REGISTRATIONS } from './lib/generated/class-registrations-manifest.js';
@@ -47,6 +50,7 @@ export * from './lib/components/task-assignee-list/task-assignee-list.component.
 export * from './lib/components/task-bulk-actions-bar/task-bulk-actions-bar.component.js';
 export * from './lib/components/task-list/task-list.component.js';
 export * from './lib/components/my-tasks/my-tasks.component.js';
+export * from './lib/components/task-assignees/task-assignees.component.js';
 export * from './lib/components/task-detail-panel/task-detail-panel.component.js';
 export * from './lib/components/task-detail-panel/task-detail-contributions-slot.component.js';
 export * from './lib/components/task-edit-panel/task-edit-panel.component.js';
@@ -62,6 +66,7 @@ export * from './lib/components/connected-tasks-host/connected-tasks-host.compon
 export * from './lib/components/approval-decision-panel/approval-decision-panel.component.js';
 export * from './lib/components/approval-decision-panel/base-approval-subject-panel.js';
 export * from './lib/components/approval-decision-panel/timesheet-part-approval-panel.component.js';
+export * from './lib/notifications/index.js';
 export * from './lib/components/approval-inbox/approval-inbox.component.js';
 export * from './lib/components/approval-inbox/approval-inbox-grouping.js';
 export * from './lib/current-person.js';
@@ -72,12 +77,18 @@ export * from './lib/components/task-time-effort/task-time-effort.component.js';
 export * from './lib/components/time-approvers/time-approvers.component.js';
 export * from './lib/components/my-time/my-time.component.js';
 export * from './lib/components/task-overview/task-overview.component.js';
+export * from './lib/form-panels/task-assignees.helper.js';
+export * from './lib/form-panels/task-assigned-to.panel.js';
 export * from './lib/form-panels/task-overview.panel.js';
 export * from './lib/form-panels/task-time.panel.js';
 export * from './lib/form-panels/task-header.panel.js';
 export * from './lib/form-panels/task-category-hierarchy.panel.js';
 export * from './lib/form-panels/task-template-item-hierarchy.panel.js';
 export * from './lib/form-panels/task-risk-assessment.panel.js';
+export * from './lib/form-panels/work-report-artifact.panel.js';
+export * from './lib/form-panels/meeting-note-artifact.panel.js';
+export { mjBizAppsTasksWorkReportFormComponent } from './lib/generated/Entities/mjBizAppsTasksWorkReport/mjbizappstasksworkreport.form.component.js';
+export { mjBizAppsTasksMeetingNoteFormComponent } from './lib/generated/Entities/mjBizAppsTasksMeetingNote/mjbizappstasksmeetingnote.form.component.js';
 
 // Pages & Section Resources
 export * from './lib/pages/tasks-dashboard.page.js';
@@ -91,6 +102,8 @@ export * from './lib/chief-of-staff/chief-of-staff-work-reports.component.js';
 // Cross-version helpers
 export * from './lib/task-field-suggestions.helper.js';
 export * from './lib/task-type-filter.helper.js';
+export * from './lib/preferences/tasks-user-preferences.js';
+export * from './lib/preferences/tasks-user-preferences.service.js';
 
 // Meetings (the meetings plan, § 5)
 export * from './lib/meetings/meeting-data.js';
@@ -102,3 +115,12 @@ export * from './lib/sections/meetings-sections.component.js';
 export * from './lib/form-panels/meeting-hero.panel.js';
 export * from './lib/form-panels/meeting-sections.panels.js';
 export * from './lib/form-panels/meeting-forms.module.js';
+
+// Compiled Tasks and Meetings dashboard parts, discovery keys and bootstrap loader.
+export * from './lib/widgets/index.js';
+
+// Register MJ Meet AI Memory follow-up task writer adapter & TaskApprovalNotificationCard on client bundle load.
+import { RegisterBizAppsTasksFollowUpTaskWriter } from '@mj-biz-apps/tasks-core';
+import { RegisterTaskApprovalNotificationCardComponent } from './lib/notifications/task-approval-notification-card.component.js';
+RegisterBizAppsTasksFollowUpTaskWriter();
+RegisterTaskApprovalNotificationCardComponent();

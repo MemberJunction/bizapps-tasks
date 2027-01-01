@@ -4,6 +4,7 @@
  * form panels own an instance each; the widgets never read a record.
  */
 import { CompositeKey, LogError, Metadata, RunView, type UserInfo } from '@memberjunction/core';
+import { GraphQLActionClient, GraphQLDataProvider } from '@memberjunction/graphql-dataprovider';
 import type {
     mjBizAppsTasksMeetingAgendaItemEntity,
     mjBizAppsTasksMeetingAttendeeEntity,
@@ -15,6 +16,9 @@ import type {
     TaskEntity,
 } from '@mj-biz-apps/tasks-entities';
 import {
+    ArtifactDualReadResolver,
+    GetResolvedArtifactContent,
+    CORE_MEETING_PROVIDER_ENTITY,
     MEETING_AGENDA_ITEM_ENTITY,
     MEETING_AGENDA_ITEM_TYPE_ENTITY,
     MEETING_ATTENDEE_ENTITY,
@@ -22,13 +26,14 @@ import {
     MEETING_LINK_ENTITY,
     MEETING_NOTE_ENTITY,
     MEETING_SERIES_ENTITY,
+    MEETING_TRANSCRIPT_ENTITY,
     MEETING_TYPE_ENTITY,
     MeetingAgendaService,
     MeetingCalendarFile,
     MeetingNotesService,
     MeetingService,
+    PUBLISH_MEETING_NOTE_AS_MJ_DOC_ACTION_ID,
     TaskAssignmentService,
-    VIDEO_PROVIDER_ENTITY,
     callerAdministersMeetings,
     entityFailure,
     parseAgendaTemplate,
@@ -54,7 +59,7 @@ import type {
     ResponseStatus,
     SeriesModel,
     TranscriptDraft,
-    VideoProviderOption,
+    MeetingProviderOption,
 } from '@mj-biz-apps/tasks-ng-widgets';
 import type { SeriesDraft } from '@mj-biz-apps/tasks-ng-widgets';
 import { ResolveCurrentPersonID, PEOPLE_ENTITY } from '../current-person';
@@ -65,7 +70,7 @@ const TASK_TYPES_ENTITY = 'MJ_BizApps_Tasks: Task Types';
 const TASK_ASSIGNMENTS_ENTITY = 'MJ_BizApps_Tasks: Task Assignments';
 const ACTION_ITEM_CODE = 'ACTION_ITEM';
 
-interface MeetingRecordRow {
+export interface MeetingRecordRow {
     ID: string;
     Name: string;
     Description: string | null;
@@ -84,8 +89,25 @@ interface MeetingRecordRow {
     SeriesID: string | null;
     CancellationReason: string | null;
     ActualStartedAt: string | null;
-    TranscriptFileID: string | null;
-    TranscriptFile: string | null;
+}
+
+export const AGENDA_FIELDS = ['ID', 'ParentID', 'Sequence', 'Name', 'Description', 'TypeID', 'Type', 'PresenterPersonID', 'PresenterPerson', 'DurationMinutes', 'Status', 'Outcome', 'StartedAt', 'EndedAt'];
+
+export interface AgendaRecordRow {
+    ID: string;
+    ParentID: string | null;
+    Sequence: number;
+    Name: string;
+    Description: string | null;
+    TypeID: string | null;
+    Type: string | null;
+    PresenterPersonID: string | null;
+    PresenterPerson: string | null;
+    DurationMinutes: number | null;
+    Status: AgendaItemModel['status'];
+    Outcome: string | null;
+    StartedAt: string | null;
+    EndedAt: string | null;
 }
 
 interface AttendeeRecordRow {
@@ -109,7 +131,7 @@ interface PersonRow {
     Email: string | null;
 }
 
-const MEETING_FIELDS = ['ID', 'Name', 'Description', 'Status', 'Visibility', 'Type', 'TypeID', 'StartsAt', 'EndsAt', 'TimeZone', 'LocationType', 'Location', 'VideoJoinURL', 'OrganizerPersonID', 'OrganizerPerson', 'SeriesID', 'CancellationReason', 'ActualStartedAt', 'TranscriptFileID', 'TranscriptFile'];
+export const MEETING_FIELDS = ['ID', 'Name', 'Description', 'Status', 'Visibility', 'Type', 'TypeID', 'StartsAt', 'EndsAt', 'TimeZone', 'LocationType', 'Location', 'VideoJoinURL', 'OrganizerPersonID', 'OrganizerPerson', 'SeriesID', 'CancellationReason', 'ActualStartedAt'];
 const ATTENDEE_FIELDS = ['ID', 'MeetingID', 'PersonID', 'UserID', 'Email', 'DisplayName', 'Person', 'Role', 'ResponseStatus', 'AttendanceStatus'];
 
 const same = (a: string | null | undefined, b: string | null | undefined): boolean => !!a && !!b && a.toLowerCase() === b.toLowerCase();
@@ -133,8 +155,8 @@ export interface MeetingDetail {
     startedAt: Date | null;
     typeId: string | null;
     typeHasTemplate: boolean;
-    transcriptFileId: string | null;
-    transcriptFileName: string | null;
+    transcriptId: string | null;
+    transcriptTitle: string | null;
     attendees: AttendeeModel[];
     agenda: AgendaItemModel[];
     notes: NoteModel[];
@@ -198,8 +220,8 @@ export class MeetingData {
         return rows.map((r) => ({ id: r.ID, name: r.Name, code: r.Code, defaultDurationMinutes: r.DefaultDurationMinutes }));
     }
 
-    async LoadVideoProviders(): Promise<VideoProviderOption[]> {
-        const rows = await this.rows<{ ID: string; Name: string; Code: string }>(VIDEO_PROVIDER_ENTITY, 'IsActive = 1', ['ID', 'Name', 'Code'], 'Name ASC');
+    async LoadMeetingProviders(): Promise<MeetingProviderOption[]> {
+        const rows = await this.rows<{ ID: string; Name: string; Code: string }>(CORE_MEETING_PROVIDER_ENTITY, 'IsActive = 1', ['ID', 'Name', 'Code'], 'Name ASC');
         return rows.map((r) => ({ id: r.ID, name: r.Name, code: r.Code }));
     }
 
@@ -257,6 +279,12 @@ export class MeetingData {
     }
 
     private toRow(m: MeetingRecordRow, personId: string | null, myRow: AttendeeRecordRow | null, attendeeCount?: number): MeetingRow {
+        return MeetingData.ListRow(m, personId, myRow?.ResponseStatus, attendeeCount, this.typeIcons);
+    }
+
+    /** Shared list projection for the Meetings application and provider-bound dashboard reads. */
+    public static ListRow(m: MeetingRecordRow, personId: string | null, response?: ResponseStatus,
+        attendeeCount?: number, typeIcons?: ReadonlyMap<string, string | null>): MeetingRow {
         const isMine = !!personId && same(m.OrganizerPersonID, personId);
         return {
             id: m.ID,
@@ -264,7 +292,7 @@ export class MeetingData {
             status: m.Status,
             visibility: m.Visibility,
             typeName: m.Type,
-            typeIcon: m.TypeID ? (this.typeIcons.get(m.TypeID.toLowerCase()) ?? null) : null,
+            typeIcon: m.TypeID ? (typeIcons?.get(m.TypeID.toLowerCase()) ?? null) : null,
             startsAt: new Date(m.StartsAt),
             endsAt: new Date(m.EndsAt),
             timeZone: m.TimeZone,
@@ -273,7 +301,7 @@ export class MeetingData {
             joinUrl: m.VideoJoinURL,
             organizerName: m.OrganizerPerson,
             seriesId: m.SeriesID,
-            myResponse: myRow ? myRow.ResponseStatus : isMine ? 'Accepted' : null,
+            myResponse: response ?? (isMine ? 'Accepted' : null),
             isMine,
             attendeeCount,
         };
@@ -328,40 +356,71 @@ export class MeetingData {
         const attendees = attendeeRows.map((a): AttendeeModel => ({
             id: a.ID, personId: a.PersonID, userId: a.UserID, email: a.Email, name: a.DisplayName || a.Person || a.Email || 'Guest', role: a.Role, responseStatus: a.ResponseStatus, attendanceStatus: a.AttendanceStatus, isMe: !!myRow && same(a.ID, myRow.ID),
         }));
-        const [agenda, notes, links] = await Promise.all([this.LoadAgenda(meetingId), this.LoadNotes(meetingId), this.LoadLinks(meetingId)]);
+        const [agenda, notes, links, transcriptLinks] = await Promise.all([
+            this.LoadAgenda(meetingId),
+            this.LoadNotes(meetingId),
+            this.LoadLinks(meetingId),
+            this.rows<{ TranscriptID: string; Transcript: string | null }>(
+                MEETING_TRANSCRIPT_ENTITY,
+                `MeetingID = '${quote(meetingId)}'`,
+                ['TranscriptID', 'Transcript'],
+                'IsPrimary DESC, LinkedAt DESC',
+                1,
+            ).catch((error: unknown) => {
+                LogError(`Meetings: linked transcript could not be read: ${MeetingData.Message(error)}`);
+                return [];
+            }),
+        ]);
+        const primaryTranscript = transcriptLinks[0] ?? null;
         const followUps = await this.LoadFollowUps(meetingId, agenda.map((a) => a.id));
         const permissions = meetingPermissions(row.isMine, !!myRow, this.Administers());
         return {
             row, description: record.Description, cancellationReason: record.CancellationReason, startedAt: record.ActualStartedAt ? new Date(record.ActualStartedAt) : null, typeId: record.TypeID,
-            typeHasTemplate: !!record.TypeID && this.typeTemplates.has(record.TypeID.toLowerCase()), transcriptFileId: record.TranscriptFileID ?? null, transcriptFileName: record.TranscriptFile ?? null, attendees, agenda, notes, followUps, links, permissions, myAttendeeId: myRow?.ID ?? null,
+            typeHasTemplate: !!record.TypeID && this.typeTemplates.has(record.TypeID.toLowerCase()), transcriptId: primaryTranscript?.TranscriptID ?? null, transcriptTitle: primaryTranscript?.Transcript ?? null, attendees, agenda, notes, followUps, links, permissions, myAttendeeId: myRow?.ID ?? null,
         };
     }
 
     async LoadAgenda(meetingId: string): Promise<AgendaItemModel[]> {
-        const rows = await this.rows<{ ID: string; ParentID: string | null; Sequence: number; Name: string; Description: string | null; TypeID: string | null; Type: string | null; PresenterPersonID: string | null; PresenterPerson: string | null; DurationMinutes: number | null; Status: AgendaItemModel['status']; Outcome: string | null; StartedAt: string | null; EndedAt: string | null }>(
-            MEETING_AGENDA_ITEM_ENTITY, `MeetingID = '${meetingId}'`, ['ID', 'ParentID', 'Sequence', 'Name', 'Description', 'TypeID', 'Type', 'PresenterPersonID', 'PresenterPerson', 'DurationMinutes', 'Status', 'Outcome', 'StartedAt', 'EndedAt'], 'Sequence ASC', 1000,
+        const rows = await this.rows<AgendaRecordRow>(
+            MEETING_AGENDA_ITEM_ENTITY, `MeetingID = '${meetingId}'`, AGENDA_FIELDS, 'Sequence ASC', 1000,
         );
+        return MeetingData.AgendaRows(rows);
+    }
+
+    /** Shared model for the live meeting and the next meeting preview. */
+    public static AgendaRows(rows: AgendaRecordRow[]): AgendaItemModel[] {
         return rows.map((r) => ({ id: r.ID, parentId: r.ParentID, sequence: r.Sequence, name: r.Name, description: r.Description, typeId: r.TypeID, typeName: r.Type, typeCode: null, presenterPersonId: r.PresenterPersonID, presenterName: r.PresenterPerson, durationMinutes: r.DurationMinutes, status: r.Status, outcome: r.Outcome, startedAt: r.StartedAt ? new Date(r.StartedAt) : null, endedAt: r.EndedAt ? new Date(r.EndedAt) : null }));
     }
 
     async LoadNotes(meetingId: string): Promise<NoteModel[]> {
         const personId = await this.CurrentPersonId();
-        const rows = await this.rows<{ ID: string; AgendaItemID: string | null; Kind: NoteModel['kind']; Title: string | null; Body: string; Source: NoteModel['source']; Status: NoteModel['status']; AuthorPersonID: string | null; AuthorPerson: string | null; ProposedTasks: string | null; __mj_UpdatedAt: string }>(
-            MEETING_NOTE_ENTITY, `MeetingID = '${meetingId}'`, ['ID', 'AgendaItemID', 'Kind', 'Title', 'Body', 'Source', 'Status', 'AuthorPersonID', 'AuthorPerson', 'ProposedTasks', '__mj_UpdatedAt'], '__mj_UpdatedAt DESC', 500,
+        const rows = await this.rows<{ ID: string; AgendaItemID: string | null; Kind: NoteModel['kind']; Title: string | null; Body: string; ArtifactID?: string | null; Source: NoteModel['source']; Status: NoteModel['status']; AuthorPersonID: string | null; AuthorPerson: string | null; ProposedTasks: string | null; __mj_UpdatedAt: string }>(
+            MEETING_NOTE_ENTITY, `MeetingID = '${meetingId}'`, ['ID', 'AgendaItemID', 'Kind', 'Title', 'Body', 'ArtifactID', 'Source', 'Status', 'AuthorPersonID', 'AuthorPerson', 'ProposedTasks', '__mj_UpdatedAt'], '__mj_UpdatedAt DESC', 500,
         );
-        return rows.map((r) => ({
-            id: r.ID,
-            agendaItemId: r.AgendaItemID,
-            kind: r.Kind,
-            title: r.Title,
-            body: r.Body,
-            source: r.Source,
-            status: r.Status,
-            authorName: r.AuthorPerson,
-            updatedLabel: dateLabel(r.__mj_UpdatedAt),
-            isMine: !!personId && same(r.AuthorPersonID, personId),
-            proposedTasks: parseProposedTasks(r.ProposedTasks),
-        }));
+        const resolvedArtifacts = await ArtifactDualReadResolver.Instance.ResolveBatch(rows, {
+            ContextUser: this.user,
+            IncludeContent: false,
+        });
+        return rows.map((r) => {
+            const resolved = GetResolvedArtifactContent(resolvedArtifacts, r.ID);
+            return {
+                id: r.ID,
+                agendaItemId: r.AgendaItemID,
+                kind: r.Kind,
+                title: r.Title,
+                body: r.Body,
+                source: r.Source,
+                status: r.Status,
+                authorName: r.AuthorPerson,
+                updatedLabel: dateLabel(r.__mj_UpdatedAt),
+                isMine: !!personId && same(r.AuthorPersonID, personId),
+                proposedTasks: parseProposedTasks(r.ProposedTasks),
+                artifactId: r.ArtifactID ?? null,
+                artifactName: resolved?.ArtifactName ?? null,
+                artifactVersionNumber: resolved?.VersionNumber ?? null,
+                artifactAccessible: resolved?.Source === 'artifact',
+            };
+        });
     }
 
     async LoadLinks(meetingId: string): Promise<LinkModel[]> {
@@ -431,12 +490,12 @@ export class MeetingData {
             const meeting = await service.createMeeting(
                 {
                     name: draft.name, typeId: draft.typeId, organizerPersonId: personId, startsAt: draft.startsAt, endsAt: new Date(draft.startsAt.getTime() + draft.durationMinutes * 60000), timeZone: draft.timeZone,
-                    locationType: draft.locationType, location: draft.location || null, videoProviderId: draft.videoProviderId, visibility: draft.visibility, description: draft.description || null, applyTemplate: draft.applyTemplate, createdByPersonId: personId,
+                    locationType: draft.locationType, location: draft.location || null, meetingProviderId: draft.meetingProviderId, visibility: draft.visibility, description: draft.description || null, applyTemplate: draft.applyTemplate, createdByPersonId: personId,
                     attendees: [...draft.attendeePersonIds.map((id) => ({ personId: id })), ...draft.guestEmails.map((email) => ({ email }))],
                 },
                 this.user,
             );
-            if (draft.joinUrl && !draft.videoProviderId) {
+            if (draft.joinUrl && !draft.meetingProviderId) {
                 meeting.VideoJoinURL = draft.joinUrl;
                 if (!(await meeting.Save())) throw new Error(entityFailure(meeting));
             }
@@ -706,6 +765,52 @@ export class MeetingData {
         }
     }
 
+    /**
+     * Publishes a Category B `MeetingNote` as an MJ Doc (creating `MJ: Artifacts` + Version 1
+     * or appending Version N+1 idempotently) via `Tasks.PublishMeetingNoteAsMJDoc`.
+     */
+    async PublishNoteAsMJDoc(noteId: string): Promise<{
+        artifactId: string;
+        artifactVersionId: string;
+        versionNumber: number;
+        createdNewArtifact: boolean;
+    }> {
+        MeetingData.ForgetDetails();
+        try {
+            const provider = Metadata.Provider;
+            if (!provider || !('ExecuteGQL' in provider || provider instanceof GraphQLDataProvider)) {
+                throw new Error('Publishing as an MJ Doc requires a live server GraphQL connection.');
+            }
+            const client = new GraphQLActionClient(provider as GraphQLDataProvider);
+            const res = await client.RunAction(PUBLISH_MEETING_NOTE_AS_MJ_DOC_ACTION_ID, [
+                { Name: 'MeetingNoteID', Value: noteId, Type: 'Input' },
+                { Name: 'ArtifactID', Value: null, Type: 'Output' },
+                { Name: 'ArtifactVersionID', Value: null, Type: 'Output' },
+                { Name: 'VersionNumber', Value: null, Type: 'Output' },
+                { Name: 'CreatedNewArtifact', Value: null, Type: 'Output' },
+            ]);
+            if (!res.Success) {
+                throw new Error(res.Message || 'Failed to publish meeting note as MJ Doc.');
+            }
+            const readOut = (name: string): string => {
+                const match = res.Params?.find((p) => p.Name.toLowerCase() === name.toLowerCase());
+                return match?.Value != null ? String(match.Value).trim() : '';
+            };
+            const artifactId = readOut('ArtifactID');
+            if (!artifactId) {
+                throw new Error('Publish action succeeded without returning an ArtifactID.');
+            }
+            return {
+                artifactId,
+                artifactVersionId: readOut('ArtifactVersionID'),
+                versionNumber: Number(readOut('VersionNumber')) || 1,
+                createdNewArtifact: readOut('CreatedNewArtifact').toLowerCase() === 'true',
+            };
+        } finally {
+            MeetingData.ForgetDetails();
+        }
+    }
+
     /** A follow-up: an ACTION_ITEM task, assigned when asked, linked to the meeting or the agenda item. */
     async AddFollowUp(meetingId: string, draft: FollowUpDraft): Promise<string> {
         MeetingData.ForgetDetails();
@@ -782,7 +887,7 @@ export class MeetingData {
             series.DurationMinutes = draft.durationMinutes;
             series.LocationType = draft.locationType;
             series.Location = draft.location || null;
-            series.VideoProviderID = draft.videoProviderId;
+            series.MeetingProviderID = draft.meetingProviderId;
             series.Visibility = draft.visibility;
             if (!(await series.Save())) throw new Error(entityFailure(series));
             return series;

@@ -32,5 +32,33 @@
       "lastModified": "2026-10-19T21:11:22.608Z",
       "checksum": "fdebace5649eb2571b7177a32a6afca7cad1c4275b0037e43e83779b6406588e"
     }
+  },
+  {
+    "_comments": [
+      "Bounded meeting-ended completion and transcript retry poller (Phase T2). Ships Paused (switched off by default) until enabled per tenant."
+    ],
+    "fields": {
+      "Name": "Tasks — Meeting Ended & Transcript Poll (every 15m)",
+      "Description": "Marks ended meetings Completed and polls platform transcript providers up to 6 attempts across 24 hours.",
+      "JobTypeID": "@lookup:MJ: Scheduled Job Types.DriverClass=ScheduledJobMeetingEndedTranscriptPoll",
+      "CronExpression": "0 */15 * * * *",
+      "Timezone": "UTC",
+      "Status": "Paused",
+      "ConcurrencyMode": "Skip",
+      "MissedRunPolicy": "RunOnce",
+      "RunImmediatelyIfNeverRun": false,
+      "MaxRuntimeMinutes": 15,
+      "NotifyOnSuccess": false,
+      "NotifyOnFailure": false,
+      "NotifyViaEmail": false,
+      "NotifyViaInApp": false,
+      "Configuration": {
+        "WindowHours": 24,
+        "MaxAttempts": 6
+      }
+    },
+    "primaryKey": {
+      "ID": "C1A8D003-4E2B-4B91-8A10-100000000002"
+    }
   }
 ]

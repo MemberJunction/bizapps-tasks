@@ -4,6 +4,7 @@ import type { CalendarEventAttendee } from '@memberjunction/communication-types'
 import { RegisterClass } from '@memberjunction/global';
 import type { mjBizAppsTasksMeetingAttendeeEntity, mjBizAppsTasksMeetingEntity } from '@mj-biz-apps/tasks-entities';
 import { MEETING_ATTENDEE_ENTITY, MEETING_ENTITY, PEOPLE_ENTITY, TasksLimitsResolver } from '@mj-biz-apps/tasks-core';
+import { NormalizeMeetingICalUID } from './ical-uid.js';
 
 interface PersonEmailLookup {
     ID: string;
@@ -85,6 +86,11 @@ export class MeetingCalendarEventLinkHandler extends BaseCalendarEventLinkHandle
             meeting.VideoJoinURL = event.OnlineMeetingUrl;
             changed = true;
         }
+        const incomingIcal = extractCalendarEventICalUID(event);
+        if (incomingIcal && !meeting.ICalUID) {
+            meeting.ICalUID = incomingIcal;
+            changed = true;
+        }
 
         if (changed && !(await meeting.Save())) {
             return false;
@@ -164,4 +170,20 @@ export class MeetingCalendarEventLinkHandler extends BaseCalendarEventLinkHandle
 
         return true;
     }
+}
+
+function extractCalendarEventICalUID(event: object): string | null {
+    if ('ICalUID' in event && typeof event.ICalUID === 'string') {
+        const normalized = NormalizeMeetingICalUID(event.ICalUID);
+        if (normalized) return normalized;
+    }
+    if ('ICalUid' in event && typeof event.ICalUid === 'string') {
+        const normalized = NormalizeMeetingICalUID(event.ICalUid);
+        if (normalized) return normalized;
+    }
+    if ('iCalUId' in event && typeof event.iCalUId === 'string') {
+        const normalized = NormalizeMeetingICalUID(event.iCalUId);
+        if (normalized) return normalized;
+    }
+    return null;
 }

@@ -78,7 +78,7 @@ type PanelMode = 'none' | 'detail' | 'edit' | 'template';
     styles: [`
         :host { display: block; position: relative; }
         .dashboard { height: 100%; }
-        .dashboard-main { padding: 16px; overflow: auto; }
+        .dashboard-main { padding: 16px; overflow: auto; min-width: 0; }
         .panel-backdrop {
             position: fixed; inset: 0; background: var(--mj-bg-overlay);
             z-index: 999; animation: fadeIn 0.15s ease;
@@ -101,7 +101,7 @@ type PanelMode = 'none' | 'detail' | 'edit' | 'template';
             margin: 0; font-size: 1.3rem; font-weight: var(--mj-font-semibold); color: var(--mj-text-primary);
             display: flex; align-items: center; gap: 8px;
         }
-        .toolbar-actions { display: flex; gap: 8px; align-items: center; }
+        .toolbar-actions { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
         .btn-create {
             padding: 6px 14px; border: none; border-radius: var(--mj-radius-md);
             background: var(--mj-brand-primary); color: var(--mj-text-inverse); font-size: 0.85rem; cursor: pointer;
@@ -111,6 +111,10 @@ type PanelMode = 'none' | 'detail' | 'edit' | 'template';
             padding: 6px 14px; border: 1px solid var(--mj-border-strong); border-radius: var(--mj-radius-md);
             background: var(--mj-bg-surface); font-size: 0.85rem; cursor: pointer;
             display: flex; align-items: center; gap: 4px; font-family: inherit;
+        }
+        @media (max-width: 640px) {
+            .dashboard-main { padding: 12px; }
+            .side-panel { width: 100%; max-width: 100%; }
         }
     `]
 })

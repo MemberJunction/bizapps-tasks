@@ -5604,7 +5604,7 @@
     "fields": {
       "Name": "Process Meeting Transcript",
       "CategoryID": "@lookup:MJ: Action Categories.Name=Tasks",
-      "Description": "Resolves configured TranscriptSourceBase plugins (attached TranscriptFileID first, then provider source such as ZoomTranscriptSource) or supplied TranscriptText, drafts structured MeetingNotes, extracts decisions, and deduplicates commitments against existing tasks in a 30-day window without silently creating unconfirmed tasks unless AutoCreateCommitments is true.",
+      "Description": "Reuses an already-linked primary MJ: Transcripts row or retrieves and persists one via MJ Core BaseTranscriptSource drivers (Zoom, Microsoft Teams, Google Meet, or attached MJ: Files via FileID) or supplied TranscriptText, links it through MeetingTranscript, drafts structured private MeetingNotes, extracts decisions, and deduplicates commitments against existing tasks in a 30-day window without silently creating unconfirmed tasks unless AutoCreateCommitments is true.",
       "Type": "Custom",
       "DriverClass": "ProcessMeetingTranscriptAction",
       "IconClass": "fa-solid fa-file-audio",
@@ -5656,12 +5656,26 @@
         {
           "fields": {
             "ActionID": "@parent:ID",
+            "Name": "FileID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Optional MJ: Files UUID of an uploaded transcript file to ingest through MJ Core AttachedFileTranscriptSource."
+          },
+          "primaryKey": {
+            "ID": "F2A7C6E4-8B91-4D25-9E4A-713C5B80E2D9"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
             "Name": "SourceDriver",
             "Type": "Input",
             "ValueType": "Scalar",
             "IsArray": false,
             "IsRequired": false,
-            "Description": "Optional explicit TranscriptSourceBase driver key override (e.g. ZoomTranscriptSource)."
+            "Description": "Optional explicit MJ Core BaseTranscriptSource driver key override (e.g. ZoomTranscriptSource, TeamsTranscriptSource, GoogleMeetTranscriptSource, or AttachedFileTranscriptSource)."
           },
           "primaryKey": {
             "ID": "D11C3CCF-9EF8-4636-9100-7C34A8137896"
@@ -8432,6 +8446,1392 @@
           },
           "primaryKey": {
             "ID": "64EF1DE1-E37B-44E5-8E00-AB5AB6001311"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "fields": {
+      "Name": "Publish Meeting Note as MJ Doc",
+      "CategoryID": "@lookup:MJ: Action Categories.Name=Tasks",
+      "Description": "Deterministically publishes a Category B Meeting Note to MJ: Artifacts + MJ: Artifact Versions, linking MeetingNote.ArtifactID on first publish and appending monotonic versions idempotently on subsequent publishes while strictly preserving Body and ProposedTasks JSON.",
+      "Type": "Custom",
+      "DriverClass": "Tasks.PublishMeetingNoteAsMJDoc",
+      "IconClass": "fa-solid fa-file-export",
+      "UserPrompt": "Publish a meeting note as a canonical versioned MJ Doc (MJ: Artifact).",
+      "CodeApprovalStatus": "Approved",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "C7D4E891-4B2A-4F65-9E13-7A82D5C1B4E9"
+    },
+    "relatedEntities": {
+      "MJ: Action Params": [
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "MeetingNoteID",
+            "Type": "Both",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "UUID of the MJ_BizApps_Tasks: Meeting Notes record to publish as an MJ Doc (echoed on output)."
+          },
+          "primaryKey": {
+            "ID": "D1A4E891-4B2A-4F65-9E13-7A82D5C1B401"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Title",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Optional title override for the published MJ Doc artifact and version."
+          },
+          "primaryKey": {
+            "ID": "D1A4E891-4B2A-4F65-9E13-7A82D5C1B402"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Description",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Optional description override for the published MJ Doc artifact and version."
+          },
+          "primaryKey": {
+            "ID": "D1A4E891-4B2A-4F65-9E13-7A82D5C1B403"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Comments",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Optional release or version comments recorded on the MJ: Artifact Version."
+          },
+          "primaryKey": {
+            "ID": "D1A4E891-4B2A-4F65-9E13-7A82D5C1B404"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "ArtifactTypeID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Optional MJ: Artifact Types UUID override (defaults to Markdown Document)."
+          },
+          "primaryKey": {
+            "ID": "D1A4E891-4B2A-4F65-9E13-7A82D5C1B405"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "ArtifactTypeName",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Optional MJ: Artifact Types Name override (defaults to Markdown Document)."
+          },
+          "primaryKey": {
+            "ID": "D1A4E891-4B2A-4F65-9E13-7A82D5C1B406"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "ArtifactID",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "ID of the created or existing MJ: Artifacts record."
+          },
+          "primaryKey": {
+            "ID": "D1A4E891-4B2A-4F65-9E13-7A82D5C1B408"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "ArtifactVersionID",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "ID of the newly created MJ: Artifact Versions record."
+          },
+          "primaryKey": {
+            "ID": "D1A4E891-4B2A-4F65-9E13-7A82D5C1B409"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "VersionNumber",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Monotonic integer version number of the newly published MJ: Artifact Version."
+          },
+          "primaryKey": {
+            "ID": "D1A4E891-4B2A-4F65-9E13-7A82D5C1B410"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "CreatedNewArtifact",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "True when an initial MJ: Artifact was created and linked; false when appending a new version to an existing artifact."
+          },
+          "primaryKey": {
+            "ID": "D1A4E891-4B2A-4F65-9E13-7A82D5C1B411"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Summary",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Human-readable summary of the publication outcome."
+          },
+          "primaryKey": {
+            "ID": "D1A4E891-4B2A-4F65-9E13-7A82D5C1B412"
+          }
+        }
+      ],
+      "MJ: Action Result Codes": [
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "SUCCESS",
+            "IsSuccess": true,
+            "Description": "Meeting Note published as a new or updated MJ Doc artifact version."
+          },
+          "primaryKey": {
+            "ID": "E1A4E891-4B2A-4F65-9E13-7A82D5C1B401"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "VALIDATION_ERROR",
+            "IsSuccess": false,
+            "Description": "Invalid UUID, blank meeting note body, or unknown artifact type."
+          },
+          "primaryKey": {
+            "ID": "E1A4E891-4B2A-4F65-9E13-7A82D5C1B402"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "NOT_FOUND",
+            "IsSuccess": false,
+            "Description": "Meeting Note or linked MJ: Artifact was not found or is not accessible."
+          },
+          "primaryKey": {
+            "ID": "E1A4E891-4B2A-4F65-9E13-7A82D5C1B403"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "PERMISSION_DENIED",
+            "IsSuccess": false,
+            "Description": "Missing ContextUser or caller lacks permission."
+          },
+          "primaryKey": {
+            "ID": "E1A4E891-4B2A-4F65-9E13-7A82D5C1B404"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "POLICY_DENIED",
+            "IsSuccess": false,
+            "Description": "Blocked by agent user policy."
+          },
+          "primaryKey": {
+            "ID": "E1A4E891-4B2A-4F65-9E13-7A82D5C1B405"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "ERROR",
+            "IsSuccess": false,
+            "Description": "Unexpected persistence error while publishing the MJ Doc."
+          },
+          "primaryKey": {
+            "ID": "E1A4E891-4B2A-4F65-9E13-7A82D5C1B406"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "fields": {
+      "Name": "Publish Meeting Note to Shared",
+      "CategoryID": "@lookup:MJ: Action Categories.Name=Tasks",
+      "Description": "Explicitly publishes an owner's Private meeting note into a new Shared meeting note visible to all attendees of the meeting, leaving the original Private note untouched (D8).",
+      "Type": "Custom",
+      "DriverClass": "PublishMeetingNoteToSharedAction",
+      "IconClass": "fa-solid fa-share-nodes",
+      "UserPrompt": "Publish a private meeting note to a shared meeting note visible to all meeting attendees.",
+      "CodeApprovalStatus": "Approved",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "C1A8D004-4E2B-4B91-8A10-100000000001"
+    },
+    "relatedEntities": {
+      "MJ: Action Params": [
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "MeetingNoteID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "UUID of the Private Meeting Note to publish as Shared."
+          },
+          "primaryKey": {
+            "ID": "C1A8D004-4E2B-4B91-8A10-100000000101"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Title",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Optional title override for the newly created Shared note."
+          },
+          "primaryKey": {
+            "ID": "C1A8D004-4E2B-4B91-8A10-100000000102"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Body",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Optional Markdown body override for the newly created Shared note."
+          },
+          "primaryKey": {
+            "ID": "C1A8D004-4E2B-4B91-8A10-100000000103"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SharedNoteID",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "UUID of the newly created Shared Meeting Note."
+          },
+          "primaryKey": {
+            "ID": "C1A8D004-4E2B-4B91-8A10-100000000104"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Summary",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Human-readable publish confirmation."
+          },
+          "primaryKey": {
+            "ID": "C1A8D004-4E2B-4B91-8A10-100000000105"
+          }
+        }
+      ],
+      "MJ: Action Result Codes": [
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "SUCCESS",
+            "IsSuccess": true,
+            "Description": "Private meeting note published as a new Shared meeting note."
+          },
+          "primaryKey": {
+            "ID": "C1A8D004-4E2B-4B91-8A10-100000000201"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "VALIDATION_ERROR",
+            "IsSuccess": false,
+            "Description": "Invalid MeetingNoteID or note is not Private."
+          },
+          "primaryKey": {
+            "ID": "C1A8D004-4E2B-4B91-8A10-100000000202"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "NOT_FOUND",
+            "IsSuccess": false,
+            "Description": "Meeting Note or Meeting was not found or is not accessible."
+          },
+          "primaryKey": {
+            "ID": "C1A8D004-4E2B-4B91-8A10-100000000203"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "PERMISSION_DENIED",
+            "IsSuccess": false,
+            "Description": "Caller does not own the Private note or is not the meeting organizer / meetings administrator."
+          },
+          "primaryKey": {
+            "ID": "C1A8D004-4E2B-4B91-8A10-100000000204"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "ERROR",
+            "IsSuccess": false,
+            "Description": "Unexpected persistence error."
+          },
+          "primaryKey": {
+            "ID": "C1A8D004-4E2B-4B91-8A10-100000000205"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "fields": {
+      "Name": "Propose Task Updates From Text",
+      "CategoryID": "@lookup:MJ: Action Categories.Name=Tasks",
+      "Description": "Extracts field updates for existing tasks (completion, due-date, priority) from meeting transcripts, inbound email, SMS, or conversation turns, verifies completion claims against caller-visible subtasks, dependencies, and linked GitHub PRs/Issues, and creates grouped MJ: Field Suggestions with reference-only evidence citations (Phase T3).",
+      "Type": "Custom",
+      "DriverClass": "ProposeTaskUpdatesFromTextAction",
+      "IconClass": "fa-solid fa-wand-magic-sparkles",
+      "UserPrompt": "Extract task update proposals from a transcript, email, SMS, or conversation with evidence checks and Field Suggestions.",
+      "CodeApprovalStatus": "Approved",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "C1A8D005-4E2B-4B91-8A10-100000000001"
+    },
+    "relatedEntities": {
+      "MJ: Action Params": [
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Text",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "Source text (meeting transcript, email body, SMS, or conversation turn) to analyze for task updates."
+          },
+          "primaryKey": {
+            "ID": "C1A8D005-4E2B-4B91-8A10-100000000101"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SourceKind",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Source channel: Meeting (default), Email, SMS, or Conversation."
+          },
+          "primaryKey": {
+            "ID": "C1A8D005-4E2B-4B91-8A10-100000000102"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "EvidenceEntityName",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Polymorphic entity name for evidence attribution (defaults to MJ_BizApps_Tasks: Meetings)."
+          },
+          "primaryKey": {
+            "ID": "C1A8D005-4E2B-4B91-8A10-100000000103"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "EvidenceRecordID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "UUID of the supporting source record (meeting, transcript segment, or conversation)."
+          },
+          "primaryKey": {
+            "ID": "C1A8D005-4E2B-4B91-8A10-100000000104"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SuggestionGroupID",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Batch UUID grouping all Field Suggestions produced from this source."
+          },
+          "primaryKey": {
+            "ID": "C1A8D005-4E2B-4B91-8A10-100000000105"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Result",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "JSON payload listing AutoApplied, Suggested, and Contradicted task updates."
+          },
+          "primaryKey": {
+            "ID": "C1A8D005-4E2B-4B91-8A10-100000000106"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Summary",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Concise human-readable summary of evaluated task updates."
+          },
+          "primaryKey": {
+            "ID": "C1A8D005-4E2B-4B91-8A10-100000000107"
+          }
+        }
+      ],
+      "MJ: Action Result Codes": [
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "SUCCESS",
+            "IsSuccess": true,
+            "Description": "Task update proposals evaluated and Field Suggestions persisted."
+          },
+          "primaryKey": {
+            "ID": "C1A8D005-4E2B-4B91-8A10-100000000201"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "VALIDATION_ERROR",
+            "IsSuccess": false,
+            "Description": "Missing text, invalid SourceKind, or invalid EvidenceRecordID."
+          },
+          "primaryKey": {
+            "ID": "C1A8D005-4E2B-4B91-8A10-100000000202"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "PERMISSION_DENIED",
+            "IsSuccess": false,
+            "Description": "Missing ContextUser or caller lacks permission."
+          },
+          "primaryKey": {
+            "ID": "C1A8D005-4E2B-4B91-8A10-100000000203"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "ERROR",
+            "IsSuccess": false,
+            "Description": "Unexpected evaluation or persistence error."
+          },
+          "primaryKey": {
+            "ID": "C1A8D005-4E2B-4B91-8A10-100000000204"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "fields": {
+      "Name": "Propose Tasks From Message",
+      "CategoryID": "@lookup:MJ: Action Categories.Name=Tasks",
+      "Description": "Stages reviewable task proposals discovered in an email, chat message (Teams, Slack, SMS, or direct message), or conversation into a user-scoped MJ: AI Agent Requests record with a 1-click Approve / Dismiss response form, 30-day duplicate checking against existing tasks, and ClientRequestKey idempotency. Leaves AutoCreateTasks false by default so tasks are proposed for confirmation rather than silently created.",
+      "Type": "Custom",
+      "DriverClass": "ProposeTasksFromMessageAction",
+      "IconClass": "fa-solid fa-inbox",
+      "UserPrompt": "Stage reviewable task proposals from an email or chat message with duplicate checking and 1-click Approve / Dismiss.",
+      "CodeApprovalStatus": "Approved",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "C1A8D006-4E2B-4B91-8A10-100000000001"
+    },
+    "relatedEntities": {
+      "MJ: Action Params": [
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SourceChannel",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Source channel: Email, Chat, SMS, Teams, Slack, or Message (default Message).",
+            "DefaultValue": "Message"
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000101"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "MessageText",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Raw email or chat message text used for deterministic task extraction when ProposedTasks is not supplied."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000102"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "ProposedTasks",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "JSON array (or wrapper object with proposals/items/tasks) of structured proposed tasks ({ id?, title, description?, assigneePersonId?, assigneeName?, assigneeEmail?, dueAt?, priority?, organizationId?, organizationName?, taskTypeName?, categoryId?, parentTaskId? })."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000103"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SourceMessageID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "External email or chat message identifier used for source attribution and deterministic staging idempotency."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000104"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SourceThreadID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Optional thread or conversation identifier for source attribution."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000105"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SourceSender",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Display name and/or email address of the message sender."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000106"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SourceSubject",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Email subject line or chat channel/topic label."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000107"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "SourceURL",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Optional http://, https://, or relative / link back to the source message."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000108"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "EvidenceEntityName",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Optional MJ entity name of the source record (e.g., MJ: Conversations or MJ: Communication Logs) for TaskLink attribution."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000109"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "EvidenceRecordID",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Optional UUID of the source record in EvidenceEntityName."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000110"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "ClientRequestKey",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Optional idempotency key; repeated calls with the same key return the existing staged proposal batch without creating duplicates."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000111"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "WindowDays",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Task duplicate-check lookback window in days (default 30).",
+            "DefaultValue": "30"
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000112"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "DuplicateThreshold",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Similarity threshold in [0.1, 1.0] for classifying a proposal as a possible existing-task duplicate (default 0.55).",
+            "DefaultValue": "0.55"
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000113"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "AutoCreateTasks",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "When true and explicitly opted in / permitted by policy, immediately accepts non-duplicate proposals and links matched tasks. Default false.",
+            "DefaultValue": "false"
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000114"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Status",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Staging outcome: STAGED, AUTO_CREATED, or NO_PROPOSALS."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000115"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "ProposalBatchID",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "UUID of the staged MJ: AI Agent Requests proposal batch."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000116"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "IdempotentHit",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "True when an existing proposal batch for the same ClientRequestKey was reused."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000117"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "ResponseForm",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "JSON-serialized AgentResponseForm (variant: approval) for 1-click Approve / Dismiss review."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000118"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Result",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "JSON payload containing Proposals, ProposedNewTasks, MatchedExistingTasks, and ResponseForm."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000119"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Summary",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Concise human-readable summary of staged proposals and duplicate matches."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000120"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Candidates",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "JSON array of ambiguous person or organization candidates when AutoCreateTasks encounters AMBIGUOUS."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000121"
+          }
+        }
+      ],
+      "MJ: Action Result Codes": [
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "SUCCESS",
+            "IsSuccess": true,
+            "Description": "Proposals staged, auto-created, or evaluated with no actionable items."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000201"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "VALIDATION_ERROR",
+            "IsSuccess": false,
+            "Description": "Missing MessageText/ProposedTasks or invalid parameter values."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000202"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "NOT_FOUND",
+            "IsSuccess": false,
+            "Description": "Required AI Agent or referenced assignee/organization was not found."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000203"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "AMBIGUOUS",
+            "IsSuccess": false,
+            "Description": "Multiple active People or Organizations matched during AutoCreateTasks; see Candidates."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000204"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "NO_PERSON_RECORD",
+            "IsSuccess": false,
+            "Description": "Caller has no linked active People record when AutoCreateTasks is true."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000205"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "POLICY_DENIED",
+            "IsSuccess": false,
+            "Description": "Blocked by the user agent policy."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000206"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "POLICY_DEFERRED",
+            "IsSuccess": false,
+            "Description": "Deferred until the next allowed policy time window."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000207"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "APPROVAL_REQUIRED",
+            "IsSuccess": false,
+            "Description": "Requires explicit human approval per agent user policy."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000208"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "PERMISSION_DENIED",
+            "IsSuccess": false,
+            "Description": "Caller is not authorized for this operation."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000209"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "IN_PROGRESS",
+            "IsSuccess": false,
+            "Description": "A proposal in this batch is currently being accepted by another concurrent request."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000211"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "CONFLICT",
+            "IsSuccess": false,
+            "Description": "The proposal batch was modified concurrently during auto-creation; reload and retry."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000212"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "ERROR",
+            "IsSuccess": false,
+            "Description": "Unexpected execution or persistence error."
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-100000000210"
+          }
+        }
+      ]
+    }
+  },
+  {
+    "fields": {
+      "Name": "Accept Task Proposals",
+      "CategoryID": "@lookup:MJ: Action Categories.Name=Tasks",
+      "Description": "Idempotently accepts, links to existing tasks, or dismisses staged email/chat task proposals created by Propose Tasks From Message. Enforces strict ownership checks, in-flight claim concurrency guards, and ClientRequestKey idempotency.",
+      "Type": "Custom",
+      "DriverClass": "AcceptTaskProposalsAction",
+      "IconClass": "fa-solid fa-check-double",
+      "UserPrompt": "Approve, link to existing tasks, or dismiss staged email/chat task proposals.",
+      "CodeApprovalStatus": "Approved",
+      "Status": "Active"
+    },
+    "primaryKey": {
+      "ID": "C1A8D007-4E2B-4B91-8A10-100000000001"
+    },
+    "relatedEntities": {
+      "MJ: Action Params": [
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "ProposalBatchID",
+            "Type": "Both",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": true,
+            "Description": "UUID of the staged proposal batch (MJ: AI Agent Requests ID) returned by Propose Tasks From Message."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000101"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Decision",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Top-level 1-click decision: 'Approve' (default) or 'Dismiss'. When 'Dismiss' and DismissProposalIDs is omitted, dismisses all Pending proposals.",
+            "DefaultValue": "Approve"
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000102"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "ProposalIDs",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Optional comma-separated or JSON array of proposal IDs to approve and create as tasks. When Decision is Approve and no ProposalIDs, LinkExistingMatches, DismissProposalIDs, or ResponseData are provided, defaults to all non-duplicate Pending proposals (matching the 1-click approval card)."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000103"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "DismissProposalIDs",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Optional comma-separated or JSON array of proposal IDs to dismiss without creating tasks."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000104"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "DismissRemaining",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "When true alongside ProposalIDs or LinkExistingMatches, dismisses all remaining unselected Pending proposals in the same call.",
+            "DefaultValue": "false"
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000105"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "LinkExistingMatches",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Optional JSON array of { ProposalID, ExistingTaskID } objects to link duplicate-matched proposals to existing tasks instead of creating duplicates."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000106"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Overrides",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Optional JSON object keyed by ProposalID with user edits (title, description, dueAt, priority, assigneePersonId, assigneeEmail, assigneeName, organizationId, organizationName, taskTypeName, categoryId, parentTaskId)."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000107"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "ResponseSource",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Origin of the approval response: 'Conversation' (default), 'Dashboard', or 'API'.",
+            "DefaultValue": "Conversation"
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000108"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "ResponseData",
+            "Type": "Input",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Optional JSON payload submitted from the 1-click approval AgentResponseForm ({ selectedProposalIds, decision })."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000116"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "BatchStatus",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Updated proposal batch status: Requested, Approved, or Rejected."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000109"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "AcceptedTasks",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "JSON array of newly created (or idempotently reused) tasks."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000110"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "LinkedTasks",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "JSON array of existing tasks linked to proposals."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000111"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "DismissedProposalIDs",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "JSON array of proposal IDs dismissed in this call."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000112"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "RemainingPendingCount",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "Count of proposals still Pending in this batch."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000113"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Candidates",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "JSON array of ambiguous person or organization candidates when AMBIGUOUS is returned."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000114"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "Name": "Summary",
+            "Type": "Output",
+            "ValueType": "Scalar",
+            "IsArray": false,
+            "IsRequired": false,
+            "Description": "One-line human-readable summary of accepted, linked, and dismissed proposals."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000115"
+          }
+        }
+      ],
+      "MJ: Action Result Codes": [
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "SUCCESS",
+            "IsSuccess": true,
+            "Description": "Selected proposals accepted, linked, and/or dismissed."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000201"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "VALIDATION_ERROR",
+            "IsSuccess": false,
+            "Description": "Invalid ProposalBatchID, conflicting proposal IDs, or invalid state transition/override."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000202"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "NOT_FOUND",
+            "IsSuccess": false,
+            "Description": "Proposal batch, proposal ID, assignee, organization, or task type was not found."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000203"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "AMBIGUOUS",
+            "IsSuccess": false,
+            "Description": "Multiple active People or Organizations matched a proposal identifier; see Candidates."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000204"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "NO_PERSON_RECORD",
+            "IsSuccess": false,
+            "Description": "Caller is not linked to an active People record."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000205"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "POLICY_DENIED",
+            "IsSuccess": false,
+            "Description": "Blocked by the user agent policy."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000206"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "POLICY_DEFERRED",
+            "IsSuccess": false,
+            "Description": "Deferred until the next allowed policy time window."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000207"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "APPROVAL_REQUIRED",
+            "IsSuccess": false,
+            "Description": "Requires explicit human approval per agent user policy."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000208"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "PERMISSION_DENIED",
+            "IsSuccess": false,
+            "Description": "Caller does not own this proposal batch or lacks read access to a linked existing task."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000209"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "IN_PROGRESS",
+            "IsSuccess": false,
+            "Description": "A proposal in this batch is currently being accepted by another concurrent request; retry shortly."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000211"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "CONFLICT",
+            "IsSuccess": false,
+            "Description": "The proposal batch was modified concurrently; reload the batch and retry."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000212"
+          }
+        },
+        {
+          "fields": {
+            "ActionID": "@parent:ID",
+            "ResultCode": "ERROR",
+            "IsSuccess": false,
+            "Description": "Unexpected execution or persistence error."
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-100000000210"
           }
         }
       ]
