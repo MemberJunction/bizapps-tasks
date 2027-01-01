@@ -20,7 +20,7 @@ async function assignApprover(
     assignment.TaskID = taskID;
     assignment.AssigneeEntityID = peopleEntity!.ID;
     assignment.AssigneeRecordID = personID;
-    assignment.Status = 'Assigned';
+    assignment.Status = 'Pending';
     await RequireSave(assignment, `${label} approver assignment`);
     return assignment;
 }
