@@ -446,8 +446,8 @@ packages/IntegrationTests/src/checks/workflow-human-tasks.checks.ts,164,MaxRows,
 packages/IntegrationTests/src/persona-provider.ts,29,MaxRows,1,GetPersonaUser,ResourceGuard,retained-integration-test-harness
 packages/IntegrationTests/src/persona-provider.ts,80,setTimeout,1000,buildUserKeyProviderWithRetry.<anon>,ResourceGuard,retained-integration-test-harness
 packages/IntegrationTests/src/video-stub.ts,140,MaxRows,1,FakeVideoProvider.note,ResourceGuard,retained-integration-test-harness
-packages/IntegrationTests/src/wire.ts,228,attempt_LoopBound,3,DeleteTask,ResourceGuard,retained-integration-test-harness
-packages/IntegrationTests/src/wire.ts,239,setTimeout,150,DeleteTask.<anon>,ResourceGuard,retained-integration-test-harness
+packages/IntegrationTests/src/wire.ts,228,attempt_LoopBound,5,DeleteTask,ResourceGuard,retained-integration-test-harness
+packages/IntegrationTests/src/wire.ts,239,setTimeout,250,DeleteTask.<anon>,ResourceGuard,retained-integration-test-harness
 packages/Server/src/custom/record-digest-providers.ts,398,ResourceGuards.StandardListMaxRows,TasksLimitsResolver,resolveHardSourceRowCap,ResourceGuard,routed:TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.StandardListMaxRows
 packages/Server/src/custom/record-digest-providers.ts,402,Tuning.FailureNotesMaxChars,TasksLimitsResolver,resolveDefaultExcerptMaxChars,Tuning,routed:TasksLimitsResolver.Instance.GetCurrentLimits().Tuning.FailureNotesMaxChars
 packages/Server/src/custom/record-digest-providers.ts,1633,ResourceGuards.SqlInClauseChunkSize,TasksLimitsResolver,TasksPartyOpenDigestProvider.Collect,ResourceGuard,routed:TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.SqlInClauseChunkSize
