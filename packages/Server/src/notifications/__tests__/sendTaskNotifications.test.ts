@@ -6,9 +6,9 @@ const { config, sendNotification, logError } = vi.hoisted(() => ({
   logError: vi.fn(),
 }));
 
-vi.mock('@memberjunction/core', () => ({
+vi.mock('@memberjunction/core', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@memberjunction/core')>()),
   LogError: logError,
-  UserInfo: class {},
 }));
 vi.mock('@memberjunction/notifications', () => ({
   NotificationEngine: { Instance: { Config: config, SendNotification: sendNotification } },

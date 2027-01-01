@@ -94,7 +94,8 @@ vi.mock('@memberjunction/core-entities', async (importOriginal) => ({
     },
 }));
 
-vi.mock('@memberjunction/actions', () => ({
+vi.mock('@memberjunction/actions', async (importOriginal) => ({
+    ...(await importOriginal<typeof import('@memberjunction/actions')>()),
     ActionEngineServer: {
         Instance: {
             Config: vi.fn(),
