@@ -55,5 +55,6 @@ export * from './checks/task-cos-live.checks.js';
 export * from './checks/project-risk-assessments.checks.js';
 export * from './checks/ArtifactConvergence.check.js';
 export * from './checks/task-get-my-day-contract.checks.js';
+export * from './checks/task-workspace-projects.checks.js';
 
 export function LoadTasksIntegrationTests(): void {}

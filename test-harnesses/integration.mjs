@@ -49,6 +49,7 @@ export const DOMAIN_BUNDLES = [
     'project-risk-assessments',
     'artifact-convergence',
     'task-get-my-day-contract',
+    'task-workspace-projects',
     'task-hook-routing',
     'task-work-bus-and-reports',
 ];

@@ -46,6 +46,7 @@ Work across modern organizations splits awkwardly between disconnected task trac
 - **Multi-level WBS execution (`All Work`):** Tree breakdowns (`1` -> `1.1`, `1.2`, `1.3`), Kanban workflow boards, critical-path timelines, automated parent progress rollups, and multi-person role assignments.
 - **Server-enforced approval governance (`Approvals`):** Atomic `TaskOrchestrationService.RecordDecision` commits `TaskDecision`, `TaskActivity`, and terminal `Task.Status` transitions in a single SQL transaction while enforcing no-self-approval, assignee-only authority, organization isolation, and post-close immutability (`CLOSED_TASK_DECISION_REFUSAL`).
 - **Time tracking & workflow playbooks (`My Time` & `Templates`):** Billable vs. non-billable weekly grids, timesheet submission, and one-click template instantiation for repeatable multi-step programs.
+- **Cross-App Workspace Projects (`MJ: Projects`):** Nullable `Task.ProjectID` FK links tasks and root workstreams directly to MemberJunction Workspace Projects, contributing a first-class **Tasks & Workstreams** tab onto `MJ: Projects` and clickable **Workspace Project** pills on Task headers and inspectors. See **[`docs/WORKSPACE_PROJECTS.md`](docs/WORKSPACE_PROJECTS.md)**.
 - **First-class Meetings & Agendas (`/app/meetings`):** Recurring series, attendee visibility RLS, timed agenda items with AI agenda drafting, and direct linkage to follow-up tasks.
 
 ---
@@ -174,6 +175,7 @@ pnpm run screenshots:refresh
 
 | Document | Description |
 |---|---|
+| **[Workspace Projects Integration (`docs/WORKSPACE_PROJECTS.md`)](docs/WORKSPACE_PROJECTS.md)** | `Task.ProjectID` dual-database schema, the `MJ: Projects` `Tasks & Workstreams` Form Contribution tab, and Workspace Project pill navigation on Task headers |
 | **[Notifications & Unified Inbox (`docs/NOTIFICATIONS.md`)](docs/NOTIFICATIONS.md)** | All 6 Tasks notification types, pluggable `TaskApprovalNotificationCard` & `BaseTaskApprovalDetailPlugin` developer contract, email templates, overdue job, and deduplication rules |
 | **[Built-In Views Guide (`docs/BUILT_IN_VIEWS.md`)](docs/BUILT_IN_VIEWS.md)** | Catalog of 5 out-of-the-box Kanban, Gantt, Master-Detail WBS, Calendar, and Pivot views with stable deep links & admin governance |
 | **[Showcase Guide (`docs/SHOWCASE_GUIDE.md`)](docs/SHOWCASE_GUIDE.md)** | Full International Cheese Federation (ICF) walkthrough covering WBS programs, approvals, meetings & AI prompts |

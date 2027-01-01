@@ -58,6 +58,7 @@ import { TaskAssignedToPanel } from './form-panels/task-assigned-to.panel';
 import { TaskRiskAssessmentRisksPanel } from './form-panels/task-risk-assessment.panel';
 import { WorkReportArtifactPanel } from './form-panels/work-report-artifact.panel';
 import { MeetingNoteArtifactPanel } from './form-panels/meeting-note-artifact.panel';
+import { ProjectTasksWorkstreamsPanel } from './form-panels/project-tasks-workstreams.panel';
 
 // Compiled Dashboard Widget Parts (@RegisterClass(BaseDashboardPart, ...))
 import {
@@ -227,4 +228,5 @@ export function LoadBizAppsTasksClient() {
     void mjBizAppsTasksMeetingNoteFormComponent;
     void WorkReportArtifactPanel;
     void MeetingNoteArtifactPanel;
+    void ProjectTasksWorkstreamsPanel;
 }

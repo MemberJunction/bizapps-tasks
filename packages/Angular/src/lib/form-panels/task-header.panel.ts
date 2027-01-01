@@ -4,7 +4,13 @@ import { CompositeKey, type IMetadataProvider } from '@memberjunction/core';
 import { RegisterClassEx, UUIDsEqual } from '@memberjunction/global';
 import { BaseFormPanel, type FormNavigationEvent } from '@memberjunction/ng-base-forms';
 import { UserInfoEngine } from '@memberjunction/core-entities';
-import { FormatTaskStatusLabel, TasksEngineBase } from '@mj-biz-apps/tasks-core';
+import {
+    FormatTaskStatusLabel,
+    LoadWorkspaceProjectsForTask,
+    MJ_PROJECTS_ENTITY_NAME,
+    TasksEngineBase,
+    type WorkspaceProjectSummary,
+} from '@mj-biz-apps/tasks-core';
 import type { mjBizAppsTasksTaskEntity } from '@mj-biz-apps/tasks-entities';
 import type { TaskStatusValue, TaskWidgetLinkedRecord, TaskWidgetTypeStatus } from '@mj-biz-apps/tasks-ng-widgets';
 import { LoadTaskRecordLinks, type TaskRecordLink } from '../task-record-links';
@@ -59,6 +65,7 @@ export class TaskHeaderPanel extends BaseFormPanel<mjBizAppsTasksTaskEntity> imp
     public IsCollapsed = false;
     public TypeStatuses: TaskWidgetTypeStatus[] = [];
     public LinkedRecords: TaskWidgetLinkedRecord[] = [];
+    public WorkspaceProjects: WorkspaceProjectSummary[] = [];
     public Assignees: TaskFormAssigneeItem[] = [];
     public Busy = false;
 
@@ -164,22 +171,33 @@ export class TaskHeaderPanel extends BaseFormPanel<mjBizAppsTasksTaskEntity> imp
             this.loadedTaskId = null;
             this.TypeStatuses = [];
             this.LinkedRecords = [];
+            this.WorkspaceProjects = [];
             this.Assignees = [];
-            this.cdr.markForCheck();
+            if (this.Record?.ProjectID) {
+                const directProjects = await LoadWorkspaceProjectsForTask(this.Record, this.ProviderToUse).catch(() => []);
+                if (seq === this.loadSeq) {
+                    this.WorkspaceProjects = directProjects;
+                }
+            }
+            if (seq === this.loadSeq) {
+                this.cdr.markForCheck();
+            }
             return;
         }
         const taskId = this.Record.ID;
         const provider = this.ProviderToUse;
         this.loadedTaskId = taskId;
         try {
-            const [engine, linksMap, assigneesRes] = await Promise.all([
+            const [engine, linksMap, assigneesRes, workspaceProjects] = await Promise.all([
                 this.Record.TypeID ? EnsureTasksEngineLoaded(provider) : Promise.resolve(TasksEngineBase.Instance),
                 LoadTaskRecordLinks([taskId], provider).catch(() => new Map<string, TaskRecordLink[]>()),
                 LoadTaskAssigneesForForm(taskId, provider),
+                LoadWorkspaceProjectsForTask(this.Record, provider).catch(() => []),
             ]);
             if (seq !== this.loadSeq) return;
 
             this.Assignees = assigneesRes.Success ? assigneesRes.Assignees : [];
+            this.WorkspaceProjects = workspaceProjects;
             this.TypeStatuses = this.Record.TypeID
                 ? MapTaskTypeStatusesToWidget(engine.StatusesForType(this.Record.TypeID, true))
                 : [];
@@ -239,6 +257,14 @@ export class TaskHeaderPanel extends BaseFormPanel<mjBizAppsTasksTaskEntity> imp
             Kind: 'record',
             EntityName: rec.EntityName,
             PrimaryKey: CompositeKey.FromID(rec.RecordID),
+        });
+    }
+
+    public OpenWorkspaceProject(project: WorkspaceProjectSummary): void {
+        this.FormComponent?.OnFormNavigate({
+            Kind: 'record',
+            EntityName: MJ_PROJECTS_ENTITY_NAME,
+            PrimaryKey: CompositeKey.FromID(project.ProjectID),
         });
     }
 

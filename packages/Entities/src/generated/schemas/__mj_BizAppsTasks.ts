@@ -3378,6 +3378,12 @@ export const mjBizAppsTasksTaskSchema = z.object({
         * * Display Name: Recurrence Period Key
         * * SQL Data Type: nvarchar(40)
         * * Description: Fiscal or recurrence period key (e.g., 2026-12 or 2026-Q4) stamped on the root task of a recurring playbook run for database-enforced uniqueness per organization and template.`),
+    ProjectID: z.string().nullable().describe(`
+        * * Field Name: ProjectID
+        * * Display Name: Project ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Projects (vwProjects.ID)
+        * * Description: Optional foreign key linking this task or root workstream directly to a MemberJunction Workspace Project ([__mj].[Project]). Complements polymorphic MJ: Project Record Links for first-class cross-app project organization.`),
     Type: z.string().nullable().describe(`
         * * Field Name: Type
         * * Display Name: Type
@@ -3405,6 +3411,10 @@ export const mjBizAppsTasksTaskSchema = z.object({
     RecurrenceTemplate: z.string().nullable().describe(`
         * * Field Name: RecurrenceTemplate
         * * Display Name: Recurrence Template
+        * * SQL Data Type: nvarchar(255)`),
+    Project: z.string().nullable().describe(`
+        * * Field Name: Project
+        * * Display Name: Project
         * * SQL Data Type: nvarchar(255)`),
     RootParentID: z.string().nullable().describe(`
         * * Field Name: RootParentID
