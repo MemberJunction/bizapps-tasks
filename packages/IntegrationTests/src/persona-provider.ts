@@ -74,7 +74,8 @@ async function buildAdminKeyProvider(): Promise<GraphQLDataProvider | null> {
     const adminKey = process.env.MJ_API_KEY?.trim();
     if (!adminKey || !client.Url) return null;
     const provider = newSecondaryGraphQLProvider();
-    const config = new GraphQLProviderConfigData('', client.Url, '', async () => '', undefined, undefined, undefined, undefined, adminKey);
+    // MJ_API_KEY is the system MJAPIKey (8th constructor arg -> x-mj-api-key), not a userAPIKey (9th arg).
+    const config = new GraphQLProviderConfigData('', client.Url, '', async () => '', undefined, undefined, undefined, adminKey);
     const ok = await provider.Config(config, undefined, true /* separateConnection */);
     return ok ? provider : null;
 }

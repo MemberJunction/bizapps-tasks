@@ -188,7 +188,13 @@ if (useGraphQL) {
     }
     const { PostgreSQLDataProvider, PostgreSQLProviderConfigData } = pgProviderMod;
     const { SetProvider, StartupManager } = await import('@memberjunction/core');
-    const { QueryEngine } = await import('@memberjunction/core-entities');
+    let coreEntitiesMod;
+    try {
+        coreEntitiesMod = await import('@memberjunction/core-entities');
+    } catch {
+        coreEntitiesMod = await import(path.resolve(here, '../../MJ/packages/MJCoreEntities/dist/index.js'));
+    }
+    const { QueryEngine } = coreEntitiesMod;
     const { UserCache, GetServerPrincipal } = await import('@memberjunction/generic-database-provider');
     const pgHost = process.env.PG_HOST || process.env.DB_HOST || 'localhost';
     const pgPort = Number(process.env.PG_PORT ?? process.env.DB_PORT ?? 5432);

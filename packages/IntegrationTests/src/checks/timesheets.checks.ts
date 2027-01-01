@@ -13,6 +13,7 @@ import {
     TasksWithdrawTimesheetOperation,
     mjBizAppsTasksTaskActivityEntity,
     mjBizAppsTasksTaskAssignmentEntity,
+    mjBizAppsTasksTaskCommentEntity,
     mjBizAppsTasksTaskDecisionEntity,
     mjBizAppsTasksTaskLinkEntity,
     mjBizAppsTasksTaskTimeEntryEntity,
@@ -26,6 +27,7 @@ import {
     TASK_ACTIVITY_ENTITY,
     TASK_ASSIGNMENT_ENTITY,
     TASK_CATEGORY_ENTITY,
+    TASK_COMMENT_ENTITY,
     TASK_DECISION_ENTITY,
     TASK_ENTITY,
     TASK_LINK_ENTITY,
@@ -130,6 +132,34 @@ async function cleanupTimesheetTree(
                     if (await ae.Load(a.ID)) await ae.Delete();
                 }
 
+                const comments = await FindRows<{ ID: string }>(
+                    ctx,
+                    TASK_COMMENT_ENTITY,
+                    `TaskID = '${p.ApprovalTaskID}'`,
+                    ['ID'],
+                );
+                for (const c of comments) {
+                    const ce = await ctx.Provider.GetEntityObject<mjBizAppsTasksTaskCommentEntity>(
+                        TASK_COMMENT_ENTITY,
+                        ctx.User,
+                    );
+                    if (await ce.Load(c.ID)) await ce.Delete();
+                }
+
+                const activities = await FindRows<{ ID: string }>(
+                    ctx,
+                    TASK_ACTIVITY_ENTITY,
+                    `TaskID = '${p.ApprovalTaskID}'`,
+                    ['ID'],
+                );
+                for (const act of activities) {
+                    const acte = await ctx.Provider.GetEntityObject<mjBizAppsTasksTaskActivityEntity>(
+                        TASK_ACTIVITY_ENTITY,
+                        ctx.User,
+                    );
+                    if (await acte.Load(act.ID)) await acte.Delete();
+                }
+
                 const task = await ctx.Provider.GetEntityObject<TaskEntity>(TASK_ENTITY, ctx.User);
                 if (await task.Load(p.ApprovalTaskID)) {
                     await DeleteTask(ctx, task);
@@ -202,6 +232,7 @@ const checks: NamedCheck[] = [
             standaloneTask.Name = `TSH1 Internal Admin Task ${Date.now()}`;
             standaloneTask.TypeID = generalType.ID;
             standaloneTask.CategoryID = catID;
+            standaloneTask.CreatedByPersonID = sarah.ID;
             standaloneTask.Status = 'InProgress';
             standaloneTask.Priority = 'Low';
             await RequireSave(standaloneTask, 'TSH1 standaloneTask');
@@ -656,6 +687,7 @@ const checks: NamedCheck[] = [
             orphanTask.Name = `TSH4 Unassigned Root Task ${Date.now()}`;
             orphanTask.TypeID = generalType.ID;
             orphanTask.CategoryID = cat.ID;
+            orphanTask.CreatedByPersonID = david.ID;
             orphanTask.Status = 'InProgress';
             orphanTask.Priority = 'Medium';
             await RequireSave(orphanTask, 'TSH4 orphanTask');
