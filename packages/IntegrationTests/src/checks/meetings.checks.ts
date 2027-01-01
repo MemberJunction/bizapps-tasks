@@ -279,6 +279,7 @@ const checks: NamedCheck[] = [
                 note.MeetingID = privateMeeting.ID;
                 note.Kind = 'Notes';
                 note.Body = 'Numbers for the two of us.';
+                note.Scope = 'Shared';
                 note.Source = 'Manual';
                 note.Status = 'Draft';
                 await RequireSave(note, 'the private note');
@@ -439,6 +440,7 @@ const checks: NamedCheck[] = [
                     note.MeetingID = meeting.ID;
                     note.Kind = 'Notes';
                     note.Body = body;
+                    note.Scope = 'Shared';
                     note.Source = 'Manual';
                     note.Status = 'Draft';
                     return { note, ok: await note.Save() };

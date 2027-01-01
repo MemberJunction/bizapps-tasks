@@ -225,14 +225,18 @@ export async function WithTasksSetting<T>(
 
 /** Delete a task after removing activity rows the server wrote on save. */
 export async function DeleteTask(ctx: IntegrationCheckContext, task: { ID: string; Delete: () => Promise<boolean> }): Promise<void> {
-    const activities = await FindRows<{ ID: string }>(ctx, TASK_ACTIVITY_ENTITY, `TaskID = '${task.ID}'`, ['ID']);
-    for (const row of activities) {
-        const activity = await ctx.Provider.GetEntityObject(TASK_ACTIVITY_ENTITY, ctx.User);
-        const key = new CompositeKey();
-        key.KeyValuePairs.push({ FieldName: 'ID', Value: row.ID });
-        if (await activity.InnerLoad(key)) {
-            await activity.Delete();
+    for (let attempt = 0; attempt < 3; attempt++) {
+        const activities = await FindRows<{ ID: string }>(ctx, TASK_ACTIVITY_ENTITY, `TaskID = '${task.ID}'`, ['ID']);
+        for (const row of activities) {
+            const activity = await ctx.Provider.GetEntityObject(TASK_ACTIVITY_ENTITY, ctx.User);
+            const key = new CompositeKey();
+            key.KeyValuePairs.push({ FieldName: 'ID', Value: row.ID });
+            if (await activity.InnerLoad(key)) {
+                await activity.Delete();
+            }
         }
+        if (await task.Delete()) return;
+        await new Promise((r) => setTimeout(r, 150));
     }
-    Assert(await task.Delete(), `delete task ${task.ID}`);
+    Assert(false, `delete task ${task.ID}`);
 }

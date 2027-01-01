@@ -205,7 +205,7 @@ if (useGraphQL) {
             Database: pgDatabase,
             User: pgUser,
             Password: pgPassword,
-            MaxConnections: 8,
+            MaxConnections: 6,
             MinConnections: 1,
         },
         coreSchema,

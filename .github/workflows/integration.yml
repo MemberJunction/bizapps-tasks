@@ -198,10 +198,18 @@ jobs:
             ...base,
             apiKey: process.env.MJ_API_KEY,
             enableIntrospection: true,
-            connectionPool: {
-              ...(base.connectionPool || {}),
-              max: 8,
-              min: 1,
+            scheduledJobs: {
+              ...(base.scheduledJobs || {}),
+              enabled: false,
+            },
+            databaseSettings: {
+              ...(base.databaseSettings || {}),
+              connectionPool: {
+                ...((base.databaseSettings && base.databaseSettings.connectionPool) || {}),
+                max: 8,
+                min: 1,
+                readOnlyMax: 4,
+              },
             },
             dynamicPackages: {
               ...(base.dynamicPackages || {}),
@@ -226,6 +234,7 @@ jobs:
           for n in 1 2 3; do
             PORT=$((4000 + n))
             (cd ../MJ/packages/MJAPI && \
+              unset CODEGEN_DB_USERNAME CODEGEN_DB_PASSWORD && \
               DB_DATABASE="bizapps_tasks_s${n}" \
               DB_USERNAME=mj_api_svc \
               DB_PASSWORD='MjApiSvc!Str0ngP@ss1' \
@@ -602,10 +611,18 @@ jobs:
             ...base,
             apiKey: process.env.MJ_API_KEY,
             enableIntrospection: true,
-            connectionPool: {
-              ...(base.connectionPool || {}),
-              max: 8,
-              min: 1,
+            scheduledJobs: {
+              ...(base.scheduledJobs || {}),
+              enabled: false,
+            },
+            databaseSettings: {
+              ...(base.databaseSettings || {}),
+              connectionPool: {
+                ...((base.databaseSettings && base.databaseSettings.connectionPool) || {}),
+                max: 8,
+                min: 1,
+                readOnlyMax: 4,
+              },
             },
             dynamicPackages: {
               ...(base.dynamicPackages || {}),
@@ -630,6 +647,7 @@ jobs:
           for n in 1 2 3; do
             PORT=$((4000 + n))
             (cd ../MJ/packages/MJAPI && \
+              unset CODEGEN_DB_USERNAME CODEGEN_DB_PASSWORD && \
               DB_DATABASE="bizapps_tasks_s${n}" \
               PG_DATABASE="bizapps_tasks_s${n}" \
               PGDATABASE="bizapps_tasks_s${n}" \
