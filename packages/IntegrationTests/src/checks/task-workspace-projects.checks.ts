@@ -167,11 +167,15 @@ const checks: NamedCheck[] = [
                 childDone.Name = `Child Done ${stamp}`;
                 childDone.TypeID = taskTypeId;
                 childDone.ParentID = rootWorkstream.ID;
+                childDone.Status = 'Open';
+                childDone.PercentComplete = 0;
+                childDone.Priority = 'Medium';
+                await RequireSave(childDone, 'create child subtask');
+                cleanup.push({ entityName: TASK_ENTITY, id: childDone.ID });
+                // Transition to Completed on update so a shard-level default TaskTypeStatus on TypeID does not overwrite Status on insert.
                 childDone.Status = 'Completed';
                 childDone.PercentComplete = 100;
-                childDone.Priority = 'Medium';
-                await RequireSave(childDone, 'create completed child subtask');
-                cleanup.push({ entityName: TASK_ENTITY, id: childDone.ID });
+                await RequireSave(childDone, 'complete child subtask');
 
                 const childOpen = await ctx.Provider.GetEntityObject<mjBizAppsTasksTaskEntity>(TASK_ENTITY, ctx.User);
                 childOpen.NewRecord();
