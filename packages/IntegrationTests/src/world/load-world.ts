@@ -402,6 +402,7 @@ export async function LoadWorld(ctx: IntegrationCheckContext): Promise<WorldStat
     //     UI-role MJ Users. Keeps fresh CI DBs aligned with decision org checks, HR3/HR4, time-entry
     //     creator grants, and task-scoped-roles setup.
     {
+        const provider = ctx.Provider as IMetadataProvider;
         const peopleEntity = provider.Entities.find((e) => e.Name === PERSON_ENTITY);
         const uiRoleId = await FindId(ctx, 'MJ: Roles', "Name = 'UI'");
         const empRelTypeId = await FindId(ctx, 'MJ_BizApps_Common: Relationship Types', "Name = 'Employee'");

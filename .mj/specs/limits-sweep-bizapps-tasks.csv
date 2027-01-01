@@ -431,8 +431,8 @@ packages/EntitiesServer/src/TimesheetApprovalOutcome.ts,69,ResourceGuards.Defaul
 packages/EntitiesServer/src/WorkReportItemEntityServer.ts,138,ResourceGuards.DefaultLookupSingleRow,TasksLimitsResolver,WorkReportItemEntityServer.evaluateItemRefusal,ResourceGuard,routed:TasksLimitsResolver.Instance.GetCurrentLimits().ResourceGuards.DefaultLookupSingleRow
 packages/IntegrationTests/src/checks/meetings.checks.ts,71,timeoutMs,15000,eventually,ResourceGuard,retained-integration-test-harness
 packages/IntegrationTests/src/checks/meetings.checks.ts,75,setTimeout,500,eventually.<anon>,ResourceGuard,retained-integration-test-harness
+packages/IntegrationTests/src/checks/meetings.checks.ts,551,durationMinutes,15,<anon>.<anon>,Tuning,retained-integration-test-harness
 packages/IntegrationTests/src/checks/meetings.checks.ts,552,durationMinutes,15,<anon>.<anon>,Tuning,retained-integration-test-harness
-packages/IntegrationTests/src/checks/meetings.checks.ts,553,durationMinutes,15,<anon>.<anon>,Tuning,retained-integration-test-harness
 packages/IntegrationTests/src/checks/task-cos-live.checks.ts,62,MAX_COMPLIANCE_ATTEMPTS,2,<module>,ResourceGuard,retained-integration-test-harness
 packages/IntegrationTests/src/checks/task-cos-live.checks.ts,63,SETTLE_MS,1500,<module>,Tuning,retained-integration-test-harness
 packages/IntegrationTests/src/checks/task-cos-live.checks.ts,168,guard,0,collectRunTreeIds,Tuning,retained-integration-test-harness
