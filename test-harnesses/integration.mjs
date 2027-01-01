@@ -188,6 +188,7 @@ if (useGraphQL) {
     }
     const { PostgreSQLDataProvider, PostgreSQLProviderConfigData } = pgProviderMod;
     const { SetProvider, StartupManager } = await import('@memberjunction/core');
+    const { QueryEngine } = await import('@memberjunction/core-entities');
     const { UserCache, GetServerPrincipal } = await import('@memberjunction/generic-database-provider');
     const pgHost = process.env.PG_HOST || process.env.DB_HOST || 'localhost';
     const pgPort = Number(process.env.PG_PORT ?? process.env.DB_PORT ?? 5432);
@@ -214,6 +215,7 @@ if (useGraphQL) {
         console.error('No context user in UserCache (PostgreSQL).');
         process.exit(1);
     }
+    await QueryEngine.Instance.Config(false, user, pgProvider);
     closePool = async () => {
         const pgPool = pgProvider.DatabaseConnection;
         await pgPool?.end?.();

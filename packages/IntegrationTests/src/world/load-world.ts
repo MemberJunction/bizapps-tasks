@@ -1432,7 +1432,12 @@ async function upsertTask(
     task.TypeID = fields.TypeID;
     if (fields.TaskTypeStatusID) task.TaskTypeStatusID = fields.TaskTypeStatusID;
     task.CategoryID = fields.CategoryID;
-    if (fields.OrganizationID !== undefined) task.OrganizationID = fields.OrganizationID;
+    if (fields.OrganizationID !== undefined) {
+        task.OrganizationID = fields.OrganizationID;
+        if (fields.OrganizationID && !existing) {
+            task.Visibility = 'Organization';
+        }
+    }
     if (fields.CreatedByPersonID !== undefined) task.CreatedByPersonID = fields.CreatedByPersonID;
     if (fields.DueAt !== undefined) task.DueAt = fields.DueAt;
     if (fields.Description !== undefined) task.Description = fields.Description;

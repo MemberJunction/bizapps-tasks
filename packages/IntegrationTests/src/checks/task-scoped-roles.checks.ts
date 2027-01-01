@@ -113,9 +113,18 @@ async function findStaff(ctx: IntegrationCheckContext): Promise<{ Staff: PersonU
         `Status = 'Active' AND FromPersonID IS NOT NULL AND ToOrganizationID IS NOT NULL AND (EndDate IS NULL OR EndDate >= '${today}') AND RelationshipType IN (${MEMBERSHIP_TYPES})`,
         ['FromPersonID', 'ToOrganizationID']);
     for (const rel of rels) {
+        const people = await FindRows<{ ID: string; LinkedUserID: string | null }>(
+            ctx,
+            PERSON_ENTITY,
+            `ID = '${Quote(rel.FromPersonID)}'`,
+            ['ID', 'LinkedUserID'],
+        );
+        const linkedUserId = people[0]?.LinkedUserID;
+        const userFilter = linkedUserId
+            ? `IsActive = 1 AND (LinkedEntityRecordID IN ('${rel.FromPersonID.toLowerCase()}', '${rel.FromPersonID.toUpperCase()}') OR ID = '${Quote(linkedUserId)}')`
+            : `IsActive = 1 AND LinkedEntityRecordID IN ('${rel.FromPersonID.toLowerCase()}', '${rel.FromPersonID.toUpperCase()}')`;
         const users = await FindRows<UserRow>(ctx, 'MJ: Users',
-            `IsActive = 1 AND (LinkedEntityRecordID IN ('${rel.FromPersonID.toLowerCase()}', '${rel.FromPersonID.toUpperCase()}') ` +
-            `OR ID IN (SELECT p.LinkedUserID FROM [__mj_BizAppsCommon].[vwPeople] p WHERE p.ID = '${rel.FromPersonID}'))`,
+            userFilter,
             ['ID', 'Name', 'FirstName', 'LastName', 'Email', 'Type', 'IsActive', 'LinkedEntityID', 'LinkedEntityRecordID']);
         if (users.length > 0) return { Staff: { PersonID: rel.FromPersonID, User: users[0] }, Organization: rel.ToOrganizationID };
     }

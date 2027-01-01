@@ -69,6 +69,16 @@ async function buildUserKeyProvider(rawKey: string): Promise<GraphQLDataProvider
     return provider;
 }
 
+async function buildAdminKeyProvider(): Promise<GraphQLDataProvider | null> {
+    const client = LoadClientConfig();
+    const adminKey = process.env.MJ_API_KEY?.trim();
+    if (!adminKey || !client.Url) return null;
+    const provider = newSecondaryGraphQLProvider();
+    const config = new GraphQLProviderConfigData('', client.Url, '', async () => '', undefined, undefined, undefined, undefined, adminKey);
+    const ok = await provider.Config(config, undefined, true /* separateConnection */);
+    return ok ? provider : null;
+}
+
 async function buildUserKeyProviderWithRetry(rawKey: string): Promise<GraphQLDataProvider> {
     const deadline = Date.now() + 60_000;
     let lastError: unknown;
@@ -108,6 +118,7 @@ export interface PersonaCheckContext extends IntegrationCheckContext {
 
 export class PersonaContextRegistry extends BaseSingleton<PersonaContextRegistry> {
     private readonly providers = new Map<string, GraphQLDataProvider>();
+    private adminGraphQLProvider: GraphQLDataProvider | null = null;
     private readonly createdKeyIds: string[] = [];
     private readonly createdScopeRuleIds: string[] = [];
 
@@ -119,13 +130,36 @@ export class PersonaContextRegistry extends BaseSingleton<PersonaContextRegistry
         return PersonaContextRegistry.getInstance<PersonaContextRegistry>();
     }
 
+    /**
+     * When the harness runs against a direct DB provider alongside a live MJAPI, minting and
+     * deleting persona API keys through MJAPI's own GraphQL endpoint ensures MJAPI's in-process
+     * APIKeyEngine cache invalidates immediately instead of waiting for a background poll.
+     */
+    private async getKeyAdminContext(ctx: IntegrationCheckContext): Promise<IntegrationCheckContext> {
+        if (ctx.Provider instanceof GraphQLDataProvider) {
+            return ctx;
+        }
+        if (!this.adminGraphQLProvider) {
+            this.adminGraphQLProvider = await buildAdminKeyProvider();
+        }
+        if (this.adminGraphQLProvider) {
+            return {
+                ...ctx,
+                Provider: this.adminGraphQLProvider,
+                User: this.adminGraphQLProvider.CurrentUser ?? ctx.User,
+            };
+        }
+        return ctx;
+    }
+
     /** The context as the person with this email: a provider signed in with a key minted for them, on first use. */
     async getPersonaContext(ctx: IntegrationCheckContext, email: string): Promise<PersonaCheckContext> {
         const user = await GetPersonaUser(ctx, email);
         const key = user.ID.toLowerCase();
         let provider = this.providers.get(key);
         if (!provider) {
-            const minted = await mintUserApiKey(ctx, user.ID, `tasks-test-persona-${email}-${Date.now()}`);
+            const adminCtx = await this.getKeyAdminContext(ctx);
+            const minted = await mintUserApiKey(adminCtx, user.ID, `tasks-test-persona-${email}-${Date.now()}`);
             this.createdKeyIds.push(minted.keyId);
             this.createdScopeRuleIds.push(minted.scopeRuleId);
             provider = await buildUserKeyProviderWithRetry(minted.rawKey);
@@ -138,10 +172,13 @@ export class PersonaContextRegistry extends BaseSingleton<PersonaContextRegistry
     /** Deletes the keys the bundle minted. */
     async cleanup(ctx: IntegrationCheckContext): Promise<void> {
         const errors: string[] = [];
+        const adminCtx = this.createdScopeRuleIds.length || this.createdKeyIds.length
+            ? await this.getKeyAdminContext(ctx)
+            : ctx;
         while (this.createdScopeRuleIds.length) {
             const id = this.createdScopeRuleIds.pop()!;
             try {
-                const rule = await ctx.Provider.GetEntityObject<MJAPIKeyScopeEntity>('MJ: API Key Scopes', ctx.User);
+                const rule = await adminCtx.Provider.GetEntityObject<MJAPIKeyScopeEntity>('MJ: API Key Scopes', adminCtx.User);
                 if ((await rule.Load(id)) && !(await rule.Delete())) errors.push(`API key scope rule ${id}: ${rule.LatestResult?.CompleteMessage ?? 'Delete returned false'}`);
             } catch (error) {
                 errors.push(`API key scope rule ${id}: ${error instanceof Error ? error.message : String(error)}`);
@@ -150,13 +187,14 @@ export class PersonaContextRegistry extends BaseSingleton<PersonaContextRegistry
         while (this.createdKeyIds.length) {
             const id = this.createdKeyIds.pop()!;
             try {
-                const key = await ctx.Provider.GetEntityObject<MJAPIKeyEntity>('MJ: API Keys', ctx.User);
+                const key = await adminCtx.Provider.GetEntityObject<MJAPIKeyEntity>('MJ: API Keys', adminCtx.User);
                 if ((await key.Load(id)) && !(await key.Delete())) errors.push(`API key ${id}: ${key.LatestResult?.CompleteMessage ?? 'Delete returned false'}`);
             } catch (error) {
                 errors.push(`API key ${id}: ${error instanceof Error ? error.message : String(error)}`);
             }
         }
         this.providers.clear();
+        this.adminGraphQLProvider = null;
         personaCache.clear();
         if (errors.length) throw new Error(`persona cleanup: ${errors.join('; ')}`);
     }

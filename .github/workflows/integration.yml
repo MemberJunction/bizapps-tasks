@@ -364,6 +364,7 @@ jobs:
               SELECT * FROM (VALUES
                 ('MJ_BizApps_Common: Activities',               'ActivitySyncConnection',  'Activity Sync Connection',  'nvarchar',         510,  0, 0),
                 ('MJ_BizApps_Common: Activities',               'ActivityType',            'Activity Type',             'nvarchar',         510,  0, 0),
+                ('MJ_BizApps_Common: Activities',               'ParentActivity',          'Parent Activity',           'nvarchar',        1000,  0, 0),
                 ('MJ_BizApps_Common: Activities',               '__mj_Latitude',           'Latitude',                  'decimal',            5,  9, 6),
                 ('MJ_BizApps_Common: Activities',               '__mj_Longitude',          'Longitude',                 'decimal',            5,  9, 6),
                 ('MJ_BizApps_Common: Activity Files',           'File',                    'File',                      'nvarchar',         510,  0, 0),
@@ -462,6 +463,96 @@ jobs:
           UPDATE "__mj"."Entity"
              SET "SchemaName" = '__mj_bizappstasks'
            WHERE LOWER("SchemaName") = '__mj_bizappstasks';
+          -- Fix datestamps_only spCreateTaskActivity and spCreateTaskNotificationLog from V202612180201
+          -- (declared RETURNS SETOF RECORD without RETURN QUERY, causing PG "a column definition list is required").
+          DO $$ DECLARE r record;
+          BEGIN
+            FOR r IN SELECT oid::regprocedure AS sig FROM pg_proc
+                     WHERE proname IN ('spCreateTaskActivity', 'spCreateTaskNotificationLog')
+                       AND pronamespace = '__mj_bizappstasks'::regnamespace
+            LOOP EXECUTE 'DROP FUNCTION IF EXISTS ' || r.sig || ' CASCADE';
+            END LOOP;
+          END $$;
+          CREATE OR REPLACE FUNCTION __mj_bizappstasks."spCreateTaskActivity"(
+              IN p_ID UUID DEFAULT NULL,
+              IN p_TaskID UUID DEFAULT NULL,
+              IN p_PersonID_Clear BOOLEAN DEFAULT FALSE,
+              IN p_PersonID UUID DEFAULT NULL,
+              IN p_ActivityType VARCHAR(50) DEFAULT NULL,
+              IN p_PreviousValue_Clear BOOLEAN DEFAULT FALSE,
+              IN p_PreviousValue VARCHAR(500) DEFAULT NULL,
+              IN p_NewValue_Clear BOOLEAN DEFAULT FALSE,
+              IN p_NewValue VARCHAR(500) DEFAULT NULL,
+              IN p_Description_Clear BOOLEAN DEFAULT FALSE,
+              IN p_Description TEXT DEFAULT NULL
+          )
+          RETURNS TABLE("ID" UUID, "__mj_CreatedAt" TIMESTAMPTZ, "__mj_UpdatedAt" TIMESTAMPTZ) AS
+          $$
+          #variable_conflict use_column
+          DECLARE
+              p___mj_InsertedID UUID;
+          BEGIN
+              IF p_ID IS NOT NULL THEN
+                  INSERT INTO __mj_bizappstasks."TaskActivity"
+                      ("ID", "TaskID", "PersonID", "ActivityType", "PreviousValue", "NewValue", "Description")
+                  VALUES
+                      (p_ID, p_TaskID,
+                       CASE WHEN p_PersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_PersonID, NULL) END,
+                       p_ActivityType,
+                       CASE WHEN p_PreviousValue_Clear = TRUE THEN NULL ELSE COALESCE(p_PreviousValue, NULL) END,
+                       CASE WHEN p_NewValue_Clear = TRUE THEN NULL ELSE COALESCE(p_NewValue, NULL) END,
+                       CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END)
+                  RETURNING "ID" INTO p___mj_InsertedID;
+              ELSE
+                  INSERT INTO __mj_bizappstasks."TaskActivity"
+                      ("TaskID", "PersonID", "ActivityType", "PreviousValue", "NewValue", "Description")
+                  VALUES
+                      (p_TaskID,
+                       CASE WHEN p_PersonID_Clear = TRUE THEN NULL ELSE COALESCE(p_PersonID, NULL) END,
+                       p_ActivityType,
+                       CASE WHEN p_PreviousValue_Clear = TRUE THEN NULL ELSE COALESCE(p_PreviousValue, NULL) END,
+                       CASE WHEN p_NewValue_Clear = TRUE THEN NULL ELSE COALESCE(p_NewValue, NULL) END,
+                       CASE WHEN p_Description_Clear = TRUE THEN NULL ELSE COALESCE(p_Description, NULL) END)
+                  RETURNING "ID" INTO p___mj_InsertedID;
+              END IF;
+              RETURN QUERY SELECT a."ID", a."__mj_CreatedAt", a."__mj_UpdatedAt"
+              FROM __mj_bizappstasks."TaskActivity" AS a
+              WHERE a."ID" = p___mj_InsertedID;
+          END;
+          $$ LANGUAGE plpgsql;
+          CREATE OR REPLACE FUNCTION __mj_bizappstasks."spCreateTaskNotificationLog"(
+              IN p_ID UUID DEFAULT NULL,
+              IN p_TaskID UUID DEFAULT NULL,
+              IN p_NotificationType VARCHAR(50) DEFAULT NULL,
+              IN p_NotifiedUserID UUID DEFAULT NULL,
+              IN p_NotifiedAt TIMESTAMPTZ DEFAULT NULL
+          )
+          RETURNS TABLE("ID" UUID, "__mj_CreatedAt" TIMESTAMPTZ, "__mj_UpdatedAt" TIMESTAMPTZ) AS
+          $$
+          #variable_conflict use_column
+          DECLARE
+              p___mj_InsertedID UUID;
+          BEGIN
+              IF p_ID IS NOT NULL THEN
+                  INSERT INTO __mj_bizappstasks."TaskNotificationLog"
+                      ("ID", "TaskID", "NotificationType", "NotifiedUserID", "NotifiedAt")
+                  VALUES
+                      (p_ID, p_TaskID, p_NotificationType, p_NotifiedUserID, COALESCE(p_NotifiedAt, NOW()))
+                  RETURNING "ID" INTO p___mj_InsertedID;
+              ELSE
+                  INSERT INTO __mj_bizappstasks."TaskNotificationLog"
+                      ("TaskID", "NotificationType", "NotifiedUserID", "NotifiedAt")
+                  VALUES
+                      (p_TaskID, p_NotificationType, p_NotifiedUserID, COALESCE(p_NotifiedAt, NOW()))
+                  RETURNING "ID" INTO p___mj_InsertedID;
+              END IF;
+              RETURN QUERY SELECT l."ID", l."__mj_CreatedAt", l."__mj_UpdatedAt"
+              FROM __mj_bizappstasks."TaskNotificationLog" AS l
+              WHERE l."ID" = p___mj_InsertedID;
+          END;
+          $$ LANGUAGE plpgsql;
+          GRANT EXECUTE ON FUNCTION __mj_bizappstasks."spCreateTaskActivity" TO "cdp_UI", "cdp_Developer", "cdp_Integration";
+          GRANT EXECUTE ON FUNCTION __mj_bizappstasks."spCreateTaskNotificationLog" TO "cdp_UI", "cdp_Developer", "cdp_Integration";
           SQL
           (cd ../MJ && node packages/MJCLI/bin/run.js rls reconcile --mode=sensitive --skip-classify)
 
