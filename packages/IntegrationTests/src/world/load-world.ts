@@ -70,6 +70,7 @@ import {
     CANONICAL_WORK_REPORT_ITEM_IDS,
 } from './canonical-ids.js';
 import { GetWorld, SetWorld, type WorldState } from './world.js';
+import { LoadMeetingWorld } from './meeting-world.js';
 
 const WORLD_DOMAIN = 'task-world.test';
 export const APEX_ORG_NAME = 'Apex Cloud Systems';
@@ -397,22 +398,28 @@ export async function LoadWorld(ctx: IntegrationCheckContext): Promise<WorldStat
         People[def.Email] = { ID: person.ID, Email: def.Email, FirstName: def.First, LastName: def.Last };
     }
 
-    // 6b. Ensure harness user has a linked Person in Apex Global Industries (and NOT Acme Corp, so
-    //     task-scoped-roles retains an outside org) + at least 2 additional People linked to active
-    //     UI-role MJ Users. Keeps fresh CI DBs aligned with decision org checks, HR3/HR4, time-entry
-    //     creator grants, and task-scoped-roles setup.
+    // 6b. Ensure harness user & core world personas have active UI-role MJ: Users linked both ways,
+    //     Active Employee relationships in both Apex and Acme (for cross-org decision checks in TDN1/TDN2
+    //     and timesheets TSH2/TSH3/TSH5), Sarah reports to Alex (for ACV4 & TCOS3 hierarchy RLS), and an
+    //     unrelated outside Organization exists so task-scoped-roles always has an outside org.
     {
         const provider = ctx.Provider as IMetadataProvider;
         const peopleEntity = provider.Entities.find((e) => e.Name === PERSON_ENTITY);
         const uiRoleId = await FindId(ctx, 'MJ: Roles', "Name = 'UI'");
         const empRelTypeId = await FindId(ctx, 'MJ_BizApps_Common: Relationship Types', "Name = 'Employee'");
 
-        const ensureEmployeeInApex = async (personId: string, label: string): Promise<void> => {
+        await upsertOrganization(ctx, {
+            Name: 'Meridian External Holdings',
+            Description: 'External outside organization with no seeded staff memberships (for task-scoped-roles isolation).',
+            LinkedCompanyID: null,
+        });
+
+        const ensureEmployeeInOrg = async (personId: string, orgId: string, label: string): Promise<void> => {
             if (!empRelTypeId) return;
             const existingRel = await FindId(
                 ctx,
                 'MJ_BizApps_Common: Relationships',
-                `FromPersonID = '${personId}' AND ToOrganizationID = '${apexOrg.ID}' AND RelationshipTypeID = '${empRelTypeId}'`,
+                `FromPersonID = '${personId}' AND ToOrganizationID = '${orgId}' AND RelationshipTypeID = '${empRelTypeId}'`,
             );
             if (existingRel) return;
             const rel = await ctx.Provider.GetEntityObject<mjBizAppsCommonRelationshipEntity>(
@@ -421,7 +428,7 @@ export async function LoadWorld(ctx: IntegrationCheckContext): Promise<WorldStat
             );
             rel.NewRecord();
             rel.FromPersonID = personId;
-            rel.ToOrganizationID = apexOrg.ID;
+            rel.ToOrganizationID = orgId;
             rel.RelationshipTypeID = empRelTypeId;
             rel.Status = 'Active';
             await RequireSave(rel, `employee relationship ${label}`);
@@ -453,11 +460,20 @@ export async function LoadWorld(ctx: IntegrationCheckContext): Promise<WorldStat
                 Reflect.set(ctx.User, 'LinkedEntityID', peopleEntity.ID);
                 Reflect.set(ctx.User, 'LinkedEntityRecordID', ownerPersonId);
             }
-            await ensureEmployeeInApex(ownerPersonId, 'harness owner');
+            await ensureEmployeeInOrg(ownerPersonId, apexOrg.ID, 'harness owner (Apex)');
+            await ensureEmployeeInOrg(ownerPersonId, acmeOrg.ID, 'harness owner (Acme)');
 
-            // Ensure Sarah and Alex have active UI-role MJ: Users rows linked both ways so
-            // task-scoped-roles always has >= 2 other People with MJ Users in fresh CI databases.
-            for (const email of [`sarah.connor@${WORLD_DOMAIN}`, `alex.chen@${WORLD_DOMAIN}`]) {
+            // Ensure core world personas have active UI-role MJ: Users rows linked both ways
+            // plus Active Employee memberships in Apex & Acme, and Sarah reports to Alex.
+            const alexId = People[`alex.chen@${WORLD_DOMAIN}`]?.ID ?? null;
+            for (const email of [
+                `sarah.connor@${WORLD_DOMAIN}`,
+                `alex.chen@${WORLD_DOMAIN}`,
+                `marcus.vance@${WORLD_DOMAIN}`,
+                `elena.rostova@${WORLD_DOMAIN}`,
+                `david.miller@${WORLD_DOMAIN}`,
+                `robert.hayes@${WORLD_DOMAIN}`,
+            ]) {
                 const p = People[email];
                 if (!p) continue;
                 const existingUserId = await FindId(ctx, 'MJ: Users', `LOWER(Email) = LOWER('${Quote(email)}')`);
@@ -484,12 +500,25 @@ export async function LoadWorld(ctx: IntegrationCheckContext): Promise<WorldStat
                 }
                 const pObj = await ctx.Provider.GetEntityObject<mjBizAppsCommonPersonEntity>(PERSON_ENTITY, ctx.User);
                 if (await pObj.Load(p.ID)) {
+                    let dirty = false;
                     if ((pObj.LinkedUserID ?? '').toLowerCase() !== u.ID.toLowerCase()) {
                         pObj.LinkedUserID = u.ID;
-                        await RequireSave(pObj, `person LinkedUserID ${email}`);
+                        dirty = true;
+                    }
+                    if (
+                        email === `sarah.connor@${WORLD_DOMAIN}` &&
+                        alexId &&
+                        (pObj.SupervisorPersonID ?? '').toLowerCase() !== alexId.toLowerCase()
+                    ) {
+                        pObj.SupervisorPersonID = alexId;
+                        dirty = true;
+                    }
+                    if (dirty) {
+                        await RequireSave(pObj, `person links ${email}`);
                     }
                 }
-                await ensureEmployeeInApex(p.ID, email);
+                await ensureEmployeeInOrg(p.ID, apexOrg.ID, `${email} (Apex)`);
+                await ensureEmployeeInOrg(p.ID, acmeOrg.ID, `${email} (Acme)`);
             }
         }
     }
@@ -863,6 +892,10 @@ export async function LoadWorld(ctx: IntegrationCheckContext): Promise<WorldStat
         MeetingAttendeeIDs,
         MeetingNoteIDs,
     };
+    // Seed meeting-world UI personas (ivy.meets / jun.meets) during world load so they exist
+    // in MJ: Users / MJ: User Roles before worker DBs are cloned and MJAPI boots its UserCache.
+    await LoadMeetingWorld(ctx);
+
     SetWorld(world);
     return world;
 }
