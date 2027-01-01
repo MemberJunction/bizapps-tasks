@@ -188,13 +188,7 @@ if (useGraphQL) {
     }
     const { PostgreSQLDataProvider, PostgreSQLProviderConfigData } = pgProviderMod;
     const { SetProvider, StartupManager } = await import('@memberjunction/core');
-    let coreEntitiesMod;
-    try {
-        coreEntitiesMod = await import('@memberjunction/core-entities');
-    } catch {
-        coreEntitiesMod = await import(path.resolve(here, '../../MJ/packages/MJCoreEntities/dist/index.js'));
-    }
-    const { QueryEngine } = coreEntitiesMod;
+    const { QueryEngine } = await import(path.resolve(here, '../../MJ/packages/MJCoreEntities/dist/index.js'));
     const { UserCache, GetServerPrincipal } = await import('@memberjunction/generic-database-provider');
     const pgHost = process.env.PG_HOST || process.env.DB_HOST || 'localhost';
     const pgPort = Number(process.env.PG_PORT ?? process.env.DB_PORT ?? 5432);
@@ -205,7 +199,15 @@ if (useGraphQL) {
 
     const pgProvider = new PostgreSQLDataProvider();
     const pgConfig = new PostgreSQLProviderConfigData(
-        { Host: pgHost, Port: pgPort, Database: pgDatabase, User: pgUser, Password: pgPassword },
+        {
+            Host: pgHost,
+            Port: pgPort,
+            Database: pgDatabase,
+            User: pgUser,
+            Password: pgPassword,
+            MaxConnections: 8,
+            MinConnections: 1,
+        },
         coreSchema,
         1,
     );

@@ -84,9 +84,20 @@ export async function LoadMeetingWorld(ctx: IntegrationCheckContext): Promise<Re
         result[persona.key] = { ...persona, userId: user.ID, personId: person.ID };
     }
 
-    // Link Ivy -> Reports To -> Jun so under Slice 5B chain-of-command RLS, Jun inherits read
-    // access to Ivy's Standard meetings/series (InheritUpHierarchy=1) while remaining strictly
-    // blind to Ivy's Private meetings/series (InheritUpHierarchy=0) until explicitly invited.
+    // Set Ivy's SupervisorPersonID = Jun (and mirror with a Reports To relationship) so under
+    // Slice 5B chain-of-command RLS, Jun inherits read access to Ivy's Standard meetings/series
+    // (InheritUpHierarchy=1) while remaining strictly blind to Ivy's Private meetings/series
+    // (InheritUpHierarchy=0) until explicitly invited.
+    if (result.ivy && result.jun) {
+        const ivyPerson = await ctx.Provider.GetEntityObject<mjBizAppsCommonPersonEntity>(PERSON_ENTITY, ctx.User);
+        if (await ivyPerson.Load(result.ivy.personId)) {
+            const currentSup = String(ivyPerson.Get('SupervisorPersonID') ?? '').toLowerCase();
+            if (currentSup !== result.jun.personId.toLowerCase()) {
+                ivyPerson.Set('SupervisorPersonID', result.jun.personId);
+                await RequireSave(ivyPerson, 'ivy SupervisorPersonID -> jun');
+            }
+        }
+    }
     const reportsToTypeId = await FindId(ctx, 'MJ_BizApps_Common: Relationship Types', "Name = 'Reports To'");
     if (reportsToTypeId && result.ivy && result.jun) {
         const existingReportsTo = await FindId(

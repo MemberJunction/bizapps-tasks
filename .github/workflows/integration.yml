@@ -198,6 +198,11 @@ jobs:
             ...base,
             apiKey: process.env.MJ_API_KEY,
             enableIntrospection: true,
+            connectionPool: {
+              ...(base.connectionPool || {}),
+              max: 8,
+              min: 1,
+            },
             dynamicPackages: {
               ...(base.dynamicPackages || {}),
               server: [
@@ -597,6 +602,11 @@ jobs:
             ...base,
             apiKey: process.env.MJ_API_KEY,
             enableIntrospection: true,
+            connectionPool: {
+              ...(base.connectionPool || {}),
+              max: 8,
+              min: 1,
+            },
             dynamicPackages: {
               ...(base.dynamicPackages || {}),
               server: [
