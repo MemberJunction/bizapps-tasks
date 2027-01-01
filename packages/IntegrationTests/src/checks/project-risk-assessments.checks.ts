@@ -24,7 +24,7 @@ import {
     TASK_RISK_ASSESSMENT_ENTITY,
 } from '../entity-names.js';
 import { FindId, FindRows, Quote, RequireSave } from '../wire.js';
-import { World } from '../world/world.js';
+import { GetOrLoadWorld } from '../world/load-world.js';
 
 async function invokeAction(
     ctx: IntegrationCheckContext,
@@ -83,7 +83,7 @@ const checks: NamedCheck[] = [
         Name: 'PRA2 — Task Risk Assessment persistence synchronizes root task HealthStatus, ConfidenceScore, and ForecastCompletionDate and Get Project Risk retrieves it',
         RequiresMutation: true,
         Fn: async (ctx: IntegrationCheckContext) => {
-            const world = World();
+            const world = await GetOrLoadWorld(ctx);
             const rootTaskId = world.SeedTaskIDs['Website Redesign & Portal Launch'];
             Assert(!!rootTaskId, 'Seeded Website Redesign & Portal Launch project root task must exist');
 

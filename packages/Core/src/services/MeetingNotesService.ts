@@ -128,7 +128,7 @@ export async function defaultMeetingNotesPromptRunner(
         .filter(Boolean);
 
     for (const line of lines) {
-        const match = /^(?:ACTION(?:\s+ITEM)?|TODO|FOLLOW[- ]UP|-\s*\[\s*\])\s*:?\s*(.+)$/i.exec(line);
+        const match = /^(?:ACTION(?:\s+ITEM)?|TODO|FOLLOW[- ]UP|-\s*\[\s*\])\s*:?\s*(.+)$/i.exec(line) ?? /(?:^|[\s.>\]])(?:ACTION(?:\s+ITEM)?|TODO|FOLLOW[- ]UP)\s*:\s*(.+)$/i.exec(line);
         if (!match) continue;
         const rawTitle = match[1].trim();
         if (!rawTitle) continue;

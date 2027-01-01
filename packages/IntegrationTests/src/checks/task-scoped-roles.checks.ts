@@ -113,9 +113,18 @@ async function findStaff(ctx: IntegrationCheckContext): Promise<{ Staff: PersonU
         `Status = 'Active' AND FromPersonID IS NOT NULL AND ToOrganizationID IS NOT NULL AND (EndDate IS NULL OR EndDate >= '${today}') AND RelationshipType IN (${MEMBERSHIP_TYPES})`,
         ['FromPersonID', 'ToOrganizationID']);
     for (const rel of rels) {
+        const people = await FindRows<{ ID: string; LinkedUserID: string | null }>(
+            ctx,
+            PERSON_ENTITY,
+            `ID = '${Quote(rel.FromPersonID)}'`,
+            ['ID', 'LinkedUserID'],
+        );
+        const linkedUserId = people[0]?.LinkedUserID;
+        const userFilter = linkedUserId
+            ? `IsActive = 1 AND (LinkedEntityRecordID IN ('${rel.FromPersonID.toLowerCase()}', '${rel.FromPersonID.toUpperCase()}') OR ID = '${Quote(linkedUserId)}')`
+            : `IsActive = 1 AND LinkedEntityRecordID IN ('${rel.FromPersonID.toLowerCase()}', '${rel.FromPersonID.toUpperCase()}')`;
         const users = await FindRows<UserRow>(ctx, 'MJ: Users',
-            `IsActive = 1 AND (LinkedEntityRecordID IN ('${rel.FromPersonID.toLowerCase()}', '${rel.FromPersonID.toUpperCase()}') ` +
-            `OR ID IN (SELECT p.LinkedUserID FROM [__mj_BizAppsCommon].[vwPeople] p WHERE p.ID = '${rel.FromPersonID}'))`,
+            userFilter,
             ['ID', 'Name', 'FirstName', 'LastName', 'Email', 'Type', 'IsActive', 'LinkedEntityID', 'LinkedEntityRecordID']);
         if (users.length > 0) return { Staff: { PersonID: rel.FromPersonID, User: users[0] }, Organization: rel.ToOrganizationID };
     }
@@ -159,8 +168,15 @@ async function setup(ctx: IntegrationCheckContext): Promise<void> {
     const { Staff, Organization } = await findStaff(ctx);
     const others = (await peopleWithUsers(ctx, `ID <> '${Staff.PersonID}'`)).filter((p) => p.User.ID.toLowerCase() !== Staff.User.ID.toLowerCase());
     Assert(others.length >= 2, 'two more people with MJ users exist');
-    const [out] = await FindRows<IDRow>(ctx, 'MJ_BizApps_Common: Organizations',
-        `ID NOT IN (SELECT r.ToOrganizationID FROM [__mj_BizAppsCommon].[vwRelationships] r WHERE r.FromPersonID = '${Staff.PersonID}' AND r.ToOrganizationID IS NOT NULL)`, ['ID']);
+    const staffRels = await FindRows<{ ToOrganizationID: string }>(
+        ctx,
+        'MJ_BizApps_Common: Relationships',
+        `FromPersonID = '${Quote(Staff.PersonID)}' AND ToOrganizationID IS NOT NULL`,
+        ['ToOrganizationID'],
+    );
+    const staffOrgIds = new Set(staffRels.map((r) => r.ToOrganizationID.toLowerCase()));
+    const allOrgs = await FindRows<IDRow>(ctx, 'MJ_BizApps_Common: Organizations', '', ['ID']);
+    const out = allOrgs.find((o) => !staffOrgIds.has(o.ID.toLowerCase()));
     Assert(!!out, 'an organization the staff person has no relationship to exists');
     const [type] = await FindRows<IDRow>(ctx, 'MJ_BizApps_Tasks: Task Types', 'IsActive = 1 AND IsApproval = 0 AND OnCreateActionID IS NULL AND OnAssignActionID IS NULL', ['ID']);
     Assert(!!type, 'a plain active task type exists');

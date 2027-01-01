@@ -26,6 +26,9 @@ import {
     DEFAULT_MJ_ENVIRONMENT_ID,
 } from '@mj-biz-apps/tasks-core';
 import {
+    mjBizAppsCommonPersonEntity,
+} from '@mj-biz-apps/common-entities';
+import {
     TaskEntity,
     mjBizAppsTasksMeetingAgendaItemEntity,
     mjBizAppsTasksMeetingAttendeeEntity,
@@ -319,6 +322,19 @@ async function ensureUIPersona(
     userEntity.LinkedEntityID = peopleEntity!.ID;
     userEntity.LinkedEntityRecordID = person.ID;
     await RequireSave(userEntity, `ACV UI user ${person.Email}`);
+
+    // Keep Person.LinkedUserID in sync so trgPerson_ProjectPrincipalGroupMember projects
+    // PrincipalGroupMember(Person -> User) for vwUserEffectivePrincipals / RecordAccessGrant RLS.
+    const personEntity = await ctx.Provider.GetEntityObject<mjBizAppsCommonPersonEntity>(
+        PERSON_ENTITY,
+        ctx.User,
+    );
+    if (await personEntity.Load(person.ID)) {
+        if ((personEntity.LinkedUserID ?? '').toLowerCase() !== userEntity.ID.toLowerCase()) {
+            personEntity.LinkedUserID = userEntity.ID;
+            await RequireSave(personEntity, `ACV Person LinkedUserID ${person.Email}`);
+        }
+    }
 
     const existingRoleGrant = await FindId(
         ctx,

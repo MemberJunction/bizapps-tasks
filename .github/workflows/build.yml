@@ -80,7 +80,7 @@ jobs:
       # Specs for the migration guards (and any repo-specific *.spec.mjs placed next to them).
       # Plain node:test, no dependencies, so it runs before the install.
       - name: CI guard specs
-        run: node --test .github/scripts/__tests__/*.spec.mjs
+        run: node --test .github/scripts/__tests__/*.spec.mjs test-harnesses/integration.spec.mjs
 
       - name: Check append-only test IDs
         env:

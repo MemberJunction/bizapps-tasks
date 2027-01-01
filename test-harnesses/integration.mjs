@@ -1,32 +1,34 @@
 /**
  * Integration suite dispatcher for BizApps Tasks.
  *
- * Supports both direct SQLServerDataProvider execution (default when DB_DATABASE is configured)
- * and GraphQLDataProvider → MJAPI execution (when IT_TRANSPORT=graphql or --graphql is passed).
+ * Supports direct SQLServerDataProvider (default), PostgreSQLDataProvider (`DB_PLATFORM=postgresql`),
+ * and GraphQLDataProvider → MJAPI (`IT_TRANSPORT=graphql` or `--graphql`).
  *
- *   node test-harnesses/integration.mjs
- *   node test-harnesses/integration.mjs time-entries timers agent-effort time-reporting timesheets
+ * Dependency-ordered execution & sharding:
+ *   - `WORLD_BUNDLES` (`task-world`) initializes shared world fixtures and MUST run first.
+ *   - `DOMAIN_BUNDLES` are deterministic domain suites partitioned across `--shard=K/N`.
+ *   - `LIVE_BUNDLES` (`task-cos-live`) require live LLM credentials and are opt-in via `--live`
+ *     or `RUN_LIVE_AGENT_TESTS=true`.
+ *
+ * Usage:
+ *   node test-harnesses/integration.mjs                     # world + all deterministic domain bundles
+ *   node test-harnesses/integration.mjs --world-only        # prerequisite world bundle only
+ *   node test-harnesses/integration.mjs --shard=1/3         # domain shard 1 of 3 (after --world-only)
+ *   node test-harnesses/integration.mjs --list              # print JSON plan (no DB required)
+ *   node test-harnesses/integration.mjs --live              # include live-LLM bundles
  *   IT_TRANSPORT=graphql node test-harnesses/integration.mjs task-world
- *
- * Opt-in bundles (not in the default list):
- *   MJ_IT_LOAD_ENTITIES_SERVER=1 node test-harnesses/integration.mjs workflow-human-tasks
- *     Workflow Human steps and agents' questions answered through the BizAppsTasks human-task
- *     provider, on MJ's real task-graph dispatcher. Direct database only; needs an MJ build that
- *     has the human-task provider contract (MJ #6763, #6777).
  */
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import dotenv from 'dotenv';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-dotenv.config({ path: path.resolve(here, '..', '.env'), quiet: true });
-dotenv.config({ path: path.resolve(here, '../../MJ/.env'), quiet: true });
 
 process.env.MJ_INTEGRATION_TEST = '1';
 process.env.RUN_MUTATION_TESTS = process.env.RUN_MUTATION_TESTS ?? '1';
 
-const ALL_BUNDLES = [
-    'task-world',
+export const WORLD_BUNDLES = ['task-world'];
+
+export const DOMAIN_BUNDLES = [
     'task-hierarchy',
     'task-dependencies',
     'task-assignments',
@@ -44,17 +46,121 @@ const ALL_BUNDLES = [
     'task-org-bulk-ops',
     'task-cos-typed-skills',
     'task-cos-message-proposals',
-    'task-cos-live',
     'project-risk-assessments',
     'artifact-convergence',
     'task-get-my-day-contract',
+    'task-hook-routing',
+    'task-work-bus-and-reports',
 ];
 
-const args = process.argv.slice(2);
-const useGraphQL = process.env.IT_TRANSPORT === 'graphql' || args.includes('--graphql');
+export const LIVE_BUNDLES = ['task-cos-live'];
+
+export const OPT_IN_BUNDLES = ['workflow-human-tasks'];
+
+export const ALL_BUNDLES = [...WORLD_BUNDLES, ...DOMAIN_BUNDLES];
+
+export function ParseShardSpec(spec) {
+    if (typeof spec !== 'string' || !/^\d+\/\d+$/.test(spec.trim())) {
+        return { error: `Invalid --shard spec '${String(spec)}'. Expected K/N (1-indexed), e.g. 1/3.` };
+    }
+    const [idxStr, totalStr] = spec.trim().split('/');
+    const index = Number(idxStr);
+    const total = Number(totalStr);
+    if (!Number.isInteger(index) || !Number.isInteger(total) || total < 1 || index < 1 || index > total) {
+        return { error: `Invalid --shard bounds '${spec}': index must satisfy 1 <= index <= total.` };
+    }
+    return { index, total };
+}
+
+export function PartitionBundles(bundles, shard) {
+    if (!shard) return [...bundles];
+    return bundles.filter((_, idx) => idx % shard.total === shard.index - 1);
+}
+
+function parseCliArgs(argv) {
+    const only = [];
+    let listOnly = false;
+    let worldOnly = false;
+    let useGraphQL = process.env.IT_TRANSPORT === 'graphql';
+    let includeLive = process.env.RUN_LIVE_AGENT_TESTS === 'true';
+    let shard = null;
+
+    for (let i = 0; i < argv.length; i++) {
+        const arg = argv[i];
+        if (arg === '--list') {
+            listOnly = true;
+        } else if (arg === '--world-only') {
+            worldOnly = true;
+        } else if (arg === '--graphql') {
+            useGraphQL = true;
+        } else if (arg === '--live') {
+            includeLive = true;
+        } else if (arg === '--shard') {
+            const val = argv[i + 1];
+            if (!val || val.startsWith('-')) {
+                console.error('--shard requires a K/N value (e.g. --shard 1/3).');
+                process.exit(2);
+            }
+            const parsed = ParseShardSpec(val);
+            if (parsed.error) {
+                console.error(parsed.error);
+                process.exit(2);
+            }
+            shard = parsed;
+            i++;
+        } else if (arg.startsWith('--shard=')) {
+            const parsed = ParseShardSpec(arg.slice('--shard='.length));
+            if (parsed.error) {
+                console.error(parsed.error);
+                process.exit(2);
+            }
+            shard = parsed;
+        } else if (arg.startsWith('-')) {
+            console.error(`Unknown option: ${arg}`);
+            process.exit(2);
+        } else {
+            only.push(arg);
+        }
+    }
+
+    if (worldOnly && shard) {
+        console.error('--world-only cannot be combined with --shard.');
+        process.exit(2);
+    }
+
+    return { only, listOnly, worldOnly, useGraphQL, includeLive, shard };
+}
+
+const { only, listOnly, worldOnly, useGraphQL, includeLive, shard } = parseCliArgs(process.argv.slice(2));
+const candidateDomains = includeLive ? [...DOMAIN_BUNDLES, ...LIVE_BUNDLES] : DOMAIN_BUNDLES;
+const requested = only.length
+    ? only
+    : worldOnly
+        ? WORLD_BUNDLES
+        : shard
+            ? PartitionBundles(candidateDomains, shard)
+            : [...WORLD_BUNDLES, ...candidateDomains];
+
+if (listOnly) {
+    console.log(JSON.stringify({
+        worldBundles: WORLD_BUNDLES,
+        domainBundles: DOMAIN_BUNDLES,
+        liveBundles: LIVE_BUNDLES,
+        optInBundles: OPT_IN_BUNDLES,
+        includeLive,
+        shard: shard ? `${shard.index}/${shard.total}` : null,
+        worldOnly,
+        selected: requested,
+    }, null, 2));
+    process.exit(0);
+}
+
+const dotenv = await import('dotenv');
+dotenv.default.config({ path: path.resolve(here, '..', '.env'), quiet: true });
+dotenv.default.config({ path: path.resolve(here, '../../MJ/.env'), quiet: true });
+
 const dbPlatform = (process.env.DB_PLATFORM ?? 'sqlserver').trim().toLowerCase();
 const usePostgres = !useGraphQL && (dbPlatform === 'postgresql' || dbPlatform === 'postgres' || dbPlatform === 'pg');
-const only = args.filter((a) => !a.startsWith('-'));
 
 let provider;
 let user;
@@ -68,7 +174,10 @@ if (useGraphQL) {
     await import('../packages/IntegrationTests/dist/index.js');
     provider = Metadata.Provider;
     user = provider.CurrentUser;
-    if (!user) throw new Error('GraphQL provider has no CurrentUser — check MJ_API_KEY and MJAPI.');
+    if (!user) {
+        console.error('GraphQL provider has no CurrentUser — check MJ_API_KEY and MJAPI.');
+        process.exit(1);
+    }
     console.log(`\n  Tasks integration (GraphQL → ${process.env.MJAPI_URL ?? `http://localhost:${process.env.GRAPHQL_PORT ?? 4000}`})\n`);
 } else if (usePostgres) {
     let pgProviderMod;
@@ -79,6 +188,7 @@ if (useGraphQL) {
     }
     const { PostgreSQLDataProvider, PostgreSQLProviderConfigData } = pgProviderMod;
     const { SetProvider, StartupManager } = await import('@memberjunction/core');
+    const { QueryEngine } = await import(path.resolve(here, '../../MJ/packages/MJCoreEntities/dist/index.js'));
     const { UserCache, GetServerPrincipal } = await import('@memberjunction/generic-database-provider');
     const pgHost = process.env.PG_HOST || process.env.DB_HOST || 'localhost';
     const pgPort = Number(process.env.PG_PORT ?? process.env.DB_PORT ?? 5432);
@@ -89,7 +199,15 @@ if (useGraphQL) {
 
     const pgProvider = new PostgreSQLDataProvider();
     const pgConfig = new PostgreSQLProviderConfigData(
-        { Host: pgHost, Port: pgPort, Database: pgDatabase, User: pgUser, Password: pgPassword },
+        {
+            Host: pgHost,
+            Port: pgPort,
+            Database: pgDatabase,
+            User: pgUser,
+            Password: pgPassword,
+            MaxConnections: 6,
+            MinConnections: 1,
+        },
         coreSchema,
         1,
     );
@@ -101,7 +219,11 @@ if (useGraphQL) {
 
     provider = pgProvider;
     user = UserCache.Users.find((u) => u?.Type?.trim().toLowerCase() === 'owner') ?? UserCache.Users[0];
-    if (!user) throw new Error('No context user in UserCache (PostgreSQL).');
+    if (!user) {
+        console.error('No context user in UserCache (PostgreSQL).');
+        process.exit(1);
+    }
+    await QueryEngine.Instance.Config(false, user, pgProvider);
     closePool = async () => {
         const pgPool = pgProvider.DatabaseConnection;
         await pgPool?.end?.();
@@ -131,9 +253,12 @@ if (useGraphQL) {
     provider = await setupSQLServerClient(
         new SQLServerProviderConfigData(pool, process.env.MJ_CORE_SCHEMA || '__mj'),
     );
-    await UserCache.Instance.Refresh(provider); // MJ 6.2+: the cache refreshes through the provider, not the pool
+    await UserCache.Instance.Refresh(provider);
     user = UserCache.Users.find((u) => u?.Type?.trim().toLowerCase() === 'owner') ?? UserCache.Users[0];
-    if (!user) throw new Error('No context user in UserCache.');
+    if (!user) {
+        console.error('No context user in UserCache.');
+        process.exit(1);
+    }
     closePool = async () => {
         if (pool) await pool.close();
     };
@@ -147,7 +272,6 @@ const { IntegrationCheckRegistry } = await import('@memberjunction/testing-integ
 
 const ctx = { User: user, Provider: provider, Pool: pool, Schema: process.env.MJ_CORE_SCHEMA || '__mj', Storage: undefined };
 const registry = IntegrationCheckRegistry.Instance;
-const requested = only.length ? only : ALL_BUNDLES;
 let pass = 0;
 let fail = 0;
 
@@ -184,4 +308,8 @@ for (const request of requested) {
 
 console.log(`\n  ${pass} passed / ${fail} failed\n`);
 if (closePool) await closePool();
+if (pass === 0 && fail === 0) {
+    console.error('  ERROR: 0 integration checks executed (vacuous pass prevented).');
+    process.exit(1);
+}
 process.exit(fail === 0 ? 0 : 1);

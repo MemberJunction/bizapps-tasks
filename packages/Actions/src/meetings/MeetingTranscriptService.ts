@@ -691,7 +691,9 @@ export class MeetingTranscriptService {
             const allowFallback = input.AllowHeuristicFallback !== false;
             const msg = err instanceof Error ? err.message : String(err);
             const isNoRuntime =
-                /No AI prompt runtime|not configured or active|did not return a valid meeting summary/i.test(msg);
+                /No AI prompt runtime|not configured or active|did not return a valid meeting summary|No suitable model found|No valid API credentials/i.test(
+                    msg,
+                );
             if (!allowFallback || !isNoRuntime) {
                 throw err;
             }

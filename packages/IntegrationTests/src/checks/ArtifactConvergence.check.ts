@@ -623,6 +623,7 @@ const checks: NamedCheck[] = [
                 privateNote.Body = 'Confidential compensation review — strictly restricted to Private attendees.';
                 privateNote.Source = 'Manual';
                 privateNote.Status = 'Draft';
+                privateNote.Scope = 'Shared';
                 privateNote.AuthorPersonID = world.Personas.Alex.PersonID;
                 await RequireSave(privateNote, 'ACV4 private meeting note');
                 privateNoteID = privateNote.ID;
