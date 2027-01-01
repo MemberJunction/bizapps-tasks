@@ -29,3 +29,4 @@ export * from './meetings/index.js';
 export * from './tasks/index.js';
 export * from './wbs/wbs-tree.js';
 export * from './risk/index.js';
+export * from './notifications/index.js';

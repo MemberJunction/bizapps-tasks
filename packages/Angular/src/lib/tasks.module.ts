@@ -21,6 +21,10 @@ import { TaskDashboardComponent } from './components/task-dashboard/task-dashboa
 import { ApprovalInboxComponent } from './components/approval-inbox/approval-inbox.component';
 import { ApprovalDecisionPanelComponent } from './components/approval-decision-panel/approval-decision-panel.component';
 import { TimesheetPartApprovalPanelComponent } from './components/approval-decision-panel/timesheet-part-approval-panel.component';
+import {
+    RegisterTaskApprovalNotificationCardComponent,
+    TaskApprovalNotificationCardComponent,
+} from './notifications/task-approval-notification-card.component';
 import { RunningTimerChipComponent } from './components/running-timer-chip/running-timer-chip.component';
 import { TaskTimeEffortComponent } from './components/task-time-effort/task-time-effort.component';
 import { TimeApproversComponent } from './components/time-approvers/time-approvers.component';
@@ -102,6 +106,7 @@ import {
         ApprovalInboxComponent,
         ApprovalDecisionPanelComponent,
         TimesheetPartApprovalPanelComponent,
+        TaskApprovalNotificationCardComponent,
         RunningTimerChipComponent,
         TaskTimeEffortComponent,
         TimeApproversComponent,
@@ -161,6 +166,7 @@ import {
         ApprovalInboxComponent,
         ApprovalDecisionPanelComponent,
         TimesheetPartApprovalPanelComponent,
+        TaskApprovalNotificationCardComponent,
         RunningTimerChipComponent,
         TaskTimeEffortComponent,
         TimeApproversComponent,
@@ -209,6 +215,7 @@ export class BizAppsTasksModule { }
 /** Tree-shaking prevention — call from consuming app bootstrap */
 export function LoadBizAppsTasksClient() {
     RegisterBizAppsTasksFollowUpTaskWriter();
+    RegisterTaskApprovalNotificationCardComponent();
     LoadTasksSectionResources();
     void ChiefOfStaffWorkReportsResource;
     LoadMeetingsSectionResources();

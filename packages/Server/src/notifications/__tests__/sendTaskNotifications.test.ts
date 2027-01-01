@@ -40,13 +40,13 @@ describe('sendTaskNotifications', () => {
     expect(config).toHaveBeenCalledWith(false, contextUser);
     expect(sendNotification).toHaveBeenCalledTimes(2);
     expect(sendNotification).toHaveBeenCalledWith(
-      {
+      expect.objectContaining({
         userId: 'user-1',
         typeNameOrId: 'Task Completed',
         title: notification.Title,
         message: notification.Message,
         templateData: notification.TemplateData,
-      },
+      }),
       contextUser,
     );
   });

@@ -23,7 +23,23 @@ import { ProjectRiskAnalystService } from './risk/ProjectRiskAnalystService.js';
 import { LoadBizAppsTasksEntitiesServer } from '@mj-biz-apps/tasks-entities-server';
 
 // Import notification handler & 1-click task proposal approval handler
-import { InitTaskNotificationHandler } from './event-handlers/TaskNotificationHandler.js';
+import {
+    InitTaskNotificationHandler,
+    RegisterTaskNotificationSuppressor,
+    UnregisterTaskNotificationSuppressor,
+    type TaskNotificationSuppressionContext,
+    type TaskNotificationSuppressor,
+} from './event-handlers/TaskNotificationHandler.js';
+import {
+    StampTaskActionNotificationsCompleted,
+    TASK_APPROVAL_REQUESTED_NOTIFICATION_TYPE,
+    TASK_ASSIGNMENT_NOTIFICATION_TYPE,
+    TASK_BLOCKED_NOTIFICATION_TYPE,
+    TASK_COMMENT_NOTIFICATION_TYPE,
+    TASK_COMPLETED_NOTIFICATION_TYPE,
+    TASK_OVERDUE_NOTIFICATION_TYPE,
+    TASKS_APPLICATION_ID,
+} from './notifications/sendTaskNotifications.js';
 import {
     DisposeMessageTaskProposalRequestHandler,
     HandleMessageTaskProposalRequestSave,
@@ -86,6 +102,18 @@ export {
     InitMessageTaskProposalRequestHandler,
     DisposeMessageTaskProposalRequestHandler,
     HandleMessageTaskProposalRequestSave,
+    RegisterTaskNotificationSuppressor,
+    UnregisterTaskNotificationSuppressor,
+    type TaskNotificationSuppressionContext,
+    type TaskNotificationSuppressor,
+    StampTaskActionNotificationsCompleted,
+    TASK_APPROVAL_REQUESTED_NOTIFICATION_TYPE,
+    TASK_ASSIGNMENT_NOTIFICATION_TYPE,
+    TASK_BLOCKED_NOTIFICATION_TYPE,
+    TASK_COMMENT_NOTIFICATION_TYPE,
+    TASK_COMPLETED_NOTIFICATION_TYPE,
+    TASK_OVERDUE_NOTIFICATION_TYPE,
+    TASKS_APPLICATION_ID,
 };
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url));
