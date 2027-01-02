@@ -27,6 +27,8 @@ import {
 import {
     FormatTaskActivityTypeLabel,
     FormatTaskStatusLabel,
+    LoadWorkspaceProjectsForTask,
+    MJ_PROJECTS_ENTITY_NAME,
     MergeTaskConfiguration,
     ParseTaskConfiguration,
     ResolveTaskUiArchetype,
@@ -34,6 +36,7 @@ import {
     TaskOrchestrationService,
     TasksEngineBase,
     type TaskConfiguration,
+    type WorkspaceProjectSummary,
 } from '@mj-biz-apps/tasks-core';
 import type {
     mjBizAppsTasksTaskAssignmentEntity,
@@ -185,6 +188,21 @@ export interface TaskDetailTopExtensionContext {
                                 <i class="fa-solid fa-chevron-right mjt-crumb-sep" aria-hidden="true"></i>
                             }
                             <span class="mjt-type-tag">{{ taskEntity.Type || 'Task' }}</span>
+                            @for (proj of workspaceProjects; track proj.ProjectID) {
+                                <span
+                                    class="mjt-workspace-project-pill"
+                                    data-field="workspace-project"
+                                    mjRecordLink
+                                    [EntityName]="ProjectsEntityName"
+                                    [RecordID]="proj.ProjectID"
+                                    [DisplayName]="proj.ProjectName"
+                                    [Provider]="ProviderToUse"
+                                    [attr.aria-label]="'Open Workspace Project: ' + proj.ProjectName">
+                                    <i [class]="proj.ProjectIcon || 'fa-solid fa-folder-open'" aria-hidden="true"></i>
+                                    <span class="mjt-workspace-project-pill__label">Workspace Project:</span>
+                                    <span class="mjt-workspace-project-pill__name">{{ proj.ProjectName }}</span>
+                                </span>
+                            }
                         </div>
 
                         <div class="mjt-insp-actions">
@@ -697,6 +715,31 @@ export interface TaskDetailTopExtensionContext {
             gap: 8px;
             flex-wrap: wrap;
         }
+        .mjt-workspace-project-pill {
+            display: inline-flex;
+            align-items: center;
+            gap: var(--mj-space-1);
+            padding: var(--mj-space-0-5) var(--mj-space-2);
+            border-radius: var(--mj-radius-pill);
+            border: 1px solid var(--mj-status-info-border);
+            background: var(--mj-status-info-bg);
+            color: var(--mj-status-info-text);
+            font-size: var(--mj-text-xs);
+            font-weight: var(--mj-font-medium);
+            cursor: pointer;
+        }
+        .mjt-workspace-project-pill:hover {
+            border-color: var(--mj-brand-primary);
+            color: var(--mj-text-link);
+            background: var(--mj-bg-surface-hover);
+        }
+        .mjt-workspace-project-pill__label {
+            color: var(--mj-text-muted);
+            font-weight: var(--mj-font-normal);
+        }
+        .mjt-workspace-project-pill__name {
+            font-weight: var(--mj-font-semibold);
+        }
         .mjt-meta-sel {
             padding: 5px 10px;
             min-height: 32px;
@@ -996,7 +1039,9 @@ export class TaskDetailPanelComponent implements OnChanges, OnDestroy {
     public draftDescription = '';
     public autoSaveState: 'idle' | 'saving' | 'saved' | 'error' = 'saved';
     public confirmingDelete = false;
+    public readonly ProjectsEntityName = MJ_PROJECTS_ENTITY_NAME;
     public parentTaskName: string | null = null;
+    public workspaceProjects: WorkspaceProjectSummary[] = [];
     public assignees: InspectorAssigneeRow[] = [];
     public linkedRecords: TaskWidgetLinkedRecord[] = [];
     public contributionLinks: TaskDetailContributionLink[] = [];
@@ -1073,6 +1118,7 @@ export class TaskDetailPanelComponent implements OnChanges, OnDestroy {
         this.dirtyDraftDescription = false;
         this.deferredSameTaskReloadGeneration = null;
         this.taskEntity = null;
+        this.workspaceProjects = [];
         this.activeSaveTaskConfiguration = undefined;
         this.bodyReplacementMounted = false;
         this.showStandardBodyOverride = false;
@@ -1371,6 +1417,7 @@ export class TaskDetailPanelComponent implements OnChanges, OnDestroy {
                 this.taskTypeCode = null;
                 this.bodyReplacementMounted = false;
                 this.parentTaskName = null;
+                this.workspaceProjects = [];
                 this.assignees = [];
                 this.linkedRecords = [];
                 this.contributionLinks = [];
@@ -1466,14 +1513,19 @@ export class TaskDetailPanelComponent implements OnChanges, OnDestroy {
                 batchSlots.push('links');
             }
 
-            const batchResults =
+            const [batchResults, resolvedWorkspaceProjects] = await Promise.all([
                 batchParams.length > 0
-                    ? await RunViewsBatch(this.createRunView(), batchParams).catch(() => [])
-                    : [];
+                    ? RunViewsBatch(this.createRunView(), batchParams).catch(() => [])
+                    : Promise.resolve([]),
+                resolvedEntity
+                    ? LoadWorkspaceProjectsForTask(resolvedEntity, p).catch(() => [])
+                    : Promise.resolve([]),
+            ]);
 
             if (this.destroyed || this.loadGeneration !== generation || this.contextGeneration !== activeContextGeneration) {
                 return;
             }
+            this.workspaceProjects = resolvedWorkspaceProjects;
 
             let assignmentRows: DetailAssignmentRow[] = [];
             let activityRows: DetailActivityRow[] = [];

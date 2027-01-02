@@ -102,6 +102,37 @@
     background: var(--mj-bg-surface-hover);
 }
 
+.mjt-hero__project-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--mj-space-1-5);
+    padding: var(--mj-space-0-5) var(--mj-space-2-5);
+    border-radius: var(--mj-radius-pill);
+    border: 1px solid var(--mj-status-info-border);
+    background: var(--mj-status-info-bg);
+    color: var(--mj-status-info-text);
+    font-family: inherit;
+    font-size: var(--mj-text-xs);
+    font-weight: var(--mj-font-medium);
+    cursor: pointer;
+    transition: border-color var(--mj-transition-fast), background var(--mj-transition-fast);
+}
+
+.mjt-hero__project-pill:hover {
+    border-color: var(--mj-brand-primary);
+    background: var(--mj-bg-surface-hover);
+    color: var(--mj-text-link);
+}
+
+.mjt-hero__project-prefix {
+    color: var(--mj-text-muted);
+    font-weight: var(--mj-font-normal);
+}
+
+.mjt-hero__project-name {
+    font-weight: var(--mj-font-semibold);
+}
+
 .mjt-hero__expanded {
     padding-top: var(--mj-space-3);
     border-top: 1px solid var(--mj-border-subtle);

@@ -180,6 +180,7 @@ packages/Angular/src/lib/components/task-time-effort/task-time-effort.component.
 packages/Angular/src/lib/components/time-approvers/time-approvers.component.ts,690,depth_LoopBound,10,TimeApproversComponent.resolveInheritedTaskApprovers,UX,deferred-ux:RunawayGuards.MaxHierarchyDepth
 packages/Angular/src/lib/components/time-approvers/time-approvers.component.ts,697,MaxRows,1,TimeApproversComponent.resolveInheritedTaskApprovers,UX,deferred-ux:ResourceGuards
 packages/Angular/src/lib/current-person.ts,26,setTimeout,150,ResolveCurrentPersonID.<anon>,UX,retained-ux-local
+packages/Angular/src/lib/form-panels/project-tasks-workstreams.panel.ts,70,MAX_VISIBLE_ASSIGNEE_CHIPS,3,<module>,UX,retained-ux-local
 packages/Angular/src/lib/form-panels/task-subtasks.panel.ts,90,bottomSafetyPadding,28,TaskSubtasksPanel.updateComputedHeight,UX,retained-ux-local
 packages/Angular/src/lib/form-panels/task-subtasks.panel.ts,92,Math.max_Bound,360,TaskSubtasksPanel.updateComputedHeight,UX,retained-ux-local
 packages/Angular/src/lib/form-panels/task-subtasks.panel.ts,118,setTimeout,0,TaskSubtasksPanel.SetView,UX,retained-ux-local

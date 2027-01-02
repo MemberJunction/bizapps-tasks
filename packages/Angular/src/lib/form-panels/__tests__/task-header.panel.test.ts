@@ -69,4 +69,30 @@ describe('TaskHeaderPanel', () => {
         expect(nullHoursPanel.EstimatedHours).toBe(0);
         expect(nullHoursPanel.ActualHours).toBe(0);
     });
+
+    it('navigates directly to MJ: Projects when OpenWorkspaceProject is invoked', () => {
+        const onFormNavigate = vi.fn();
+        const panel = createHeaderPanel({
+            ID: '11111111-1111-4111-8111-111111111111',
+            Name: 'Workstream Root',
+            ProjectID: '22222222-2222-4222-8222-222222222222',
+            Project: 'Q1 Platform Initiative',
+        });
+        panel.FormComponent = { OnFormNavigate: onFormNavigate } as never;
+
+        panel.OpenWorkspaceProject({
+            ProjectID: '22222222-2222-4222-8222-222222222222',
+            ProjectName: 'Q1 Platform Initiative',
+            ProjectColor: null,
+            ProjectIcon: 'fa-solid fa-folder-open',
+            Source: 'direct-fk',
+            IsPinned: false,
+        });
+
+        expect(onFormNavigate).toHaveBeenCalledTimes(1);
+        const navArg = onFormNavigate.mock.calls[0]?.[0];
+        expect(navArg.Kind).toBe('record');
+        expect(navArg.EntityName).toBe('MJ: Projects');
+        expect(navArg.PrimaryKey.GetValueByIndex(0)).toBe('22222222-2222-4222-8222-222222222222');
+    });
 });

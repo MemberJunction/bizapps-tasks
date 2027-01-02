@@ -9238,6 +9238,20 @@ export class mjBizAppsTasksTaskEntity extends BaseEntity<mjBizAppsTasksTaskEntit
     }
 
     /**
+    * * Field Name: ProjectID
+    * * Display Name: Project ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Projects (vwProjects.ID)
+    * * Description: Optional foreign key linking this task or root workstream directly to a MemberJunction Workspace Project ([__mj].[Project]). Complements polymorphic MJ: Project Record Links for first-class cross-app project organization.
+    */
+    get ProjectID(): string | null {
+        return this.Get('ProjectID');
+    }
+    set ProjectID(value: string | null) {
+        this.Set('ProjectID', value);
+    }
+
+    /**
     * * Field Name: Type
     * * Display Name: Type
     * * SQL Data Type: nvarchar(100)
@@ -9298,6 +9312,15 @@ export class mjBizAppsTasksTaskEntity extends BaseEntity<mjBizAppsTasksTaskEntit
     */
     get RecurrenceTemplate(): string | null {
         return this.Get('RecurrenceTemplate');
+    }
+
+    /**
+    * * Field Name: Project
+    * * Display Name: Project
+    * * SQL Data Type: nvarchar(255)
+    */
+    get Project(): string | null {
+        return this.Get('Project');
     }
 
     /**

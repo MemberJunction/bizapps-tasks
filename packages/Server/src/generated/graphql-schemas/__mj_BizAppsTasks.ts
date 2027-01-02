@@ -8365,6 +8365,10 @@ export class mjBizAppsTasksTask_ {
     @MaxLength(40)
     RecurrencePeriodKey?: string;
         
+    @Field({nullable: true, description: "Optional foreign key linking this task or root workstream directly to a MemberJunction Workspace Project ([__mj].[Project]). Complements polymorphic MJ: Project Record Links for first-class cross-app project organization."}) 
+    @MaxLength(36)
+    ProjectID?: string;
+        
     @Field({nullable: true}) 
     @MaxLength(100)
     Type?: string;
@@ -8392,6 +8396,10 @@ export class mjBizAppsTasksTask_ {
     @Field({nullable: true}) 
     @MaxLength(255)
     RecurrenceTemplate?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    Project?: string;
         
     @Field({nullable: true}) 
     @MaxLength(36)
@@ -8570,6 +8578,9 @@ export class CreatemjBizAppsTasksTaskInput {
     @Field({ nullable: true })
     Configuration: string | null;
 
+    @Field({ nullable: true })
+    ProjectID: string | null;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -8702,6 +8713,9 @@ export class UpdatemjBizAppsTasksTaskInput {
 
     @Field({ nullable: true })
     Configuration?: string | null;
+
+    @Field({ nullable: true })
+    ProjectID?: string | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
