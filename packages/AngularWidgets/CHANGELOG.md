@@ -1,5 +1,32 @@
 # @mj-biz-apps/tasks-ng-widgets
 
+## 7.2.0
+
+### Minor Changes
+
+- c8a526d: Scrub internal organization names, personal names, internal repository/issue references, and local machine paths from package comments, unit tests, settings metadata descriptions, scripts, and planning documentation.
+
+### Patch Changes
+
+- 79a5b55: Add explicit `.js` extensions to all relative imports and exports in `@mj-biz-apps/tasks-ng-widgets` so the package's own relative import graph resolves under Node ESM, and verify emitted `dist/` output during package builds.
+
+  Note: full unstubbed native Node ESM loading of `dist/public-api.js` is still blocked upstream by extensionless relative imports in `@memberjunction/ng-ui-components` and `@memberjunction/ng-markdown` (tracked in https://github.com/MemberJunction/MJ/issues/8392). In addition, `@mj-biz-apps/tasks-ng` (`packages/Angular`) is also `"type": "module"` and still emits extensionless relative imports in its internal `dist/` modules (tracked in https://github.com/MemberJunction/bizapps-tasks/issues/316). Until those packages emit explicit `.js` extensions, Vitest consumers must continue inlining `@mj-biz-apps/tasks-ng-widgets` via `server.deps.inline`, and consumers arriving through `@mj-biz-apps/tasks-ng` (such as via `@mj-biz-apps/orders-ng`) must inline `@mj-biz-apps/tasks-ng` as well.
+
+- 4c24a58: Replace undefined `--mj-*` CSS custom properties (`--mj-text-md` -> `--mj-text-base` in `WIDGET_STYLES`, and `--mj-brand-primary-subtle` -> `color-mix(in srgb, var(--mj-brand-primary, #0076b6) 8%, transparent)` in `MEETING_TOKENS_CSS`) and add `check:mj-tokens` token-gate enforcement against MemberJunction's design token allowlist.
+- Updated dependencies [1fffb45]
+- Updated dependencies [52c8289]
+- Updated dependencies [145c152]
+- Updated dependencies [a45e233]
+- Updated dependencies [ef09eb7]
+- Updated dependencies [c8a526d]
+- Updated dependencies [ee0f8cd]
+- Updated dependencies [dacd888]
+- Updated dependencies [0b58e3e]
+- Updated dependencies [0e25896]
+- Updated dependencies [7a0a09d]
+  - @mj-biz-apps/tasks-entities@7.2.0
+  - @mj-biz-apps/tasks-core@7.2.0
+
 ## 7.1.0
 
 ### Patch Changes
