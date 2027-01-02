@@ -30,5 +30,19 @@
     "primaryKey": {
       "ID": "C1A8D003-4E2B-4B91-8A10-100000000001"
     }
+  },
+  {
+    "_comments": [
+      "Daily overdue task notification job driver. Registered from @mj-biz-apps/tasks-server as ScheduledJobOverdueTaskNotification."
+    ],
+    "fields": {
+      "Name": "Overdue Task Notification",
+      "Description": "Finds open tasks past their due date and sends typed overdue notifications (and optional configured actions) according to TaskNotificationConfig.",
+      "DriverClass": "ScheduledJobOverdueTaskNotification",
+      "NotificationsAvailable": true
+    },
+    "primaryKey": {
+      "ID": "9E4C1B62-7A3D-4F8E-B512-4A8F7C2D9106"
+    }
   }
 ]
