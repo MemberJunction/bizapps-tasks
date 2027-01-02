@@ -130,6 +130,11 @@ flowchart TB
 
 ### Install on a MemberJunction Host
 
+Use MJ and its CLI at 6.3.0-edge.8 or later on the 6.3 line. For a managed PostgreSQL install,
+use a database owner with membership in `mj_rls_bypass`. The installer temporarily grants the role
+schema `CREATE` for function ownership transfers and removes only the grant it added. No change
+to default privileges is needed.
+
 ```bash
 mj app install https://github.com/MemberJunction/bizapps-tasks
 ```

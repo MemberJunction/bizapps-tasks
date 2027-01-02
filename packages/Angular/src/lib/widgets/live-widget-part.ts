@@ -1,7 +1,7 @@
 import { ChangeDetectorRef, Directive, inject, type DoCheck } from '@angular/core';
 import type { IMetadataProvider } from '@memberjunction/core';
 import { IsValidUUID } from '@memberjunction/global';
-import { BuildWidgetDiscoveryFromCompiledClass, type WidgetDiscoveryMetadata } from '@memberjunction/ng-dashboard-viewer';
+import { BuildWidgetDiscoveryFromCompiledClass, type WidgetDiscoveryMetadata } from '@memberjunction/dashboards-core';
 import { TaskDashboardWidgetPartBase } from './task-dashboard-widget-part-base';
 import { WidgetReader } from './widget-reader';
 

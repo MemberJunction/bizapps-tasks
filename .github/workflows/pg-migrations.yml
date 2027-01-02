@@ -13,7 +13,7 @@ on:
     inputs:
       mj_tag:
         description: 'MJ core tag to install (compatible with mjVersionRange in mj-app.json)'
-        default: 'v6.3.0-edge.6'
+        default: 'v6.3.0-edge.8'
       common_ref:
         description: 'bizapps-common ref whose migrations-pg/ is applied (blank = latest v* tag)'
         default: ''
@@ -57,7 +57,7 @@ jobs:
           git fetch --no-tags origin "$BASE_REF"
           MERGE_BASE=$(git merge-base FETCH_HEAD HEAD)
           CHANGED=$(git diff --no-renames --name-only "$MERGE_BASE" HEAD \
-            | grep -E '^(migrations-pg/|\.github/workflows/pg-migrations\.yml|\.github/scripts/check-pg-query-parity\.mjs|\.github/scripts/check-pg-provenance\.mjs)' || true)
+            | grep -E '^(migrations-pg/|metadata/row-level-security-filters/|ci/check-meeting-install\.sql|\.github/workflows/pg-migrations\.yml|\.github/scripts/check-pg-query-parity\.mjs|\.github/scripts/check-pg-provenance\.mjs)' || true)
 
           if [ -n "$CHANGED" ]; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
@@ -80,9 +80,9 @@ jobs:
       DB_HOST: localhost
       DB_PORT: 5432
       DB_DATABASE: bizapps_tasks_ci
-      DB_USERNAME: postgres
+      DB_USERNAME: tasks_installer
       DB_PASSWORD: testpass
-      CODEGEN_DB_USERNAME: postgres
+      CODEGEN_DB_USERNAME: tasks_installer
       CODEGEN_DB_PASSWORD: testpass
       DB_ENCRYPT: 'false'
       DB_TRUST_SERVER_CERTIFICATE: 'true'
@@ -191,6 +191,10 @@ jobs:
           PGPASSWORD: testpass
         run: |
           psql -h localhost -U postgres -d bizapps_tasks_ci -v ON_ERROR_STOP=1 <<'SQL'
+          CREATE ROLE tasks_installer LOGIN NOSUPERUSER PASSWORD 'testpass';
+          ALTER DATABASE bizapps_tasks_ci OWNER TO tasks_installer;
+          CREATE ROLE mj_rls_bypass NOLOGIN BYPASSRLS;
+          GRANT mj_rls_bypass TO tasks_installer;
           CREATE ROLE "cdp_UI" NOLOGIN;
           CREATE ROLE "cdp_Developer" NOLOGIN;
           CREATE ROLE "cdp_Integration" NOLOGIN;
@@ -201,7 +205,7 @@ jobs:
       - name: Install MJ core
         if: steps.detect.outputs.pg_count != '0'
         env:
-          MJ_TAG: ${{ inputs.mj_tag || 'v6.3.0-edge.6' }}
+          MJ_TAG: ${{ inputs.mj_tag || 'v6.3.0-edge.8' }}
         run: pnpm exec mj migrate --tag "$MJ_TAG"
 
       # Install order follows mj-app.json dependencies: Tasks depends on Common.
@@ -241,3 +245,9 @@ jobs:
             echo "::error::Expected __mj_bizappstasks tables and views after PG migrations (got tables=$TABLES, views=$VIEWS)."
             exit 1
           fi
+
+      - name: Verify non-superuser ownership, meeting CRUD and history settings
+        if: steps.detect.outputs.pg_count != '0'
+        env:
+          PGPASSWORD: testpass
+        run: psql -X -h localhost -U tasks_installer -d bizapps_tasks_ci -v ON_ERROR_STOP=1 -f ci/check-meeting-install.sql
