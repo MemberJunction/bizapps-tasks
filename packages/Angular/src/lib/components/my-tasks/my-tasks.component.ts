@@ -118,7 +118,7 @@ export class MyTasksComponent implements OnInit, OnChanges {
     @Input() PersonID: string = '';
 
     /**
-     * MJ role IDs whose assignments count as this person's (bc-aidp-next-golive#442). When null (the
+     * MJ role IDs whose assignments count as this person's. When null (the
      * default), the signed-in user's roles are used; pass `[]` to list only the person's own assignments.
      */
     @Input() RoleIDs: string[] | null = null;

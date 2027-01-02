@@ -60,7 +60,7 @@ describe('Approval Inbox Organization Grouping & Latency Helpers', () => {
                     Name: 'UK Tax Filing',
                     Priority: 'Critical',
                     OrganizationID: 'ORG-UK',
-                    Organization: 'Blue Cypress UK Ltd',
+                    Organization: 'Northstar UK Ltd',
                     CreatedAt: '2026-11-22T06:00:00.000Z',
                 },
                 {
@@ -68,7 +68,7 @@ describe('Approval Inbox Organization Grouping & Latency Helpers', () => {
                     Name: 'US Close Batch 1',
                     Priority: 'High',
                     OrganizationID: 'ORG-US',
-                    Organization: 'Blue Cypress US LLC',
+                    Organization: 'Northstar US LLC',
                     CreatedAt: '2026-11-23T10:00:00.000Z',
                 },
                 {
@@ -76,7 +76,7 @@ describe('Approval Inbox Organization Grouping & Latency Helpers', () => {
                     Name: 'US Close Batch 2',
                     Priority: 'Medium',
                     OrganizationID: 'org-us',
-                    Organization: 'Blue Cypress US LLC',
+                    Organization: 'Northstar US LLC',
                     CreatedAt: '2026-11-23T08:00:00.000Z',
                 },
             ],
@@ -84,8 +84,8 @@ describe('Approval Inbox Organization Grouping & Latency Helpers', () => {
         );
 
         expect(groups.map((g) => g.OrganizationName)).toEqual([
-            'Blue Cypress UK Ltd',
-            'Blue Cypress US LLC',
+            'Northstar UK Ltd',
+            'Northstar US LLC',
             NO_ORGANIZATION_LABEL,
         ]);
         expect(groups[0].Count).toBe(1);

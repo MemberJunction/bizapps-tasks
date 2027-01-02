@@ -65,7 +65,7 @@ describe('ApprovalInboxComponent filter', () => {
     });
 });
 
-describe('ApprovalInboxComponent role assignments and linked records (bc-aidp-next-golive#442)', () => {
+describe('ApprovalInboxComponent role assignments and linked records', () => {
     const FINANCE = 'D0000000-0000-0000-0000-00000000000A';
 
     beforeEach(() => {

@@ -536,7 +536,7 @@ async function notifyAssignee(assigneeRecordID: string, taskID: string, roleID: 
 }
 
 /**
- * A task assigned to an MJ role (bc-aidp-next-golive#442): every active user holding the role is
+ * A task assigned to an MJ role: every active user holding the role is
  * notified, and the OnAssign hook names the role in place of a person.
  */
 async function handleRoleAssignment(

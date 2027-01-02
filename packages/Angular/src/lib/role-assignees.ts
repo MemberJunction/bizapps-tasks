@@ -3,7 +3,7 @@ import { EscapeSQLString, IsValidUUID, UUIDsEqual } from '@memberjunction/global
 import { RunViewsBatch } from './tasks-engine.helper';
 
 /**
- * Role assignees on the task pages (bc-aidp-next-golive#442).
+ * Role assignees on the task pages.
  *
  * A Task Assignment whose AssigneeEntityID is `MJ: Roles` assigns the task to the role, so it is
  * "mine" for every user who holds the role. The pages ask for the signed-in user's roles and match

@@ -8,12 +8,12 @@ import {
 
 describe('Task Text Similarity & Commitment Deduplication', () => {
     it('tokenizes text cleanly and computes exact, substring, and Jaccard similarity', () => {
-        expect(tokenizeTaskText('Send the Q4 board deck to Amith!')).toEqual(
-            new Set(['send', 'q4', 'board', 'deck', 'amith']),
+        expect(tokenizeTaskText('Send the Q4 board deck to Alex!')).toEqual(
+            new Set(['send', 'q4', 'board', 'deck', 'alex']),
         );
         expect(computeTaskTextSimilarity('Send Q4 board deck', 'send q4 board deck!')).toBe(1);
         expect(
-            computeTaskTextSimilarity('Send Q4 board deck', 'Send Q4 board deck to Amith before Friday'),
+            computeTaskTextSimilarity('Send Q4 board deck', 'Send Q4 board deck to Alex before Friday'),
         ).toBeGreaterThan(0.6);
         expect(computeTaskTextSimilarity('Renew office lease', 'Fix database migration index')).toBeLessThan(0.2);
     });
@@ -58,7 +58,7 @@ describe('Task Text Similarity & Commitment Deduplication', () => {
         const existingTasks = [
             {
                 ID: '11111111-1111-4111-8111-111111111111',
-                Name: 'Send Q4 board deck to Amith',
+                Name: 'Send Q4 board deck to Alex',
                 Description: 'Include revised ARR forecast',
                 Status: 'InProgress',
                 DueAt: '2026-11-25T17:00:00.000Z',
@@ -68,7 +68,7 @@ describe('Task Text Similarity & Commitment Deduplication', () => {
         const commitments = [
             {
                 ProposalID: 'proposal-1',
-                Title: 'Send Q4 board deck to Amith',
+                Title: 'Send Q4 board deck to Alex',
                 AssigneePersonID: null,
                 AssigneeName: 'Alice Chen',
             },
