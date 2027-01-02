@@ -113,7 +113,7 @@ function makeTaskRecord(overrides: Partial<mjBizAppsTasksTaskEntity> = {}): mjBi
         CategoryID: '33333333-3333-4333-8333-333333333333',
         Category: 'Operations',
         OrganizationID: '44444444-4444-4444-8444-444444444444',
-        Organization: 'Blue Cypress',
+        Organization: 'Northstar Industrial',
         ParentID: null,
         Parent: null,
         TaskTypeStatusID: null,
@@ -202,7 +202,7 @@ const SAMPLE_ASSIGNEES: TaskFormAssigneeItem[] = [
         AssigneeEntityID: PEOPLE_ENTITY_ID,
         AssigneeEntityName: 'MJ_BizApps_Common: People',
         AssigneeRecordID: PERSON_ID,
-        DisplayName: 'Amith Nagarajan',
+        DisplayName: 'Alex Morgan',
         RoleID: TASK_ROLE_ID,
         RoleName: 'Primary',
         Status: 'InProgress',
@@ -279,7 +279,7 @@ describe('TaskAssignedToPanel & Task Form Assigned To Promotion', () => {
         const names = Array.from(root.querySelectorAll('.mjt-assigned-chip__name')).map((el) =>
             el.textContent?.trim(),
         );
-        expect(names).toEqual(['Amith Nagarajan', 'Finance']);
+        expect(names).toEqual(['Alex Morgan', 'Finance']);
         expect(root.querySelector('.mjt-assigned-chip__role')?.textContent?.trim()).toBe('Primary');
         expect(root.querySelector('.mjt-assigned-chip__remove')).toBeNull();
 
@@ -362,7 +362,7 @@ describe('TaskAssignedToPanel & Task Form Assigned To Promotion', () => {
             if (params.EntityName === 'MJ_BizApps_Common: People') {
                 return {
                     Success: true,
-                    Results: [{ ID: PERSON_ID, FirstName: 'Amith', LastName: 'Nagarajan' }],
+                    Results: [{ ID: PERSON_ID, FirstName: 'Alex', LastName: 'Morgan' }],
                 };
             }
             return { Success: true, Results: [] };
@@ -371,7 +371,7 @@ describe('TaskAssignedToPanel & Task Form Assigned To Promotion', () => {
         const res = await LoadTaskAssigneesForForm('11111111-1111-4111-8111-111111111111', scopedProvider);
         expect(res.Success).toBe(true);
         expect(res.Assignees).toHaveLength(1);
-        expect(res.Assignees[0].DisplayName).toBe('Amith Nagarajan');
+        expect(res.Assignees[0].DisplayName).toBe('Alex Morgan');
         expect(runView).toHaveBeenCalled();
     });
 
@@ -395,7 +395,7 @@ describe('TaskAssignedToPanel & Task Form Assigned To Promotion', () => {
             if (params.EntityName === 'MJ_BizApps_Common: People') {
                 return {
                     Success: true,
-                    Results: [{ ID: PERSON_ID, FirstName: 'Amith', LastName: 'Nagarajan' }],
+                    Results: [{ ID: PERSON_ID, FirstName: 'Alex', LastName: 'Morgan' }],
                 };
             }
             return { Success: true, Results: [] };
@@ -431,8 +431,8 @@ describe('TaskAssignedToPanel & Task Form Assigned To Promotion', () => {
         panelFixture.detectChanges();
         headerFixture.detectChanges();
 
-        expect(panelFixture.componentInstance.Assignees.map((a) => a.DisplayName)).toEqual(['Amith Nagarajan']);
-        expect(headerFixture.componentInstance.Assignees.map((a) => a.DisplayName)).toEqual(['Amith Nagarajan']);
+        expect(panelFixture.componentInstance.Assignees.map((a) => a.DisplayName)).toEqual(['Alex Morgan']);
+        expect(headerFixture.componentInstance.Assignees.map((a) => a.DisplayName)).toEqual(['Alex Morgan']);
 
         // Switching TaskHeaderPanel to an unsaved record clears Assignees cleanly
         const unsavedRecord = makeTaskRecord({ ID: '99999999-9999-4999-8999-999999999999', IsSaved: false });
@@ -630,7 +630,7 @@ describe('TaskAssignedToPanel & Task Form Assigned To Promotion', () => {
         expect(assignedIdx).toBeLessThan(orgIdx);
         expect(orgIdx).toBeLessThan(catIdx);
         expect(catIdx).toBeLessThan(scheduleIdx);
-        expect(metaText).toContain('Amith Nagarajan');
+        expect(metaText).toContain('Alex Morgan');
         expect(metaText).toContain('Finance');
     });
 

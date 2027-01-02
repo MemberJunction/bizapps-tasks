@@ -12,7 +12,8 @@
 import { existsSync, mkdirSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { chromium } from '/Users/bcianzygmunt/Projects/collab-workspace/bizapps-collaboration/docs/screenshots/pr10/node_modules/playwright/index.mjs';
+// Requires `playwright` installed (e.g. `npm install --no-save playwright`).
+import { chromium } from 'playwright';
 
 const here = dirname(fileURLToPath(import.meta.url));
 const EXPLORER = (process.env.EXPLORER_URL ?? 'http://localhost:4218').replace(/\/$/, '');

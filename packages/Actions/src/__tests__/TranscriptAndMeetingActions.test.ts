@@ -285,7 +285,7 @@ describe('MeetingTranscriptService', () => {
             DurationMs: 12000,
             Speakers: ['Alice', 'Bob'],
             PlainText:
-                'Alice: DECISION: Approve Q4 rollout.\nAlice: ACTION: Send Q4 board deck to Amith\nBob: ACTION: Book customer advisory call',
+                'Alice: DECISION: Approve Q4 rollout.\nAlice: ACTION: Send Q4 board deck to Alex\nBob: ACTION: Book customer advisory call',
             Attempts: 1,
             Message: 'Persisted transcript.',
         } satisfies PersistedTranscriptResult);
@@ -294,7 +294,7 @@ describe('MeetingTranscriptService', () => {
             ID: NOTE_1,
             Body: '## Exec Sync — Summary',
             ProposedTasks: JSON.stringify([
-                { id: 'proposal-1', title: 'Send Q4 board deck to Amith', status: 'Pending', taskId: null },
+                { id: 'proposal-1', title: 'Send Q4 board deck to Alex', status: 'Pending', taskId: null },
                 { id: 'proposal-2', title: 'Book customer advisory call', status: 'Pending', taskId: null },
             ]),
         });
@@ -310,7 +310,7 @@ describe('MeetingTranscriptService', () => {
             .mockResolvedValueOnce({
                 Success: true,
                 Results: [
-                    { ID: TASK_EXISTING, Name: 'Send Q4 board deck to Amith', Description: null, Status: 'Open', Priority: 'High' },
+                    { ID: TASK_EXISTING, Name: 'Send Q4 board deck to Alex', Description: null, Status: 'Open', Priority: 'High' },
                 ],
             }) // recent tasks
             .mockResolvedValueOnce({ Success: true, Results: [] }); // task assignments

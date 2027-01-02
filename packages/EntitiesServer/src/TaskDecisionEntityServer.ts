@@ -1,6 +1,6 @@
 /**
  * Server-side subclass of TaskDecision — enforces who may decide an approval task
- * (bc-aidp-next-golive#320 §3, rule 1: no self-approval, and D13: `TaskType.RequiresAssigneeDecision`).
+ * (rule 1: no self-approval, and D13: `TaskType.RequiresAssigneeDecision`).
  *
  * The rule itself is {@link TaskDecisionRefusal} (./TaskDecisionAuthority.ts). This class gathers its
  * facts on the server, where the signed-in user is known, and refuses the save through async

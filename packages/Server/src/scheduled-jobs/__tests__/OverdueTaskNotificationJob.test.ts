@@ -341,7 +341,7 @@ describe('OverdueTaskNotificationJob.FormatNotification', () => {
   });
 });
 
-describe('OverdueTaskNotificationJob.Execute — role assignees (bc-aidp-next-golive#442)', () => {
+describe('OverdueTaskNotificationJob.Execute — role assignees', () => {
   const task = {
     ID: TASK_R, Name: 'Order Review', TypeID: TYPE_1, Status: 'Open', Priority: 'High',
     DueAt: '2026-06-08T12:00:00Z', OverdueNotifiedAt: null, CreatedByPersonID: null,

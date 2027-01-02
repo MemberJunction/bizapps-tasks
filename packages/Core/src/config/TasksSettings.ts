@@ -23,7 +23,7 @@ export type TimesheetApprovalRoutingMode = 'ProjectApproval' | 'SingleApproval' 
 export const TASKS_SETTING = {
     /**
      * Whether a decision on an approval task must come from one of its assignees, attributed to that
-     * assignee, and not from the person who created the task (bc-aidp-next-golive#320 §3). On by
+     * assignee, and not from the person who created the task. On by
      * default (secure by default): only an explicit `false` setting turns the guard off.
      */
     PreventSelfApproval: 'PreventSelfApproval',
@@ -34,7 +34,7 @@ export const TASKS_SETTING = {
     SelfApprovalExemptRole: 'SelfApprovalExemptRole',
     /**
      * Comma-separated NAMES of the MJ roles whose holders may reassign or remove an assignment on an
-     * approval task (bc-aidp-next-golive#389). Empty or unset switches that rule off, so anyone who may
+     * approval task. Empty or unset switches that rule off, so anyone who may
      * edit an assignment may reassign or remove it. Reassigning an approval to yourself is refused
      * either way.
      */

@@ -218,7 +218,7 @@ describe('TaskDecisionEntityServer', () => {
         expect(fieldsSeen.get('MJ_BizApps_Tasks: Task Assignments')).toContain('Status');
     });
 
-    it('accepts a holder of the MJ role the task is assigned to (bc-aidp-next-golive#442)', async () => {
+    it('accepts a holder of the MJ role the task is assigned to', async () => {
         db.assignments = [{ ID: 'asg-r', AssigneeEntityID: ROLES_ID, AssigneeRecordID: FINANCE_ROLE, Status: 'Pending' }];
         const d = decision();
         d.ContextCurrentUser = { ID: USER_ID, UserRoles: [{ RoleID: FINANCE_ROLE }] };

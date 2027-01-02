@@ -55,7 +55,7 @@ const SAMPLE_TASKS: TaskKanbanControlledItem[] = [
         ParentID: null,
         OrganizationID: 'org-mc',
         OrganizationName: 'MoreCheese',
-        AssigneeNames: ['Amith Nair'],
+        AssigneeNames: ['Alex Morgan'],
         PendingSuggestionCount: 2,
     },
     {
@@ -69,8 +69,8 @@ const SAMPLE_TASKS: TaskKanbanControlledItem[] = [
         HoursEstimated: 8,
         LoggedMinutes: 240,
         ParentID: null,
-        OrganizationID: 'org-bc',
-        OrganizationName: 'Blue Cypress',
+        OrganizationID: 'org-ns',
+        OrganizationName: 'Northstar Industrial',
         AssigneeNames: ['Kai Lin', 'Priya Shah'],
     },
     {
@@ -86,7 +86,7 @@ const SAMPLE_TASKS: TaskKanbanControlledItem[] = [
         ParentID: null,
         OrganizationID: 'org-mc',
         OrganizationName: 'MoreCheese',
-        AssigneeNames: ['Amith Nair'],
+        AssigneeNames: ['Alex Morgan'],
     },
 ];
 
@@ -98,9 +98,9 @@ describe('TaskKanbanComponent (Unified <mj-kanban-board> migration)', () => {
         comp.SwimlaneBy = 'organization';
         comp.ngOnInit();
 
-        expect(comp.swimlanes.map((s) => s.Key)).toEqual(['Blue Cypress', 'MoreCheese']);
+        expect(comp.swimlanes.map((s) => s.Key)).toEqual(['MoreCheese', 'Northstar Industrial']);
         expect(comp.cards.find((c) => c.ID === SAMPLE_TASKS[0].ID)?.SwimlaneKey).toBe('MoreCheese');
-        expect(comp.cards.find((c) => c.ID === SAMPLE_TASKS[1].ID)?.SwimlaneKey).toBe('Blue Cypress');
+        expect(comp.cards.find((c) => c.ID === SAMPLE_TASKS[1].ID)?.SwimlaneKey).toBe('Northstar Industrial');
 
         const inProgressCol = comp.columns.find((c) => c.Key === 'InProgress');
         expect(inProgressCol?.WipLimit).toBe(3);
@@ -113,7 +113,7 @@ describe('TaskKanbanComponent (Unified <mj-kanban-board> migration)', () => {
     });
 
     it('applies optimistic status update and rolls back cleanly if entity.Save() returns false', async () => {
-        const fakeUser = { ID: 'u-1', Name: 'Amith' } as UserInfo;
+        const fakeUser = { ID: 'u-1', Name: 'Alex' } as UserInfo;
         const fakeEntity = {
             InnerLoad: vi.fn().mockResolvedValue(true),
             Save: vi.fn().mockResolvedValue(false),
@@ -144,7 +144,7 @@ describe('TaskKanbanComponent (Unified <mj-kanban-board> migration)', () => {
     });
 
     it('persists cross-swimlane priority + status move in a single save when SwimlaneBy === "priority"', async () => {
-        const fakeUser = { ID: 'u-1', Name: 'Amith' } as UserInfo;
+        const fakeUser = { ID: 'u-1', Name: 'Alex' } as UserInfo;
         const fakeEntity = {
             InnerLoad: vi.fn().mockResolvedValue(true),
             Save: vi.fn().mockResolvedValue(true),
@@ -197,7 +197,7 @@ describe('TaskKanbanComponent (Unified <mj-kanban-board> migration)', () => {
             FromColumn: 'Open',
             ToColumn: 'Open',
             FromSwimlane: 'MoreCheese',
-            ToSwimlane: 'Blue Cypress',
+            ToSwimlane: 'Northstar Industrial',
             Cancel: false,
         };
         comp.OnBeforeBoardCardMove(before);

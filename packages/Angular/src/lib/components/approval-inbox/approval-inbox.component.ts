@@ -461,7 +461,7 @@ export class ApprovalInboxComponent implements OnInit, OnDestroy {
     @Input() ApprovalTypeName: string | null = null;
 
     /**
-     * MJ role IDs whose assignments count as the approver's (bc-aidp-next-golive#442). When null (the
+     * MJ role IDs whose assignments count as the approver's. When null (the
      * default), the signed-in user's roles are used; pass `[]` to list only the approver's own assignments.
      */
     @Input() ApproverRoleIDs: string[] | null = null;

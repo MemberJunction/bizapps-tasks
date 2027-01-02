@@ -133,9 +133,9 @@ interface Invokable {
     InternalRunAction(params: RunActionParams): Promise<ActionResultSimple>;
 }
 
-const USER_AMITH = { ID: 'aaaa1111-1111-4111-8111-111111111111', Name: 'Amith' } as UserInfo;
+const USER_ALEX = { ID: 'aaaa1111-1111-4111-8111-111111111111', Name: 'Alex' } as UserInfo;
 const USER_OUTSIDER = { ID: 'bbbb2222-2222-4222-8222-222222222222', Name: 'Outsider' } as UserInfo;
-const PERSON_AMITH = '11111111-1111-4111-8111-111111111111';
+const PERSON_ALEX = '11111111-1111-4111-8111-111111111111';
 const PERSON_TEAMMATE = '11111111-1111-4111-8111-111111111112';
 const PERSON_OUTSIDER = '11111111-1111-4111-8111-111111111113';
 const MEETING_PRIVATE = '22222222-2222-4222-8222-222222222201';
@@ -148,7 +148,7 @@ const TASK_SECRET = '44444444-4444-4444-8444-444444444499';
 const SEG_1 = '55555555-5555-4555-8555-555555555501';
 const REPO_1 = '66666666-6666-4666-8666-666666666601';
 
-function makeRunParams(inputs: Record<string, string>, user: UserInfo = USER_AMITH): RunActionParams {
+function makeRunParams(inputs: Record<string, string>, user: UserInfo = USER_ALEX): RunActionParams {
     const Params: ActionParam[] = Object.entries(inputs).map(([Name, Value]) => ({ Name, Value, Type: 'Input' as const }));
     return { ContextUser: user, Params } as Partial<RunActionParams> as RunActionParams;
 }
@@ -156,8 +156,8 @@ function makeRunParams(inputs: Record<string, string>, user: UserInfo = USER_AMI
 beforeEach(() => {
     vi.clearAllMocks();
     checkEntityAccessMock.mockResolvedValue({ Allowed: true, Active: true, DeniedFieldPatterns: [] });
-    personIdForUserMock.mockResolvedValue(PERSON_AMITH);
-    resolvePersonForUserMock.mockResolvedValue({ ID: PERSON_AMITH, Email: 'amith@example.com' });
+    personIdForUserMock.mockResolvedValue(PERSON_ALEX);
+    resolvePersonForUserMock.mockResolvedValue({ ID: PERSON_ALEX, Email: 'alex.morgan@example.com' });
     readPrimaryMeetingTranscriptTextMock.mockResolvedValue(null);
 });
 
@@ -170,7 +170,7 @@ describe('Wave 6 — Frozen Tests #2, #3, #4 & Phase T1/T2/T3 Acceptance', () =>
             GetEntityObject: vi.fn().mockResolvedValue({
                 ID: MEETING_PRIVATE,
                 Name: 'Confidential 1:1',
-                OrganizerPersonID: PERSON_AMITH,
+                OrganizerPersonID: PERSON_ALEX,
                 Load: vi.fn().mockResolvedValue(true),
             }),
             RunView: runViewMock,
@@ -186,7 +186,7 @@ describe('Wave 6 — Frozen Tests #2, #3, #4 & Phase T1/T2/T3 Acceptance', () =>
         expect(draftFromTranscriptMock).not.toHaveBeenCalled();
 
         // 2. AcceptMeetingCommitmentsAction rejects caller passing an inaccessible ExistingTaskID BEFORE creating ANY TaskLink or mutating note
-        personIdForUserMock.mockResolvedValueOnce(PERSON_AMITH);
+        personIdForUserMock.mockResolvedValueOnce(PERSON_ALEX);
         const noteSaveSpy = vi.fn().mockResolvedValue(true);
         const linkSaveSpy = vi.fn().mockResolvedValue(true);
         getEntityObjectMock.mockImplementation(async (entityName: string) => {
@@ -195,7 +195,7 @@ describe('Wave 6 — Frozen Tests #2, #3, #4 & Phase T1/T2/T3 Acceptance', () =>
                     ID: NOTE_PRIVATE,
                     MeetingID: MEETING_PRIVATE,
                     Scope: 'Private',
-                    OwnerUserID: USER_AMITH.ID,
+                    OwnerUserID: USER_ALEX.ID,
                     ProposedTasks: JSON.stringify([{ id: 'p-1', title: 'Link secret task', status: 'Pending', taskId: null }]),
                     Load: vi.fn().mockResolvedValue(true),
                     Save: noteSaveSpy,
@@ -281,14 +281,14 @@ describe('Wave 6 — Frozen Tests #2, #3, #4 & Phase T1/T2/T3 Acceptance', () =>
         } as Partial<IMetadataProvider> as IMetadataProvider;
 
         const transcript = [
-            'Amith: SECRET-SALARY-INFO I finished Prepare Q4 board deck earlier today.',
-            'Amith: Let us move Finalize vendor renewal to Friday.',
-            'Amith: Please escalate Audit billing webhook to High priority.',
+            'Alex: SECRET-SALARY-INFO I finished Prepare Q4 board deck earlier today.',
+            'Alex: Let us move Finalize vendor renewal to Friday.',
+            'Alex: Please escalate Audit billing webhook to High priority.',
         ].join('\n');
 
         const candidates = [
-            { ID: TASK_X, Name: 'Prepare Q4 board deck', Status: 'InProgress', Priority: 'Medium', DueAt: null, AssigneePersonIDs: [PERSON_AMITH] },
-            { ID: TASK_Y, Name: 'Finalize vendor renewal', Status: 'Open', Priority: 'Medium', DueAt: '2026-12-08T17:00:00.000Z', AssigneePersonIDs: [PERSON_AMITH] },
+            { ID: TASK_X, Name: 'Prepare Q4 board deck', Status: 'InProgress', Priority: 'Medium', DueAt: null, AssigneePersonIDs: [PERSON_ALEX] },
+            { ID: TASK_Y, Name: 'Finalize vendor renewal', Status: 'Open', Priority: 'Medium', DueAt: '2026-12-08T17:00:00.000Z', AssigneePersonIDs: [PERSON_ALEX] },
             { ID: TASK_TEAMMATE, Name: 'Audit billing webhook', Status: 'Open', Priority: 'Medium', DueAt: null, AssigneePersonIDs: [PERSON_TEAMMATE] },
         ];
 
@@ -298,7 +298,7 @@ describe('Wave 6 — Frozen Tests #2, #3, #4 & Phase T1/T2/T3 Acceptance', () =>
                 if (params.ExtraFilter?.includes(TASK_TEAMMATE)) {
                     return { Success: true, Results: [{ AssigneeRecordID: PERSON_TEAMMATE }] };
                 }
-                return { Success: true, Results: [{ AssigneeRecordID: PERSON_AMITH }] };
+                return { Success: true, Results: [{ AssigneeRecordID: PERSON_ALEX }] };
             }
             if (params.EntityName === 'MJ_BizApps_Tasks: Tasks') {
                 // Subtasks for TASK_X are all completed -> Supporting evidence!
@@ -320,13 +320,13 @@ describe('Wave 6 — Frozen Tests #2, #3, #4 & Phase T1/T2/T3 Acceptance', () =>
                     EvidencePassageRef: null,
                 },
                 TranscriptSegments: [
-                    { ID: SEG_1, StartMs: 60000, EndMs: 80000, Text: 'Amith: SECRET-SALARY-INFO I finished Prepare Q4 board deck earlier today.' },
+                    { ID: SEG_1, StartMs: 60000, EndMs: 80000, Text: 'Alex: SECRET-SALARY-INFO I finished Prepare Q4 board deck earlier today.' },
                 ],
                 TaskCandidates: candidates,
                 AgentUserPolicy: null,
                 ReferenceDate: new Date('2026-12-07T12:00:00.000Z'), // Monday -> Friday is 2026-12-11
             },
-            USER_AMITH,
+            USER_ALEX,
         );
 
         expect(offRes.AutoApplied).toHaveLength(0);
@@ -342,7 +342,7 @@ describe('Wave 6 — Frozen Tests #2, #3, #4 & Phase T1/T2/T3 Acceptance', () =>
         expect(savedSuggestions[0].EvidenceRecordID).toBe(SEG_1);
         expect(savedSuggestions[0].EvidencePassageRef).toBe('t=00:01:00-00:01:20');
 
-        // 2. With AutoApplyOwnTaskSuggestions = true: Amith's 2 own tasks auto-apply, teammate's task STAYS suggested!
+        // 2. With AutoApplyOwnTaskSuggestions = true: Alex's 2 own tasks auto-apply, teammate's task STAYS suggested!
         savedSuggestions.length = 0;
         savedTaskSnapshots.length = 0;
         const enabledPolicy = {
@@ -368,7 +368,7 @@ describe('Wave 6 — Frozen Tests #2, #3, #4 & Phase T1/T2/T3 Acceptance', () =>
                 AgentUserPolicy: enabledPolicy,
                 ReferenceDate: new Date('2026-12-07T12:00:00.000Z'),
             },
-            USER_AMITH,
+            USER_ALEX,
         );
         expect(onRes.AutoApplied).toHaveLength(2);
         expect(onRes.Suggested).toHaveLength(1);
@@ -383,7 +383,7 @@ describe('Wave 6 — Frozen Tests #2, #3, #4 & Phase T1/T2/T3 Acceptance', () =>
 
         runViewMock.mockImplementation(async (params: { EntityName: string }) => {
             if (params.EntityName === 'MJ_BizApps_Tasks: Task Assignments') {
-                return { Success: true, Results: [{ AssigneeRecordID: PERSON_AMITH }] };
+                return { Success: true, Results: [{ AssigneeRecordID: PERSON_ALEX }] };
             }
             if (params.EntityName === 'MJ_BizApps_Tasks_GitHub: Git Hub Pull Request Tasks') {
                 prLoadCount += 1;
@@ -422,14 +422,14 @@ describe('Wave 6 — Frozen Tests #2, #3, #4 & Phase T1/T2/T3 Acceptance', () =>
         const res = await service.ProcessTaskUpdatesFromText(
             {
                 SourceKind: 'Meeting',
-                Text: 'Amith: I finished Implement OAuth refresh token rotation.',
+                Text: 'Alex: I finished Implement OAuth refresh token rotation.',
                 Evidence: {
                     EvidenceEntityName: 'MJ_BizApps_Tasks: Meetings',
                     EvidenceRecordID: MEETING_PRIVATE,
                     EvidencePassageRef: 't=00:05:00-00:05:15',
                 },
                 TaskCandidates: [
-                    { ID: TASK_X, Name: 'Implement OAuth refresh token rotation', Status: 'InProgress', Priority: 'High', DueAt: null, AssigneePersonIDs: [PERSON_AMITH] },
+                    { ID: TASK_X, Name: 'Implement OAuth refresh token rotation', Status: 'InProgress', Priority: 'High', DueAt: null, AssigneePersonIDs: [PERSON_ALEX] },
                 ],
                 AgentUserPolicy: {
                     AutoApplyOwnTaskSuggestions: true,
@@ -437,10 +437,10 @@ describe('Wave 6 — Frozen Tests #2, #3, #4 & Phase T1/T2/T3 Acceptance', () =>
                     AutoApplyAllowedChangeTypesObject: [{ changeType: 'Complete', minConfidence: 0.8 }],
                 } as Partial<MJAIAgentUserPolicyEntity> as MJAIAgentUserPolicyEntity,
             },
-            USER_AMITH,
+            USER_ALEX,
         );
 
-        expect(refreshRepoSpy).toHaveBeenCalledWith(REPO_1, USER_AMITH);
+        expect(refreshRepoSpy).toHaveBeenCalledWith(REPO_1, USER_ALEX);
         expect(prLoadCount).toBe(2);
         expect(res.AutoApplied).toHaveLength(0);
         expect(res.Contradicted).toHaveLength(1);
@@ -488,12 +488,12 @@ describe('Wave 6 — Frozen Tests #2, #3, #4 & Phase T1/T2/T3 Acceptance', () =>
         } as Partial<IMetadataProvider> as IMetadataProvider;
 
         const service = new MeetingTaskSuggestionService(provider);
-        const undone = await service.UndoAppliedTaskSuggestion('sugg-undo-1', USER_AMITH);
+        const undone = await service.UndoAppliedTaskSuggestion('sugg-undo-1', USER_ALEX);
 
         expect(undone.RestoredValue).toBe('InProgress');
         expect(taskState.Status).toBe('InProgress');
         expect(suggestionState.Outcome).toBe('Undone');
-        expect(suggestionState.UndoneByUserID).toBe(USER_AMITH.ID);
+        expect(suggestionState.UndoneByUserID).toBe(USER_ALEX.ID);
         expect(suggestionState.UndoneAt).toBeInstanceOf(Date);
     });
 

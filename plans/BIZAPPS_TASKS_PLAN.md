@@ -8,11 +8,11 @@ Committee management has extensive task management requirements (action items, f
 
 The existing `MJ: Tasks` / `@memberjunction/ng-tasks` system is purpose-built for **AI agent orchestration** (Sage). It has fields like `AgentID`, `EnvironmentID`, `ConversationDetailID`, and mutual exclusivity validation between UserID and AgentID. BizAppsTasks is a **human-and-agent** task management system needing multi-person assignment, categories, comments, and hours tracking — none of which map cleanly onto the agent model. However, TaskAssignment uses a polymorphic assignee pattern so tasks can be assigned to humans (BizAppsCommon Person) *or* AI agents, bridging both worlds. We create our own entities but can reuse the same DHTMLX Gantt library for visualization.
 
-### Evaluation: CDP PM App (BlueCypress/CDP)
+### Evaluation: Prior PM Prototype
 
-The CDP repo (`BlueCypress/CDP`) has a `pm` schema with 12 entities (Project, Task, TaskAssignment, TaskType, TimeEntry, ProjectStatusType, ProjectBillingType, ProjectRateType, ProjectAssignmentPeriod, BudgetPeriod, Priority, AsanaWebhook). This was evaluated to determine if code or patterns could be reused.
+The prior PM prototype has a `pm` schema with 12 entities (Project, Task, TaskAssignment, TaskType, TimeEntry, ProjectStatusType, ProjectBillingType, ProjectRateType, ProjectAssignmentPeriod, BudgetPeriod, Priority, AsanaWebhook). This was evaluated to determine if code or patterns could be reused.
 
-**Conclusion: No code reuse is practical.** The CDP PM app is a professional services billing/resource planning tool, not a general task manager:
+**Conclusion: No code reuse is practical.** The prior PM prototype is a professional services billing/resource planning tool, not a general task manager:
 
 - **Billing-centric design**: Projects are revenue units with billing types, rate types, fixed fees, budget amounts — designed for consulting firms tracking billable hours
 - **Single assignment model**: One AssignedEmployeeID per task + effort-based TaskAssignment within time periods. No multi-person roles.
@@ -23,9 +23,9 @@ The CDP repo (`BlueCypress/CDP`) has a `pm` schema with 12 entities (Project, Ta
 **What's worth noting for the future:**
 - The **TimeEntry** model (Date, Effort, Comment, IsInvoiced, IsLocked) is a reasonable reference for when BizAppsTasks adds time logging (backlog item)
 - The **Asana webhook** integration pattern could inform the external integrations backlog item (Google Tasks / MS To-Do sync)
-- If CDP PM is eventually retired, its billing/invoicing features are out of scope for BizAppsTasks — they'd need their own dedicated package
+- If the prior PM prototype is eventually retired, its billing/invoicing features are out of scope for BizAppsTasks — they'd need their own dedicated package
 
-BizAppsTasks is correctly designed as a clean-sheet effort. The overlap with CDP PM is conceptual (both manage "tasks") but the use cases, data models, and target users are fundamentally different.
+BizAppsTasks is correctly designed as a clean-sheet effort. The overlap with the prior PM prototype is conceptual (both manage "tasks") but the use cases, data models, and target users are fundamentally different.
 
 ---
 

@@ -1,5 +1,5 @@
 /**
- * Server-side subclass of `MJ_BizApps_Tasks: Work Reports` (`AN-BC` reviews #1 & #2 on PR #165).
+ * Server-side subclass of `MJ_BizApps_Tasks: Work Reports` (PR #165 review).
  *
  * Enforces row-level write/delete authorization and status transition invariants on the server
  * whenever a Work Report is created, updated, or deleted (whether via GraphQL entity CRUD, an action,
