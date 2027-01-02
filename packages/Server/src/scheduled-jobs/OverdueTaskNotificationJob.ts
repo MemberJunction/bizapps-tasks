@@ -301,6 +301,16 @@ export class OverdueTaskNotificationJob extends BaseScheduledJob {
             TypeName: TASK_OVERDUE_NOTIFICATION_TYPE,
             Title: title,
             Message: message,
+            Priority: 'High',
+            NeedsAction: true,
+            ResourceEntityName: 'MJ_BizApps_Tasks: Tasks',
+            ResourceRecordID: task.ID,
+            ResourceConfiguration: {
+                type: 'record',
+                entity: 'MJ_BizApps_Tasks: Tasks',
+                recordId: task.ID,
+                isReminder,
+            },
             TemplateData: {
                 taskName: task.Name,
                 message,

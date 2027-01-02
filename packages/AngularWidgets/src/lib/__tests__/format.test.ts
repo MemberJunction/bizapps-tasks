@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { formatElapsed, formatMinutes, formatWhen, fromLocalInputValue, knownTimeZone, locationLabel, statusChipClass, toLocalInputValue, zoneAbbreviation } from '../format';
+import { formatElapsed, formatMinutes, formatWhen, fromLocalInputValue, knownTimeZone, locationLabel, statusChipClass, toLocalInputValue, zoneAbbreviation } from '../format.js';
 
 const start = new Date('2026-11-03T15:00:00Z'); // 9:00 CST, 10:00 EST
 const end = new Date('2026-11-03T16:00:00Z');

@@ -1,6 +1,6 @@
 /**
  * Server-side subclass of TaskAssignment — guards who an approval task is assigned to
- * (bc-aidp-next-golive#389, bizapps-tasks#209).
+ * (bizapps-tasks#209).
  *
  * Every approval workflow (concessions, order review, access overrides, accounting batches and manual
  * entries, close-won) creates its assignments as the signed-in requester, so the requester names who

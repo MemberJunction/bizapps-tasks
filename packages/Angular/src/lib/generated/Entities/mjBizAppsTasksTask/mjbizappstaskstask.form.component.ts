@@ -23,6 +23,7 @@ export class mjBizAppsTasksTaskFormComponent extends BaseFormComponent {
             { sectionKey: 'predictiveSLAMetrics', sectionName: 'Predictive SLA Metrics', isExpanded: true },
             { sectionKey: 'performanceAndMetrics', sectionName: 'Performance and Metrics', isExpanded: true },
             { sectionKey: 'aIAndAutomation', sectionName: 'AI and Automation', isExpanded: true },
+            { sectionKey: 'details', sectionName: 'Details', isExpanded: true },
             { sectionKey: 'systemMetadata', sectionName: 'System Metadata', isExpanded: false },
             { sectionKey: 'mJBizAppsTasksTaskDependenciesDependsOnTaskID', sectionName: 'Task Dependencies (Depends On Task ID)', isExpanded: false },
             { sectionKey: 'mJBizAppsTasksTaskDependenciesTaskID', sectionName: 'Task Dependencies (Task ID)', isExpanded: false },

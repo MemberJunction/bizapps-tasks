@@ -23,7 +23,7 @@ import type {
     TasksGetMyDayInput,
     TasksGetMyDayTaskItem,
 } from '@mj-biz-apps/tasks-core';
-import { TASKS_WIDGET_TOKENS_CSS } from '../task-tokens';
+import { TASKS_WIDGET_TOKENS_CSS } from '../task-tokens.js';
 import {
     GetTaskPriorityBadgeTone,
     GetTaskPriorityPillClass,
@@ -36,8 +36,8 @@ import {
     type TaskWidgetPrimitiveTone,
     type TaskWidgetSizeClass,
     type TaskWidgetSurfaceKind,
-} from './task-widget-contract';
-import { TasksMyDayWidgetDataService } from './tasks-my-day-widget-data.service';
+} from './task-widget-contract.js';
+import { TasksMyDayWidgetDataService } from './tasks-my-day-widget-data.service.js';
 
 /** Registered ClassFactory key for {@link TaskQuickAddWidgetComponent}. */
 export const TASK_QUICK_ADD_WIDGET_KEY = 'BizAppsTasks.QuickAddWidget';

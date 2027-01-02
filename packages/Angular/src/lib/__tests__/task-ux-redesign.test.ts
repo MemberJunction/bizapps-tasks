@@ -118,7 +118,7 @@ describe('Task UX Redesign L3 Components', () => {
                 HoursEstimated: 4,
                 ParentID: null,
                 OrganizationID: 'org-us',
-                Organization: 'Blue Cypress US LLC',
+                Organization: 'Northstar US LLC',
             },
             {
                 ID: 't2',
@@ -136,18 +136,18 @@ describe('Task UX Redesign L3 Components', () => {
         ];
 
         comp.onGroupByChange('organization');
-        expect(comp.columns.map((c) => c.Key)).toEqual(['Blue Cypress US LLC', 'No Organization']);
+        expect(comp.columns.map((c) => c.Key)).toEqual(['Northstar US LLC', 'No Organization']);
         const usCard = comp.cards.find((c) => c.ID === 't1');
-        expect(usCard?.ColumnKey).toBe('Blue Cypress US LLC');
+        expect(usCard?.ColumnKey).toBe('Northstar US LLC');
         // Solid status color (not pale -bg tint) for high-contrast white badge text
         expect(usCard?.BadgeColor).toBe('var(--mj-status-error)');
         // Does not repeat Organization name in card footer when already grouped by Organization
-        expect(usCard?.FooterText ?? '').not.toContain('Blue Cypress US LLC');
+        expect(usCard?.FooterText ?? '').not.toContain('Northstar US LLC');
         expect(comp.cards.find((c) => c.ID === 't2')?.ColumnKey).toBe('No Organization');
 
         // When grouped by status, Organization IS shown in footer
         comp.onGroupByChange('status');
-        expect(comp.cards.find((c) => c.ID === 't1')?.FooterText).toContain('Blue Cypress US LLC');
+        expect(comp.cards.find((c) => c.ID === 't1')?.FooterText).toContain('Northstar US LLC');
         setSpy.mockRestore();
     });
 
@@ -239,7 +239,7 @@ describe('Task UX Redesign L3 Components', () => {
                 IsOverdue: false,
                 IsDueSoon: false,
                 OrganizationID: 'org-us',
-                OrganizationName: 'Blue Cypress US LLC',
+                OrganizationName: 'Northstar US LLC',
                 Assignees: [{ Name: 'Elena Vance', Role: 'Primary', Status: 'InProgress', EntityName: 'MJ_BizApps_Common: People', RecordID: 'p-elena' }],
             },
             {
@@ -256,7 +256,7 @@ describe('Task UX Redesign L3 Components', () => {
                 IsOverdue: true,
                 IsDueSoon: false,
                 OrganizationID: 'org-uk',
-                OrganizationName: 'Blue Cypress UK Ltd',
+                OrganizationName: 'Northstar UK Ltd',
                 Assignees: [],
             },
         ];

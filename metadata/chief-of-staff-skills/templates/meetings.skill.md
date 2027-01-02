@@ -29,6 +29,7 @@ Use this skill whenever the user asks about upcoming meetings, meeting preparati
 3. **Confirm before creating tasks**: Present the summary, decisions, existing-task links, and proposed new commitments cleanly to the user.
    - Only after user confirmation, call **`Accept Meeting Commitments`** with `MeetingNoteID`, selected `ProposalIDs`, and `LinkExistingMatches` for commitments that already have a tracked task.
    - Never silently dump commitments onto other teammates' active task lists; propose them for review or route via peer Chief of Staff coordination.
+   - *(For action items discovered in emails or chat messages outside a meeting transcript, follow the same suggest-first pattern using **`Propose Tasks From Message`** and **`Accept Task Proposals`** in the Tasks skill.)*
 
 ## 4. Handling Canonical Result Codes
 

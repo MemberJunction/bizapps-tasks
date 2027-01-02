@@ -2348,6 +2348,10 @@ export class mjBizAppsTasksMeetingType_ {
     @Field({nullable: true, description: "Default MJ Core MeetingProvider pre-selected when creating meetings of this type."}) 
     @MaxLength(36)
     DefaultMeetingProviderID?: string;
+
+    @Field({nullable: true, description: "Optional MemberJunction entity name (e.g. MJ_BizApps_Committees: Meeting Governance) declaring the disjoint IS-A subtype automatically ensured when a Meeting uses this MeetingType."})
+    @MaxLength(255)
+    ExtensionEntity?: string;
         
     @Field({nullable: true}) 
     @MaxLength(255)
@@ -2406,6 +2410,9 @@ export class CreatemjBizAppsTasksMeetingTypeInput {
     @Field({ nullable: true })
     DefaultMeetingProviderID: string | null;
 
+    @Field({ nullable: true })
+    ExtensionEntity?: string | null;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -2454,6 +2461,9 @@ export class UpdatemjBizAppsTasksMeetingTypeInput {
 
     @Field({ nullable: true })
     DefaultMeetingProviderID?: string | null;
+
+    @Field({ nullable: true })
+    ExtensionEntity?: string | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
@@ -2667,6 +2677,18 @@ export class mjBizAppsTasksMeeting_ {
     @Field({nullable: true, description: "Optional MJ Core MeetingProvider (Zoom, Teams, Google Meet) that provisions and maintains this meeting's platform join link."}) 
     @MaxLength(36)
     MeetingProviderID?: string;
+
+    @Field({nullable: true, description: "Optional correlation UUID linking this canonical BizApps Tasks meeting to an MJ Core Meeting (MJ Meet) session record."})
+    @MaxLength(36)
+    CoreMeetingID?: string;
+
+    @Field({nullable: true, description: "Optional correlation UUID linking this meeting to the MJ Scheduling (/book) booking record that originated it for idempotent booking-to-meeting sync."})
+    @MaxLength(36)
+    SchedulingBookingID?: string;
+
+    @Field({nullable: true, description: "Lowercase RFC 5545 iCalendar UID (or deterministic hash-keyed form when longer than 255 characters) for cross-mailbox deduplication and CRM Activity timeline correlation."})
+    @MaxLength(255)
+    ICalUID?: string;
         
     @Field({nullable: true}) 
     @MaxLength(100)
@@ -2792,6 +2814,15 @@ export class CreatemjBizAppsTasksMeetingInput {
     @Field({ nullable: true })
     MeetingProviderID: string | null;
 
+    @Field({ nullable: true })
+    CoreMeetingID?: string | null;
+
+    @Field({ nullable: true })
+    SchedulingBookingID?: string | null;
+
+    @Field({ nullable: true })
+    ICalUID?: string | null;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -2891,6 +2922,15 @@ export class UpdatemjBizAppsTasksMeetingInput {
 
     @Field({ nullable: true })
     MeetingProviderID?: string | null;
+
+    @Field({ nullable: true })
+    CoreMeetingID?: string | null;
+
+    @Field({ nullable: true })
+    SchedulingBookingID?: string | null;
+
+    @Field({ nullable: true })
+    ICalUID?: string | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];
@@ -8325,6 +8365,10 @@ export class mjBizAppsTasksTask_ {
     @MaxLength(40)
     RecurrencePeriodKey?: string;
         
+    @Field({nullable: true, description: "Optional foreign key linking this task or root workstream directly to a MemberJunction Workspace Project ([__mj].[Project]). Complements polymorphic MJ: Project Record Links for first-class cross-app project organization."}) 
+    @MaxLength(36)
+    ProjectID?: string;
+        
     @Field({nullable: true}) 
     @MaxLength(100)
     Type?: string;
@@ -8352,6 +8396,10 @@ export class mjBizAppsTasksTask_ {
     @Field({nullable: true}) 
     @MaxLength(255)
     RecurrenceTemplate?: string;
+        
+    @Field({nullable: true}) 
+    @MaxLength(255)
+    Project?: string;
         
     @Field({nullable: true}) 
     @MaxLength(36)
@@ -8393,6 +8441,9 @@ export class mjBizAppsTasksTask_ {
         
     @Field(() => Int, {nullable: true}) 
     AgentTokens?: number;
+        
+    @Field({nullable: true, description: "Optional JSON configuration document storing lightweight type-specific attributes (TypeAttributes), structured checklist items (Checklist), and task detail display options (DisplayOptions)."}) 
+    Configuration?: string;
         
     @Field(() => [String], { nullable: true, description: `Field-level security: when non-null, the fields on this entity the calling user may read. Any other field arriving as null was withheld by the server rather than genuinely empty. Null for callers with no field restrictions.` })
     ReadableFields___?: string[];
@@ -8524,6 +8575,12 @@ export class CreatemjBizAppsTasksTaskInput {
     @Field({ nullable: true })
     RecurrencePeriodKey: string | null;
 
+    @Field({ nullable: true })
+    Configuration: string | null;
+
+    @Field({ nullable: true })
+    ProjectID: string | null;
+
     @Field(() => RestoreContextInput, { nullable: true })
     RestoreContext___?: RestoreContextInput;
 }
@@ -8653,6 +8710,12 @@ export class UpdatemjBizAppsTasksTaskInput {
 
     @Field({ nullable: true })
     RecurrencePeriodKey?: string | null;
+
+    @Field({ nullable: true })
+    Configuration?: string | null;
+
+    @Field({ nullable: true })
+    ProjectID?: string | null;
 
     @Field(() => [KeyValuePairInput], { nullable: true })
     OldValues___?: KeyValuePairInput[];

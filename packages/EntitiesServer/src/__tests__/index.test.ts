@@ -55,10 +55,13 @@ vi.mock('@memberjunction/meeting-providers', () => ({
     BaseMeetingProvider: class {},
     ResolveMeetingProviderDriver: () => null,
 }));
-vi.mock('@mj-biz-apps/tasks-entities', () => ({
+vi.mock('@mj-biz-apps/tasks-entities', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@mj-biz-apps/tasks-entities')>();
+    return {
+    TASK_ENTITY_NAMES: actual.TASK_ENTITY_NAMES,
     TaskEntity: class {},
     TaskDependencyEntity: class {},
-    TASK_RISK_ASSESSMENT_ENTITY: 'MJ_BizApps_Tasks: Task Risk Assessments',
+    TASK_RISK_ASSESSMENT_ENTITY: actual.TASK_ENTITY_NAMES.TaskRiskAssessment,
     TaskRiskAssessmentEntity: class {},
     mjBizAppsTasksTaskActivityEntity: class {},
     mjBizAppsTasksTaskAgentRunEntity: class {},
@@ -93,7 +96,8 @@ vi.mock('@mj-biz-apps/tasks-entities', () => ({
     mjBizAppsTasksMeetingNoteEntity: class {},
     mjBizAppsTasksMeetingDecisionEntity: class {},
     mjBizAppsTasksMeetingTranscriptEntity: class {},
-}));
+    };
+});
 // The real tasks-core: the Meetings subclasses read its constants and pure rules at import time.
 // Only the pieces that reach for the runtime are replaced.
 vi.mock('@mj-biz-apps/tasks-core', async () => ({
@@ -175,9 +179,10 @@ describe('@mj-biz-apps/tasks-entities-server', () => {
         expect(mod.TasksGetMyDayServerOperation).toBeDefined();
     }, 15_000);
 
-    it('does not re-export TasksSettings from @mj-biz-apps/tasks-core (Rule 5)', async () => {
+    it('does not re-export TasksSettings from @mj-biz-apps/tasks-core or TASK_ENTITY_NAMES from @mj-biz-apps/tasks-entities (Rule 5)', async () => {
         const mod = await import('../index.js');
         expect('TasksSettings' in mod).toBe(false);
+        expect('TASK_ENTITY_NAMES' in mod).toBe(false);
         expect(Object.keys(mod).filter((k) => /override/i.test(k))).toEqual([]);
     });
 

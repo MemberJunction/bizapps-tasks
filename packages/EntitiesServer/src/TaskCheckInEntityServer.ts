@@ -15,12 +15,13 @@ import { RegisterClass } from '@memberjunction/global';
 import {
     mjBizAppsTasksTaskCheckInEntity,
     mjBizAppsTasksTaskEntity,
+    TASK_ENTITY_NAMES,
 } from '@mj-biz-apps/tasks-entities';
 import { TaskService } from '@mj-biz-apps/tasks-core';
 import { IsCheckInInParentTaskGraph } from './composite-graph-scope.js';
 import { CheckTaskChildAccess, RecordEntityDeleteRefusal } from './TaskAccessGuard.js';
 
-const TASK_CHECK_IN_ENTITY = 'MJ_BizApps_Tasks: Task Check Ins';
+const TASK_CHECK_IN_ENTITY = TASK_ENTITY_NAMES.TaskCheckIn;
 const SOURCE = 'TaskCheckInEntityServer';
 
 interface TransactionalEntityProvider extends IEntityDataProvider {
@@ -163,7 +164,7 @@ export class TaskCheckInEntityServer extends mjBizAppsTasksTaskCheckInEntity {
         }
         const md = resolveMetadataProvider(this.ProviderToUse);
         const task = await md.GetEntityObject<mjBizAppsTasksTaskEntity>(
-            'MJ_BizApps_Tasks: Tasks',
+            TASK_ENTITY_NAMES.Task,
             this.ContextCurrentUser
         );
         const loaded = await task.Load(this.TaskID);

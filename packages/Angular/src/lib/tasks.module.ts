@@ -2,6 +2,7 @@ import { NgModule } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { SharedGenericModule } from '@memberjunction/ng-shared-generic';
+import { RegisterBizAppsTasksFollowUpTaskWriter } from '@mj-biz-apps/tasks-core';
 
 // Standalone components — imported into the module for re-export convenience
 import { TaskPriorityBadgeComponent } from './components/task-priority-badge/task-priority-badge.component';
@@ -20,6 +21,10 @@ import { TaskDashboardComponent } from './components/task-dashboard/task-dashboa
 import { ApprovalInboxComponent } from './components/approval-inbox/approval-inbox.component';
 import { ApprovalDecisionPanelComponent } from './components/approval-decision-panel/approval-decision-panel.component';
 import { TimesheetPartApprovalPanelComponent } from './components/approval-decision-panel/timesheet-part-approval-panel.component';
+import {
+    RegisterTaskApprovalNotificationCardComponent,
+    TaskApprovalNotificationCardComponent,
+} from './notifications/task-approval-notification-card.component';
 import { RunningTimerChipComponent } from './components/running-timer-chip/running-timer-chip.component';
 import { TaskTimeEffortComponent } from './components/task-time-effort/task-time-effort.component';
 import { TimeApproversComponent } from './components/time-approvers/time-approvers.component';
@@ -53,6 +58,7 @@ import { TaskAssignedToPanel } from './form-panels/task-assigned-to.panel';
 import { TaskRiskAssessmentRisksPanel } from './form-panels/task-risk-assessment.panel';
 import { WorkReportArtifactPanel } from './form-panels/work-report-artifact.panel';
 import { MeetingNoteArtifactPanel } from './form-panels/meeting-note-artifact.panel';
+import { ProjectTasksWorkstreamsPanel } from './form-panels/project-tasks-workstreams.panel';
 
 // Compiled Dashboard Widget Parts (@RegisterClass(BaseDashboardPart, ...))
 import {
@@ -101,6 +107,7 @@ import {
         ApprovalInboxComponent,
         ApprovalDecisionPanelComponent,
         TimesheetPartApprovalPanelComponent,
+        TaskApprovalNotificationCardComponent,
         RunningTimerChipComponent,
         TaskTimeEffortComponent,
         TimeApproversComponent,
@@ -160,6 +167,7 @@ import {
         ApprovalInboxComponent,
         ApprovalDecisionPanelComponent,
         TimesheetPartApprovalPanelComponent,
+        TaskApprovalNotificationCardComponent,
         RunningTimerChipComponent,
         TaskTimeEffortComponent,
         TimeApproversComponent,
@@ -207,6 +215,8 @@ export class BizAppsTasksModule { }
 
 /** Tree-shaking prevention — call from consuming app bootstrap */
 export function LoadBizAppsTasksClient() {
+    RegisterBizAppsTasksFollowUpTaskWriter();
+    RegisterTaskApprovalNotificationCardComponent();
     LoadTasksSectionResources();
     void ChiefOfStaffWorkReportsResource;
     LoadMeetingsSectionResources();
@@ -218,4 +228,5 @@ export function LoadBizAppsTasksClient() {
     void mjBizAppsTasksMeetingNoteFormComponent;
     void WorkReportArtifactPanel;
     void MeetingNoteArtifactPanel;
+    void ProjectTasksWorkstreamsPanel;
 }

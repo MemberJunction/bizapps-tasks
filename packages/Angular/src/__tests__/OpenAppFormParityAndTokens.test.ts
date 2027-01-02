@@ -16,6 +16,8 @@ vi.mock('@memberjunction/ng-artifacts', () => ({
 import {
     LoadBizAppsTasksClient,
     MeetingNoteArtifactPanel,
+    PROJECT_TASKS_WORKSTREAMS_PANEL_KEY,
+    ProjectTasksWorkstreamsPanel,
     WorkReportArtifactPanel,
     mjBizAppsTasksMeetingNoteFormComponent,
     mjBizAppsTasksWorkReportFormComponent,
@@ -83,6 +85,13 @@ describe('OpenApp v3 Readiness: Dual Form Registration Parity, Nav Parity & --mj
         expect(mnPanelReg).toBeDefined();
         expect(mnPanelReg?.SubClass).toBe(MeetingNoteArtifactPanel);
 
+        const projTasksPanelReg = MJGlobal.Instance.ClassFactory.GetRegistration(
+            BaseFormPanel,
+            PROJECT_TASKS_WORKSTREAMS_PANEL_KEY,
+        );
+        expect(projTasksPanelReg).toBeDefined();
+        expect(projTasksPanelReg?.SubClass).toBe(ProjectTasksWorkstreamsPanel);
+
         // Verify EVERY entity listed in metadata/entities/.entities.json has an active BaseFormComponent registration
         const entitiesMeta = JSON.parse(
             readFileSync(join(REPO_ROOT, 'metadata/entities/.entities.json'), 'utf8'),
@@ -132,6 +141,7 @@ describe('OpenApp v3 Readiness: Dual Form Registration Parity, Nav Parity & --mj
         const componentTsFiles = [
             'form-panels/work-report-artifact.panel.ts',
             'form-panels/meeting-note-artifact.panel.ts',
+            'form-panels/project-tasks-workstreams.panel.ts',
             'chief-of-staff/chief-of-staff-work-reports.component.ts',
         ];
 

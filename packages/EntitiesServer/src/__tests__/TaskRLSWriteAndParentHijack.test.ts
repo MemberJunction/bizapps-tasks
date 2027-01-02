@@ -359,7 +359,8 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
 });
 
 /** Shared lightweight entity base mirroring BaseEntity save/delete/field tracking. */
-vi.mock('@mj-biz-apps/tasks-entities', async () => {
+vi.mock('@mj-biz-apps/tasks-entities', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@mj-biz-apps/tasks-entities')>();
     const core = await import('@memberjunction/core');
 
     class FakeEntity {
@@ -480,7 +481,8 @@ vi.mock('@mj-biz-apps/tasks-entities', async () => {
     }
 
     return {
-        TASK_RISK_ASSESSMENT_ENTITY: 'MJ_BizApps_Tasks: Task Risk Assessments',
+        TASK_ENTITY_NAMES: actual.TASK_ENTITY_NAMES,
+        TASK_RISK_ASSESSMENT_ENTITY: actual.TASK_ENTITY_NAMES.TaskRiskAssessment,
         TaskEntity: FakeTask,
         TaskDependencyEntity: FakeTaskChild,
         TaskRiskAssessmentEntity: FakeTaskChild,

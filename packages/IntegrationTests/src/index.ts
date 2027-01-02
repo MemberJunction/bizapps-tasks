@@ -23,6 +23,8 @@ if (process.env.MJ_IT_LOAD_ENTITIES_SERVER === '1') {
 export * from './entity-names.js';
 export * from './wire.js';
 export * from './world/world.js';
+export * from './world/canonical-ids.js';
+export * from './world/export-world-manifest.js';
 export * from './world/load-world.js';
 export * from './world/meeting-world.js';
 export * from './world/artifact-convergence-world.js';
@@ -48,9 +50,11 @@ export * from './checks/timesheets.checks.js';
 export * from './checks/meetings.checks.js';
 export * from './checks/task-org-bulk-ops.checks.js';
 export * from './checks/task-cos-typed-skills.checks.js';
+export * from './checks/task-cos-message-proposals.checks.js';
 export * from './checks/task-cos-live.checks.js';
 export * from './checks/project-risk-assessments.checks.js';
 export * from './checks/ArtifactConvergence.check.js';
 export * from './checks/task-get-my-day-contract.checks.js';
+export * from './checks/task-workspace-projects.checks.js';
 
 export function LoadTasksIntegrationTests(): void {}

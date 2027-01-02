@@ -2,6 +2,7 @@
     <mj-card
         class="mjt-hero"
         [class.mjt-hero--collapsed]="IsCollapsed"
+        data-mj-tour-anchor="tasks.header.hero"
         Level="elevated"
         Elevation="none"
         Padding="md"
@@ -79,6 +80,18 @@
                                 (Navigate)="OnNavigate($event)">
                                 {{ TypeName }}
                             </mj-badge>
+                        }
+                        @for (proj of WorkspaceProjects; track proj.ProjectID) {
+                            <button
+                                type="button"
+                                class="mjt-hero__project-pill"
+                                data-field="workspace-project"
+                                [attr.aria-label]="'Open Workspace Project: ' + proj.ProjectName"
+                                (click)="OpenWorkspaceProject(proj)">
+                                <i [class]="proj.ProjectIcon || 'fa-solid fa-folder-open'" aria-hidden="true"></i>
+                                <span class="mjt-hero__project-prefix">Workspace Project:</span>
+                                <span class="mjt-hero__project-name">{{ proj.ProjectName }}</span>
+                            </button>
                         }
                     </div>
                     <div class="mjt-hero__meta">

@@ -279,6 +279,7 @@ const checks: NamedCheck[] = [
                 note.MeetingID = privateMeeting.ID;
                 note.Kind = 'Notes';
                 note.Body = 'Numbers for the two of us.';
+                note.Scope = 'Shared';
                 note.Source = 'Manual';
                 note.Status = 'Draft';
                 await RequireSave(note, 'the private note');
@@ -439,6 +440,7 @@ const checks: NamedCheck[] = [
                     note.MeetingID = meeting.ID;
                     note.Kind = 'Notes';
                     note.Body = body;
+                    note.Scope = 'Shared';
                     note.Source = 'Manual';
                     note.Status = 'Draft';
                     return { note, ok: await note.Save() };
@@ -500,15 +502,14 @@ const checks: NamedCheck[] = [
                 await RequireSave(fake, 'the fake meeting provider');
                 providerId = fake.ID;
 
-                const videoMeetingId = `fake-${Date.now()}`;
-                const meeting = await service.createMeeting({ name: `${MARK} on video`, organizerPersonId: world.ivy.personId, startsAt: nextWeek(), status: 'Draft', meetingProviderId: fake.ID }, ctx.User);
+                const meeting = await service.createMeeting({ name: `${MARK} on video`, organizerPersonId: world.ivy.personId, startsAt: nextWeek(), status: 'Scheduled', meetingProviderId: fake.ID }, ctx.User);
                 meetingId = meeting.ID;
-                const withVideo = await ctx.Provider.GetEntityObject<mjBizAppsTasksMeetingEntity>(MEETING_ENTITY, ctx.User);
-                Assert(await withVideo.Load(meeting.ID), 'load');
-                withVideo.Status = 'Scheduled';
-                withVideo.VideoMeetingID = videoMeetingId;
-                withVideo.VideoJoinURL = `https://fake.video/${videoMeetingId}`;
-                await RequireSave(withVideo, 'the provider\'s meeting id');
+                const provisioned = await eventually(
+                    () => FindRows<{ VideoMeetingID: string | null; VideoJoinURL: string | null }>(ctx, MEETING_ENTITY, `ID = '${meeting.ID}'`, ['VideoMeetingID', 'VideoJoinURL']),
+                    (rows) => Boolean(rows[0]?.VideoMeetingID && rows[0]?.VideoJoinURL),
+                    'the video provider provisioned VideoMeetingID before cancel',
+                );
+                const videoMeetingId = provisioned[0].VideoMeetingID!;
 
                 const cancelled = await service.cancelMeeting(meeting.ID, 'Moved to email.', ctx.User);
                 Assert(cancelled.ok && !!cancelled.meeting?.CancelledAt && cancelled.meeting.CancellationReason === 'Moved to email.', `cancelled and stamped: ${cancelled.message}`);
@@ -564,7 +565,7 @@ const checks: NamedCheck[] = [
                         meeting.ID,
                         'ACTION: Jun to circulate the variance deck',
                         junUser,
-                        { promptRunner: defaultMeetingNotesPromptRunner },
+                        { scope: 'Shared', promptRunner: defaultMeetingNotesPromptRunner },
                     );
                 } catch (error) {
                     junError = error instanceof Error ? error.message : String(error);

@@ -29,6 +29,7 @@ import { TaskTemplateItemHierarchyPanel } from './task-template-item-hierarchy.p
 import { TaskRiskAssessmentRisksPanel } from './task-risk-assessment.panel';
 import { WorkReportArtifactPanel } from './work-report-artifact.panel';
 import { MeetingNoteArtifactPanel } from './meeting-note-artifact.panel';
+import { ProjectTasksWorkstreamsPanel } from './project-tasks-workstreams.panel';
 
 const MODULE_PANELS = [TaskHeaderPanel, TaskSubtasksPanel, TaskOverviewPanel, TaskTimePanel];
 
@@ -57,6 +58,7 @@ const MODULE_PANELS = [TaskHeaderPanel, TaskSubtasksPanel, TaskOverviewPanel, Ta
         TaskRiskAssessmentRisksPanel,
         WorkReportArtifactPanel,
         MeetingNoteArtifactPanel,
+        ProjectTasksWorkstreamsPanel,
     ],
     exports: [
         ...MODULE_PANELS,
@@ -66,6 +68,7 @@ const MODULE_PANELS = [TaskHeaderPanel, TaskSubtasksPanel, TaskOverviewPanel, Ta
         TaskRiskAssessmentRisksPanel,
         WorkReportArtifactPanel,
         MeetingNoteArtifactPanel,
+        ProjectTasksWorkstreamsPanel,
     ],
 })
 export class TasksFormsModule {}

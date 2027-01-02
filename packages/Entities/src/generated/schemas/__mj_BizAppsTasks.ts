@@ -1068,6 +1068,11 @@ export const mjBizAppsTasksMeetingTypeSchema = z.object({
         * * SQL Data Type: uniqueidentifier
         * * Related Entity/Foreign Key: MJ: Meeting Providers (vwMeetingProviders.ID)
         * * Description: Default MJ Core MeetingProvider pre-selected when creating meetings of this type.`),
+    ExtensionEntity: z.string().nullable().describe(`
+        * * Field Name: ExtensionEntity
+        * * Display Name: Extension Entity
+        * * SQL Data Type: nvarchar(255)
+        * * Description: Optional MemberJunction entity name (e.g. MJ_BizApps_Committees: Meeting Governance) declaring the disjoint IS-A subtype automatically ensured when a Meeting uses this MeetingType.`),
     NotesPrompt: z.string().nullable().describe(`
         * * Field Name: NotesPrompt
         * * Display Name: Notes Prompt
@@ -1282,6 +1287,21 @@ export const mjBizAppsTasksMeetingSchema = z.object({
         * * SQL Data Type: uniqueidentifier
         * * Related Entity/Foreign Key: MJ: Meeting Providers (vwMeetingProviders.ID)
         * * Description: Optional MJ Core MeetingProvider (Zoom, Teams, Google Meet) that provisions and maintains this meeting's platform join link.`),
+    CoreMeetingID: z.string().nullable().describe(`
+        * * Field Name: CoreMeetingID
+        * * Display Name: Core Meeting ID
+        * * SQL Data Type: uniqueidentifier
+        * * Description: Optional correlation UUID linking this canonical BizApps Tasks meeting to an MJ Core Meeting (MJ Meet) session record.`),
+    SchedulingBookingID: z.string().nullable().describe(`
+        * * Field Name: SchedulingBookingID
+        * * Display Name: Scheduling Booking ID
+        * * SQL Data Type: uniqueidentifier
+        * * Description: Optional correlation UUID linking this meeting to the MJ Scheduling (/book) booking record that originated it for idempotent booking-to-meeting sync.`),
+    ICalUID: z.string().nullable().describe(`
+        * * Field Name: ICalUID
+        * * Display Name: ICal UID
+        * * SQL Data Type: nvarchar(255)
+        * * Description: Lowercase RFC 5545 iCalendar UID (or deterministic hash-keyed form when longer than 255 characters) for cross-mailbox deduplication and CRM Activity timeline correlation.`),
     Type: z.string().nullable().describe(`
         * * Field Name: Type
         * * Display Name: Type
@@ -3358,6 +3378,12 @@ export const mjBizAppsTasksTaskSchema = z.object({
         * * Display Name: Recurrence Period Key
         * * SQL Data Type: nvarchar(40)
         * * Description: Fiscal or recurrence period key (e.g., 2026-12 or 2026-Q4) stamped on the root task of a recurring playbook run for database-enforced uniqueness per organization and template.`),
+    ProjectID: z.string().nullable().describe(`
+        * * Field Name: ProjectID
+        * * Display Name: Project ID
+        * * SQL Data Type: uniqueidentifier
+        * * Related Entity/Foreign Key: MJ: Projects (vwProjects.ID)
+        * * Description: Optional foreign key linking this task or root workstream directly to a MemberJunction Workspace Project ([__mj].[Project]). Complements polymorphic MJ: Project Record Links for first-class cross-app project organization.`),
     Type: z.string().nullable().describe(`
         * * Field Name: Type
         * * Display Name: Type
@@ -3385,6 +3411,10 @@ export const mjBizAppsTasksTaskSchema = z.object({
     RecurrenceTemplate: z.string().nullable().describe(`
         * * Field Name: RecurrenceTemplate
         * * Display Name: Recurrence Template
+        * * SQL Data Type: nvarchar(255)`),
+    Project: z.string().nullable().describe(`
+        * * Field Name: Project
+        * * Display Name: Project
         * * SQL Data Type: nvarchar(255)`),
     RootParentID: z.string().nullable().describe(`
         * * Field Name: RootParentID
@@ -3438,6 +3468,12 @@ export const mjBizAppsTasksTaskSchema = z.object({
         * * Field Name: AgentTokens
         * * Display Name: Agent Tokens
         * * SQL Data Type: int`),
+    Configuration: z.string().nullable().describe(`
+        * * Field Name: Configuration
+        * * Display Name: Configuration
+        * * SQL Data Type: nvarchar(MAX)
+        * * JSON Type: mjBizAppsTasksTaskEntity_TaskConfiguration
+        * * Description: Optional JSON configuration document storing lightweight type-specific attributes (TypeAttributes), structured checklist items (Checklist), and task detail display options (DisplayOptions).`),
 });
 
 export type mjBizAppsTasksTaskEntityType = z.infer<typeof mjBizAppsTasksTaskSchema>;

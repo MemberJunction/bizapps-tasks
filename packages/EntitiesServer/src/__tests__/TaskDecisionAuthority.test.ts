@@ -160,7 +160,7 @@ describe('DeciderAssignments', () => {
     });
 });
 
-describe('role assignments (bc-aidp-next-golive#442)', () => {
+describe('role assignments', () => {
     const roleAssignment = (roleID: string, status: 'Pending' | 'InProgress' | 'Completed' = 'Pending') =>
         [{ ID: 'asg-role', AssigneeEntityID: ROLES, AssigneeRecordID: roleID, Status: status }];
 

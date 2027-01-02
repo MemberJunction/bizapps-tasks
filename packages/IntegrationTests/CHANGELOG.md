@@ -1,5 +1,29 @@
 # @mj-biz-apps/tasks-integration-tests
 
+## 7.2.0
+
+### Patch Changes
+
+- Updated dependencies [1fffb45]
+- Updated dependencies [52c8289]
+- Updated dependencies [145c152]
+- Updated dependencies [a45e233]
+- Updated dependencies [4eb9299]
+- Updated dependencies [f2f778d]
+- Updated dependencies [ef09eb7]
+- Updated dependencies [c8a526d]
+- Updated dependencies [f9fb2b5]
+- Updated dependencies [ee0f8cd]
+- Updated dependencies [dacd888]
+- Updated dependencies [0b58e3e]
+- Updated dependencies [0e25896]
+- Updated dependencies [7a0a09d]
+  - @mj-biz-apps/tasks-entities@7.2.0
+  - @mj-biz-apps/tasks-core@7.2.0
+  - @mj-biz-apps/tasks-entities-server@7.2.0
+  - @mj-biz-apps/tasks-server@7.2.0
+  - @mj-biz-apps/tasks-actions@7.2.0
+
 ## 7.1.0
 
 ### Minor Changes

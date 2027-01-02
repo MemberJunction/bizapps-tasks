@@ -1,5 +1,5 @@
 /**
- * Role assignees (bc-aidp-next-golive#442).
+ * Role assignees.
  *
  * `TaskAssignment` is polymorphic: `AssigneeEntityID` names the entity and `AssigneeRecordID` the
  * record. An assignment whose entity is `MJ: Roles` assigns the task to the role itself, so every

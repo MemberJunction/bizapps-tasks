@@ -1498,6 +1498,56 @@ describe('Slice 3: Multi-Chain & Manager Hierarchy Relational RLS Integration Su
         },
     );
 
+    it.each([
+        ['abcdefab-1234-4321-8765-abcdefabcdef', true],
+        ['ABCDEFAB-1234-4321-8765-ABCDEFABCDEF', true],
+        ['aBcDeFaB-1234-4321-8765-AbCdEfAbCdEf', true],
+        ['malformed', false],
+        ['', false],
+        ['aaaaaaaa-1234-4321-8765-abcdefabcdef', false],
+    ] as const)('checks the PostgreSQL organizer link "%s" on the series, attendees and links', (linkedId, visible) => {
+        const person = 'abcdefab-1234-4321-8765-abcdefabcdef';
+        const series = '58100000-0000-4000-8000-000000000002';
+        const attendee = '58200000-0000-4000-8000-000000000002';
+        const link = '63000000-0000-4000-8000-000000000009';
+        const checkRows = (allowed: boolean): void => {
+            for (const [entity, table, id] of [
+                ['Meeting Series', 'MeetingSeries', series],
+                ['Meeting Series Attendees', 'MeetingSeriesAttendee', attendee],
+                ['Meeting Links', 'MeetingLink', link],
+            ] as const) {
+                const rows = queryVisibleIds(`MJ_BizApps_Tasks: ${entity}`, table, externalUserC, 'postgresql');
+                expect(rows.includes(id), entity).toBe(allowed);
+            }
+        };
+
+        // Add the user-side link after materializing principals. No reverse link,
+        // membership, attendee or hierarchy path can satisfy these assertions.
+        db.exec('BEGIN');
+        try {
+            db.exec(`
+                INSERT INTO __mj_BizAppsCommon."Person" ("ID", "FirstName", "LastName", "Status")
+                    VALUES ('${person}', 'Series', 'Organizer', 'Active');
+                UPDATE __mj."User" SET "LinkedEntityID" = '${ENTITY_PEOPLE_ID}', "LinkedEntityRecordID" = '${linkedId}'
+                    WHERE "ID" = '${USER_C_ID}';
+                UPDATE __mj_BizAppsTasks."MeetingSeries" SET "OrganizerPersonID" = '${person}' WHERE "ID" = '${series}';
+                UPDATE __mj."RecordAccessGrant" SET "PrincipalID" = '${person}' WHERE "ID" = 'rag-ms-org-${series}';
+                INSERT INTO __mj_BizAppsTasks."MeetingLink" ("ID", "SeriesID", "EntityID", "RecordID")
+                    VALUES ('${link}', '${series}', '${ENTITY_TASKS_ID}', '${TASK_A_PRIVATE_ID}');
+            `);
+            checkRows(visible);
+            db.exec(`UPDATE __mj."User" SET "LinkedEntityID" = '${ENTITY_TASKS_ID}' WHERE "ID" = '${USER_C_ID}'`);
+            checkRows(false);
+            db.exec(`
+                UPDATE __mj."User" SET "LinkedEntityID" = '${ENTITY_PEOPLE_ID}' WHERE "ID" = '${USER_C_ID}';
+                UPDATE __mj."RecordAccessGrant" SET "CanRead" = 0 WHERE "ID" = 'rag-ms-org-${series}';
+            `);
+            checkRows(false);
+        } finally {
+            db.exec('ROLLBACK');
+        }
+    });
+
     it.each<SqlDialect>(['sqlserver', 'postgresql'])(
         '[%s] enforces Meeting Series, Series Attendees, Meeting Attendees, and Meeting Links RLS parity',
         (dialect) => {

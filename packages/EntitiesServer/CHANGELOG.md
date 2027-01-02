@@ -1,5 +1,37 @@
 # @mj-biz-apps/tasks-entities-server
 
+## 7.2.0
+
+### Minor Changes
+
+- 52c8289: Add the canonical Meeting spine columns (`Meeting.CoreMeetingID`, `Meeting.SchedulingBookingID` with unique filtered index `UX_Meeting_SchedulingBookingID`, `Meeting.ICalUID`) and declarative IS-A subtype selector (`MeetingType.ExtensionEntity` + `SubtypeSelector: TypeID.ExtensionEntity` on `MJ_BizApps_Tasks: Meetings`) with paired SQL Server and PostgreSQL migrations, register the `tasks.party.meetings` Record Digest source provider (enforcing role-only audience ∩ builder RLS/FLS, unconditional Private exclusion, shared notes, confirmed decisions, and linked follow-up tasks), and wire ClassFactory-discoverable MJ Core adapters for scheduling booking lifecycle (`BizAppsTasksSchedulingBookingHandler` / `BaseSchedulingBookingCreatedHandler`), MJ Meet AI Memory follow-up tasks (`BizAppsTasksMeetingFollowUpTaskWriter` / `BaseMeetingFollowUpTaskWriter` + `BizAppsTasks.WriteMeetingFollowUpTask` remote op), and CRM Activity timeline projection (`ProjectTasksMeetingToActivityTimeline`).
+- c8a526d: Scrub internal organization names, personal names, internal repository/issue references, and local machine paths from package comments, unit tests, settings metadata descriptions, scripts, and planning documentation.
+
+### Patch Changes
+
+- a45e233: Export canonical `TASK_ENTITY_NAMES` constant (along with `TaskEntityKey` and `TaskEntityName` types) from `@mj-biz-apps/tasks-entities` covering all `MJ_BizApps_Tasks: *` entities, and adopt `TASK_ENTITY_NAMES` in `@mj-biz-apps/tasks-entities` custom subclasses and `@mj-biz-apps/tasks-entities-server` (`TaskEntityServer`, `TaskDecisionEntityServer`, `TaskCheckInEntityServer`).
+- 0b58e3e: Harden Task Type lifecycle automation hooks (`OnCreate`, `OnComplete`, and status transitions) with `TaskLifecycleHookEngine` and native `MJ: Artifacts` linking:
+
+  - Enforce strict transition guards so `OnComplete` (and `OnCancel`/`OnReject`) never re-fire on subsequent edits to already-completed tasks.
+  - Add `AsyncLocalStorage`-backed cycle/recursion protection bounded by `TasksLimits.RunawayGuards.MaxLifecycleHookDepth`, plus deterministic in-flight idempotency deduplication.
+  - Enforce explicit `ContextUser`, case-insensitive UUID action lookup (`UUIDsEqual`), and FLS field projection (`ProjectEntityValuesForUser`) before constructing hook payloads.
+  - Record non-blocking diagnostic `TaskActivity` audit entries on hook failure (with opt-in `Strict` fail mode via `TaskLifecycleHookError`).
+  - Automatically capture and idempotently link generated `MJ: Artifacts` returned in hook action output parameters (`ArtifactID`, `ArtifactIDs`, `LinkedArtifacts`) via `MJ_BizApps_Tasks: Task Links`, and export reusable `LinkArtifactsToTask` / `GetTaskLinkedArtifacts` helpers.
+
+- Updated dependencies [1fffb45]
+- Updated dependencies [52c8289]
+- Updated dependencies [145c152]
+- Updated dependencies [a45e233]
+- Updated dependencies [ef09eb7]
+- Updated dependencies [c8a526d]
+- Updated dependencies [ee0f8cd]
+- Updated dependencies [dacd888]
+- Updated dependencies [0b58e3e]
+- Updated dependencies [0e25896]
+- Updated dependencies [7a0a09d]
+  - @mj-biz-apps/tasks-entities@7.2.0
+  - @mj-biz-apps/tasks-core@7.2.0
+
 ## 7.1.0
 
 ### Minor Changes

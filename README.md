@@ -46,6 +46,7 @@ Work across modern organizations splits awkwardly between disconnected task trac
 - **Multi-level WBS execution (`All Work`):** Tree breakdowns (`1` -> `1.1`, `1.2`, `1.3`), Kanban workflow boards, critical-path timelines, automated parent progress rollups, and multi-person role assignments.
 - **Server-enforced approval governance (`Approvals`):** Atomic `TaskOrchestrationService.RecordDecision` commits `TaskDecision`, `TaskActivity`, and terminal `Task.Status` transitions in a single SQL transaction while enforcing no-self-approval, assignee-only authority, organization isolation, and post-close immutability (`CLOSED_TASK_DECISION_REFUSAL`).
 - **Time tracking & workflow playbooks (`My Time` & `Templates`):** Billable vs. non-billable weekly grids, timesheet submission, and one-click template instantiation for repeatable multi-step programs.
+- **Cross-App Workspace Projects (`MJ: Projects`):** Nullable `Task.ProjectID` FK links tasks and root workstreams directly to MemberJunction Workspace Projects, contributing a first-class **Tasks & Workstreams** tab onto `MJ: Projects` and clickable **Workspace Project** pills on Task headers and inspectors. See **[`docs/WORKSPACE_PROJECTS.md`](docs/WORKSPACE_PROJECTS.md)**.
 - **First-class Meetings & Agendas (`/app/meetings`):** Recurring series, attendee visibility RLS, timed agenda items with AI agenda drafting, and direct linkage to follow-up tasks.
 
 ---
@@ -80,7 +81,7 @@ Codify recurring multi-stage operational processes — such as `ICF Standards Pu
 
 ### 5. First-Class Meetings & Structured Agendas (`/app/meetings`)
 
-BizApps Tasks ships **Meetings** as a companion MemberJunction Explorer application featuring recurring series, attendee response tracking, private vs. standard visibility RLS, timed agenda builders (`Agenda 1 h 20 min of 1 h 30 min`), and AI-assisted agenda drafting.
+BizApps Tasks ships **Meetings** as a companion MemberJunction Explorer application featuring recurring series, attendee response tracking, private vs. standard visibility RLS, timed agenda builders (`Agenda 1 h 20 min of 1 h 30 min`), AI-assisted agenda drafting, canonical cross-app correlation (`CoreMeetingID`, `SchedulingBookingID`, `ICalUID`), declarative IS-A subtypes (`MeetingType.ExtensionEntity`), the `tasks.party.meetings` Record Digest contributor, and pluggable booking/follow-up/CRM timeline bridges. See **[`docs/MEETINGS.md`](docs/MEETINGS.md)** for full architecture details.
 
 ![Meetings & Agendas — ICF Q4 Executive Board & Standards Review](docs/images/readme/06-meetings-and-agendas-hub.png)
 
@@ -129,6 +130,11 @@ flowchart TB
 
 ### Install on a MemberJunction Host
 
+Use MJ and its CLI at 6.3.0-edge.8 or later on the 6.3 line. For a managed PostgreSQL install,
+use a database owner with membership in `mj_rls_bypass`. The installer temporarily grants the role
+schema `CREATE` for function ownership transfers and removes only the grant it added. No change
+to default privileges is needed.
+
 ```bash
 mj app install https://github.com/MemberJunction/bizapps-tasks
 ```
@@ -174,6 +180,9 @@ pnpm run screenshots:refresh
 
 | Document | Description |
 |---|---|
+| **[Workspace Projects Integration (`docs/WORKSPACE_PROJECTS.md`)](docs/WORKSPACE_PROJECTS.md)** | `Task.ProjectID` dual-database schema, the `MJ: Projects` `Tasks & Workstreams` Form Contribution tab, and Workspace Project pill navigation on Task headers |
+| **[Notifications & Unified Inbox (`docs/NOTIFICATIONS.md`)](docs/NOTIFICATIONS.md)** | All 6 Tasks notification types, pluggable `TaskApprovalNotificationCard` & `BaseTaskApprovalDetailPlugin` developer contract, email templates, overdue job, and deduplication rules |
+| **[Built-In Views Guide (`docs/BUILT_IN_VIEWS.md`)](docs/BUILT_IN_VIEWS.md)** | Catalog of 5 out-of-the-box Kanban, Gantt, Master-Detail WBS, Calendar, and Pivot views with stable deep links & admin governance |
 | **[Showcase Guide (`docs/SHOWCASE_GUIDE.md`)](docs/SHOWCASE_GUIDE.md)** | Full International Cheese Federation (ICF) walkthrough covering WBS programs, approvals, meetings & AI prompts |
 | **[Screenshot Refresh Playbook (`docs/README_SCREENSHOTS_PLAYBOOK.md`)](docs/README_SCREENSHOTS_PLAYBOOK.md)** | Exact two-command Playwright HiDPI refresh workflow & quality checklist |
 | **[Development Guide (`CLAUDE.md`)](CLAUDE.md)** | MemberJunction conventions, strict typing, and caching rules |

@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from '@angular/core';
 import { MJButtonDirective } from '@memberjunction/ng-ui-components';
-import { MEETING_TOKENS_CSS } from './tokens';
-import { formatDayLong, formatSpan, formatTime, locationLabel, viewerTimeZone, zoneAbbreviation } from './format';
-import { MeetingStatusChipComponent } from './meeting-chips.component';
-import { AttendeeResponseComponent } from './attendee-response.component';
-import type { MeetingPermissions, MeetingRow, ResponseStatus } from './types';
+import { MEETING_TOKENS_CSS } from './tokens.js';
+import { formatDayLong, formatSpan, formatTime, locationLabel, viewerTimeZone, zoneAbbreviation } from './format.js';
+import { MeetingStatusChipComponent } from './meeting-chips.component.js';
+import { AttendeeResponseComponent } from './attendee-response.component.js';
+import type { MeetingPermissions, MeetingRow, ResponseStatus } from './types.js';
 
 /**
  * The meeting page's header (the meetings plan, § 5): title, time in the viewer's zone and the meeting's own, type,

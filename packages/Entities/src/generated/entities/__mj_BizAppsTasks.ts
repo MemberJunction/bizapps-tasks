@@ -2809,6 +2809,19 @@ export class mjBizAppsTasksMeetingTypeEntity extends BaseEntity<mjBizAppsTasksMe
     }
 
     /**
+    * * Field Name: ExtensionEntity
+    * * Display Name: Extension Entity
+    * * SQL Data Type: nvarchar(255)
+    * * Description: Optional MemberJunction entity name (e.g. MJ_BizApps_Committees: Meeting Governance) declaring the disjoint IS-A subtype automatically ensured when a Meeting uses this MeetingType.
+    */
+    get ExtensionEntity(): string | null {
+        return this.Get('ExtensionEntity');
+    }
+    set ExtensionEntity(value: string | null) {
+        this.Set('ExtensionEntity', value);
+    }
+
+    /**
     * * Field Name: NotesPrompt
     * * Display Name: Notes Prompt
     * * SQL Data Type: nvarchar(255)
@@ -3376,6 +3389,45 @@ export class mjBizAppsTasksMeetingEntity extends BaseEntity<mjBizAppsTasksMeetin
     }
     set MeetingProviderID(value: string | null) {
         this.Set('MeetingProviderID', value);
+    }
+
+    /**
+    * * Field Name: CoreMeetingID
+    * * Display Name: Core Meeting ID
+    * * SQL Data Type: uniqueidentifier
+    * * Description: Optional correlation UUID linking this canonical BizApps Tasks meeting to an MJ Core Meeting (MJ Meet) session record.
+    */
+    get CoreMeetingID(): string | null {
+        return this.Get('CoreMeetingID');
+    }
+    set CoreMeetingID(value: string | null) {
+        this.Set('CoreMeetingID', value);
+    }
+
+    /**
+    * * Field Name: SchedulingBookingID
+    * * Display Name: Scheduling Booking ID
+    * * SQL Data Type: uniqueidentifier
+    * * Description: Optional correlation UUID linking this meeting to the MJ Scheduling (/book) booking record that originated it for idempotent booking-to-meeting sync.
+    */
+    get SchedulingBookingID(): string | null {
+        return this.Get('SchedulingBookingID');
+    }
+    set SchedulingBookingID(value: string | null) {
+        this.Set('SchedulingBookingID', value);
+    }
+
+    /**
+    * * Field Name: ICalUID
+    * * Display Name: ICal UID
+    * * SQL Data Type: nvarchar(255)
+    * * Description: Lowercase RFC 5545 iCalendar UID (or deterministic hash-keyed form when longer than 255 characters) for cross-mailbox deduplication and CRM Activity timeline correlation.
+    */
+    get ICalUID(): string | null {
+        return this.Get('ICalUID');
+    }
+    set ICalUID(value: string | null) {
+        this.Set('ICalUID', value);
     }
 
     /**
@@ -8302,6 +8354,40 @@ export class mjBizAppsTasksTaskTypeEntity extends BaseEntity<mjBizAppsTasksTaskT
 }
 
 
+export type mjBizAppsTasksTaskEntity_TaskJsonValue =
+    | string
+    | number
+    | boolean
+    | null
+    | mjBizAppsTasksTaskEntity_TaskJsonValue[]
+    | { [key: string]: mjBizAppsTasksTaskEntity_TaskJsonValue };
+
+export interface mjBizAppsTasksTaskEntity_TaskConfigurationChecklistItem {
+    ID: string;
+    Title: string;
+    Completed: boolean;
+    CompletedAt?: string | null;
+    CompletedByPersonID?: string | null;
+    Sequence?: number;
+    Notes?: string | null;
+}
+
+export interface mjBizAppsTasksTaskEntity_TaskConfigurationDisplayOptions {
+    ShowStandardFieldsToggle?: boolean;
+    HideDescription?: boolean;
+    HideSubtasks?: boolean;
+    HideTimeEffort?: boolean;
+    AccentIcon?: string | null;
+    SummaryLabel?: string | null;
+}
+
+export interface mjBizAppsTasksTaskEntity_TaskConfiguration {
+    SchemaVersion?: number;
+    TypeAttributes?: Record<string, mjBizAppsTasksTaskEntity_TaskJsonValue>;
+    Checklist?: mjBizAppsTasksTaskEntity_TaskConfigurationChecklistItem[];
+    DisplayOptions?: mjBizAppsTasksTaskEntity_TaskConfigurationDisplayOptions;
+}
+
 /**
  * MJ_BizApps_Tasks: Tasks - strongly typed entity sub-class
  * * Schema: __mj_BizAppsTasks
@@ -9152,6 +9238,20 @@ export class mjBizAppsTasksTaskEntity extends BaseEntity<mjBizAppsTasksTaskEntit
     }
 
     /**
+    * * Field Name: ProjectID
+    * * Display Name: Project ID
+    * * SQL Data Type: uniqueidentifier
+    * * Related Entity/Foreign Key: MJ: Projects (vwProjects.ID)
+    * * Description: Optional foreign key linking this task or root workstream directly to a MemberJunction Workspace Project ([__mj].[Project]). Complements polymorphic MJ: Project Record Links for first-class cross-app project organization.
+    */
+    get ProjectID(): string | null {
+        return this.Get('ProjectID');
+    }
+    set ProjectID(value: string | null) {
+        this.Set('ProjectID', value);
+    }
+
+    /**
     * * Field Name: Type
     * * Display Name: Type
     * * SQL Data Type: nvarchar(100)
@@ -9212,6 +9312,15 @@ export class mjBizAppsTasksTaskEntity extends BaseEntity<mjBizAppsTasksTaskEntit
     */
     get RecurrenceTemplate(): string | null {
         return this.Get('RecurrenceTemplate');
+    }
+
+    /**
+    * * Field Name: Project
+    * * Display Name: Project
+    * * SQL Data Type: nvarchar(255)
+    */
+    get Project(): string | null {
+        return this.Get('Project');
     }
 
     /**
@@ -9329,6 +9438,35 @@ export class mjBizAppsTasksTaskEntity extends BaseEntity<mjBizAppsTasksTaskEntit
     */
     get AgentTokens(): number {
         return this.Get('AgentTokens');
+    }
+
+    /**
+    * * Field Name: Configuration
+    * * Display Name: Configuration
+    * * SQL Data Type: nvarchar(MAX)
+    * * JSON Type: mjBizAppsTasksTaskEntity_TaskConfiguration
+    * * Description: Optional JSON configuration document storing lightweight type-specific attributes (TypeAttributes), structured checklist items (Checklist), and task detail display options (DisplayOptions).
+    */
+    get Configuration(): string | null {
+        return this.Get('Configuration');
+    }
+    set Configuration(value: string | null) {
+        this.Set('Configuration', value);
+    }
+
+    /**
+    * Typed accessor for Configuration — a live view of the parsed JSON as mjBizAppsTasksTaskEntity_TaskConfiguration.
+    * Edits made through it, at any depth (`obj.a.b = 1`, `arr.push(x)`, `delete obj.k`), update the
+    * underlying Configuration field, so it becomes dirty and Save() persists them. If the raw value changes by
+    * any other route (Load, Set, revert) the next read re-parses, and objects obtained earlier are
+    * detached: writing through one throws. To clone, structuredClone or postMessage the value use
+    * ToPlainJSON() from @memberjunction/core.
+    */
+    get ConfigurationObject(): mjBizAppsTasksTaskEntity_TaskConfiguration | null {
+        return this.GetJSONFieldObject<mjBizAppsTasksTaskEntity_TaskConfiguration>('Configuration');
+    }
+    set ConfigurationObject(value: mjBizAppsTasksTaskEntity_TaskConfiguration | null) {
+        this.SetJSONFieldObject<mjBizAppsTasksTaskEntity_TaskConfiguration>('Configuration', value);
     }
 }
 

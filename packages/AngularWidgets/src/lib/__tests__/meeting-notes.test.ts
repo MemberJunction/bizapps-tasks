@@ -9,7 +9,7 @@ import {
     canDraftNotesWithAI,
     canManageNoteProposals,
     canPublishNoteAsMJDoc,
-} from '../meeting-notes.component';
+} from '../meeting-notes.component.js';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const COMPONENT_FILE = resolve(HERE, '../meeting-notes.component.ts');
@@ -41,7 +41,7 @@ describe('FormatMeetingNoteMarkdown', () => {
             '## Key Decisions',
             '',
             '- Approved budget with @{"_mode":"mention","type":"user","id":"u-2","displayName":"Marcus Reid"}',
-            '- Linked [[MJ_BizApps_Common: Organizations|org-1|Blue Cypress]]',
+            '- Linked [[MJ_BizApps_Common: Organizations|org-1|Northstar Industrial]]',
             '',
             '> Follow up with **Finance** on `INV-2026`.',
         ].join('\r\n');
@@ -49,7 +49,7 @@ describe('FormatMeetingNoteMarkdown', () => {
         const formatted = FormatMeetingNoteMarkdown(raw);
         expect(formatted).toContain('## Key Decisions');
         expect(formatted).toContain('- Approved budget with @Marcus Reid');
-        expect(formatted).toContain('- Linked **Blue Cypress**');
+        expect(formatted).toContain('- Linked **Northstar Industrial**');
         expect(formatted).toContain('> Follow up with **Finance** on `INV-2026`.');
         expect(formatted).not.toContain('\r');
     });

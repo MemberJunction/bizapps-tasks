@@ -102,7 +102,10 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
     };
 });
 
-vi.mock('@mj-biz-apps/tasks-entities', () => ({
+vi.mock('@mj-biz-apps/tasks-entities', async (importOriginal) => {
+    const actual = await importOriginal<typeof import('@mj-biz-apps/tasks-entities')>();
+    return {
+    TASK_ENTITY_NAMES: actual.TASK_ENTITY_NAMES,
     mjBizAppsTasksTaskDecisionEntity: class {
         ID = '10000000-0000-0000-0000-000000000001';
         TaskID = TASK_ID;
@@ -118,7 +121,8 @@ vi.mock('@mj-biz-apps/tasks-entities', () => ({
             return { Success: true, Errors: [] as Array<{ Message: string }> };
         }
     },
-}));
+    };
+});
 
 const { TaskDecisionEntityServer } = await import('../TaskDecisionEntityServer.js');
 
@@ -214,7 +218,7 @@ describe('TaskDecisionEntityServer', () => {
         expect(fieldsSeen.get('MJ_BizApps_Tasks: Task Assignments')).toContain('Status');
     });
 
-    it('accepts a holder of the MJ role the task is assigned to (bc-aidp-next-golive#442)', async () => {
+    it('accepts a holder of the MJ role the task is assigned to', async () => {
         db.assignments = [{ ID: 'asg-r', AssigneeEntityID: ROLES_ID, AssigneeRecordID: FINANCE_ROLE, Status: 'Pending' }];
         const d = decision();
         d.ContextCurrentUser = { ID: USER_ID, UserRoles: [{ RoleID: FINANCE_ROLE }] };

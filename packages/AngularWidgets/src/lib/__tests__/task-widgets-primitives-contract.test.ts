@@ -21,7 +21,7 @@ import {
     TaskQuickAddWidgetComponent,
     TaskUrgencyStripWidgetComponent,
     TasksMyDayWidgetDataService,
-} from '../tasks/index';
+} from '../tasks/index.js';
 
 interface DomGlobalsBackup {
     window?: unknown;

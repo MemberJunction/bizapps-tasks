@@ -22,7 +22,7 @@ import {
     type TaskWbsNode,
     type TaskWbsSummaryMetrics,
 } from '@mj-biz-apps/tasks-core';
-import { TaskCompletionRingComponent } from './task-completion-ring.component';
+import { TaskCompletionRingComponent } from './task-completion-ring.component.js';
 import type {
     TaskStatusValue,
     TaskWbsFilterDef,
@@ -31,8 +31,8 @@ import type {
     TaskWbsRowTemplateContext,
     TaskWbsRowTone,
     TaskWidgetItem,
-} from './task-models';
-import { TASKS_WIDGET_TOKENS_CSS } from './task-tokens';
+} from './task-models.js';
+import { TASKS_WIDGET_TOKENS_CSS } from './task-tokens.js';
 
 interface BuiltInFilterOption {
     Key: string;

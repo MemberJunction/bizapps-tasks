@@ -1,24 +1,53 @@
 [
   {
     "_comments": [
-      "Sent by the Tasks server (TaskNotificationHandler) to every assignee with a linked user when a task's status becomes Completed. In-app and email on by default; each user can turn either off in Notification Preferences."
+      "Sent by the Tasks server (TaskNotificationHandler) to assigned approver(s) or active role holders when a new TaskAssignment is created on an approval task (TaskType.IsApproval = true). Renders the pluggable TaskApprovalNotificationCard in Unified Inbox and auto-stamps ActionCompletedAt when a TaskDecision settles the task."
     ],
     "fields": {
-      "Name": "Task Completed",
-      "Description": "Sent to a task's assignees when the task is marked completed.",
+      "Name": "Task Approval Requested",
+      "Description": "Sent to assigned approvers when an approval task requires a decision.",
       "DefaultInApp": true,
       "DefaultEmail": true,
       "DefaultSMS": false,
       "AllowUserPreference": true,
-      "EmailTemplateID": "@lookup:MJ: Templates.Name=MJ_BizApps_Tasks: Task Completed - Email",
+      "EmailTemplateID": "@lookup:MJ: Templates.Name=MJ_BizApps_Tasks: Task Approval Requested - Email",
       "SMSTemplateID": null,
-      "Icon": "fa-circle-check",
-      "Color": "#2E7D32",
+      "Icon": "fa-stamp",
+      "Color": "#7B1FA2",
       "AutoExpireDays": 30,
-      "Priority": 30
+      "Priority": 10,
+      "DefaultPriority": "High",
+      "DefaultNeedsAction": true,
+      "CardDriverClass": "TaskApprovalNotificationCard",
+      "WrapInBrandKit": true
     },
     "primaryKey": {
-      "ID": "70112DCC-44C4-4731-B69C-BCC04B5A7AB7"
+      "ID": "8C4F5A21-7D9E-4B83-A1C6-3E9F2D4B7A01"
+    }
+  },
+  {
+    "_comments": [
+      "Sent by the Tasks server (TaskNotificationHandler) to all assignees when a task transitions to Blocked. High-priority action-needed alert."
+    ],
+    "fields": {
+      "Name": "Task Blocked",
+      "Description": "Sent to task assignees when a task is marked blocked.",
+      "DefaultInApp": true,
+      "DefaultEmail": true,
+      "DefaultSMS": false,
+      "AllowUserPreference": true,
+      "EmailTemplateID": "@lookup:MJ: Templates.Name=MJ_BizApps_Tasks: Task Blocked - Email",
+      "SMSTemplateID": null,
+      "Icon": "fa-ban",
+      "Color": "#C62828",
+      "AutoExpireDays": 30,
+      "Priority": 15,
+      "DefaultPriority": "High",
+      "DefaultNeedsAction": true,
+      "WrapInBrandKit": true
+    },
+    "primaryKey": {
+      "ID": "8C4F5A21-7D9E-4B83-A1C6-3E9F2D4B7A02"
     }
   },
   {
@@ -37,10 +66,63 @@
       "Icon": "fa-clock",
       "Color": "#C62828",
       "AutoExpireDays": 30,
-      "Priority": 20
+      "Priority": 20,
+      "DefaultPriority": "High",
+      "DefaultNeedsAction": true,
+      "WrapInBrandKit": true
     },
     "primaryKey": {
       "ID": "BF4B3A3D-E149-41F7-8C6B-2A6A70AB1EBC"
+    }
+  },
+  {
+    "_comments": [
+      "Sent by the Tasks server (TaskNotificationHandler) to task assignees (excluding the author) when a new TaskComment is posted."
+    ],
+    "fields": {
+      "Name": "Task Comment",
+      "Description": "Sent to task assignees when someone posts a comment on a task.",
+      "DefaultInApp": true,
+      "DefaultEmail": false,
+      "DefaultSMS": false,
+      "AllowUserPreference": true,
+      "EmailTemplateID": null,
+      "SMSTemplateID": null,
+      "Icon": "fa-comment",
+      "Color": "#264FAF",
+      "AutoExpireDays": 14,
+      "Priority": 25,
+      "DefaultPriority": "Normal",
+      "DefaultNeedsAction": false,
+      "WrapInBrandKit": true
+    },
+    "primaryKey": {
+      "ID": "8C4F5A21-7D9E-4B83-A1C6-3E9F2D4B7A03"
+    }
+  },
+  {
+    "_comments": [
+      "Sent by the Tasks server (TaskNotificationHandler) to every assignee with a linked user when a task's status becomes Completed. Low-priority FYI: in-app on by default, email opt-in via Notification Preferences."
+    ],
+    "fields": {
+      "Name": "Task Completed",
+      "Description": "Sent to a task's assignees when the task is marked completed.",
+      "DefaultInApp": true,
+      "DefaultEmail": false,
+      "DefaultSMS": false,
+      "AllowUserPreference": true,
+      "EmailTemplateID": "@lookup:MJ: Templates.Name=MJ_BizApps_Tasks: Task Completed - Email",
+      "SMSTemplateID": null,
+      "Icon": "fa-circle-check",
+      "Color": "#2E7D32",
+      "AutoExpireDays": 30,
+      "Priority": 30,
+      "DefaultPriority": "Low",
+      "DefaultNeedsAction": false,
+      "WrapInBrandKit": true
+    },
+    "primaryKey": {
+      "ID": "70112DCC-44C4-4731-B69C-BCC04B5A7AB7"
     }
   }
 ]

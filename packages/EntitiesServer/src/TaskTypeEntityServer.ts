@@ -1,5 +1,5 @@
 /**
- * Server-side subclass of `MJ_BizApps_Tasks: Task Types` (`AN-BC` review round 2 #4 on PR #165).
+ * Server-side subclass of `MJ_BizApps_Tasks: Task Types` (PR #165 review).
  *
  * Guards against changing `ExtensionEntity` on a `TaskType` that already has `Task` rows:
  *   - `MJ_BizApps_Tasks: Tasks` uses `SubtypeSelectorConfig` with `OnSubtypeChange: 'Replace'` so

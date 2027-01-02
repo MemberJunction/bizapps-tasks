@@ -152,6 +152,28 @@
         {
           "fields": {
             "SkillID": "@parent:ID",
+            "ActionID": "@lookup:MJ: Actions.Name=Propose Tasks From Message",
+            "Role": "Tool",
+            "ExposeToModel": true
+          },
+          "primaryKey": {
+            "ID": "C1A8D006-4E2B-4B91-8A10-200000000001"
+          }
+        },
+        {
+          "fields": {
+            "SkillID": "@parent:ID",
+            "ActionID": "@lookup:MJ: Actions.Name=Accept Task Proposals",
+            "Role": "Tool",
+            "ExposeToModel": true
+          },
+          "primaryKey": {
+            "ID": "C1A8D007-4E2B-4B91-8A10-200000000001"
+          }
+        },
+        {
+          "fields": {
+            "SkillID": "@parent:ID",
             "ActionID": "@lookup:MJ: Actions.Name=Get My Tasks Briefing",
             "Role": "Briefing",
             "ExposeToModel": false

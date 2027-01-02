@@ -1,4 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { EntityInfo } from '@memberjunction/core';
 import { TaskEntityServer, TaskLifecycleContext } from '../TaskEntityServer.js';
 import { ActionEngineServer } from '@memberjunction/actions';
 
@@ -32,6 +33,11 @@ function resetProvider(withScheduler: boolean) {
     return obj;
   });
   H.provider.RunView = vi.fn(async () => ({ Success: true, Results: [] }));
+  H.provider.EntityByName = vi.fn((name: string) =>
+    name === 'MJ_BizApps_Tasks: Tasks'
+      ? { ID: '99999999-9999-4999-8999-999999999999', Name: 'MJ_BizApps_Tasks: Tasks' }
+      : undefined,
+  );
   if (withScheduler) {
     H.provider.CapturePostCommitToken = vi.fn(() => ({ frame: 'caller-tx' }));
     H.provider.RunAfterCommit = vi.fn();
@@ -50,6 +56,7 @@ vi.mock('@memberjunction/core', async (importOriginal) => {
     ...actual,
     BaseEntity: class {
       public ContextCurrentUser = { ID: '00000000-0000-0000-0000-000000000001', Name: 'Test User' };
+      public EntityInfo = { ID: '99999999-9999-4999-8999-999999999999', Name: 'MJ_BizApps_Tasks: Tasks' };
       public Fields: Array<{ CodeName: string; Dirty: boolean; Value: unknown; OldValue: unknown }> = [];
       public IsSaved = false;
       public TransactionGroup: unknown = null;
@@ -812,6 +819,121 @@ describe('TaskEntityServer', () => {
 
       await expect(loader.loadTaskType(TYPE_UUID)).rejects.toThrow(/server-only/);
       expect(H.globalGetEntityObject).not.toHaveBeenCalled();
+    });
+
+    it('captures an immutable committed snapshot so post-save mutations never alter deferred lifecycle hook dispatch (H6)', async () => {
+      const server = new TaskEntityServer();
+      server.ID = TASK_UUID;
+      server.Name = 'Committed Name';
+      server.TypeID = TYPE_UUID;
+      server.Status = 'Completed';
+      server.IsSaved = true;
+      server.Fields = [{ CodeName: 'Status', Dirty: true, Value: 'Completed', OldValue: 'InProgress' }];
+
+      const loadTaskTypeSpy = vi.spyOn(
+        server as TaskEntityServer & { loadTaskType: (id: string) => Promise<Record<string, string | null>> },
+        'loadTaskType',
+      );
+      loadTaskTypeSpy.mockResolvedValue({
+        ID: TYPE_UUID,
+        Code: 'CUSTOM_FLOW',
+        OnCompleteActionID: 'ACTION-COMPLETE',
+      });
+      const invokeSpy = vi.spyOn(server, 'invokeAction').mockResolvedValue({ Invoked: true, Success: true });
+
+      await server.Save();
+      // Mutate live entity AFTER Save queued the post-commit callback
+      server.Status = 'Open';
+      server.Name = 'Mutated Later';
+
+      const runAfterCommit = H.provider.RunAfterCommit as ReturnType<typeof vi.fn>;
+      const hookCallback = runAfterCommit.mock.calls.find(([, d]) => d === 'Task lifecycle action hooks')?.[0] as () => Promise<void>;
+      expect(hookCallback).toBeDefined();
+      await hookCallback();
+
+      expect(invokeSpy).toHaveBeenCalledTimes(1);
+      expect(invokeSpy.mock.calls[0][1]).toBe('OnComplete');
+    });
+
+    it('defers lifecycle hook scheduling for TransactionGroup saves until commit and discards failed groups on retry (H7)', async () => {
+      const server = new TaskEntityServer();
+      server.ID = TASK_UUID;
+      server.Name = 'Queued in TxGroup';
+      server.TypeID = TYPE_UUID;
+      const failedGroup = { id: 'tx-failed', Status: 'Pending' as 'Pending' | 'Failed' | 'Complete' };
+      server.TransactionGroup = failedGroup as never;
+
+      let saveHandler: ((event: { type: string }) => void) | undefined;
+      vi.spyOn(server, 'RegisterEventHandler').mockImplementation((handler) => {
+        saveHandler = handler as (event: { type: string }) => void;
+      });
+      const dispatchSpy = vi.spyOn(server, 'dispatchLifecycleActionHooks').mockResolvedValue(undefined);
+
+      await server.Save();
+      const runAfterCommit = H.provider.RunAfterCommit as ReturnType<typeof vi.fn>;
+      // Not scheduled yet while still queued inside TransactionGroup
+      expect(runAfterCommit.mock.calls.filter(([, d]) => d === 'Task lifecycle action hooks')).toHaveLength(0);
+      expect(dispatchSpy).not.toHaveBeenCalled();
+
+      // First group fails, then caller retries cleanly on a new group
+      failedGroup.Status = 'Failed';
+      const okGroup = { id: 'tx-ok', Status: 'Pending' as 'Pending' | 'Failed' | 'Complete' };
+      server.TransactionGroup = okGroup as never;
+      await server.Save();
+
+      // Only the successful group's callback fires on commit (failed group's callback was discarded)
+      okGroup.Status = 'Complete';
+      saveHandler?.({ type: 'save' });
+      const hookCalls = runAfterCommit.mock.calls.filter(([, d]) => d === 'Task lifecycle action hooks');
+      expect(hookCalls).toHaveLength(1);
+      await (hookCalls[0][0] as () => Promise<void>)();
+      expect(dispatchSpy).toHaveBeenCalledTimes(1);
+    });
+
+    it('schedules lifecycle hooks once when concurrent overlapping Save() calls execute on the same instance (H8)', async () => {
+      const server = new TaskEntityServer();
+      server.ID = TASK_UUID;
+      server.Name = 'Concurrent Save';
+      server.TypeID = TYPE_UUID;
+      vi.spyOn(server, 'dispatchLifecycleActionHooks').mockResolvedValue(undefined);
+
+      await Promise.all([server.Save(), server.Save()]);
+
+      const runAfterCommit = H.provider.RunAfterCommit as ReturnType<typeof vi.fn>;
+      const hookCalls = runAfterCommit.mock.calls.filter(([, d]) => d === 'Task lifecycle action hooks');
+      expect(hookCalls).toHaveLength(1);
+    });
+
+    it('preserves and persists Task.Configuration through TaskEntityServer Save() and typed accessors', async () => {
+      const server = new TaskEntityServer(
+        new EntityInfo({
+          ID: 'b348ffa2-b1a7-4ac2-b6fd-f4e0c0697466',
+          Name: 'MJ_BizApps_Tasks: Tasks',
+          Status: 'Active',
+          EntityFields: [],
+        }),
+      );
+      server.ID = TASK_UUID;
+      server.Name = 'Configured Task';
+      server.TypeID = TYPE_UUID;
+      vi.spyOn(server, 'dispatchLifecycleActionHooks').mockResolvedValue(undefined);
+
+      server.SetParsedConfiguration({
+        SchemaVersion: 1,
+        TypeAttributes: { approvalTier: 'director', amount: 4200 },
+        Checklist: [{ ID: 'step-1', Title: 'Verify supporting docs', Completed: true }],
+        DisplayOptions: { ShowStandardFieldsToggle: true },
+      });
+
+      expect(typeof server.Configuration).toBe('string');
+      const saved = await server.Save();
+      expect(saved).toBe(true);
+
+      const parsed = server.GetParsedConfiguration();
+      expect(parsed.SchemaVersion).toBe(1);
+      expect(parsed.TypeAttributes).toEqual({ approvalTier: 'director', amount: 4200 });
+      expect(parsed.Checklist).toEqual([{ ID: 'step-1', Title: 'Verify supporting docs', Completed: true }]);
+      expect(parsed.DisplayOptions).toEqual({ ShowStandardFieldsToggle: true });
     });
   });
 });

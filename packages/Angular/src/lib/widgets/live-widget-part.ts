@@ -1,7 +1,7 @@
 import { ChangeDetectorRef, Directive, inject, type DoCheck } from '@angular/core';
 import type { IMetadataProvider } from '@memberjunction/core';
 import { IsValidUUID } from '@memberjunction/global';
-import { BuildWidgetDiscoveryFromCompiledClass, type WidgetDiscoveryMetadata } from '@memberjunction/ng-dashboard-viewer';
+import { BuildWidgetDiscoveryFromCompiledClass, type WidgetDiscoveryMetadata } from '@memberjunction/dashboards-core';
 import { TaskDashboardWidgetPartBase } from './task-dashboard-widget-part-base';
 import { WidgetReader } from './widget-reader';
 
@@ -60,7 +60,7 @@ export const WIDGET_END = `
 export const WIDGET_STYLES = `
     :host { display: block; box-sizing: border-box; height: 100%; overflow: auto; padding: 12px; color: var(--mj-text-primary); }
     header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 10px; }
-    h3 { font-size: var(--mj-text-md, 1rem); margin: 0; }
+    h3 { font-size: var(--mj-text-base, 1rem); margin: 0; }
     [role=alert] { color: var(--mj-status-error); margin-bottom: 8px; }
     .controls { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
     .controls select { width: auto; max-width: 100%; }

@@ -913,12 +913,12 @@ describe('AddTaskUpdateAction, FindSimilarTasksAction & GetMyTasksBriefingAction
         runViewMock.mockResolvedValueOnce({
             Success: true,
             Results: [
-                { ID: TASK_1, Name: 'Send Q4 board deck to Amith', Description: 'Board slides', Status: 'Open', Priority: 'High' },
+                { ID: TASK_1, Name: 'Send Q4 board deck to Alex', Description: 'Board slides', Status: 'Open', Priority: 'High' },
                 { ID: TASK_2, Name: 'Renew domain registration', Description: 'DNS renewal', Status: 'Open', Priority: 'Low' },
             ],
         });
 
-        const params = makeParams({ Text: 'Send Q4 board deck to Amith' });
+        const params = makeParams({ Text: 'Send Q4 board deck to Alex' });
         const res = await run(new FindSimilarTasksAction(), makeRunParams(USER_ALICE, params));
 
         expect(res).toMatchObject({ Success: true, ResultCode: 'SUCCESS' });

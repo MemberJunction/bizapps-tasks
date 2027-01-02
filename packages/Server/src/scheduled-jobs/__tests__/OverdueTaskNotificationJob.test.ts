@@ -60,7 +60,8 @@ vi.mock('@mj-biz-apps/common-entities', () => {
     ResolveUserIDForPerson: async (personID: string) => (await linkedUsers([personID])).get(personID.toLowerCase()) ?? null,
   };
 });
-vi.mock('@memberjunction/core-entities', () => ({
+vi.mock('@memberjunction/core-entities', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@memberjunction/core-entities')>()),
   ApplicationSettingEngine: { Instance: { Config: vi.fn(), GetSetting: vi.fn() } },
   MJScheduledJobEntity: class {},
 }));
@@ -81,7 +82,8 @@ vi.mock('../../role-assignees.js', () => ({
 vi.mock('@memberjunction/notifications', () => ({
   NotificationEngine: { Instance: { Config: vi.fn(), SendNotification: sendNotificationMock } },
 }));
-vi.mock('@memberjunction/actions', () => ({
+vi.mock('@memberjunction/actions', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@memberjunction/actions')>()),
   ActionEngineServer: { Instance: { Config: vi.fn(), Actions: [], RunAction: runActionMock } },
 }));
 
@@ -339,7 +341,7 @@ describe('OverdueTaskNotificationJob.FormatNotification', () => {
   });
 });
 
-describe('OverdueTaskNotificationJob.Execute — role assignees (bc-aidp-next-golive#442)', () => {
+describe('OverdueTaskNotificationJob.Execute — role assignees', () => {
   const task = {
     ID: TASK_R, Name: 'Order Review', TypeID: TYPE_1, Status: 'Open', Priority: 'High',
     DueAt: '2026-06-08T12:00:00Z', OverdueNotifiedAt: null, CreatedByPersonID: null,

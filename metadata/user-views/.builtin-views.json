@@ -1,0 +1,481 @@
+[
+  {
+    "fields": {
+      "UserID": "@lookup:MJ: Users.Email=not.set@nowhere.com",
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Tasks",
+      "Name": "Tasks — Execution Kanban Board",
+      "Description": "Active work execution Kanban board organized into lifecycle Status columns with Priority swimlanes, estimated-hour rollups, due dates, and completion progress.",
+      "CategoryID": null,
+      "IsShared": true,
+      "IsDefault": false,
+      "CustomFilterState": false,
+      "SmartFilterEnabled": false,
+      "FilterState": {
+        "logic": "and",
+        "filters": [
+          { "field": "Status", "operator": "neq", "value": "Cancelled" }
+        ]
+      },
+      "WhereClause": "",
+      "CustomWhereClause": false,
+      "SortState": "[{\"field\":\"DueAt\",\"direction\":\"asc\"},{\"field\":\"Name\",\"direction\":\"asc\"}]",
+      "ViewTypeID": "@lookup:MJ: View Types.Name=Kanban",
+      "GridState": {
+        "sortSettings": [
+          { "field": "DueAt", "dir": "asc" },
+          { "field": "Name", "dir": "asc" }
+        ],
+        "columnSettings": [
+          { "Name": "Name", "DisplayName": "Task", "orderIndex": 0, "width": 260, "pinned": "left" },
+          { "Name": "Status", "DisplayName": "Status", "orderIndex": 1, "width": 115 },
+          { "Name": "Priority", "DisplayName": "Priority", "orderIndex": 2, "width": 100 },
+          { "Name": "Type", "DisplayName": "Type", "orderIndex": 3, "width": 140 },
+          { "Name": "Category", "DisplayName": "Category", "orderIndex": 4, "width": 150 },
+          { "Name": "HealthStatus", "DisplayName": "Health", "orderIndex": 5, "width": 105 },
+          { "Name": "PercentComplete", "DisplayName": "Progress %", "orderIndex": 6, "width": 110, "format": { "type": "number", "decimals": 0, "align": "right" } },
+          { "Name": "HoursEstimated", "DisplayName": "Est. Hours", "orderIndex": 7, "width": 105, "format": { "type": "number", "decimals": 1, "align": "right" } },
+          { "Name": "HoursActual", "DisplayName": "Actual Hours", "orderIndex": 8, "width": 110, "format": { "type": "number", "decimals": 1, "align": "right" } },
+          { "Name": "DueAt", "DisplayName": "Due Date", "orderIndex": 9, "width": 135, "format": { "type": "date", "dateFormat": "medium" } },
+          { "Name": "AssignmentsCount", "DisplayName": "Assignees", "orderIndex": 10, "width": 95, "format": { "type": "number", "decimals": 0, "align": "right" } }
+        ]
+      },
+      "DisplayState": {
+        "defaultMode": "grid",
+        "viewTypeConfigs": [
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Kanban",
+            "config": {
+              "groupByField": "Status",
+              "columnOrder": ["Open", "InProgress", "Blocked", "Completed"],
+              "swimlaneField": "Priority",
+              "summaryField": "HoursEstimated",
+              "summaryOp": "sum",
+              "summaryFormat": "number",
+              "titleField": "Name",
+              "subtitleField": "Category",
+              "badgeField": "Type",
+              "dueDateField": "DueAt",
+              "priorityField": "Priority",
+              "progressField": "PercentComplete",
+              "sortByField": "DueAt",
+              "sortDirection": "asc",
+              "includeUnassignedColumn": false,
+              "allowCardDrag": true,
+              "enableQuickAdd": false
+            }
+          }
+        ]
+      },
+      "ApprovalStatus": "Approved"
+    },
+    "primaryKey": {
+      "ID": "0107162C-4B6E-47C4-9E66-6CECFC4EEBCB"
+    }
+  },
+  {
+    "fields": {
+      "UserID": "@lookup:MJ: Users.Email=not.set@nowhere.com",
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Tasks",
+      "Name": "Tasks — WBS Schedule Gantt",
+      "Description": "Interactive Work Breakdown Structure Gantt timeline showing task durations from StartedAt to DueAt, parent-child hierarchy, Category swimlanes, progress, and critical path.",
+      "CategoryID": null,
+      "IsShared": true,
+      "IsDefault": false,
+      "CustomFilterState": false,
+      "SmartFilterEnabled": false,
+      "FilterState": {
+        "logic": "and",
+        "filters": [
+          { "field": "Status", "operator": "neq", "value": "Cancelled" }
+        ]
+      },
+      "WhereClause": "",
+      "CustomWhereClause": false,
+      "SortState": "[{\"field\":\"StartedAt\",\"direction\":\"asc\"},{\"field\":\"DueAt\",\"direction\":\"asc\"}]",
+      "ViewTypeID": "@lookup:MJ: View Types.Name=Gantt",
+      "GridState": {
+        "sortSettings": [
+          { "field": "StartedAt", "dir": "asc" },
+          { "field": "DueAt", "dir": "asc" }
+        ],
+        "columnSettings": [
+          { "Name": "Name", "DisplayName": "Task", "orderIndex": 0, "width": 260, "pinned": "left" },
+          { "Name": "Parent", "DisplayName": "Parent Task", "orderIndex": 1, "width": 200 },
+          { "Name": "Category", "DisplayName": "Category", "orderIndex": 2, "width": 150 },
+          { "Name": "Status", "DisplayName": "Status", "orderIndex": 3, "width": 115 },
+          { "Name": "Priority", "DisplayName": "Priority", "orderIndex": 4, "width": 100 },
+          { "Name": "StartedAt", "DisplayName": "Start Date", "orderIndex": 5, "width": 130, "format": { "type": "date", "dateFormat": "medium" } },
+          { "Name": "DueAt", "DisplayName": "Due Date", "orderIndex": 6, "width": 130, "format": { "type": "date", "dateFormat": "medium" } },
+          { "Name": "PercentComplete", "DisplayName": "Progress %", "orderIndex": 7, "width": 105, "format": { "type": "number", "decimals": 0, "align": "right" } },
+          { "Name": "HoursEstimated", "DisplayName": "Est. Hours", "orderIndex": 8, "width": 105, "format": { "type": "number", "decimals": 1, "align": "right" } }
+        ]
+      },
+      "DisplayState": {
+        "defaultMode": "grid",
+        "viewTypeConfigs": [
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Gantt",
+            "config": {
+              "startDateField": "StartedAt",
+              "endDateField": "DueAt",
+              "titleField": "Name",
+              "parentField": "ParentID",
+              "swimlaneField": "Category",
+              "statusField": "Status",
+              "progressField": "PercentComplete",
+              "effortField": "HoursEstimated",
+              "colorByField": "Priority",
+              "zoomLevel": "week",
+              "showCriticalPath": true,
+              "showDependencies": true,
+              "showTodayMarker": true,
+              "allowDragReschedule": true,
+              "allowDragResize": true,
+              "leftColumns": ["Name", "Status", "Priority", "PercentComplete", "DueAt"]
+            }
+          }
+        ]
+      },
+      "ApprovalStatus": "Approved"
+    },
+    "primaryKey": {
+      "ID": "488ABAD0-F82C-4295-91C3-1F820301BC04"
+    }
+  },
+  {
+    "fields": {
+      "UserID": "@lookup:MJ: Users.Email=not.set@nowhere.com",
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Tasks",
+      "Name": "Tasks — WBS Hierarchy & Execution Console",
+      "Description": "Master-Detail execution grid with sticky hours and AI agent cost totals, recursive WBS sub-task drill-down, live Time Tracking form panel, assignments, check-in timeline, decisions, and effort rollup analytics.",
+      "CategoryID": null,
+      "IsShared": true,
+      "IsDefault": false,
+      "CustomFilterState": false,
+      "SmartFilterEnabled": false,
+      "FilterState": {
+        "logic": "and",
+        "filters": []
+      },
+      "WhereClause": "",
+      "CustomWhereClause": false,
+      "SortState": "[{\"field\":\"ParentIDDepth\",\"direction\":\"asc\"},{\"field\":\"DueAt\",\"direction\":\"asc\"},{\"field\":\"Name\",\"direction\":\"asc\"}]",
+      "ViewTypeID": "@lookup:MJ: View Types.Name=Grid",
+      "GridState": {
+        "sortSettings": [
+          { "field": "ParentIDDepth", "dir": "asc" },
+          { "field": "DueAt", "dir": "asc" },
+          { "field": "Name", "dir": "asc" }
+        ],
+        "columnSettings": [
+          { "Name": "Name", "DisplayName": "Task", "orderIndex": 0, "width": 260, "pinned": "left" },
+          { "Name": "Status", "DisplayName": "Status", "orderIndex": 1, "width": 115 },
+          { "Name": "Priority", "DisplayName": "Priority", "orderIndex": 2, "width": 100 },
+          { "Name": "HealthStatus", "DisplayName": "Health", "orderIndex": 3, "width": 105 },
+          { "Name": "Type", "DisplayName": "Type", "orderIndex": 4, "width": 140 },
+          { "Name": "Category", "DisplayName": "Category", "orderIndex": 5, "width": 150 },
+          { "Name": "ParentIDChildCount", "DisplayName": "Sub-Tasks", "orderIndex": 6, "width": 95, "format": { "type": "number", "decimals": 0, "align": "right" } },
+          { "Name": "PercentComplete", "DisplayName": "Progress %", "orderIndex": 7, "width": 105, "format": { "type": "number", "decimals": 0, "align": "right" } },
+          { "Name": "HoursEstimated", "DisplayName": "Est. Hours", "orderIndex": 8, "width": 105, "format": { "type": "number", "decimals": 1, "align": "right" } },
+          { "Name": "HoursActual", "DisplayName": "Actual Hours", "orderIndex": 9, "width": 110, "format": { "type": "number", "decimals": 1, "align": "right" } },
+          { "Name": "LoggedMinutes", "DisplayName": "Logged Min", "orderIndex": 10, "width": 105, "format": { "type": "number", "decimals": 0, "thousandsSeparator": true, "align": "right" } },
+          { "Name": "AgentCost", "DisplayName": "Agent Cost", "orderIndex": 11, "width": 105, "format": { "type": "currency", "currencyCode": "USD", "decimals": 2, "align": "right" } },
+          { "Name": "DueAt", "DisplayName": "Due Date", "orderIndex": 12, "width": 130, "format": { "type": "date", "dateFormat": "medium" } }
+        ]
+      },
+      "DisplayState": {
+        "defaultMode": "grid",
+        "viewTypeConfigs": [
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Grid",
+            "config": {
+              "density": "comfortable",
+              "showColumnFilters": false,
+              "showTotalsFooter": true,
+              "columnSummaries": {
+                "Name": "count",
+                "HoursEstimated": "sum",
+                "HoursActual": "sum",
+                "LoggedMinutes": "sum",
+                "AgentCost": "sum"
+              },
+              "conditionalFormatRules": [
+                { "id": "task-completed", "field": "Status", "style": "badge", "op": "eq", "value": "Completed", "tone": "success" },
+                { "id": "task-inprogress", "field": "Status", "style": "badge", "op": "eq", "value": "InProgress", "tone": "info" },
+                { "id": "task-blocked", "field": "Status", "style": "badge", "op": "eq", "value": "Blocked", "tone": "error" },
+                { "id": "task-open", "field": "Status", "style": "badge", "op": "eq", "value": "Open", "tone": "neutral" },
+                { "id": "prio-critical", "field": "Priority", "style": "badge", "op": "eq", "value": "Critical", "tone": "error" },
+                { "id": "prio-high", "field": "Priority", "style": "badge", "op": "eq", "value": "High", "tone": "warning" },
+                { "id": "health-ontrack", "field": "HealthStatus", "style": "badge", "op": "eq", "value": "OnTrack", "tone": "success" },
+                { "id": "health-atrisk", "field": "HealthStatus", "style": "badge", "op": "eq", "value": "AtRisk", "tone": "warning" },
+                { "id": "health-offtrack", "field": "HealthStatus", "style": "badge", "op": "eq", "value": "OffTrack", "tone": "error" }
+              ],
+              "masterDetail": {
+                "enabled": true,
+                "layout": "tabbed",
+                "maxDepth": 4,
+                "allowMultipleExpanded": true,
+                "panels": [
+                  {
+                    "id": "task-subtasks",
+                    "type": "self-hierarchy",
+                    "title": "Sub-Tasks (WBS)",
+                    "parentKeyField": "ParentID",
+                    "showEmptyChildrenState": true,
+                    "maxRows": 50
+                  },
+                  {
+                    "id": "task-time-panel",
+                    "type": "form-contribution",
+                    "title": "Time Tracking",
+                    "contributionKey": "time",
+                    "registrationKey": "form-panel:Tasks:time",
+                    "source": "class",
+                    "showChrome": false
+                  },
+                  {
+                    "id": "task-assignments",
+                    "type": "related-view",
+                    "title": "Assignments",
+                    "relatedEntityName": "MJ_BizApps_Tasks: Task Assignments",
+                    "foreignKeyField": "TaskID",
+                    "viewType": "Grid",
+                    "maxRows": 50
+                  },
+                  {
+                    "id": "task-checkins",
+                    "type": "related-view",
+                    "title": "Check-Ins",
+                    "relatedEntityName": "MJ_BizApps_Tasks: Task Check Ins",
+                    "foreignKeyField": "TaskID",
+                    "viewType": "Timeline",
+                    "displayConfig": {
+                      "layoutMode": "feed",
+                      "dateFieldName": "CheckInAt",
+                      "colorByField": "HealthStatus",
+                      "orientation": "vertical",
+                      "sortOrder": "desc",
+                      "segmentGrouping": "week"
+                    },
+                    "maxRows": 50
+                  },
+                  {
+                    "id": "task-decisions",
+                    "type": "related-view",
+                    "title": "Decisions",
+                    "relatedEntityName": "MJ_BizApps_Tasks: Task Decisions",
+                    "foreignKeyField": "TaskID",
+                    "viewType": "Grid",
+                    "maxRows": 50
+                  },
+                  {
+                    "id": "task-effort-rollup",
+                    "type": "related-query",
+                    "title": "WBS Effort Rollup",
+                    "queryId": "A1B2C3D4-7777-4A77-8777-777777777702",
+                    "queryName": "Task Effort vs Estimate Rollup",
+                    "parameterBindings": [
+                      { "parameterName": "RootTaskID", "source": "row-field", "parentField": "RootParentID", "required": false }
+                    ],
+                    "viewType": "Grid",
+                    "maxRows": 25
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "ApprovalStatus": "Approved"
+    },
+    "primaryKey": {
+      "ID": "59122190-EA52-4A14-991F-622552282858"
+    }
+  },
+  {
+    "fields": {
+      "UserID": "@lookup:MJ: Users.Email=not.set@nowhere.com",
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meetings",
+      "Name": "Meetings — Agenda & Follow-Up Calendar",
+      "Description": "Interactive agenda calendar of scheduled and completed meetings color-coded by Status, paired with Master-Detail Grid access to live Agenda, Notes, Attendees, and Meeting Decisions.",
+      "CategoryID": null,
+      "IsShared": true,
+      "IsDefault": false,
+      "CustomFilterState": false,
+      "SmartFilterEnabled": false,
+      "FilterState": {
+        "logic": "and",
+        "filters": [
+          { "field": "Status", "operator": "neq", "value": "Cancelled" }
+        ]
+      },
+      "WhereClause": "",
+      "CustomWhereClause": false,
+      "SortState": "[{\"field\":\"StartsAt\",\"direction\":\"asc\"}]",
+      "ViewTypeID": "@lookup:MJ: View Types.Name=Calendar",
+      "GridState": {
+        "sortSettings": [
+          { "field": "StartsAt", "dir": "asc" }
+        ],
+        "columnSettings": [
+          { "Name": "Name", "DisplayName": "Meeting", "orderIndex": 0, "width": 250, "pinned": "left" },
+          { "Name": "Status", "DisplayName": "Status", "orderIndex": 1, "width": 115 },
+          { "Name": "Type", "DisplayName": "Meeting Type", "orderIndex": 2, "width": 145 },
+          { "Name": "StartsAt", "DisplayName": "Starts", "orderIndex": 3, "width": 165, "format": { "type": "datetime", "dateFormat": "medium" } },
+          { "Name": "EndsAt", "DisplayName": "Ends", "orderIndex": 4, "width": 165, "format": { "type": "datetime", "dateFormat": "medium" } },
+          { "Name": "OrganizerPerson", "DisplayName": "Organizer", "orderIndex": 5, "width": 165 },
+          { "Name": "LocationType", "DisplayName": "Format", "orderIndex": 6, "width": 105 },
+          { "Name": "Series", "DisplayName": "Series", "orderIndex": 7, "width": 180 },
+          { "Name": "TranscriptFetchStatus", "DisplayName": "Transcript", "orderIndex": 8, "width": 125 }
+        ]
+      },
+      "DisplayState": {
+        "defaultMode": "grid",
+        "viewTypeConfigs": [
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Calendar",
+            "config": {
+              "startFieldName": "StartsAt",
+              "endFieldName": "EndsAt",
+              "mode": "agenda",
+              "colorByField": "Status",
+              "titleField": "Name",
+              "showMiniMonth": true,
+              "allowDragReschedule": false,
+              "enableQuickCreate": false,
+              "maxEventsPerDayCell": 4
+            }
+          },
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Grid",
+            "config": {
+              "density": "comfortable",
+              "showColumnFilters": false,
+              "conditionalFormatRules": [
+                { "id": "mtg-scheduled", "field": "Status", "style": "badge", "op": "eq", "value": "Scheduled", "tone": "info" },
+                { "id": "mtg-inprogress", "field": "Status", "style": "badge", "op": "eq", "value": "InProgress", "tone": "brand" },
+                { "id": "mtg-completed", "field": "Status", "style": "badge", "op": "eq", "value": "Completed", "tone": "success" },
+                { "id": "mtg-postponed", "field": "Status", "style": "badge", "op": "eq", "value": "Postponed", "tone": "warning" }
+              ],
+              "masterDetail": {
+                "enabled": true,
+                "layout": "tabbed",
+                "maxDepth": 2,
+                "allowMultipleExpanded": true,
+                "panels": [
+                  {
+                    "id": "mtg-agenda-panel",
+                    "type": "form-contribution",
+                    "title": "Agenda",
+                    "contributionKey": "agenda",
+                    "registrationKey": "form-panel:Meetings:agenda",
+                    "source": "class",
+                    "showChrome": false
+                  },
+                  {
+                    "id": "mtg-notes-panel",
+                    "type": "form-contribution",
+                    "title": "Notes",
+                    "contributionKey": "notes",
+                    "registrationKey": "form-panel:Meetings:notes",
+                    "source": "class",
+                    "showChrome": false
+                  },
+                  {
+                    "id": "mtg-attendees",
+                    "type": "related-view",
+                    "title": "Attendees",
+                    "relatedEntityName": "MJ_BizApps_Tasks: Meeting Attendees",
+                    "foreignKeyField": "MeetingID",
+                    "viewType": "Grid",
+                    "maxRows": 50
+                  },
+                  {
+                    "id": "mtg-decisions",
+                    "type": "related-view",
+                    "title": "Decisions",
+                    "relatedEntityName": "MJ_BizApps_Tasks: Meeting Decisions",
+                    "foreignKeyField": "MeetingID",
+                    "viewType": "Grid",
+                    "maxRows": 50
+                  }
+                ]
+              }
+            }
+          }
+        ]
+      },
+      "ApprovalStatus": "Approved"
+    },
+    "primaryKey": {
+      "ID": "D8ABE168-9379-4C96-872D-6CD176FBA4FF"
+    }
+  },
+  {
+    "fields": {
+      "UserID": "@lookup:MJ: Users.Email=not.set@nowhere.com",
+      "EntityID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Tasks",
+      "Name": "Tasks — Workload & Effort Heatmap",
+      "Description": "Multi-level Category → Type × Status Pivot heatmap comparing task volume, estimated vs. actual hours, and average completion percentage with instant click-to-drill-down.",
+      "CategoryID": null,
+      "IsShared": true,
+      "IsDefault": false,
+      "CustomFilterState": false,
+      "SmartFilterEnabled": false,
+      "FilterState": {
+        "logic": "and",
+        "filters": [
+          { "field": "Status", "operator": "neq", "value": "Cancelled" }
+        ]
+      },
+      "WhereClause": "",
+      "CustomWhereClause": false,
+      "SortState": "[{\"field\":\"Category\",\"direction\":\"asc\"},{\"field\":\"Type\",\"direction\":\"asc\"}]",
+      "ViewTypeID": "@lookup:MJ: View Types.Name=Pivot",
+      "GridState": {
+        "sortSettings": [
+          { "field": "Category", "dir": "asc" },
+          { "field": "Type", "dir": "asc" }
+        ],
+        "columnSettings": [
+          { "Name": "Name", "DisplayName": "Task", "orderIndex": 0, "width": 250, "pinned": "left" },
+          { "Name": "Category", "DisplayName": "Category", "orderIndex": 1, "width": 150 },
+          { "Name": "Type", "DisplayName": "Type", "orderIndex": 2, "width": 140 },
+          { "Name": "Status", "DisplayName": "Status", "orderIndex": 3, "width": 115 },
+          { "Name": "Priority", "DisplayName": "Priority", "orderIndex": 4, "width": 100 },
+          { "Name": "HoursEstimated", "DisplayName": "Est. Hours", "orderIndex": 5, "width": 105, "format": { "type": "number", "decimals": 1, "align": "right" } },
+          { "Name": "HoursActual", "DisplayName": "Actual Hours", "orderIndex": 6, "width": 110, "format": { "type": "number", "decimals": 1, "align": "right" } },
+          { "Name": "PercentComplete", "DisplayName": "Progress %", "orderIndex": 7, "width": 105, "format": { "type": "number", "decimals": 0, "align": "right" } },
+          { "Name": "DueAt", "DisplayName": "Due Date", "orderIndex": 8, "width": 130, "format": { "type": "date", "dateFormat": "medium" } }
+        ]
+      },
+      "DisplayState": {
+        "defaultMode": "grid",
+        "viewTypeConfigs": [
+          {
+            "viewTypeId": "@lookup:MJ: View Types.Name=Pivot",
+            "config": {
+              "rowFields": ["Category", "Type"],
+              "columnFields": ["Status"],
+              "values": [
+                { "field": "ID", "op": "count", "label": "Tasks", "format": "integer" },
+                { "field": "HoursEstimated", "op": "sum", "label": "Est. Hours", "format": "number", "decimals": 1 },
+                { "field": "HoursActual", "op": "sum", "label": "Actual Hours", "format": "number", "decimals": 1 },
+                { "field": "PercentComplete", "op": "avg", "label": "Avg Progress %", "format": "number", "decimals": 0 }
+              ],
+              "showGrandTotals": true,
+              "showSubtotals": true,
+              "cellVisualization": "heatmap",
+              "colorScale": "warm-heat",
+              "iconSet": "dots"
+            }
+          }
+        ]
+      },
+      "ApprovalStatus": "Approved"
+    },
+    "primaryKey": {
+      "ID": "3C406DD4-765D-4790-BB79-23A409A98EDF"
+    }
+  }
+]

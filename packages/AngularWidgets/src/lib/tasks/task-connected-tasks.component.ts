@@ -2,16 +2,16 @@ import { ChangeDetectionStrategy, Component, EventEmitter, Input, Output } from 
 import { DatePipe } from '@angular/common';
 import { MJButtonDirective, MJEmptyStateComponent } from '@memberjunction/ng-ui-components';
 import { IsTaskOverdue } from '@mj-biz-apps/tasks-core';
-import { TaskCompletionRingComponent } from './task-completion-ring.component';
-import { TaskQuickCaptureComponent } from './task-quick-capture.component';
-import { TASKS_WIDGET_TOKENS_CSS } from './task-tokens';
+import { TaskCompletionRingComponent } from './task-completion-ring.component.js';
+import { TaskQuickCaptureComponent } from './task-quick-capture.component.js';
+import { TASKS_WIDGET_TOKENS_CSS } from './task-tokens.js';
 import type {
     TaskApprovalActionEvent,
     TaskQuickCaptureSubmitEvent,
     TaskStatusValue,
     TaskWidgetItem,
     TaskWidgetLinkedRecord,
-} from './task-models';
+} from './task-models.js';
 
 /**
  * `<mjt-connected-tasks>` — Drop-in Reusable Connected Tasks Widget (L1/L2).

@@ -1,10 +1,10 @@
 import { ChangeDetectionStrategy, ChangeDetectorRef, Component, EventEmitter, Input, OnChanges, OnDestroy, Output, SimpleChanges, inject } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { MJButtonDirective } from '@memberjunction/ng-ui-components';
-import { MEETING_TOKENS_CSS } from './tokens';
-import { formatElapsed, formatMinutes } from './format';
-import { agendaTree } from './meeting-agenda.component';
-import type { AgendaItemModel, AgendaItemStatus, AttendanceStatus, AttendeeModel, MeetingRow } from './types';
+import { MEETING_TOKENS_CSS } from './tokens.js';
+import { formatElapsed, formatMinutes } from './format.js';
+import { agendaTree } from './meeting-agenda.component.js';
+import type { AgendaItemModel, AgendaItemStatus, AttendanceStatus, AttendeeModel, MeetingRow } from './types.js';
 
 export interface LiveItemChange {
     item: AgendaItemModel;

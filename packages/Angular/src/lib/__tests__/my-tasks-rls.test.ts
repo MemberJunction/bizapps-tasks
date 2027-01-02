@@ -216,7 +216,7 @@ describe('MyTasksComponent RLS-safe two-step lookup', () => {
         page.Provider = createMockProvider({
             runView,
             forwardBatch: true,
-            currentUser: { ID: 'u-amith', UserRoles: [] },
+            currentUser: { ID: 'u-alex', UserRoles: [] },
         });
         page.PersonID = personId;
 

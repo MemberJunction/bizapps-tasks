@@ -1,5 +1,5 @@
 /**
- * Who may record a decision on an approval task — the pure rule (bc-aidp-next-golive#320 §3 & D13).
+ * Who may record a decision on an approval task — the pure rule (D13).
  *
  * The tasks app records a decision from anywhere that can save a Task Decision: the in-app approval
  * panel (which runs in the browser), the Tasks inbox, or another app's server code. Before this rule
@@ -12,8 +12,8 @@
  *   1. the decision is attributed to the deciding user's own Person, or to nobody;
  *   2. the deciding user holds an ACTIVE (Pending or InProgress) assignment on the task — assigned
  *      through a Person bound to the user, or assigned as the user directly (accounting assigns its
- *      batch approver as an `MJ: Users` row), or assigned to an MJ role the user holds (a shared queue,
- *      bc-aidp-next-golive#442). A Completed assignment no longer authorises a decision;
+ *      batch approver as an `MJ: Users` row), or assigned to an MJ role the user holds (a shared queue).
+ *      A Completed assignment no longer authorises a decision;
  *   3. a named `TaskAssignmentID` is one of the decider's own active assignments; and
  *   4. the decider is not the task's creator (`Task.CreatedByPersonID`), unless they hold the role
  *      the `SelfApprovalExemptRole` setting names. TaskEntityServer records the creator from the

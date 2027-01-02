@@ -1,5 +1,5 @@
 /**
- * Server-side subclass of `MJ_BizApps_Tasks: Work Report Items` (`AN-BC` review round 2 #2 on PR #165).
+ * Server-side subclass of `MJ_BizApps_Tasks: Work Report Items` (PR #165 review).
  *
  * Enforces parent-report write/delete authorization and status lock on every `Work Report Item`:
  *   - Items can only be created, updated, or deleted while their parent `Work Report` is in `'Draft'` status.

@@ -1,6 +1,6 @@
 /**
  * Who may create, edit, submit, review, or delete a Work Report or Work Report Item —
- * pure authorization rules (`AN-BC` reviews #1 & #2 on PR #165).
+ * pure authorization rules (PR #165 review).
  *
  * Kept free of entity persistence side-effects so the authorization state machine can be
  * unit-tested directly while `WorkReportEntityServer` and `WorkReportItemEntityServer`

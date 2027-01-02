@@ -36,7 +36,13 @@
     "scheduled-jobs",
     "chief-of-staff-skills",
     "rhythm-templates",
-    "chief-of-staff-nav-items"
+    "chief-of-staff-nav-items",
+    "user-views",
+    "record-digest-type-sources",
+    "resource-permissions",
+    "tours",
+    "learning-paths",
+    "tour-publications"
   ],
   "emitSyncNotes": false,
   "sqlLogging": {

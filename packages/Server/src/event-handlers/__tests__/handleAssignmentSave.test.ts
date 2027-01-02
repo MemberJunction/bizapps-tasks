@@ -247,7 +247,7 @@ describe('handleAssignmentSave', () => {
   });
 });
 
-describe('handleAssignmentSave for a role assignee (bc-aidp-next-golive#442)', () => {
+describe('handleAssignmentSave for a role assignee', () => {
   function roleAssignmentCreated() {
     return {
       type: 'save',

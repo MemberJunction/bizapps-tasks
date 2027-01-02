@@ -1,5 +1,6 @@
 import { CompositeKey, RunView, UserInfo, UserRoleInfo, type IMetadataProvider } from '@memberjunction/core';
 import { ApplicationSettingEngine, type MJApplicationSettingEntity } from '@memberjunction/core-entities';
+import { UserCache } from '@memberjunction/sqlserver-dataprovider';
 import type { IntegrationCheckContext } from '@memberjunction/testing-integration/registry';
 import { Assert } from '@memberjunction/testing-integration/registry';
 import {
@@ -120,8 +121,13 @@ export function PersonaUser(
     const peopleEntity = provider.Entities.find((e) => e.Name === PERSON_ENTITY);
     Assert(!!peopleEntity, 'MJ_BizApps_Common: People entity metadata loaded');
 
-    const clone = Object.create(Object.getPrototypeOf(ctx.User)) as UserInfo;
-    for (const [k, v] of Object.entries(Object.getOwnPropertyDescriptors(ctx.User))) {
+    const matchedUser = UserCache.Users.find(
+        (u) => u?.IsActive && SameID(u.LinkedEntityRecordID, personID),
+    );
+    const baseUser = matchedUser ?? ctx.User;
+
+    const clone = Object.create(Object.getPrototypeOf(baseUser)) as UserInfo;
+    for (const [k, v] of Object.entries(Object.getOwnPropertyDescriptors(baseUser))) {
         Object.defineProperty(clone, k, v);
     }
     Object.defineProperty(clone, 'LinkedEntityID', {
@@ -147,7 +153,7 @@ export function PersonaUser(
     } else {
         const uiRole = provider.Roles.find((r) => r.Name === 'UI') ?? provider.Roles[0];
         const roleInfo = new UserRoleInfo({
-            UserID: ctx.User.ID,
+            UserID: baseUser.ID,
             RoleID: uiRole?.ID ?? '',
             Role: uiRole?.Name ?? 'UI',
         });
@@ -219,14 +225,18 @@ export async function WithTasksSetting<T>(
 
 /** Delete a task after removing activity rows the server wrote on save. */
 export async function DeleteTask(ctx: IntegrationCheckContext, task: { ID: string; Delete: () => Promise<boolean> }): Promise<void> {
-    const activities = await FindRows<{ ID: string }>(ctx, TASK_ACTIVITY_ENTITY, `TaskID = '${task.ID}'`, ['ID']);
-    for (const row of activities) {
-        const activity = await ctx.Provider.GetEntityObject(TASK_ACTIVITY_ENTITY, ctx.User);
-        const key = new CompositeKey();
-        key.KeyValuePairs.push({ FieldName: 'ID', Value: row.ID });
-        if (await activity.InnerLoad(key)) {
-            await activity.Delete();
+    for (let attempt = 0; attempt < 5; attempt++) {
+        const activities = await FindRows<{ ID: string }>(ctx, TASK_ACTIVITY_ENTITY, `TaskID = '${task.ID}'`, ['ID']);
+        for (const row of activities) {
+            const activity = await ctx.Provider.GetEntityObject(TASK_ACTIVITY_ENTITY, ctx.User);
+            const key = new CompositeKey();
+            key.KeyValuePairs.push({ FieldName: 'ID', Value: row.ID });
+            if (await activity.InnerLoad(key)) {
+                await activity.Delete();
+            }
         }
+        if (await task.Delete()) return;
+        await new Promise((r) => setTimeout(r, 250));
     }
-    Assert(await task.Delete(), `delete task ${task.ID}`);
+    Assert(false, `delete task ${task.ID}`);
 }
