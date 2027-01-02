@@ -39,7 +39,10 @@
     "chief-of-staff-nav-items",
     "user-views",
     "record-digest-type-sources",
-    "resource-permissions"
+    "resource-permissions",
+    "tours",
+    "learning-paths",
+    "tour-publications"
   ],
   "emitSyncNotes": false,
   "sqlLogging": {
