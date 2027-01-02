@@ -1,0 +1,86 @@
+[
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meetings"
+    },
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Meetings",
+      "TrackRecordChanges": false
+    },
+    "_comments": [
+      "Meeting content can become Private after a save. Keep snapshots and diffs out of MJ: Record Changes for both visibilities and all dependent records. Meeting Types and Meeting Agenda Item Types are shared configuration."
+    ]
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Series"
+    },
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Meeting Series",
+      "TrackRecordChanges": false
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Series Attendees"
+    },
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Meeting Series Attendees",
+      "TrackRecordChanges": false
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Attendees"
+    },
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Meeting Attendees",
+      "TrackRecordChanges": false
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Agenda Items"
+    },
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Meeting Agenda Items",
+      "TrackRecordChanges": false
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Links"
+    },
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Meeting Links",
+      "TrackRecordChanges": false
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Notes"
+    },
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Meeting Notes",
+      "TrackRecordChanges": false
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Decisions"
+    },
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Meeting Decisions",
+      "TrackRecordChanges": false
+    }
+  },
+  {
+    "primaryKey": {
+      "ID": "@lookup:MJ: Entities.Name=MJ_BizApps_Tasks: Meeting Transcripts"
+    },
+    "fields": {
+      "Name": "MJ_BizApps_Tasks: Meeting Transcripts",
+      "TrackRecordChanges": false
+    }
+  }
+]
